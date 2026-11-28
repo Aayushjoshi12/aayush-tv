@@ -772,7 +772,7 @@
     // preferred when both confirmed; Footybite is the fallback.
     var watchHref = streamHref(d);
     if (watchHref) {
-      h += '<a class="watch" href="' + watchHref + '">▶ Watch live</a>';
+      h += '<a class="watch" target="_blank" rel="noopener" href="' + watchHref + '">▶ Watch live</a>';
     }
     if (d.stats && d.stats.length) {
       h += '<h4>Match stats</h4><table class="stats"><tr><th></th><th>' + esc(d.home) + '</th><th>' + esc(d.away) + '</th></tr>' +
