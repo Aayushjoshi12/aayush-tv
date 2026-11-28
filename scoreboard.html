@@ -13,7 +13,7 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: #090c12; color: #e8eaf0; font-family: 'Inter', system-ui, -apple-system, "Segoe UI", sans-serif; background-image: radial-gradient(900px 320px at 50% -80px, rgba(255,59,59,.13), transparent 70%), radial-gradient(700px 300px at 92% 0, rgba(80,120,255,.08), transparent 70%); background-attachment: fixed; }
   a { color: inherit; }
-  header { position: sticky; top: 0; z-index: 10; background: rgba(9,12,18,.82); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4); box-shadow: 0 8px 30px rgba(0,0,0,.35); border-bottom: 1px solid #232838; }
+  header { position: sticky; top: 0; z-index: 10; background: #090c12; box-shadow: 0 8px 30px rgba(0,0,0,.35); border-bottom: 1px solid #232838; }
   .head-inner { max-width: 1200px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
   .brand { font-size: 24px; font-weight: 800; letter-spacing: .2px; text-decoration: none; color: #fff; }
   .brand span { background: linear-gradient(135deg, #ff3b3b, #ff8a5c); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
@@ -46,40 +46,22 @@
   .hero-search button { display: none; background: #1c2338; color: #e8eaf0; border: none; border-radius: 50%; width: 34px; height: 34px; font-size: 14px; cursor: pointer; flex-shrink: 0; }
   .hero-search button.show { display: block; }
   .hero-filter-note { text-align: center; color: #9aa0b5; font-size: 13px; margin: 8px 0 0; min-height: 18px; }
-  @media (max-width: 640px) { .hero { flex-direction: column; } .hero-search { flex-basis: auto; width: 100%; } }
+  @media (max-width: 640px) { .hero { flex-direction: column; } .hero-search { flex-basis: auto; width: 100%; } .hero .streams-btn { align-self: stretch; text-align: center; } }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255,59,59,.6); } 70% { box-shadow: 0 0 0 7px rgba(255,59,59,0); } 100% { box-shadow: 0 0 0 0 rgba(255,59,59,0); } }
-  /* ---- search ---- */
-  .find { display: flex; gap: 8px; max-width: 560px; margin: 22px auto 0; }
-  .find input { flex: 1; padding: 12px 16px; border-radius: 999px; border: 1px solid #2a3040; background: #12162a; color: #e8eaf0; font-size: 15px; font-family: inherit; outline: none; }
-  .find input:focus { border-color: #ff3b3b; }
-  .find button { padding: 12px 22px; border-radius: 999px; border: none; background: linear-gradient(135deg, #ff3b3b, #ff5c5c); color: #fff; font-size: 15px; font-weight: 800; font-family: inherit; cursor: pointer; }
-  .find button:hover { filter: brightness(1.1); }
-  .find.ai { margin-top: 10px; }
-  .find.ai input:focus { border-color: #7c5cff; }
-  .find.ai button { background: linear-gradient(135deg, #7c5cff, #9d7bff); }
-  .ai-note { text-align: center; color: #9aa0b5; font-size: 13px; margin: 8px 0 0; min-height: 18px; }
-  /* ---- live stream button + panel (top right, next to search) ---- */
-  .find-wrap { display: flex; gap: 12px; align-items: center; margin-top: 22px; }
-  .find-col { flex: 1; min-width: 0; }
-  .find-col .find { margin-top: 0; max-width: none; }
-  .find-col .find.ai { margin-top: 10px; }
+  /* ---- live stream button + panel (in the hero, next to search) ---- */
   .streams-btn { flex-shrink: 0; padding: 13px 20px; border-radius: 999px; border: 1px solid #2a3040; background: #12162a; color: #e8eaf0; font-size: 15px; font-weight: 800; font-family: inherit; cursor: pointer; white-space: nowrap; text-decoration: none; }
   .streams-btn:hover { border-color: #22c55e; }
   .streams-btn.open { background: linear-gradient(135deg, #22c55e, #16a34a); border-color: transparent; color: #fff; }
   .streams-btn .cnt { display: inline-block; min-width: 22px; padding: 2px 7px; margin-left: 6px; border-radius: 999px; background: #22c55e; color: #fff; font-size: 12px; font-weight: 800; }
   .streams-btn .cnt:empty { display: none; }
   .streams-btn.open .cnt { background: rgba(255,255,255,.25); }
-  .streams-panel { margin-top: 14px; }
-  .streams-panel h3 { font-size: 17px; font-weight: 800; margin-bottom: 10px; }
-  .streams-panel .none { color: #9aa1b2; font-size: 14px; text-align: center; padding: 16px 0; }
-  @media (max-width: 640px) { .find-wrap { flex-direction: column; align-items: stretch; } .streams-btn { align-self: stretch; } }
   /* ---- sections ---- */
   section { margin-top: 30px; }
   section h3 { font-size: 20px; font-weight: 800; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
   section h3 .count { font-size: 12px; font-weight: 700; color: #9aa1b2; background: #1c2338; padding: 3px 9px; border-radius: 999px; }
   section .sub { color: #9aa1b2; font-size: 13px; margin-bottom: 12px; }
   .games { display: flex; flex-direction: column; gap: 10px; }
-  .game { background: #12162a; border: 1px solid #262d42; border-radius: 14px; padding: 14px 16px; cursor: pointer; transition: border-color .15s, transform .15s; }
+  .game { background: #12162a; border: 1px solid #262d42; border-radius: 14px; padding: 14px 16px; cursor: pointer; transition: border-color .15s, transform .15s; content-visibility: auto; contain-intrinsic-size: auto 100px; }
   .game:hover { border-color: rgba(255,59,59,.7); transform: translateY(-1px); }
   .g-league { font-size: 12px; color: #9aa1b2; font-weight: 600; display: flex; justify-content: space-between; gap: 8px; }
   .badge { font-size: 11px; font-weight: 800; letter-spacing: .5px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
@@ -162,28 +144,13 @@
       <p><span class="live-dot"></span><span id="heroLine">Checking live matches…</span></p>
     </div>
     <div class="hero-search">
-      <input id="hq" type="text" placeholder="Search a team…" autocomplete="off">
+      <input id="hq" type="text" placeholder="Search a team, league or game ID" autocomplete="off">
       <button id="hqClear" type="button" title="Clear search">✕</button>
       <div class="hero-drop" id="heroDrop" style="display:none"></div>
     </div>
+    <a id="streamsBtn" class="streams-btn open" href="streams.html">📺 Live Stream</a>
   </div>
   <p class="hero-filter-note" id="heroFilterNote"></p>
-
-  <div class="find-wrap">
-    <div class="find-col">
-      <div class="find">
-        <input id="q" type="text" placeholder="Find a game — team, league or game ID" autocomplete="off">
-        <button id="findBtn" type="button">Find</button>
-      </div>
-
-      <div class="find ai">
-        <input id="aiq" type="text" placeholder="Ask in plain words — 'barca vs madrid tonight', 'who is chelsea playing'" autocomplete="off">
-        <button id="aiBtn" type="button">Ask AI</button>
-      </div>
-    </div>
-    <button id="streamsBtn" class="streams-btn open" type="button">📺 Live Stream <span class="cnt" id="streamsBtnCount"></span></button>
-  </div>
-  <p class="ai-note" id="aiNote"></p>
 
   <p class="err" id="err"></p>
 
@@ -203,13 +170,6 @@
     <h3>🔥 Top Games <span class="count" id="topCount"></span></h3>
     <div class="sub">The biggest live matches right now, all sports.</div>
     <div class="games" id="topGames"></div>
-  </section>
-
-  <section id="streamsSec" class="streams-panel">
-    <h3>📺 Live Streams <span class="count" id="streamsCount"></span></h3>
-    <div class="sub">Matches with a stream — live now, or opening soon. Tap Watch to play in a new tab. The list updates itself every minute.</div>
-    <div class="none" id="streamsNone">Checking for streams…</div>
-    <div class="games" id="streamsGames"></div>
   </section>
 
   <div class="empty" id="emptyState" style="display:none">
@@ -251,6 +211,40 @@
       return fetchJson(API + "?mode=search&q=" + encodeURIComponent(q));
     });
   }
+  // Local search index for the single search bar: the live games
+  // already on the board (npl + top) plus upcoming fixtures, loaded
+  // once at startup from the VM's /upcoming endpoint (the same line
+  // leg the server search falls back to). The bar matches from this
+  // index at once on every keystroke — like the Movies search —
+  // instead of asking the (often slow) scores feed each time. The
+  // fixtures are cached in the browser for 30 minutes, so a repeat
+  // visit has them even before the background load lands.
+  var VM_UPCOMING = "https://mret.balenshah.tech/onexbet-api/upcoming";
+  var upcomingIndex = [];
+  function loadUpcomingCache(){
+    try {
+      var raw = localStorage.getItem("sb-upcoming");
+      if (!raw) return;
+      var d = JSON.parse(raw);
+      if (d && d.games && Date.now() - (d.at || 0) < 30 * 60 * 1000) upcomingIndex = d.games;
+    } catch (e) {}
+  }
+  function saveUpcomingCache(){
+    try { localStorage.setItem("sb-upcoming", JSON.stringify({ at: Date.now(), games: upcomingIndex })); } catch (e) {}
+  }
+  function fetchUpcoming(){
+    fetchJson(VM_UPCOMING, 20000).then(function(r){
+      if (r && r.games && r.games.length) {
+        upcomingIndex = r.games;
+        saveUpcomingCache();
+        // The bar may already have text: re-run the dropdown so
+        // the fresh fixtures show at once.
+        var v = $("hq") ? $("hq").value : "";
+        if (v && v.trim().length >= 2) heroDropLocal(v.trim());
+      }
+    }).catch(function(){});
+  }
+  loadUpcomingCache();
   var TVAPP = "https://mret.balenshah.tech/tvapp-api";
   var FB = "https://mret.balenshah.tech/footybite-api";
   var POLL_MS = 5000, DETAIL_MS = 15000;
@@ -326,10 +320,15 @@
     $("hqClear").classList.add("show");
     var all = npl.concat(top);
     var hits = all.filter(function(g){ return heroMatches(g, q); });
-    if (hits.length) {
-      note.textContent = hits.length + " match" + (hits.length === 1 ? "" : "es") + ' for "' + q + '" — showing ' + (hits.length === 1 ? "it" : "them") + ' first. Press Enter to open the first one.';
+    // Upcoming fixtures from the local index count too — the note
+    // used to say "No live match" while the dropdown below was
+    // already showing the match for tomorrow.
+    var upHits = upcomingIndex.filter(function(g){ return heroMatches(g, q); });
+    var total = hits.length + upHits.length;
+    if (total) {
+      note.textContent = total + " match" + (total === 1 ? "" : "es") + ' for "' + q + '"' + (hits.length ? " — live first, press Enter to open the first." : " — all upcoming, pick one below.");
     } else {
-      note.textContent = 'No live match for "' + q + '" right now.';
+      note.textContent = 'No match for "' + q + '" in the loaded games — searching the feed…';
     }
   }
   // Instant results under the hero search: as you type, the 1xBet
@@ -360,19 +359,47 @@
     }
     drop.style.display = "";
   }
+  // Local matches for the single search bar: live games on the
+  // board + preloaded upcoming fixtures, ranked live first, then
+  // soonest kickoff. Pure memory filtering — no network — so a
+  // typed word shows its matches at once.
+  function localSearchRows(q){
+    var all = npl.concat(top).concat(upcomingIndex);
+    var seen = {};
+    var rows = all.filter(function(g){
+      if (!g || !g.id) return false;
+      var k = String(g.id);
+      if (seen[k]) return false;
+      seen[k] = true;
+      return heroMatches(g, q);
+    });
+    rows.sort(function(a, b){
+      var la = a.status === "live" ? 0 : 1, lb = b.status === "live" ? 0 : 1;
+      if (la !== lb) return la - lb;
+      var ra = heroRank(a, q), rb = heroRank(b, q);
+      if (ra !== rb) return ra - rb;
+      return (a.startTs || 0) - (b.startTs || 0);
+    });
+    return rows.slice(0, 6);
+  }
+  function heroDropLocal(q){
+    var rows = localSearchRows(q);
+    heroDropRender($("heroDrop"), q, rows);
+    return rows;
+  }
+  // The dropdown: local matches at once, then the server search in
+  // the background for anything the local index missed (a league
+  // outside the known list, a game ID) — its rows merge in when
+  // they answer, never wiping the instant local answers.
   function heroDropSearch(q){
     var token = ++heroDropToken;
     var drop = $("heroDrop");
     if (!q || q.length < 2) { heroDropClose(); return; }
-    // Repeat of a recent search: answer at once from the cache —
-    // the feed is slow and flakes out, so re-asking it for the
-    // same team is what made the dropdown appear only sometimes.
+    var localRows = heroDropLocal(q);
+    if (localRows.length) { serverDropSearch(q, token, null); return; }
     var key = norm(q);
     var cached = heroDropCache[key];
     if (cached && Date.now() - cached.at < 60000) { heroDropRender(drop, q, cached.rows); return; }
-    // Show that the search is running — before this, a slow feed
-    // just left the box empty, which looked exactly like a broken
-    // search. The feed can take 10s+ when its mirror is degraded.
     drop.innerHTML = '<div class="hd-none">Searching…</div>';
     drop.style.display = "";
     var slowTimer = setTimeout(function(){
@@ -380,21 +407,40 @@
         drop.innerHTML = '<div class="hd-none">Still searching — the scores feed is slow right now…</div>';
       }
     }, 8000);
+    serverDropSearch(q, token, slowTimer);
+  }
+  function serverDropSearch(q, token, slowTimer){
     searchFetch(q).then(function(r){
-      clearTimeout(slowTimer);
+      if (slowTimer) clearTimeout(slowTimer);
       if (token !== heroDropToken) return; // a newer keystroke won
-      if (!r) { drop.innerHTML = '<div class="hd-none">Search did not answer — try Find below.</div>'; return; }
+      if (!r) {
+        if (!$("heroDrop").querySelector("[data-hd-id]")) $("heroDrop").innerHTML = '<div class="hd-none">Search did not answer — try again.</div>';
+        return;
+      }
       var rows = [];
       if (r.detail) rows.push(r.detail);
       (r.games || []).forEach(function(g){
         if (!rows.some(function(x){ return String(x.id) === String(g.id); })) rows.push(g);
       });
       rows = rows.slice(0, 6);
-      heroDropCache[key] = { rows: rows, at: Date.now() };
-      heroDropRender(drop, q, rows);
+      heroDropCache[norm(q)] = { rows: rows, at: Date.now() };
+      // Merge with the local rows already shown: server rows not
+      // already there are appended (live first), so a slow server
+      // never wipes the instant local answers.
+      var merged = [];
+      Object.keys(heroDropRows || {}).forEach(function(k){ merged.push(heroDropRows[k]); });
+      rows.forEach(function(g){
+        if (!merged.some(function(x){ return String(x.id) === String(g.id); })) merged.push(g);
+      });
+      merged.sort(function(a, b){
+        var la = a.status === "live" ? 0 : 1, lb = b.status === "live" ? 0 : 1;
+        if (la !== lb) return la - lb;
+        return (a.startTs || 0) - (b.startTs || 0);
+      });
+      heroDropRender($("heroDrop"), q, merged.slice(0, 6));
     }).catch(function(){
-      clearTimeout(slowTimer);
-      if (token === heroDropToken) drop.innerHTML = '<div class="hd-none">Search failed — check your connection and try Find below.</div>';
+      if (slowTimer) clearTimeout(slowTimer);
+      if (token === heroDropToken && !$("heroDrop").querySelector("[data-hd-id]")) $("heroDrop").innerHTML = '<div class="hd-none">Search failed — check your connection and try again.</div>';
     });
   }
   var $ = function(id){ return document.getElementById(id); };
@@ -530,275 +576,6 @@
     if (g.tvappId) return "stream.html?tvapp=" + encodeURIComponent(g.tvappId) + q;
     return "stream.html?footybite=" + encodeURIComponent(g.fbId) + q;
   }
-  // ---- Live Streams section (inside this page) ----
-  // Probe which live games actually have a playable stream, at most
-  // once a minute (the 5s poll is far too often: the Footybite check
-  // mints and fetches a segment each time). One /matches fetch per
-  // minter (cached 60s server-side), matched locally by team names,
-  // then a /stream-check only for the few candidates. TVApp first,
-  // Footybite only when TVApp has nothing for that game.
-  // The section also lists matches opening soon (TVApp catalog,
-  // within 12 hours): their button opens the player, which shows
-  // "Stream starts soon" and retries until it opens — so there is
-  // always a button to tap, even when nothing is live yet.
-  // Two phases: the soon list renders as soon as the TVApp catalog
-  // lands (no session calls, so no rate-limit risk); the live leg
-  // runs after, once both catalogs are in.
-  // A failed catalog fetch must NEVER empty the section: a slow
-  // minter would flip the list 11 -> "No streams" -> 11. So a
-  // fetch that times out or errors returns null (not []), the
-  // probe keeps the previous list, and it retries soon instead
-  // of waiting out the full minute.
-  var streams = [];
-  var probeSoon = []; // soon list from the latest probe (phase 1)
-  var streamProbeAt = 0, streamProbing = false;
-  var streamProbed = false; // first probe finished (else "Checking…", not "No streams")
-  function openTime(g){
-    if (!g.openAt) return "";
-    try { return new Date(g.openAt * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}); } catch (e) { return ""; }
-  }
-  function streamCardHtml(g){
-    var href = streamHref(g);
-    var label = g.streamSoon ? ("▶ Watch — opens " + (openTime(g) || "soon")) : "▶ Watch live";
-    var direct = g.streamAvailable && !g.streamSoon && String(g.id).indexOf("tv-") === 0;
-    return '<div class="game" data-id="' + esc(g.id) + '"' + (g.streamSoon ? ' data-soon="1"' : "") + (direct ? ' data-direct="1"' : "") + '>' +
-      '<div class="g-league"><span>' + esc(g.league || "") + '</span>' + badge(g) + '</div>' +
-      '<div class="g-main"><span class="g-team">' + esc(g.home) + '</span>' + scoreHtml(g) + '<span class="g-team away">' + esc(g.away) + '</span></div>' +
-      clockHtml(g) +
-      (href ? '<a class="watch-inline" href="' + href + '" target="_blank" rel="noopener">' + label + '</a>' : "") +
-    '</div>';
-  }
-  // Find a scoreboard game in a minter catalog: both team names in
-  // the title wins outright; otherwise the word-score fallback
-  // (same shape as the minters' _find_match, score >= 3).
-  function matchInCatalog(list, g){
-    var hn = norm(g.home), an = norm(g.away);
-    if (!hn || !an) return null;
-    var best = null;
-    (list || []).forEach(function(m){
-      var title = norm((m.title || "") + " " + (m.home || "") + " " + (m.away || ""));
-      if (!title) return;
-      if (title.indexOf(hn) !== -1 && title.indexOf(an) !== -1) { best = m; return; }
-      if (best) return;
-      var score = 0;
-      hn.split(" ").forEach(function(w){ if (w.length > 2 && title.indexOf(w) !== -1) score += 1; });
-      an.split(" ").forEach(function(w){ if (w.length > 2 && title.indexOf(w) !== -1) score += 1; });
-      if (score >= 3 && (!best || score > best._score)) { m._score = score; best = m; }
-    });
-    return best;
-  }
-  function renderStreams(){
-    // Re-attach each streamed game to the fresh top-games copy
-    // (same id) so its score and clock stay current between probes.
-    var cards = streams.map(function(g){
-      var cur = null;
-      top.forEach(function(x){ if (String(x.id) === String(g.id)) cur = x; });
-      if (cur) { cur.tvappId = g.tvappId; cur.fbId = g.fbId; cur.streamAvailable = g.streamAvailable; return cur; }
-      return g;
-    });
-    var count = $("streamsCount"), games = $("streamsGames"), none = $("streamsNone");
-    if (cards.length) {
-      count.textContent = cards.length;
-      games.innerHTML = cards.map(streamCardHtml).join("");
-      none.style.display = "none";
-    } else {
-      count.textContent = "";
-      games.innerHTML = "";
-      none.style.display = "";
-      // Until the first probe finishes, say so — "No streams"
-      // would be a lie in the ~15s the probe takes to run.
-      none.textContent = streamProbed ? "No streams right now — check back soon." : "Checking for streams…";
-    }
-    var liveCount = 0;
-    cards.forEach(function(g){ if (g.status === "live" && g.streamAvailable) liveCount++; });
-    $("streamsBtnCount").textContent = liveCount ? String(liveCount) : "";
-  }
-  function probeStreams(){
-    var now = Date.now();
-    if (streamProbing || now - streamProbeAt < 60000) return;
-    streamProbing = true; streamProbeAt = now;
-    // Each catalog fetch races a timeout: if one minter hangs
-    // (Footybite's /matches fetches its homepage upstream), the
-    // probe still runs with the other catalog instead of stalling.
-    // A failed fetch resolves null — NOT [] — so the probe can
-    // tell "the minter didn't answer" from "the catalog is
-    // genuinely empty" and keep the previous list on failure.
-    function cat(url, ms){
-      return Promise.race([
-        fetchJson(url).catch(function(){ return null; }),
-        new Promise(function(res){ setTimeout(function(){ res(null); }, ms); })
-      ]);
-    }
-    var tvP = cat(TVAPP + "/matches", 15000);
-    var fbP = cat(FB + "/matches", 8000);
-    // Phase 1: soon matches from the TVApp catalog alone.
-    // No /stream-check call here — that would mint a session per
-    // match and trip the upstream rate limit (429). The catalog
-    // itself is the list of matches with streams, and a stream
-    // opens 15 minutes before kickoff, so openAt is computed
-    // locally; the player still checks for real when tapped.
-    tvP.then(function(tvList){
-      if (tvList === null) return; // catalog didn't answer: keep the old list
-      tvList = Array.isArray(tvList) ? tvList : [];
-      if (!tvList.length) return; // empty catalog means the minter's
-      // upstream is down, not "no matches" (the catalog normally
-      // holds 100+); keep the old list instead of emptying it.
-      var soonList = [];
-      tvList.forEach(function(m){
-        if (!m) return;
-        var st = m.date ? m.date : (m.startsAt ? m.startsAt * 1000 : 0);
-        if (!(st > now && st <= now + 12 * 3600 * 1000)) return;
-        var parts = String(m.title || "").split(" vs ");
-        var home = m.home || parts[0] || "", away = m.away || parts[1] || "";
-        if (!home || !away) return;
-        var startSec = Math.floor(st / 1000);
-        soonList.push({ id: "tv-" + m.id, league: m.category || "", home: home, away: away,
-          homeScore: null, awayScore: null, status: "upcoming",
-          startTs: startSec, tvappId: m.id,
-          streamAvailable: false, streamSoon: true,
-          openAt: startSec - 900, startsAt: startSec });
-      });
-      probeSoon = soonList;
-      streams = soonList.slice();
-      streamProbed = true;
-      renderStreams();
-    });
-    // Phase 2: live games need /stream-check (session probe).
-    Promise.all([tvP, fbP]).then(function(cats){
-      var tvList = cats[0] === null ? null : (Array.isArray(cats[0]) ? cats[0] : []);
-      var fbList = cats[1] === null ? null : (Array.isArray(cats[1]) ? cats[1] : []);
-      var tvUsable = tvList !== null && tvList.length > 0;
-      var fbUsable = fbList !== null && fbList.length > 0;
-      if (!tvUsable && !fbUsable) {
-        // Neither catalog usable: keep whatever the list had
-        // and retry soon instead of waiting out the full minute.
-        streamProbing = false;
-        streamProbeAt = Date.now() - 50000;
-        return;
-      }
-      // Live games come from the scores feed, read fresh here
-      // (the feed may have landed after the probe started).
-      var live = top.filter(function(g){ return g.status === "live"; });
-      var tvArr = tvUsable ? tvList : [], fbArr = fbUsable ? fbList : [];
-      var candidates = [];
-      live.forEach(function(g){
-        var tm = matchInCatalog(tvArr, g);
-        var fm = matchInCatalog(fbArr, g);
-        if (tm || fm) candidates.push({ g: g, tvId: tm ? tm.id : null, fbId: fm ? fm.id : null });
-      });
-      var checks = candidates.map(function(c){
-        var tvP = c.tvId
-          ? Promise.race([fetchJson(TVAPP + "/stream-check?id=" + encodeURIComponent(c.tvId)).catch(function(){ return null; }), new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })])
-          : Promise.resolve(null);
-        return tvP.then(function(tc){
-          if (tc && tc.available) { c.g.tvappId = c.tvId; c.g.streamAvailable = true; return c.g; }
-          if (!c.fbId) return null;
-          return Promise.race([fetchJson(FB + "/stream-check?id=" + encodeURIComponent(c.fbId)).catch(function(){ return null; }), new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })]).then(function(fc){
-            if (fc && fc.available) { c.g.fbId = c.fbId; c.g.streamAvailable = true; return c.g; }
-            return null;
-          });
-        });
-      });
-      return Promise.all(checks).then(function(found){
-        var liveFound = found.filter(function(g){ return !!g; });
-        var seenIds = {};
-        liveFound.forEach(function(g){ if (g.tvappId) seenIds[g.tvappId] = true; if (g.fbId) seenIds[g.fbId] = true; });
-        // Live straight from the TVApp catalog: entries inside
-        // their live window (date <= now < endsAt) that the
-        // 1xBet feed missed — it only shows the first 50 live
-        // games, so a live stream can exist without a feed row.
-        // No score: the feed has no row for them. The catalog
-        // is the stream list, the same trust the soon leg uses;
-        // the player checks for real when tapped. Footybite
-        // has no dates on its list (it still shows finished
-        // games), so its entries are verified against the feed
-        // below instead of trusted from the catalog.
-        var directLive = [];
-        tvArr.forEach(function(m){
-          if (!m || seenIds[m.id]) return;
-          var st = m.date ? m.date : (m.startsAt ? m.startsAt * 1000 : 0);
-          var en = m.endsAt ? m.endsAt : 0;
-          if (!(st && st <= now && (!en || en > now))) return;
-          var parts = String(m.title || "").split(" vs ");
-          var home = m.home || parts[0] || "", away = m.away || parts[1] || "";
-          if (!home || !away) return;
-          if (matchInCatalog(liveFound, { home: home, away: away })) return;
-          directLive.push({ id: "tv-" + m.id, league: m.category || "", home: home, away: away,
-            homeScore: null, awayScore: null, status: "live",
-            startTs: Math.floor(st / 1000), tvappId: m.id,
-            streamAvailable: true, streamSoon: false });
-        });
-        // Footybite entries the live leg missed: the live leg
-        // only sees the top 12 feed games, but the feed carries
-        // 50 live ones — a Footybite stream can exist for a game
-        // outside the top 12. Verify each unmatched entry against
-        // the scores feed (the search covers the full live list):
-        // a listed entry with no feed row is finished — the
-        // homepage goes stale — so only feed-confirmed LIVE
-        // entries are shown, with the score from the feed row.
-        // The /stream-check then confirms the Footybite stream
-        // itself plays. Names come dirty ("LIVE Bundesliga
-        // Werder Bremen" / "… Watch"), so clean them first.
-        var fbExtra = [];
-        fbArr.forEach(function(m){
-          if (!m || !m.home || !m.away || seenIds[m.id]) return;
-          var home = m.home.replace(/^LIVE\s+/i, "").replace(/\s+Watch$/i, "").trim();
-          var away = m.away.replace(/^LIVE\s+/i, "").replace(/\s+Watch$/i, "").trim();
-          if (!home || !away) return;
-          fbExtra.push({ id: m.id, home: home, away: away });
-        });
-        var fbChecks = fbExtra.map(function(e){
-          return Promise.race([
-            searchFetch(e.home + " vs " + e.away).catch(function(){ return null; }),
-            new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
-          ]).then(function(r){
-            var g = r && r.games && r.games[0];
-            if (!g || g.status !== "live") return null;
-            // Sanity check the search's first hit really is this
-            // match: its home/away must appear in the entry's
-            // names (which may carry a league prefix, e.g.
-            // "Bundesliga Werder Bremen").
-            var gh = norm(g.home || ""), ga = norm(g.away || "");
-            var eh = norm(e.home), ea = norm(e.away);
-            var homeOk = !!gh && (eh.indexOf(gh) !== -1 || gh.indexOf(eh) !== -1);
-            var awayOk = !!ga && (ea.indexOf(ga) !== -1 || ga.indexOf(ea) !== -1);
-            if (!homeOk || !awayOk) return null;
-            return Promise.race([
-              fetchJson(FB + "/stream-check?id=" + encodeURIComponent(e.id)).catch(function(){ return null; }),
-              new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
-            ]).then(function(fc){
-              if (fc && fc.available) { g.fbId = e.id; g.streamAvailable = true; return g; }
-              return null;
-            });
-          });
-        });
-        return Promise.all(fbChecks).then(function(fbFound){
-          var fbLive = fbFound.filter(function(g){ return !!g; });
-          fbLive.forEach(function(g){ if (g.fbId) seenIds[g.fbId] = true; });
-          var soonKept = (probeSoon || []).filter(function(g){ return !seenIds[g.tvappId] && g.startTs > now / 1000 - 1800; });
-          streams = liveFound.concat(fbLive).concat(directLive).concat(soonKept);
-          streams.sort(function(a, b){
-            var av = function(g){ return g.streamAvailable ? 0 : 1; };
-            if (av(a) !== av(b)) return av(a) - av(b);
-            return (a.startTs || 0) - (b.startTs || 0);
-          });
-          streamProbed = true;
-          streamProbing = false;
-          // The TVApp catalog didn't answer and the list is
-          // still empty: retry in ~10s instead of a full minute,
-          // so a fresh load doesn't sit empty for a minute.
-          if (!tvUsable && !streams.length) streamProbeAt = Date.now() - 50000;
-          renderStreams();
-        });
-      });
-    }).catch(function(){
-      // Unexpected probe error: keep the previous list and retry
-      // soon; "No streams" would be a guess, not a fact.
-      streamProbing = false;
-      streamProbeAt = Date.now() - 50000;
-      renderStreams();
-    });
-  }
   function renderLists(){
     // Once both live legs have answered, the lists are live data,
     // not the cache — clear the flag first so the key and the hero
@@ -849,7 +626,6 @@
       $("topGames").innerHTML = "";
     }
     $("emptyState").style.display = (nplLoaded && topLoaded && !npl.length && !top.length) ? "" : "none";
-    renderStreams();
     var d = new Date(fetchedAt);
     $("updated").textContent = "Updated " + d.toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " NPT · refreshes every few seconds";
     // Remember the last good board (live data only, never the cache
@@ -1200,7 +976,7 @@
   function doAiAsk(q){
     q = String(q || "").trim();
     if (!q) return;
-    $("aiNote").textContent = "";
+    $("heroFilterNote").textContent = "";
     $("searchSec").style.display = "";
     $("searchSub").textContent = 'AI — "' + q + '"';
     $("searchGames").innerHTML = '<div class="empty" style="padding:18px">Thinking…</div>';
@@ -1219,7 +995,7 @@
       var r = out.result, p = out.parsed;
       if (r && r.detail) {
         var understood = (p && p.home && p.away) ? ("Found: " + p.home + " vs " + p.away) : ("Found: " + (r.detail.home || "") + " vs " + (r.detail.away || ""));
-        $("aiNote").textContent = understood;
+        $("heroFilterNote").textContent = understood;
         $("searchSec").style.display = "none";
         openDetail(r.detail.id);
         return;
@@ -1229,13 +1005,13 @@
         // One match only — open its 1xBet detail straight away instead
         // of making the person tap the card.
         var understood = (p && p.home && p.away) ? ("Found: " + p.home + " vs " + p.away) : ("Found: " + (games[0].home || "") + " vs " + (games[0].away || ""));
-        $("aiNote").textContent = understood;
+        $("heroFilterNote").textContent = understood;
         $("searchSec").style.display = "none";
         openDetail(games[0].id);
         return;
       }
       if (games.length) {
-        $("aiNote").textContent = "Matches from 1xBet:";
+        $("heroFilterNote").textContent = "Matches from 1xBet:";
         $("searchGames").innerHTML = games.map(gameHtml).join("");
         return;
       }
@@ -1254,26 +1030,43 @@
   });
   $("overlay").addEventListener("click", function(e){ if (e.target === $("overlay")) closeDetail(); });
   document.addEventListener("keydown", function(e){ if (e.key === "Escape") closeDetail(); });
-  $("findBtn").addEventListener("click", function(){ doSearch($("q").value); });
-  $("q").addEventListener("keydown", function(e){ if (e.key === "Enter") doSearch($("q").value); });
-  $("aiBtn").addEventListener("click", function(){ doAiAsk($("aiq").value); });
-  $("aiq").addEventListener("keydown", function(e){ if (e.key === "Enter") doAiAsk($("aiq").value); });
-  // Hero quick search: live as you type (debounced), Enter opens
-  // the first match. No Find press, no results page.
+  // The single search bar: local matches show AT ONCE on every
+  // keystroke (the dropdown filters from memory), the board filter
+  // follows on a short debounce, and the server search runs in
+  // the background for anything local missed. Enter opens the
+  // first dropdown row (from data in hand), else the first board
+  // hit, else a game ID, else plain words go to the AI parse,
+  // else a server search.
   var hqTimer = null, hqDropTimer = null;
   $("hq").addEventListener("input", function(){
     var v = $("hq").value;
     clearTimeout(hqTimer);
     hqTimer = setTimeout(function(){ heroQuery = norm(v); applyHeroFilter(); renderLists(); }, 200);
+    var q = v.trim();
+    if (q.length >= 2) heroDropLocal(q); else heroDropClose();
     clearTimeout(hqDropTimer);
-    hqDropTimer = setTimeout(function(){ heroDropSearch(v.trim()); }, 350);
+    hqDropTimer = setTimeout(function(){ heroDropSearch(q); }, 350);
   });
+  function looksLikeQuestion(q){
+    if (!q) return false;
+    if (/\b(who|what|when|which|is|are|playing|tonight|today|tomorrow)\b/i.test(q)) return true;
+    return q.split(" ").filter(function(w){ return w; }).length >= 3;
+  }
   $("hq").addEventListener("keydown", function(e){
     if (e.key === "Enter") {
       var firstRow = $("heroDrop").querySelector("[data-hd-id]");
-      if (firstRow) { heroDropClose(); openDetail(firstRow.getAttribute("data-hd-id")); return; }
+      if (firstRow) {
+        var rid = firstRow.getAttribute("data-hd-id");
+        heroDropClose();
+        openDetail(rid, heroDropRows[rid] || null);
+        return;
+      }
       var hits = npl.concat(top).filter(function(g){ return heroMatches(g, heroQuery); }).sort(heroSort);
-      if (hits.length) openDetail(hits[0].id);
+      if (hits.length) { openDetail(hits[0].id); return; }
+      var v = $("hq").value.trim();
+      if (/^\d{5,}$/.test(heroQuery)) openDetail(heroQuery);
+      else if (looksLikeQuestion(v)) doAiAsk(v);
+      else doSearch(v);
     } else if (e.key === "Escape") { heroDropClose(); }
   });
   $("hqClear").addEventListener("click", function(){ $("hq").value = ""; heroQuery = ""; heroDropClose(); applyHeroFilter(); renderLists(); $("hq").focus(); });
@@ -1289,27 +1082,13 @@
   document.addEventListener("click", function(e){
     if (!$("heroDrop").contains(e.target) && e.target !== $("hq")) heroDropClose();
   });
-  // Live Streams section: the button collapses/expands it, and the
-  // nav/footer "Live Streams" links jump to it (expanding it first).
-  $("streamsBtn").addEventListener("click", function(){
-    var sec = $("streamsSec");
-    var open = sec.style.display === "none";
-    sec.style.display = open ? "" : "none";
-    $("streamsBtn").classList.toggle("open", open);
-  });
-  document.querySelectorAll(".streams-anchor").forEach(function(a){
-    a.addEventListener("click", function(){
-      $("streamsSec").style.display = "";
-      $("streamsBtn").classList.add("open");
-    });
-  });
 
   loadCache();
   refreshLists();
-  probeStreams();
-  pollTimer = setInterval(function(){ refreshLists(); probeStreams(); }, POLL_MS);
+  fetchUpcoming();
+  pollTimer = setInterval(function(){ refreshLists(); }, POLL_MS);
   tickTimer = setInterval(tick, 1000);
-  document.addEventListener("visibilitychange", function(){ if (!document.hidden) { refreshLists(); probeStreams(); } });
+  document.addEventListener("visibilitychange", function(){ if (!document.hidden) { refreshLists(); } });
 })();
 </script>
 </body>

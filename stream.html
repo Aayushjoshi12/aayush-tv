@@ -17,6 +17,10 @@
   .status{margin-top:10px;font-size:14px;color:#9aa7b8}
   .status.err{color:#ff7a7a}
   .status.ok{color:#7be495}
+  .scorebar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;background:#12162a;border:1px solid #2a3040;border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:15px;font-weight:600}
+  .scorebar .sb-score{font-size:22px;font-weight:800}
+  .scorebar .sb-live{color:#ff5252}
+  .scorebar .sb-league{color:#9aa7b8;font-size:13px;font-weight:400}
   #altSrc button{background:#1d2735;color:#e8ecf1;border:1px solid #2b3a4d;border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer;margin-top:4px}
   a{color:#7db8ff}
 </style>
@@ -26,6 +30,7 @@
 <div class="wrap">
   <h1 id="title">Live Stream</h1>
   <p class="sub" id="sub">Loading…</p>
+  <div id="scoreBar" class="scorebar" style="display:none"></div>
   <video id="v" controls autoplay muted playsinline></video>
   <p class="status" id="status">Starting…</p>
   <p class="sub" id="altSrc"></p>
@@ -74,6 +79,55 @@
   const subEl = document.getElementById('sub');
   const altEl = document.getElementById('altSrc');
   if (name) { titleEl.textContent = name; }
+  // Live scoreboard above the player: the match's score + clock
+  // from the scores feed, looked up by team names (VM search
+  // first, Vercel as fallback) and refreshed every 15s. Shown
+  // only while the match is actually live — never a guessed
+  // score, and hidden for upcoming matches.
+  const SCORE_VM = 'https://mret.balenshah.tech/onexbet-api/search';
+  const SCORE_VERCEL = 'https://aayush-tv-minter.vercel.app/api/onexbet?mode=search&q=';
+  const scoreBar = document.getElementById('scoreBar');
+  function normStr(s){ return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function teamNamesMatch(a, b){
+    var aw = normStr(a).split(' ').filter(function(w){ return w.length > 2; });
+    var bw = normStr(b).split(' ').filter(function(w){ return w.length > 2; });
+    if (!aw.length || !bw.length) return false;
+    function sideMatch(short, long){ return short.every(function(w){ return long.some(function(v){ return v.indexOf(w) !== -1 || w.indexOf(v) !== -1; }); }); }
+    return sideMatch(aw, bw) || sideMatch(bw, aw);
+  }
+  function escHtml(s){ return String(s == null ? '' : s).replace(/[&<>\"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function mmss(s){ s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function scoreClock(g){
+    if (g.clock) return g.clock;
+    if (typeof g.timerSec === 'number' && g.timerSec > 0) return mmss(g.timerSec);
+    if (g.currentPeriodName) return g.currentPeriodName;
+    if (g.period) return g.period;
+    return 'Live';
+  }
+  function fetchScoreJson(url, ms){
+    // A hung scores feed must never stall the bar (or its Vercel
+    // fallback): give up after a few seconds and move on.
+    return Promise.race([
+      fetch(url).then(function(r){ return r.ok ? r.json() : null; }),
+      new Promise(function(res){ setTimeout(function(){ res(null); }, ms); })
+    ]).catch(function(){ return null; });
+  }
+  function refreshScore(){
+    if (!name) return;
+    var m = name.split(/\s+vs\.?\s+/i);
+    if (m.length !== 2) return;
+    var q = encodeURIComponent(name);
+    fetchScoreJson(SCORE_VM + '?q=' + q, 8000)
+      .then(function(j){ return (j && !j.error) ? j : fetchScoreJson(SCORE_VERCEL + q, 8000); })
+      .then(function(j){
+        var g = j && j.games && j.games[0];
+        if (!g || g.status !== 'live' || !teamNamesMatch(m[0], g.home) || !teamNamesMatch(m[1], g.away)) { scoreBar.style.display = 'none'; return; }
+        var hs = g.homeScore == null ? '–' : g.homeScore, as = g.awayScore == null ? '–' : g.awayScore;
+        scoreBar.innerHTML = '<span class="sb-live">● LIVE</span><span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span><span>' + escHtml(scoreClock(g)) + '</span>' + (g.league ? '<span class="sb-league">' + escHtml(g.league) + '</span>' : '');
+        scoreBar.style.display = '';
+      }).catch(function(){});
+  }
+  if (name) { refreshScore(); setInterval(refreshScore, 15000); }
   function setStatus(msg, cls){ statusEl.textContent = msg; statusEl.className = 'status' + (cls ? ' ' + cls : ''); }
   // One-tap source switch: when the 1080p TVApp stream buffers, offer the
   // lighter 720p Footybite stream of the same match (and vice versa for
