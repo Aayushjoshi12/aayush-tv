@@ -151,7 +151,6 @@
       <a href="biggboss.html">🏠 Bigg Boss</a>
       <a href="india.html">🇮🇳 India's Got Latent</a>
       <a href="scoreboard.html" class="active">🏏 Live Sports</a>
-      <a href="#streamsSec" class="streams-anchor">📺 Live Streams</a>
     </nav>
   </div>
 </header>
@@ -186,13 +185,6 @@
   </div>
   <p class="ai-note" id="aiNote"></p>
 
-  <section id="streamsSec" class="streams-panel">
-    <h3>📺 Live Streams <span class="count" id="streamsCount"></span></h3>
-    <div class="sub">Matches with a stream — live now, or opening soon. Tap Watch to play in a new tab. The list updates itself every minute.</div>
-    <div class="none" id="streamsNone">Checking for streams…</div>
-    <div class="games" id="streamsGames"></div>
-  </section>
-
   <p class="err" id="err"></p>
 
   <section id="searchSec" style="display:none">
@@ -213,6 +205,13 @@
     <div class="games" id="topGames"></div>
   </section>
 
+  <section id="streamsSec" class="streams-panel">
+    <h3>📺 Live Streams <span class="count" id="streamsCount"></span></h3>
+    <div class="sub">Matches with a stream — live now, or opening soon. Tap Watch to play in a new tab. The list updates itself every minute.</div>
+    <div class="none" id="streamsNone">Checking for streams…</div>
+    <div class="games" id="streamsGames"></div>
+  </section>
+
   <div class="empty" id="emptyState" style="display:none">
     <b>No live matches right now.</b><br>Check back soon — the board refreshes itself every few seconds.
   </div>
@@ -227,7 +226,7 @@
 <footer>
   <div class="foot-inner">
     <div><b>▶ Aayush TV</b> — free live TV, sports &amp; movies.</div>
-    <nav><a href="channels.html">Channels</a><a href="movies.html">Movies</a><a href="entertainment.html">TV Serials</a><a href="biggboss.html">Bigg Boss</a><a href="india.html">India's Got Latent</a><a href="scoreboard.html">Live Sports</a><a href="#streamsSec" class="streams-anchor">Live Streams</a></nav>
+    <nav><a href="channels.html">Channels</a><a href="movies.html">Movies</a><a href="entertainment.html">TV Serials</a><a href="biggboss.html">Bigg Boss</a><a href="india.html">India's Got Latent</a><a href="scoreboard.html">Live Sports</a></nav>
     <div>© 2026 Aayush TV</div>
   </div>
 </footer>
@@ -1062,17 +1061,40 @@
   }
   function openDetail(id, prefill){
     detailId = id;
-    // Look up the same fixture on the TVApp minter FIRST (it needs only
-    // the team names, which the list copy already has) so the stream
-    // check can run as soon as the panel opens. The lookup gives up
-    // after 3s so a slow minter never blocks the panel.
     // prefill is a game object already in hand (e.g. a row tapped in
-    // the hero search dropdown): it is the fallback detail when the
-    // search fetch fails, so the panel opens from data already held
-    // instead of silently doing nothing — an upcoming game is not on
-    // the live board, so without a prefill there is no list copy
-    // and a flaky feed meant the tap did nothing at all.
+    // the hero search dropdown), and the list copy is the same
+    // fixture from the live board: either one already has the teams,
+    // the score and the clock.
     var listCopy = (npl.concat(top)).filter(function(g){ return String(g.id) === String(id); })[0] || prefill || null;
+    // OPEN AT ONCE: render from what is already in hand on this very
+    // tick. The panel used to wait for the feed/minter lookups to
+    // race (up to 3s) before showing anything, so a tap looked dead
+    // for a few seconds. Those lookups now run in the background
+    // and upgrade the panel (venue, stats, Watch button) when they
+    // land; the score and clock are already right from the copy.
+    var shown = false;
+    if (listCopy) {
+      fetchedAt = fetchedAt || Date.now();
+      showDetail(listCopy);
+      shown = true;
+    } else {
+      // No data in hand yet (opened by id only): open the overlay
+      // at once with a loading state so the tap still answers
+      // instantly, then fill it in below.
+      detailData = null;
+      $("detail").innerHTML = '<div class="d-league"><span>Loading match…</span><button class="close" id="dClose" type="button">✕</button></div><div class="d-teams"><span class="g-team">Loading match…</span></div>';
+      $("overlay").classList.add("open");
+      $("dClose").addEventListener("click", closeDetail);
+    }
+    if (detailTimer) clearInterval(detailTimer);
+    detailTimer = setInterval(function(){
+      if (detailId !== id) return;
+      searchFetch(id).then(function(r2){
+        if (detailId !== id) return;
+        var d2 = (r2 && r2.detail) || null;
+        if (d2) { if (detailData && detailData.tvappId) d2.tvappId = detailData.tvappId; if (detailData && detailData.fbId) d2.fbId = detailData.fbId; if (detailData && detailData.streamAvailable) d2.streamAvailable = true; detailData = d2; syncClock(d2, "detail"); $("detail").innerHTML = detailHtml(d2); $("dClose").addEventListener("click", closeDetail); tick(); }
+      }).catch(function(){});
+    }, DETAIL_MS);
     var findP = listCopy
       ? fetchJson(TVAPP + "/find?home=" + encodeURIComponent(listCopy.home || "") + "&away=" + encodeURIComponent(listCopy.away || "")).catch(function(){ return null; })
       : Promise.resolve(null);
@@ -1084,10 +1106,9 @@
     var findTimeout = new Promise(function(res){ setTimeout(function(){ res(null); }, 3000); });
     // The search fetch has NO timeout of its own here (fetchJson
     // defaults to 20s), and the mirror hangs Vercel's requests —
-    // so a tap waited up to 20s with nothing on screen, looking
-    // exactly like a dead button. Race it at 3s: the panel opens
-    // from the list copy at once, and the 15s refresh fills in
-    // venue/stats when the feed recovers.
+    // so race it at 3s. The panel is already open by then (see
+    // above); the 15s refresh fills in venue/stats when the feed
+    // recovers.
     var searchP = searchFetch(id).catch(function(){ return null; });
     var searchTimeout = new Promise(function(res){ setTimeout(function(){ res(null); }, 3000); });
     Promise.all([
@@ -1098,26 +1119,41 @@
       if (detailId !== id) return; // a newer tap won
       var r = res[0], f = res[1], fb = res[2];
       var d = (r && r.detail) || null;
-      if (!d) {
-        // Fall back to the list copy (upcoming games are not in
-        // the live list, so the search may return no detail).
-        // The search fetch failing must not kill the panel either:
-        // the list copy already has the score and the clock, and
-        // the 15s refresh fills in venue/stats when the feed
-        // recovers — a tap that silently does nothing is a bug.
-        d = listCopy || null;
+      if (d) {
+        // Fresh detail: keep the stream ids found so far.
+        if (detailData && detailData.tvappId) d.tvappId = detailData.tvappId;
+        if (detailData && detailData.fbId) d.fbId = detailData.fbId;
+        if (detailData && detailData.streamAvailable) d.streamAvailable = true;
+        if (f && f.id) d.tvappId = f.id;
+        if (fb && fb.id) d.fbId = fb.id;
+        detailData = d;
+        syncClock(d, "detail");
+        $("detail").innerHTML = detailHtml(d);
+        $("dClose").addEventListener("click", closeDetail);
+        tick();
+      } else if ((f && f.id) || (fb && fb.id)) {
+        // No fresh detail, but a minter found the stream: attach
+        // the ids to the shown copy and re-render so the Watch
+        // check can run.
+        if (detailData) {
+          if (f && f.id) detailData.tvappId = f.id;
+          if (fb && fb.id) detailData.fbId = fb.id;
+          $("detail").innerHTML = detailHtml(detailData);
+          $("dClose").addEventListener("click", closeDetail);
+        }
+      } else if (!shown) {
+        // Nothing in hand and the feed did not answer: close the
+        // loading panel instead of leaving it spinning.
+        closeDetail();
+        return;
       }
-      if (!d) { closeDetail(); return; }
-      if (f && f.id) d.tvappId = f.id;
-      if (fb && fb.id) d.fbId = fb.id;
-      fetchedAt = fetchedAt || Date.now();
-      showDetail(d);
-      checkStream(id, d);
-      checkFootybite(id, d);
+      if (!detailData) return;
+      checkStream(id, detailData);
+      checkFootybite(id, detailData);
       // If the lookup had nothing to work with yet (opened via search),
       // try once more with the detail's own team names.
-      if (!d.tvappId) {
-        fetchJson(TVAPP + "/find?home=" + encodeURIComponent(d.home || "") + "&away=" + encodeURIComponent(d.away || "")).then(function(f2){
+      if (!detailData.tvappId) {
+        fetchJson(TVAPP + "/find?home=" + encodeURIComponent(detailData.home || "") + "&away=" + encodeURIComponent(detailData.away || "")).then(function(f2){
           if (detailId !== id || !f2 || !f2.id || !detailData) return;
           detailData.tvappId = f2.id;
           $("detail").innerHTML = detailHtml(detailData);
@@ -1125,8 +1161,8 @@
           checkStream(id, detailData);
         }).catch(function(){});
       }
-      if (!d.fbId) {
-        fetchJson(FB + "/find?home=" + encodeURIComponent(d.home || "") + "&away=" + encodeURIComponent(d.away || "")).then(function(f3){
+      if (!detailData.fbId) {
+        fetchJson(FB + "/find?home=" + encodeURIComponent(detailData.home || "") + "&away=" + encodeURIComponent(detailData.away || "")).then(function(f3){
           if (detailId !== id || !f3 || !f3.id || !detailData) return;
           detailData.fbId = f3.id;
           $("detail").innerHTML = detailHtml(detailData);
@@ -1134,16 +1170,7 @@
           checkFootybite(id, detailData);
         }).catch(function(){});
       }
-      if (detailTimer) clearInterval(detailTimer);
-      detailTimer = setInterval(function(){
-        if (detailId !== id) return;
-        searchFetch(id).then(function(r2){
-          if (detailId !== id) return;
-          var d2 = (r2 && r2.detail) || null;
-          if (d2) { if (detailData && detailData.tvappId) d2.tvappId = detailData.tvappId; if (detailData && detailData.fbId) d2.fbId = detailData.fbId; if (detailData && detailData.streamAvailable) d2.streamAvailable = true; detailData = d2; syncClock(d2, "detail"); $("detail").innerHTML = detailHtml(d2); $("dClose").addEventListener("click", closeDetail); tick(); }
-        }).catch(function(){});
-      }, DETAIL_MS);
-    }).catch(function(){ closeDetail(); });
+    }).catch(function(){ if (!shown) closeDetail(); });
   }
 
   function doSearch(q){
