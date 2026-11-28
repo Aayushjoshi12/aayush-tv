@@ -1096,6 +1096,23 @@
   loadCache();
   refreshLists();
   fetchUpcoming();
+  // Deep link: ?game=<id> (from the streams page's Live Scores)
+  // opens that match's detail panel once the board has loaded.
+  // The id is only a hint — openDetail renders at once from the
+  // board copy when the game is there, and falls back to a feed
+  // lookup ("Loading match…") when it is not.
+  var deepId = null;
+  try { deepId = new URLSearchParams(location.search).get("game"); } catch (e) {}
+  if (deepId && /^\d{5,}$/.test(deepId)) {
+    var deepTries = 0;
+    var deepTimer = setInterval(function(){
+      deepTries++;
+      if (topLoaded || deepTries > 20) {
+        clearInterval(deepTimer);
+        openDetail(deepId);
+      }
+    }, 500);
+  }
   pollTimer = setInterval(function(){ refreshLists(); }, POLL_MS);
   tickTimer = setInterval(tick, 1000);
   document.addEventListener("visibilitychange", function(){ if (!document.hidden) { refreshLists(); } });
