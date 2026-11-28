@@ -30,7 +30,17 @@
   .live-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #ff3b3b; margin-right: 6px; animation: pulse 1.4s infinite; vertical-align: 1px; }
   /* ---- hero quick search (top right): type a team and its live
      games jump to the top at once — no Find press, no results page. */
-  .hero-search { flex: 0 0 300px; display: flex; gap: 8px; align-items: center; }
+  .hero-search { flex: 0 0 300px; display: flex; gap: 8px; align-items: center; position: relative; }
+  /* Instant results under the hero search: the match appears right
+     under the box as you type — no Find press, no results section. */
+  .hero-drop { position: absolute; top: calc(100% + 8px); left: 0; right: 0; z-index: 40; background: #12162a; border: 1px solid #2a3040; border-radius: 14px; overflow: hidden; box-shadow: 0 12px 32px rgba(0,0,0,.5); }
+  .hero-drop .hd-row { display: block; width: 100%; text-align: left; padding: 11px 14px; background: none; border: none; border-bottom: 1px solid #232838; color: #e8eaf0; font-size: 14px; font-family: inherit; cursor: pointer; }
+  .hero-drop .hd-row:last-child { border-bottom: none; }
+  .hero-drop .hd-row:hover { background: #1c2338; }
+  .hero-drop .hd-row .hd-teams { font-weight: 700; display: block; }
+  .hero-drop .hd-row .hd-meta { color: #9aa1b2; font-size: 12px; display: block; margin-top: 2px; }
+  .hero-drop .hd-row .hd-meta b { color: #ff5252; }
+  .hero-drop .hd-none { padding: 12px 14px; color: #9aa1b2; font-size: 13px; text-align: center; }
   .hero-search input { flex: 1; min-width: 0; padding: 12px 16px; border-radius: 999px; border: 1px solid #2a3040; background: #12162a; color: #e8eaf0; font-size: 15px; font-family: inherit; outline: none; }
   .hero-search input:focus { border-color: #ff3b3b; }
   .hero-search button { display: none; background: #1c2338; color: #e8eaf0; border: none; border-radius: 50%; width: 34px; height: 34px; font-size: 14px; cursor: pointer; flex-shrink: 0; }
@@ -155,6 +165,7 @@
     <div class="hero-search">
       <input id="hq" type="text" placeholder="Search a team…" autocomplete="off">
       <button id="hqClear" type="button" title="Clear search">✕</button>
+      <div class="hero-drop" id="heroDrop" style="display:none"></div>
     </div>
   </div>
   <p class="hero-filter-note" id="heroFilterNote"></p>
@@ -303,8 +314,44 @@
     if (hits.length) {
       note.textContent = hits.length + " match" + (hits.length === 1 ? "" : "es") + ' for "' + q + '" — showing ' + (hits.length === 1 ? "it" : "them") + ' first. Press Enter to open the first one.';
     } else {
-      note.textContent = 'No live match for "' + q + '" — use Find below for fixtures and game IDs.';
+      note.textContent = 'No live match for "' + q + '" right now.';
     }
+  }
+  // Instant results under the hero search: as you type, the 1xBet
+  // feed is searched (live AND upcoming — the board filter above
+  // only sees live games, so "barca" found nothing the night before
+  // the match). The best matches appear right under the search box,
+  // no Find press, no results section. Tap a row to open its detail.
+  var heroDropToken = 0;
+  function heroDropClose(){ $("heroDrop").style.display = "none"; $("heroDrop").innerHTML = ""; }
+  function heroDropRow(g){
+    var meta;
+    if (g.status === "live") meta = '<b>LIVE</b>' + (g.clock ? " · " + esc(g.clock) : "") + (g.homeScore != null ? " · " + esc(g.homeScore) + "–" + esc(g.awayScore) : "");
+    else if (g.status === "FT") meta = "Full-time" + (g.homeScore != null ? " · " + esc(g.homeScore) + "–" + esc(g.awayScore) : "");
+    else meta = esc(kickoff(g.startTs) || "Upcoming");
+    return '<button class="hd-row" type="button" data-hd-id="' + esc(g.id) + '"><span class="hd-teams">' + esc(g.home) + " vs " + esc(g.away) + '</span><span class="hd-meta">' + esc(g.league || "") + " · " + meta + "</span></button>";
+  }
+  function heroDropSearch(q){
+    var token = ++heroDropToken;
+    var drop = $("heroDrop");
+    if (!q || q.length < 2) { heroDropClose(); return; }
+    fetchJson(API + "?mode=search&q=" + encodeURIComponent(q)).then(function(r){
+      if (token !== heroDropToken) return; // a newer keystroke won
+      if (!r) { heroDropClose(); return; }
+      var rows = [];
+      if (r.detail) rows.push(r.detail);
+      (r.games || []).forEach(function(g){
+        if (!rows.some(function(x){ return String(x.id) === String(g.id); })) rows.push(g);
+      });
+      rows = rows.slice(0, 6);
+      if (!rows.length) {
+        drop.innerHTML = '<div class="hd-none">No match for "' + esc(q) + '" — try a team, league or game ID.</div>';
+        drop.style.display = "";
+        return;
+      }
+      drop.innerHTML = rows.map(heroDropRow).join("");
+      drop.style.display = "";
+    }).catch(function(){ if (token === heroDropToken) heroDropClose(); });
   }
   var $ = function(id){ return document.getElementById(id); };
 
@@ -1135,19 +1182,32 @@
   $("aiq").addEventListener("keydown", function(e){ if (e.key === "Enter") doAiAsk($("aiq").value); });
   // Hero quick search: live as you type (debounced), Enter opens
   // the first match. No Find press, no results page.
-  var hqTimer = null;
+  var hqTimer = null, hqDropTimer = null;
   $("hq").addEventListener("input", function(){
     var v = $("hq").value;
     clearTimeout(hqTimer);
     hqTimer = setTimeout(function(){ heroQuery = norm(v); applyHeroFilter(); renderLists(); }, 200);
+    clearTimeout(hqDropTimer);
+    hqDropTimer = setTimeout(function(){ heroDropSearch(v.trim()); }, 350);
   });
   $("hq").addEventListener("keydown", function(e){
     if (e.key === "Enter") {
+      var firstRow = $("heroDrop").querySelector("[data-hd-id]");
+      if (firstRow) { heroDropClose(); openDetail(firstRow.getAttribute("data-hd-id")); return; }
       var hits = npl.concat(top).filter(function(g){ return heroMatches(g, heroQuery); }).sort(heroSort);
       if (hits.length) openDetail(hits[0].id);
-    }
+    } else if (e.key === "Escape") { heroDropClose(); }
   });
-  $("hqClear").addEventListener("click", function(){ $("hq").value = ""; heroQuery = ""; applyHeroFilter(); renderLists(); $("hq").focus(); });
+  $("hqClear").addEventListener("click", function(){ $("hq").value = ""; heroQuery = ""; heroDropClose(); applyHeroFilter(); renderLists(); $("hq").focus(); });
+  $("heroDrop").addEventListener("click", function(e){
+    var row = e.target.closest ? e.target.closest("[data-hd-id]") : null;
+    if (!row) return;
+    heroDropClose();
+    openDetail(row.getAttribute("data-hd-id"));
+  });
+  document.addEventListener("click", function(e){
+    if (!$("heroDrop").contains(e.target) && e.target !== $("hq")) heroDropClose();
+  });
   // Live Streams section: the button collapses/expands it, and the
   // nav/footer "Live Streams" links jump to it (expanding it first).
   $("streamsBtn").addEventListener("click", function(){
