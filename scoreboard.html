@@ -236,6 +236,22 @@
 (function(){
   "use strict";
   var API = "https://aayush-tv-minter.vercel.app/api/onexbet";
+  var VM_SEARCH = "https://mret.balenshah.tech/onexbet-api/search";
+  // The search runs on the VM first: Vercel's egress IPs are
+  // intermittently blocked by the 1xBet mirror (the search hung
+  // past 60s on 28 Nov 2026), while the VM's static IP answers
+  // in ~1s. Same response shape as the Vercel ?mode=search.
+  // Falls back to Vercel when the VM errors or returns an error
+  // body — a genuinely empty answer (no match) does NOT fall
+  // back, so a "no match" never waits on the slow Vercel call.
+  function searchFetch(q){
+    return fetchJson(VM_SEARCH + "?q=" + encodeURIComponent(q)).then(function(r){
+      if (r && !r.error) return r;
+      return fetchJson(API + "?mode=search&q=" + encodeURIComponent(q));
+    }).catch(function(){
+      return fetchJson(API + "?mode=search&q=" + encodeURIComponent(q));
+    });
+  }
   var TVAPP = "https://mret.balenshah.tech/tvapp-api";
   var FB = "https://mret.balenshah.tech/footybite-api";
   var POLL_MS = 5000, DETAIL_MS = 15000;
@@ -365,7 +381,7 @@
         drop.innerHTML = '<div class="hd-none">Still searching — the scores feed is slow right now…</div>';
       }
     }, 8000);
-    fetchJson(API + "?mode=search&q=" + encodeURIComponent(q)).then(function(r){
+    searchFetch(q).then(function(r){
       clearTimeout(slowTimer);
       if (token !== heroDropToken) return; // a newer keystroke won
       if (!r) { drop.innerHTML = '<div class="hd-none">Search did not answer — try Find below.</div>'; return; }
@@ -734,7 +750,7 @@
         });
         var fbChecks = fbExtra.map(function(e){
           return Promise.race([
-            fetchJson(API + "?mode=search&q=" + encodeURIComponent(e.home + " vs " + e.away)).catch(function(){ return null; }),
+            searchFetch(e.home + " vs " + e.away).catch(function(){ return null; }),
             new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
           ]).then(function(r){
             var g = r && r.games && r.games[0];
@@ -1072,7 +1088,7 @@
     // exactly like a dead button. Race it at 3s: the panel opens
     // from the list copy at once, and the 15s refresh fills in
     // venue/stats when the feed recovers.
-    var searchP = fetchJson(API + "?mode=search&q=" + encodeURIComponent(id)).catch(function(){ return null; });
+    var searchP = searchFetch(id).catch(function(){ return null; });
     var searchTimeout = new Promise(function(res){ setTimeout(function(){ res(null); }, 3000); });
     Promise.all([
       Promise.race([searchP, searchTimeout]),
@@ -1121,7 +1137,7 @@
       if (detailTimer) clearInterval(detailTimer);
       detailTimer = setInterval(function(){
         if (detailId !== id) return;
-        fetchJson(API + "?mode=search&q=" + encodeURIComponent(id)).then(function(r2){
+        searchFetch(id).then(function(r2){
           if (detailId !== id) return;
           var d2 = (r2 && r2.detail) || null;
           if (d2) { if (detailData && detailData.tvappId) d2.tvappId = detailData.tvappId; if (detailData && detailData.fbId) d2.fbId = detailData.fbId; if (detailData && detailData.streamAvailable) d2.streamAvailable = true; detailData = d2; syncClock(d2, "detail"); $("detail").innerHTML = detailHtml(d2); $("dClose").addEventListener("click", closeDetail); tick(); }
@@ -1136,7 +1152,7 @@
     $("searchSec").style.display = "";
     $("searchGames").innerHTML = '<div class="empty" style="padding:18px">Searching…</div>';
     $("searchSub").textContent = 'Results for "' + q + '"';
-    fetchJson(API + "?mode=search&q=" + encodeURIComponent(q)).then(function(r){
+    searchFetch(q).then(function(r){
       if (r && r.detail) {
         $("searchSec").style.display = "none";
         openDetail(r.detail.id);
@@ -1169,7 +1185,7 @@
     fetchJson(TVAPP + "/ai-parse?q=" + encodeURIComponent(q)).then(function(p){
       var home = (p && p.home) || "", away = (p && p.away) || "";
       var query = (home + " " + away).trim() || q;
-      return fetchJson(API + "?mode=search&q=" + encodeURIComponent(query)).then(function(r){
+      return searchFetch(query).then(function(r){
         return { parsed: p, result: r };
       });
     }).then(function(out){
