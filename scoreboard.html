@@ -323,6 +323,10 @@
   // the match). The best matches appear right under the search box,
   // no Find press, no results section. Tap a row to open its detail.
   var heroDropToken = 0;
+  var heroDropCache = {}; // query -> { rows, at } — retyping the same
+  // team within a minute reuses the last answer instead of asking
+  // the (flaky) scores feed again.
+  var heroDropRows = {}; // game id -> game object, for tap-to-open
   function heroDropClose(){ $("heroDrop").style.display = "none"; $("heroDrop").innerHTML = ""; }
   function heroDropRow(g){
     var meta;
@@ -331,27 +335,52 @@
     else meta = esc(kickoff(g.startTs) || "Upcoming");
     return '<button class="hd-row" type="button" data-hd-id="' + esc(g.id) + '"><span class="hd-teams">' + esc(g.home) + " vs " + esc(g.away) + '</span><span class="hd-meta">' + esc(g.league || "") + " · " + meta + "</span></button>";
   }
+  function heroDropRender(drop, q, rows){
+    heroDropRows = {};
+    rows.forEach(function(g){ heroDropRows[String(g.id)] = g; });
+    if (!rows.length) {
+      drop.innerHTML = '<div class="hd-none">No match for "' + esc(q) + '" — try a team, league or game ID.</div>';
+    } else {
+      drop.innerHTML = rows.map(heroDropRow).join("");
+    }
+    drop.style.display = "";
+  }
   function heroDropSearch(q){
     var token = ++heroDropToken;
     var drop = $("heroDrop");
     if (!q || q.length < 2) { heroDropClose(); return; }
+    // Repeat of a recent search: answer at once from the cache —
+    // the feed is slow and flakes out, so re-asking it for the
+    // same team is what made the dropdown appear only sometimes.
+    var key = norm(q);
+    var cached = heroDropCache[key];
+    if (cached && Date.now() - cached.at < 60000) { heroDropRender(drop, q, cached.rows); return; }
+    // Show that the search is running — before this, a slow feed
+    // just left the box empty, which looked exactly like a broken
+    // search. The feed can take 10s+ when its mirror is degraded.
+    drop.innerHTML = '<div class="hd-none">Searching…</div>';
+    drop.style.display = "";
+    var slowTimer = setTimeout(function(){
+      if (token === heroDropToken && drop.querySelector(".hd-none")) {
+        drop.innerHTML = '<div class="hd-none">Still searching — the scores feed is slow right now…</div>';
+      }
+    }, 8000);
     fetchJson(API + "?mode=search&q=" + encodeURIComponent(q)).then(function(r){
+      clearTimeout(slowTimer);
       if (token !== heroDropToken) return; // a newer keystroke won
-      if (!r) { heroDropClose(); return; }
+      if (!r) { drop.innerHTML = '<div class="hd-none">Search did not answer — try Find below.</div>'; return; }
       var rows = [];
       if (r.detail) rows.push(r.detail);
       (r.games || []).forEach(function(g){
         if (!rows.some(function(x){ return String(x.id) === String(g.id); })) rows.push(g);
       });
       rows = rows.slice(0, 6);
-      if (!rows.length) {
-        drop.innerHTML = '<div class="hd-none">No match for "' + esc(q) + '" — try a team, league or game ID.</div>';
-        drop.style.display = "";
-        return;
-      }
-      drop.innerHTML = rows.map(heroDropRow).join("");
-      drop.style.display = "";
-    }).catch(function(){ if (token === heroDropToken) heroDropClose(); });
+      heroDropCache[key] = { rows: rows, at: Date.now() };
+      heroDropRender(drop, q, rows);
+    }).catch(function(){
+      clearTimeout(slowTimer);
+      if (token === heroDropToken) drop.innerHTML = '<div class="hd-none">Search failed — check your connection and try Find below.</div>';
+    });
   }
   var $ = function(id){ return document.getElementById(id); };
 
@@ -1015,13 +1044,19 @@
       $("dClose").addEventListener("click", closeDetail);
     });
   }
-  function openDetail(id){
+  function openDetail(id, prefill){
     detailId = id;
     // Look up the same fixture on the TVApp minter FIRST (it needs only
     // the team names, which the list copy already has) so the stream
     // check can run as soon as the panel opens. The lookup gives up
     // after 3s so a slow minter never blocks the panel.
-    var listCopy = (npl.concat(top)).filter(function(g){ return String(g.id) === String(id); })[0] || null;
+    // prefill is a game object already in hand (e.g. a row tapped in
+    // the hero search dropdown): it is the fallback detail when the
+    // search fetch fails, so the panel opens from data already held
+    // instead of silently doing nothing — an upcoming game is not on
+    // the live board, so without a prefill there is no list copy
+    // and a flaky feed meant the tap did nothing at all.
+    var listCopy = (npl.concat(top)).filter(function(g){ return String(g.id) === String(id); })[0] || prefill || null;
     var findP = listCopy
       ? fetchJson(TVAPP + "/find?home=" + encodeURIComponent(listCopy.home || "") + "&away=" + encodeURIComponent(listCopy.away || "")).catch(function(){ return null; })
       : Promise.resolve(null);
@@ -1202,8 +1237,11 @@
   $("heroDrop").addEventListener("click", function(e){
     var row = e.target.closest ? e.target.closest("[data-hd-id]") : null;
     if (!row) return;
+    var rid = row.getAttribute("data-hd-id");
     heroDropClose();
-    openDetail(row.getAttribute("data-hd-id"));
+    // Hand the row's game to the panel: it opens at once from data
+    // already in hand, and the feed refresh fills in the rest.
+    openDetail(rid, heroDropRows[rid] || null);
   });
   document.addEventListener("click", function(e){
     if (!$("heroDrop").contains(e.target) && e.target !== $("hq")) heroDropClose();
