@@ -120,13 +120,6 @@
 
   <p class="err" id="err"></p>
 
-  <section id="scoresSec">
-    <h3>⚽ Live Scores <span class="count" id="scoresCount"></span></h3>
-    <div class="sub">Live matches from 1xBet — scores and clocks, updating every few seconds. Tap a match for details, stats and the stream.</div>
-    <div class="none" id="scoresNone">Checking for live scores…</div>
-    <div class="games" id="scoresGames"></div>
-  </section>
-
   <section id="streamsSec">
     <h3>📺 Live Streams <span class="count" id="streamsCount"></span></h3>
     <div class="sub">Matches with a stream — live now, or opening soon. Tap Watch to play in a new tab. The list updates itself every 2 minutes.</div>
@@ -317,46 +310,28 @@
     return sideMatch(aw, bw) || sideMatch(bw, aw);
   }
   var lastStreamsKey = "";
-  var lastScoresKey = "";
-  // The 1xBet live scoreboard on this page: every live match in
-  // the featured feed (the same data as the Live Sports Top
-  // Games), with its score and ticking clock. Tap a row to open
-  // that match's detail on the Live Sports page (?game=<id>).
-  // The change guard skips the rebuild when nothing shown
-  // changed — the 1s tick updates the clocks in place, so the
-  // clock seconds are deliberately not part of the key.
-  function renderScores(){
-    var live = top.filter(function(g){ return g.status === "live"; });
-    var skey = JSON.stringify(live.map(function(g){ return [g.id, g.homeScore, g.awayScore, g.status, g.period, g.currentPeriodName]; }));
-    if (skey === lastScoresKey) return;
-    lastScoresKey = skey;
-    var count = $("scoresCount"), games = $("scoresGames"), none = $("scoresNone");
-    if (live.length) {
-      count.textContent = live.length;
-      games.innerHTML = live.map(function(g){
-        return '<div class="game" data-game-id="' + esc(g.id) + '">' +
-          '<div class="g-league"><span>' + esc(g.league || "") + '</span>' + badge(g) + '</div>' +
-          '<div class="g-main"><span class="g-team">' + esc(g.home) + '</span>' + scoreHtml(g) + '<span class="g-team away">' + esc(g.away) + '</span></div>' +
-          clockHtml(g) +
-        '</div>';
-      }).join("");
-      none.style.display = "none";
-    } else {
-      count.textContent = "";
-      games.innerHTML = "";
-      none.style.display = "";
-      none.textContent = "No live matches right now — check back soon.";
-    }
-  }
   function renderStreams(){
     // Re-attach each streamed game to the fresh top-games copy
     // (same id) so its score and clock stay current between probes.
+    // Catalog-only live cards ("tv-<id>") never match the feed by
+    // id, so their score stayed blank ("vs") even when the feed
+    // had the match — match those by team names instead, so a live
+    // stream card shows the live score and ticking clock like the
+    // rest. The team-name match can map two cards to the same feed
+    // game, so the mapped list is deduped by id (keep first).
     var cards = streams.map(function(g){
       var cur = null;
       top.forEach(function(x){ if (String(x.id) === String(g.id)) cur = x; });
+      if (!cur && g.status === "live" && String(g.id).indexOf("tv-") === 0) {
+        top.forEach(function(x){
+          if (x.status === "live" && teamNamesMatch(g.home, x.home) && teamNamesMatch(g.away, x.away)) cur = x;
+        });
+      }
       if (cur) { cur.tvappId = g.tvappId; cur.fbId = g.fbId; cur.streamAvailable = g.streamAvailable; return cur; }
       return g;
     });
+    var seenCardIds = {};
+    cards = cards.filter(function(g){ var k = String(g.id); if (seenCardIds[k]) return false; seenCardIds[k] = true; return true; });
     // The probe re-renders this list every 2 minutes — rebuilding
     // 49 cards' innerHTML while the user scrolls is what made
     // the page stutter. Skip the rebuild when nothing shown
@@ -653,7 +628,6 @@
       top.forEach(function(g){ syncClock(g, "list"); });
       pruneClocks();
       renderStreams();
-      renderScores();
       var d = new Date(fetchedAt);
       $("updated").textContent = "Updated " + d.toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " NPT · refreshes every few seconds";
     });
@@ -677,15 +651,6 @@
   refreshFeed().then(function(){ probeStreams(); });
   setInterval(function(){ refreshFeed(); probeStreams(); }, FEED_MS);
   setInterval(tick, 1000);
-  // Tap a Live Scores row: open that match's detail on the Live
-  // Sports page (scoreboard.html?game=<id>), where the panel shows
-  // the stats and the Watch button when a stream exists.
-  $("scoresGames").addEventListener("click", function(e){
-    var row = e.target && e.target.closest ? e.target.closest(".game") : null;
-    if (!row) return;
-    var gid = row.getAttribute("data-game-id");
-    if (gid) location.href = "scoreboard.html?game=" + encodeURIComponent(gid);
-  });
   document.addEventListener("visibilitychange", function(){ if (!document.hidden) { refreshFeed(); probeStreams(); } });
 })();
 
