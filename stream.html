@@ -17,6 +17,7 @@
   .status{margin-top:10px;font-size:14px;color:#9aa7b8}
   .status.err{color:#ff7a7a}
   .status.ok{color:#7be495}
+  #altSrc button{background:#1d2735;color:#e8ecf1;border:1px solid #2b3a4d;border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer;margin-top:4px}
   a{color:#7db8ff}
 </style>
 <link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyklEQVR4nM2XSw6DMAxE7agLKrHjMNyjB+09OBFLunIEaaR8PHYyyxAxj8GxHF7WjTK6cosAcbrwcjJO3x9BgqN5DiQCeJo/IEJpl7UCjfl60TVFAkWdn30sgEBYgDT/AjREVw0g01AVIQIEcgo0ELBj2JsGvA+0gpg1oloI005Yk0Y6D0D1/h7FPSYANcYmAC3GUIAeY5G6CDXmRIoEtMbdACjjZgC0sYiXdRs5E84xFf9dlxzFUyRANCYFvgN4Q0Sv9BjKA7fr+Q+z6y+ezHZymQAAAABJRU5ErkJggg==">
@@ -27,6 +28,7 @@
   <p class="sub" id="sub">Loading…</p>
   <video id="v" controls autoplay muted playsinline></video>
   <p class="status" id="status">Starting…</p>
+  <p class="sub" id="altSrc"></p>
   <p class="sub"><a href="index.html">← Back to Aayush TV</a></p>
 </div>
 <script>
@@ -70,8 +72,31 @@
   const statusEl = document.getElementById('status');
   const titleEl = document.getElementById('title');
   const subEl = document.getElementById('sub');
+  const altEl = document.getElementById('altSrc');
   if (name) { titleEl.textContent = name; }
   function setStatus(msg, cls){ statusEl.textContent = msg; statusEl.className = 'status' + (cls ? ' ' + cls : ''); }
+  // One-tap source switch: when the 1080p TVApp stream buffers, offer the
+  // lighter 720p Footybite stream of the same match (and vice versa for
+  // quality). Looks the other minter up by team names, no session minted.
+  function offerAlt(kind){
+    if (!name) return;
+    var m = name.split(/\s+vs\.?\s+/i);
+    if (m.length !== 2) return;
+    var base = kind === 'fb' ? FB_API : TVAPP_API;
+    var param = kind === 'fb' ? 'footybite' : 'tvapp';
+    var label = kind === 'fb' ? 'Buffering? Switch to smoother stream (720p)' : 'Switch to full HD (1080p)';
+    fetch(base + '/find?home=' + encodeURIComponent(m[0]) + '&away=' + encodeURIComponent(m[1]))
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){
+        if (!j || !j.id) return;
+        var b = document.createElement('button');
+        b.textContent = label;
+        b.onclick = function(){
+          location.search = '?' + param + '=' + encodeURIComponent(j.id) + '&name=' + encodeURIComponent(name);
+        };
+        altEl.appendChild(b);
+      }).catch(function(){});
+  }
   function playUrl(url, opts){
     opts = opts || {};
     subEl.textContent = videoId ? ('Video: ' + videoId) : 'Direct stream';
@@ -81,7 +106,10 @@
     // sit at readyState 0 forever. Native playback is only the
     // fallback for Safari, which has real built-in HLS.
     if (window.Hls && Hls.isSupported()) {
-      var cfg = {maxBufferLength: 30};
+      // Live buffer: play ~5 segments (~25s) behind the live edge instead
+      // of 3, and hold up to 60s, so a slow segment download stalls the
+      // picture less often. The 1080p stream needs ~6 Mbps steady.
+      var cfg = {maxBufferLength: 60, maxMaxBufferLength: 600, liveSyncDurationCount: 5, manifestLoadingMaxRetry: 4, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 1000};
       if (opts.strip) cfg.fLoader = StripLoader;
       var hls = new Hls(cfg);
       hls.loadSource(url);
@@ -108,6 +136,7 @@
   // Falls back to the 1xBet link when the TVApp stream fails or is gone.
   function playTvapp(id){
     setStatus('Getting the stream link…');
+    offerAlt('fb');
     var api = TVAPP_API + '/stream?id=' + encodeURIComponent(id);
     fetch(api).then(function(r){
       if (r.ok) { playUrl(api, {strip: true, onFatal: videoId ? function(){ mint(videoId); } : null}); return; }
@@ -139,6 +168,7 @@
   // for this match.
   function playFootybite(id){
     setStatus('Getting the stream link…');
+    offerAlt('tvapp');
     var api = FB_API + '/stream?id=' + encodeURIComponent(id);
     fetch(api).then(function(r){
       if (r.ok) { playUrl(api, {onFatal: videoId ? function(){ mint(videoId); } : null}); return; }
