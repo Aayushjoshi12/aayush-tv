@@ -203,12 +203,17 @@
   // Falls back to Vercel when the VM errors or returns an error
   // body — a genuinely empty answer (no match) does NOT fall
   // back, so a "no match" never waits on the slow Vercel call.
+  // Fail fast: the 1xBet mirror hangs both the VM and Vercel when
+  // it degrades (29 Nov 2026: /search answered nothing in 25s+ on
+  // either leg), and the old 20s default made the bar spin ~40s
+  // before giving up. Race the VM at 4s (healthy mirror answers
+  // in ~1s), Vercel at 6s, then tell the user the feed is down.
   function searchFetch(q){
-    return fetchJson(VM_SEARCH + "?q=" + encodeURIComponent(q)).then(function(r){
+    return fetchJson(VM_SEARCH + "?q=" + encodeURIComponent(q), 4000).then(function(r){
       if (r && !r.error) return r;
-      return fetchJson(API + "?mode=search&q=" + encodeURIComponent(q));
+      return fetchJson(API + "?mode=search&q=" + encodeURIComponent(q), 6000);
     }).catch(function(){
-      return fetchJson(API + "?mode=search&q=" + encodeURIComponent(q));
+      return fetchJson(API + "?mode=search&q=" + encodeURIComponent(q), 6000);
     });
   }
   // Local search index for the single search bar: the live games
@@ -233,7 +238,7 @@
     try { localStorage.setItem("sb-upcoming", JSON.stringify({ at: Date.now(), games: upcomingIndex })); } catch (e) {}
   }
   function fetchUpcoming(){
-    fetchJson(VM_UPCOMING, 20000).then(function(r){
+    fetchJson(VM_UPCOMING, 8000).then(function(r){
       if (r && r.games && r.games.length) {
         upcomingIndex = r.games;
         saveUpcomingCache();
@@ -450,7 +455,7 @@
       }
     }).catch(function(){
       if (slowTimer) clearTimeout(slowTimer);
-      if (token === heroDropToken && !$("heroDrop").querySelector("[data-hd-id]")) $("heroDrop").innerHTML = '<div class="hd-none">Search failed — check your connection and try again.</div>';
+      if (token === heroDropToken && !$("heroDrop").querySelector("[data-hd-id]")) $("heroDrop").innerHTML = '<div class="hd-none">Scores feed is not answering right now — try again in a bit.</div>';
     });
   }
   var $ = function(id){ return document.getElementById(id); };
@@ -979,7 +984,7 @@
       $("searchGames").innerHTML = games.map(gameHtml).join("");
       document.getElementById("searchSec").scrollIntoView({ behavior: "smooth", block: "start" });
     }).catch(function(){
-      $("searchGames").innerHTML = '<div class="empty" style="padding:18px">Search failed — check your connection and try again.</div>';
+      $("searchGames").innerHTML = '<div class="empty" style="padding:18px">Scores feed is not answering right now — try again in a bit.</div>';
     });
   }
 
