@@ -264,7 +264,7 @@
     bulk = bulk || aggMatches;
     (list || []).forEach(function(g){
       if (!g || !g.home || !g.away) return;
-      var bulkEntry = bulk ? matchInCatalog(bulk, g) : null;
+      var bulkEntry = bulk ? matchInCatalogFast(bulk, g) : null;
       var ranked = canonicalSources(bulkEntry, g);
       if (ranked.length) g.sources = ranked;
     });
@@ -338,13 +338,22 @@
   // context-menu opens. Stale after 3 minutes; the player
   // re-fetches the aggregator anyway.
   var SRC_STORE_TTL_MS = 180000;
+  // Last payload written per match key (in memory): a re-render
+  // with the same sources must not rewrite storage — every
+  // render used to do ~860 synchronous storage writes.
+  var lastStoredPayload = {};
   function storeSources(g){
     try {
       if (!g || !g.home || !g.away || !g.sources || !g.sources.length) return;
+      var key = "aayush-srcs:" + norm(g.home) + "|" + norm(g.away);
+      var body = JSON.stringify({ sources: g.sources,
+        startTs: (typeof g.startTs === "number" && g.startTs > 0) ? g.startTs : null,
+        status: g.status || "" });
+      if (lastStoredPayload[key] === body) return; // unchanged — skip both writes
+      lastStoredPayload[key] = body;
       var payload = JSON.stringify({ ts: Date.now(), sources: g.sources,
         startTs: (typeof g.startTs === "number" && g.startTs > 0) ? g.startTs : null,
         status: g.status || "" });
-      var key = "aayush-srcs:" + norm(g.home) + "|" + norm(g.away);
       if (window.sessionStorage) { try { sessionStorage.setItem(key, payload); } catch (e) {} }
       if (window.localStorage) { try { localStorage.setItem(key, payload); } catch (e) {} }
     } catch (e) {}
@@ -517,6 +526,34 @@
       if (score >= 3 && (!best || score > best._score)) { m._score = score; best = m; }
     });
     return best;
+  }
+  // Bulk-list index: matching every card against the whole bulk
+  // list cost ~360ms per probe (430 cards x 493 entries). The
+  // common case is an exact team-name pair, so index the bulk
+  // list once per list and look the pair up directly; only the
+  // unmatched few fall back to the full word-score scan above.
+  var bulkIndexCache = { list: null, byKey: null };
+  function bulkIndex(list){
+    if (bulkIndexCache.list === list && bulkIndexCache.byKey) return bulkIndexCache.byKey;
+    var byKey = {};
+    (list || []).forEach(function(m){
+      var keys = [];
+      var t = norm((m.title || "") + " " + (m.home || "") + " " + (m.away || ""));
+      if (t) keys.push(t);
+      var hn = norm(m.home || ""), an = norm(m.away || "");
+      if (hn && an) { keys.push(hn + "|" + an); keys.push(an + "|" + hn); keys.push(hn + " vs " + an); }
+      keys.forEach(function(k){ byKey[k] = m; }); // last wins: the full scan also keeps the last both-names hit
+    });
+    bulkIndexCache = { list: list, byKey: byKey };
+    return byKey;
+  }
+  function matchInCatalogFast(list, g){
+    var hn = norm(g.home), an = norm(g.away);
+    if (!hn || !an) return null;
+    var idx = bulkIndex(list);
+    var hit = idx[hn + "|" + an] || idx[an + "|" + hn] || idx[hn + " vs " + an];
+    if (hit) return hit;
+    return matchInCatalog(list, g);
   }
   // Tolerant team-name match: every word (len > 2) of one side must
   // appear inside a word of the other side, either way round. This
@@ -817,6 +854,25 @@
   // fetch that times out or errors returns null (not []), the
   // probe keeps the previous list, and it retries soon instead
   // of waiting out the full 2 minutes.
+  // /stream-check results: a stream confirmed available stays
+  // available for one probe cycle (2 min) — re-minting a session
+  // for the same game every probe is what trips TVApp's 429 when
+  // a player tap lands mid-probe. Unavailable results are NOT
+  // cached: a match can go live between probes. The player still
+  // verifies for real when tapped.
+  var checkCache = {};
+  function streamCheck(url, kind, id){
+    var k = kind + ":" + id;
+    var c = checkCache[k];
+    if (c && c.ok && Date.now() - c.at < 120000) return Promise.resolve({ available: true });
+    return Promise.race([
+      fetchJson(url).catch(function(){ return null; }),
+      new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
+    ]).then(function(r){
+      if (r && r.available) checkCache[k] = { ok: true, at: Date.now() };
+      return r;
+    });
+  }
   function probeStreams(){
     var now = Date.now();
     if (streamProbing || now - streamProbeAt < 120000) return;
@@ -904,20 +960,32 @@
         var fm = matchInCatalog(fbArr, g);
         if (tm || fm) candidates.push({ g: g, tvId: tm ? tm.id : null, fbId: fm ? fm.id : null });
       });
-      var checks = candidates.map(function(c){
-        var tvP = c.tvId
-          ? Promise.race([fetchJson(TVAPP + "/stream-check?id=" + encodeURIComponent(c.tvId)).catch(function(){ return null; }), new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })])
-          : Promise.resolve(null);
-        return tvP.then(function(tc){
-          if (tc && tc.available) { c.g.tvappId = c.tvId; c.g.streamAvailable = true; return c.g; }
-          if (!c.fbId) return null;
-          return Promise.race([fetchJson(FB + "/stream-check?id=" + encodeURIComponent(c.fbId)).catch(function(){ return null; }), new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })]).then(function(fc){
-            if (fc && fc.available) { c.g.fbId = c.fbId; c.g.streamAvailable = true; return c.g; }
-            return null;
+      // Session probes, at most 3 at a time: a burst of parallel
+      // /stream-check calls is what trips TVApp's 429, and a 429
+      // on the player's own mint looks like "no stream".
+      var checkFns = candidates.map(function(c){
+        return function(){
+          var tvP = c.tvId ? streamCheck(TVAPP + "/stream-check?id=" + encodeURIComponent(c.tvId), "tv", c.tvId) : Promise.resolve(null);
+          return tvP.then(function(tc){
+            if (tc && tc.available) { c.g.tvappId = c.tvId; c.g.streamAvailable = true; return c.g; }
+            if (!c.fbId) return null;
+            return streamCheck(FB + "/stream-check?id=" + encodeURIComponent(c.fbId), "fb", c.fbId).then(function(fc){
+              if (fc && fc.available) { c.g.fbId = c.fbId; c.g.streamAvailable = true; return c.g; }
+              return null;
+            });
           });
-        });
+        };
       });
-      return Promise.all(checks).then(function(found){
+      function runBatched(fns, n){
+        var out = [], i = 0;
+        function next(){
+          if (i >= fns.length) return Promise.resolve(out);
+          var batch = fns.slice(i, i + n); i += n;
+          return Promise.all(batch.map(function(f){ return f(); })).then(function(rs){ out = out.concat(rs); return next(); });
+        }
+        return next();
+      }
+      return runBatched(checkFns, 3).then(function(found){
         var liveFound = found.filter(function(g){ return !!g; });
         var seenIds = {};
         liveFound.forEach(function(g){ if (g.tvappId) seenIds[g.tvappId] = true; if (g.fbId) seenIds[g.fbId] = true; });
@@ -1008,10 +1076,7 @@
             var homeOk = !!gh && (eh.indexOf(gh) !== -1 || gh.indexOf(eh) !== -1);
             var awayOk = !!ga && (ea.indexOf(ga) !== -1 || ga.indexOf(ea) !== -1);
             if (!homeOk || !awayOk) return null;
-            return Promise.race([
-              fetchJson(FB + "/stream-check?id=" + encodeURIComponent(e.id)).catch(function(){ return null; }),
-              new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
-            ]).then(function(fc){
+            return streamCheck(FB + "/stream-check?id=" + encodeURIComponent(e.id), "fb", e.id).then(function(fc){
               if (fc && fc.available) { g.fbId = e.id; g.streamAvailable = true; return g; }
               return null;
             });

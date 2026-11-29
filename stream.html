@@ -21,7 +21,7 @@
   .scorebar .sb-score{font-size:22px;font-weight:800}
   .scorebar .sb-live{color:#ff5252}
   .scorebar .sb-league{color:#9aa7b8;font-size:13px;font-weight:400}
-  #altSrc button{background:#1d2735;color:#e8ecf1;border:1px solid #2b3a4d;border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer;margin-top:4px}
+  #altSrc button, #iframeHelp button{background:#1d2735;color:#e8ecf1;border:1px solid #2b3a4d;border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer;margin-top:4px}
   a{color:#7db8ff}
 </style>
 <link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyklEQVR4nM2XSw6DMAxE7agLKrHjMNyjB+09OBFLunIEaaR8PHYyyxAxj8GxHF7WjTK6cosAcbrwcjJO3x9BgqN5DiQCeJo/IEJpl7UCjfl60TVFAkWdn30sgEBYgDT/AjREVw0g01AVIQIEcgo0ELBj2JsGvA+0gpg1oloI005Yk0Y6D0D1/h7FPSYANcYmAC3GUIAeY5G6CDXmRIoEtMbdACjjZgC0sYiXdRs5E84xFf9dlxzFUyRANCYFvgN4Q0Sv9BjKA7fr+Q+z6y+ezHZymQAAAABJRU5ErkJggg==">
@@ -34,6 +34,7 @@
   <video id="v" controls autoplay muted playsinline></video>
   <p class="status" id="status">Finding the best stream…</p>
   <p class="sub" id="altSrc"></p>
+  <p class="sub" id="iframeHelp"></p>
   <p class="sub"><a href="index.html">← Back to Aayush TV</a></p>
 </div>
 <script>
@@ -164,7 +165,30 @@
   // call, so one error fired the handler many times over).
   var hlsActive = false, nativeActive = false, playedYet = false;
   var watchdogTimer = null, failGuard = false;
+  var iframeTimer = null; // "still black?" prompt timer for iframe sources (no watchdog can watch an iframe)
+  function clearIframeTimer(){ if (iframeTimer) { clearTimeout(iframeTimer); iframeTimer = null; } if (iframeHelpEl) iframeHelpEl.innerHTML = ''; }
   var currentHls = null, currentShaka = null, shakaLoading = null;
+  // Auto quality drop: once per page load, a 1080p source that
+  // cannot get going (or keeps rebuffering) drops to the 720p
+  // Footybite source in the ranked list instead of making the
+  // user find the button. Never drops more than once, and never
+  // away from a source that is already playing well.
+  var autoDropped = false, slowStartTimer = null, stallCount = 0, firstStallAt = 0;
+  function clearSlowStart(){ if (slowStartTimer) { clearTimeout(slowStartTimer); slowStartTimer = null; } }
+  function tryAutoDrop(){
+    if (autoDropped || !activeList || currentIdx < 0) return false;
+    var cur = activeList[currentIdx];
+    if (!cur || cur.kind === 'iframe' || (cur.quality !== '1080p' && cur.kind !== 'tvapp')) return false;
+    var ti = -1;
+    activeList.forEach(function(e, i){
+      if (ti < 0 && i !== currentIdx && (e.quality === '720p' || e.kind === 'footybite')) ti = i;
+    });
+    if (ti < 0) return false;
+    autoDropped = true;
+    setStatus('Connection is slow — switching to smoother stream (720p)…');
+    playSource(activeList[ti], ti);
+    return true;
+  }
   function clearWatchdog(){ if (watchdogTimer) { clearTimeout(watchdogTimer); watchdogTimer = null; } }
   function destroyPlayers(){
     if (currentHls) { try { currentHls.destroy(); } catch (e) {} currentHls = null; }
@@ -221,6 +245,7 @@
   const titleEl = document.getElementById('title');
   const subEl = document.getElementById('sub');
   const altEl = document.getElementById('altSrc');
+  const iframeHelpEl = document.getElementById('iframeHelp');
   if (name) { titleEl.textContent = name; }
   // Video state listeners, registered ONCE. "Playing." is only
   // ever set here — when the video element actually fires
@@ -229,9 +254,19 @@
   // error frame can no longer claim to be playing.
   video.addEventListener('playing', function(){
     if (!hlsActive) return;
-    if (video.currentTime > 0) { playedYet = true; clearWatchdog(); setStatus('Playing.', 'ok'); }
+    if (video.currentTime > 0) { playedYet = true; clearWatchdog(); clearSlowStart(); setStatus('Playing.', 'ok'); }
   });
-  video.addEventListener('waiting', function(){ if (hlsActive) setStatus('Buffering…'); });
+  video.addEventListener('waiting', function(){
+    if (!hlsActive) return;
+    setStatus('Buffering…');
+    // Rebuffering: 3 stalls inside 45s on a 1080p source means
+    // the connection cannot hold it — drop to 720p once.
+    if (!playedYet || autoDropped) return;
+    var now = Date.now();
+    if (!stallCount || now - firstStallAt > 45000) { stallCount = 1; firstStallAt = now; }
+    else { stallCount++; }
+    if (stallCount >= 3) { stallCount = 0; tryAutoDrop(); }
+  });
   video.addEventListener('error', function(){
     // Native (Safari) playback only — hls.js / Shaka failures
     // arrive through their own error handlers. Ignored while a
@@ -315,7 +350,7 @@
   }
   // ---- Multi-source player ----
   var iframeEl = null;
-  function showIframe(url){
+  function showIframe(url, myIdx){
     destroyPlayers();
     try { video.pause(); } catch (e) {}
     video.style.display = 'none';
@@ -333,6 +368,22 @@
     // honest status is that the server's page was opened.
     setStatus('Stream opened — if the picture stays black, tap another server below.');
     subEl.textContent = 'Direct stream';
+    // No watchdog can watch an iframe, so after 15s offer a
+    // one-tap move to the next server — a dead embed otherwise
+    // sits black until the user guesses. Never auto-advances:
+    // a slow embed can still be fine, and only the user can see
+    // the picture.
+    clearIframeTimer();
+    iframeTimer = setTimeout(function(){
+      iframeTimer = null;
+      if (typeof myIdx !== 'number' || currentIdx !== myIdx) return;
+      if (!iframeHelpEl) return;
+      iframeHelpEl.innerHTML = '';
+      var b = document.createElement('button');
+      b.textContent = 'Still black? Try next server →';
+      b.onclick = function(){ clearIframeTimer(); advanceOrMint(); };
+      iframeHelpEl.appendChild(b);
+    }, 15000);
   }
   function showVideo(){
     if (iframeEl) { iframeEl.style.display = 'none'; try { iframeEl.src = 'about:blank'; } catch (e) {} }
@@ -507,6 +558,7 @@
     opts = opts || {};
     clearSoonTimer();
     clearWatchdog();
+    clearIframeTimer();
     destroyPlayers();
     playedYet = false; failGuard = false;
     var list = (rankedSources && rankedSources.length) ? rankedSources : [entry];
@@ -517,11 +569,25 @@
     startIdx = currentIdx; // the retry entry point follows the server being played, not the load-time ?start=
     var myIdx = currentIdx; // stale responses from a previous source must not overwrite the current one
     function guardedFatal(){ if (currentIdx !== myIdx) return; handleFatal(); }
+    // Slow start: a 1080p source that has not played a frame
+    // within 12s is too heavy for this connection — drop to
+    // 720p once. Not armed while the match has not kicked off
+    // (the soon-gate, not the connection, is the wait then), and
+    // never for an iframe: an iframe can never report that it
+    // played, so arming there would yank the user off a working
+    // embed and cancel its "still black?" prompt.
+    clearSlowStart();
+    if (!autoDropped && entry.kind !== 'iframe' && (entry.quality === '1080p' || entry.kind === 'tvapp')) {
+      slowStartTimer = setTimeout(function(){
+        slowStartTimer = null;
+        if (!playedYet && !matchNotStarted()) tryAutoDrop();
+      }, 12000);
+    }
     renderSourceButtons();
     setStatus('Getting the stream link…');
     if (entry.kind === 'iframe') {
       if (!opts.manual && matchNotStarted()) { showSoonAndRetry(opts.manual); return; }
-      showIframe(entry.ref);
+      showIframe(entry.ref, myIdx);
       return;
     }
     if (entry.kind === 'hls') { showVideo(); playUrl(entry.ref, {onFatal: guardedFatal, watchdog: true}); return; }
@@ -531,13 +597,13 @@
       resolveSource(entry).then(function(r){
         if (currentIdx !== myIdx) return; // user switched source while resolving
         if (!r) {
-          if (entry.iframe) { showIframe(entry.iframe); return; }
+          if (entry.iframe) { showIframe(entry.iframe, myIdx); return; }
           handleSourceFailure();
           return;
         }
         if (r.kind === 'hls') { showVideo(); playUrl(r.url, {onFatal: guardedFatal, watchdog: true}); return; }
         if (r.kind === 'dash') { playDash(r.url, r.key, {onFatal: guardedFatal, watchdog: true}); return; }
-        if (r.kind === 'iframe') { showIframe(r.url); return; }
+        if (r.kind === 'iframe') { showIframe(r.url, myIdx); return; }
         handleSourceFailure();
       });
       return;
@@ -546,7 +612,15 @@
     var base = entry.kind === 'tvapp' ? TVAPP_API : FB_API;
     var strip = entry.kind === 'tvapp';
     var api = base + '/stream?id=' + encodeURIComponent(entry.ref);
-    fetch(api).then(function(r){
+    // The mint must never hang the player: race it at 8s like
+    // the other fetches. The 30s watchdog only runs once hls.js
+    // has started, so a hung mint used to sit on "Getting the
+    // stream link…" forever. A timeout lands in the .catch
+    // below and advances to the next server.
+    Promise.race([
+      fetch(api),
+      new Promise(function(res, rej){ setTimeout(function(){ rej(new Error('mint-timeout')); }, 8000); })
+    ]).then(function(r){
       if (currentIdx !== myIdx) return; // user switched source while this fetch was in flight
       if (r.ok) { playUrl(api, {strip: strip, onFatal: guardedFatal}); return; }
       if (r.status === 503 && entry.kind === 'tvapp') {
@@ -661,7 +735,10 @@
     const api = 'https://mret.balenshah.tech/cinema-api/stream-chrome?videoId=' + encodeURIComponent(videoId);
     let r, j;
     try {
-      r = await fetch(api);
+      r = await Promise.race([
+        fetch(api),
+        new Promise(function(res, rej){ setTimeout(function(){ rej(new Error('mint-timeout')); }, 8000); })
+      ]);
       j = await r.json().catch(()=>({}));
     } catch (e) {
       setStatus('Could not reach the stream service — check your connection and try again.', 'err');
@@ -707,6 +784,17 @@
       return;
     }
     if (!name) { startLegacy(); return; }
+    // A direct ?tvapp= / ?footybite= id plays AT ONCE — the
+    // aggregator fetch runs in the background and only upgrades
+    // the Server buttons when it lands. Waiting ~5s for the
+    // aggregator before the first mint was the biggest startup
+    // delay on the Live Sports path (the list page already hands
+    // the player a stored list, so it never waited).
+    if (tvappId || fbId) {
+      startLegacy();
+      refreshRankedSources();
+      return;
+    }
     setStatus('Finding the best stream…');
     fetchRankedSources().then(function(res){
       if (res && res.sources && res.sources.length) {
@@ -731,7 +819,12 @@
       if (!res || !res.sources || !res.sources.length) return;
       aggStartTs = res.startTs; aggStatus = res.status;
       var fresh = res.sources;
-      var cur = (currentIdx >= 0 && rankedSources) ? rankedSources[currentIdx] : null;
+      // The entry currently playing. rankedSources can still be
+      // null when the legacy dispatch started first (see
+      // startPlayback) — then it lives in activeList instead.
+      var cur = null;
+      if (rankedSources && currentIdx >= 0) cur = rankedSources[currentIdx];
+      else if (activeList && currentIdx >= 0) cur = activeList[currentIdx];
       var same = rankedSources && rankedSources.length === fresh.length &&
         rankedSources.every(function(e, i){ return e.kind === fresh[i].kind && String(e.ref) === String(fresh[i].ref); });
       if (same) return;
@@ -740,6 +833,7 @@
         fresh.forEach(function(e, i){ if (ni < 0 && e.kind === cur.kind && String(e.ref) === String(cur.ref)) ni = i; });
         if (ni < 0) return; // the playing server is gone from the fresh list — keep the old list
         rankedSources = fresh;
+        activeList = fresh;
         currentIdx = ni;
       } else {
         rankedSources = fresh;
