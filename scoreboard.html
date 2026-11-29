@@ -252,6 +252,10 @@
   loadUpcomingCache();
   var TVAPP = "https://mret.balenshah.tech/tvapp-api";
   var FB = "https://mret.balenshah.tech/footybite-api";
+  // Fast live-score feed for the open detail panel: one games1x2
+  // fetch, 2s server cache, ~1s round trip (vs /search ~6s +
+  // 30s cache). Same endpoint the player polls.
+  var LIVE_SCORE = "https://mret.balenshah.tech/onexbet-api/live-score";
   var POLL_MS = 5000, DETAIL_MS = 15000;
   var npl = [], top = [];
   var nplLoaded = false, topLoaded = false;
@@ -276,6 +280,7 @@
   // match at the start of a half snapped back (45:04 → 45:01).
   var clockState = {};
   var detailId = null, detailData = null, detailTimer = null;
+  var detailLiveTimer = null, detailLiveFetching = false;
   // Normalise a team/title string the same way the minters do
   // (lowercase, strip accents, non-alphanumerics to spaces).
   function norm(s){
@@ -820,6 +825,46 @@
     $("overlay").classList.remove("open");
     detailId = null; detailData = null;
     if (detailTimer) { clearInterval(detailTimer); detailTimer = null; }
+    if (detailLiveTimer) { clearInterval(detailLiveTimer); detailLiveTimer = null; }
+    detailLiveFetching = false;
+  }
+  // 1s live-score poll for the open detail panel. While a live
+  // match is open, the score and clock come from /live-score
+  // (2s server cache) instead of waiting for the 15s search
+  // refresh — a goal lands within ~1-2s, for ANY match: the id
+  // is the open panel's, never hardcoded. Only score/clock
+  // fields are merged (homeScore, awayScore, timerSec, clock,
+  // status, period, period names, stats); the stream ids,
+  // venue, weather and line-ups are never touched. Any miss
+  // (404, feed down, endpoint not deployed) is silent — the
+  // 15s search refresh keeps the panel alive.
+  function startDetailLive(id){
+    if (detailLiveTimer) clearInterval(detailLiveTimer);
+    detailLiveTimer = setInterval(function(){
+      if (detailId !== id || !detailData) return;
+      var st = String(detailData.status || "").toLowerCase();
+      if (st !== "live" && st !== "ht" && st !== "1h" && st !== "2h" && st !== "et" && st !== "pen") return;
+      if (detailLiveFetching) return;
+      detailLiveFetching = true;
+      fetchJson(LIVE_SCORE + "?gameId=" + encodeURIComponent(id), 4000).then(function(j){
+        detailLiveFetching = false;
+        if (detailId !== id || !detailData || !j || !j.game) return;
+        var g = j.game;
+        if (g.homeScore != null) detailData.homeScore = g.homeScore;
+        if (g.awayScore != null) detailData.awayScore = g.awayScore;
+        if (g.timerSec != null) detailData.timerSec = g.timerSec;
+        if (g.clock != null) detailData.clock = g.clock;
+        if (g.status != null) detailData.status = g.status;
+        if (g.period != null) detailData.period = g.period;
+        if (g.currentPeriodName != null) detailData.currentPeriodName = g.currentPeriodName;
+        if (g.periodScoresStr != null) detailData.periodScoresStr = g.periodScoresStr;
+        if (g.stats) detailData.stats = g.stats;
+        syncClock(detailData, "detail");
+        $("detail").innerHTML = detailHtml(detailData);
+        $("dClose").addEventListener("click", closeDetail);
+        tick();
+      }).catch(function(){ detailLiveFetching = false; });
+    }, 1000);
   }
   // Ask the minter whether the TVApp stream for this match is actually
   // playable right now. The panel renders first without a Watch button;
@@ -878,6 +923,9 @@
       $("dClose").addEventListener("click", closeDetail);
     }
     if (detailTimer) clearInterval(detailTimer);
+    if (detailLiveTimer) { clearInterval(detailLiveTimer); detailLiveTimer = null; }
+    detailLiveFetching = false;
+    startDetailLive(id);
     detailTimer = setInterval(function(){
       if (detailId !== id) return;
       searchFetch(id).then(function(r2){
