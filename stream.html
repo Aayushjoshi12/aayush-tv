@@ -757,7 +757,20 @@
         });
       }
       handleSourceFailure();
-    }).catch(function(){ if (currentIdx !== myIdx) return; handleSourceFailure(); });
+    }).catch(function(){
+      if (currentIdx !== myIdx) return;
+      // Round 8: the Footybite minter sometimes takes >8s to mint
+      // (cold upstream fetches — the 22:39 NPT check saw a re-select
+      // sit on "Getting the stream link…" then auto-advance). One
+      // retry gives it a second chance; the first call usually warms
+      // the upstream. TVApp is untouched (its 503/soon path lives in
+      // .then, not here) and the retry flag stops a loop.
+      if (entry.kind === 'footybite' && !opts._mintRetried) {
+        playSource(entry, currentIdx, {manual: !!opts.manual, _mintRetried: true});
+        return;
+      }
+      handleSourceFailure();
+    });
   }
   // Aggregator lookup for one match: GET /api/sources?home=&away=
   // (8s timeout). Returns {sources, startTs, status}, or null
