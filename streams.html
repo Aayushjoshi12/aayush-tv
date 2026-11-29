@@ -154,14 +154,73 @@
   // when it has not answered yet / is down. Kept across probes so
   // a card can be re-attached to it as soon as the probe rebuilds.
   var aggMatches = null;
-  // Normalise one aggregator source entry to {kind, ref, quality}.
+  // Normalise one aggregator source entry to {kind, ref, quality}
+  // (plus an optional `iframe` fallback URL for entries whose
+  // direct form is resolved at click time). The aggregator's kinds:
+  // tvapp / footybite (native HLS via the minters), sf / ppv /
+  // pit / fly / bintv / livetv (resolved to a direct link at click
+  // time, iframe as fallback), iframe (embed only), hls / dash
+  // (already-resolved direct links).
+  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1 };
+  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, iframe: 1, hls: 1, dash: 1 };
   function normaliseAggSource(e){
     if (!e || typeof e !== "object") return null;
     var kind = String(e.kind || "").toLowerCase();
-    if (kind !== "tvapp" && kind !== "footybite" && kind !== "iframe" && kind !== "hls") return null;
+    if (!SOURCE_KINDS[kind]) return null;
     var ref = String(e.ref == null ? "" : e.ref).trim();
     if (!ref) return null;
-    return {kind: kind, ref: ref, quality: String(e.quality || "").trim()};
+    var out = {kind: kind, ref: ref, quality: String(e.quality || "").trim()};
+    if (typeof e.iframe === "string" && e.iframe.trim()) out.iframe = e.iframe.trim();
+    return out;
+  }
+  // Rank of one source entry — mirrors the aggregator's order so
+  // Server N means the same source on the list page and in the
+  // player: native 1080p, direct 1080p, native 720p, direct
+  // DASH, direct HLS, direct HD/UHD, HD iframe, unknown iframe,
+  // gated last-resort iframe. Must match the RANK table in
+  // api/sources.js.
+  function sourceRank(e){
+    if (!e) return 9;
+    switch (e.kind) {
+      case "tvapp": return 0;
+      case "sf": return 1;
+      case "footybite": return 2;
+      case "bintv": return 3;
+      case "livetv": return 4;
+      case "pit": return (e.quality === "UHD") ? 5 : 6;
+      case "ppv": return 7;
+      case "fly": return 8;
+      case "iframe": return 9;
+      case "hls": return 2;
+      case "dash": return 3;
+      default: return 9;
+    }
+  }
+  // Opaque match token for player links: base64url of
+  // "Home vs Away". The player decodes it and resolves the
+  // sources itself — no provider domain or stream URL ever
+  // appears in the address bar.
+  function b64url(s){
+    try { return btoa(unescape(encodeURIComponent(String(s)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); } catch (e) { return ""; }
+  }
+  function matchToken(g){ return b64url(g.home + " vs " + g.away); }
+  // Ranked list for a card, in the aggregator's canonical order:
+  // the aggregator's own list first, then any minter-confirmed
+  // source it missed, inserted at its rank. Sorting by rank
+  // (stable) restores the canonical order, so Server N is the
+  // same source here and in the player.
+  function canonicalSources(bulkEntry, g){
+    var ranked = [];
+    if (bulkEntry && Array.isArray(bulkEntry.sources)) {
+      bulkEntry.sources.forEach(function(e){ var s = normaliseAggSource(e); if (s) ranked.push(s); });
+    }
+    if (g.tvappId && !ranked.some(function(e){ return e.kind === "tvapp" && String(e.ref) === String(g.tvappId); }))
+      ranked.push({kind: "tvapp", ref: String(g.tvappId), quality: "1080p"});
+    if (g.fbId && !ranked.some(function(e){ return e.kind === "footybite" && String(e.ref) === String(g.fbId); }))
+      ranked.push({kind: "footybite", ref: String(g.fbId), quality: "720p"});
+    ranked = dedupeSources(ranked);
+    ranked.sort(function(a, b){ return sourceRank(a) - sourceRank(b); });
+    return ranked;
   }
   function dedupeSources(list){
     var seen = {};
@@ -172,39 +231,89 @@
       return true;
     });
   }
-  // Quality the aggregator reports for a confirmed source, if any.
-  function aggQuality(bulkEntry, kind, ref){
-    if (!bulkEntry || !Array.isArray(bulkEntry.sources)) return "";
-    var q = "";
-    bulkEntry.sources.forEach(function(e){
-      var s = normaliseAggSource(e);
-      if (s && s.kind === kind && String(s.ref) === String(ref)) q = s.quality;
-    });
-    return q;
-  }
-  // Attach an additive ranked g.sources array to each card: the
-  // already-confirmed sources first, then the aggregator's sources
-  // for that match (deduped by kind+ref). Cards with no confirmed
-  // source and no aggregator match get no array. The confirmed
-  // entries keep their known quality when the aggregator does not
-  // report one for them.
+  // Attach an additive ranked g.sources array to each card, in the
+  // aggregator's canonical order (see canonicalSources). Cards
+  // with no confirmed source and no aggregator match get no array.
   function attachSourcesToCards(list, bulk){
     bulk = bulk || aggMatches;
     (list || []).forEach(function(g){
       if (!g || !g.home || !g.away) return;
       var bulkEntry = bulk ? matchInCatalog(bulk, g) : null;
-      var ranked = [];
-      if (g.tvappId) ranked.push({kind: "tvapp", ref: String(g.tvappId), quality: aggQuality(bulkEntry, "tvapp", g.tvappId) || "1080p"});
-      if (g.fbId) ranked.push({kind: "footybite", ref: String(g.fbId), quality: aggQuality(bulkEntry, "footybite", g.fbId) || "720p"});
-      if (bulkEntry && Array.isArray(bulkEntry.sources)) {
-        bulkEntry.sources.forEach(function(e){
-          var s = normaliseAggSource(e);
-          if (s) ranked.push(s);
-        });
-      }
-      ranked = dedupeSources(ranked);
+      var ranked = canonicalSources(bulkEntry, g);
       if (ranked.length) g.sources = ranked;
     });
+  }
+  // Cards built from the aggregator bulk list alone — matches that
+  // exist ONLY in the new sources (StreamFree, ppv, Pitsport,
+  // FlyEmbed, BINTV, DaddyLive, LiveTV) and never in the
+  // TVApp/Footybite catalogs. Without these, adding sources adds
+  // no new cards: the page used to render only minter matches.
+  var aggCards = [];
+  function aggMatchToCard(m){
+    if (!m || !m.home || !m.away || !Array.isArray(m.sources) || !m.sources.length) return null;
+    var ranked = [];
+    m.sources.forEach(function(e){ var s = normaliseAggSource(e); if (s) ranked.push(s); });
+    ranked = dedupeSources(ranked);
+    ranked.sort(function(a, b){ return sourceRank(a) - sourceRank(b); });
+    if (!ranked.length) return null;
+    var nowSec = Math.floor(Date.now() / 1000);
+    var startTs = (typeof m.startTs === "number" && m.startTs > 0) ? m.startTs : null;
+    var card = { id: "agg-" + norm(m.home) + "|" + norm(m.away), league: m.league || "", home: m.home, away: m.away,
+      homeScore: null, awayScore: null, status: "live", startTs: startTs, sources: ranked,
+      tvappId: null, fbId: null };
+    ranked.forEach(function(s){
+      if (s.kind === "tvapp" && !card.tvappId) card.tvappId = s.ref;
+      if (s.kind === "footybite" && !card.fbId) card.fbId = s.ref;
+    });
+    if (m.status === "live") {
+      card.streamAvailable = true; card.streamSoon = false;
+      return card;
+    }
+    // Upcoming: only within 12h, the same soon rule as the TVApp
+    // catalog leg. Anything further out is not listed yet.
+    if (!startTs || startTs <= nowSec || startTs > nowSec + 12 * 3600) return null;
+    card.status = "upcoming"; card.streamAvailable = false; card.streamSoon = true;
+    card.openAt = startTs - 900;
+    return card;
+  }
+  function rebuildAggCards(){
+    aggCards = [];
+    (aggMatches || []).forEach(function(m){ var c = aggMatchToCard(m); if (c) aggCards.push(c); });
+  }
+  // Merge the minter-derived cards with the aggregator-only ones:
+  // a match already shown by a minter card keeps that card (it
+  // carries the live score and clock); anything else is added.
+  // Matched by team names either way round, like the catalog
+  // matching. Live first, then by kickoff.
+  function mergeCards(minter, agg){
+    var out = (minter || []).slice();
+    (agg || []).forEach(function(a){
+      var dup = out.some(function(g){ return teamNamesMatch(g.home, a.home) && teamNamesMatch(g.away, a.away); });
+      if (!dup) out.push(a);
+    });
+    out.sort(function(x, y){
+      var av = function(g){ return g.streamAvailable ? 0 : 1; };
+      if (av(x) !== av(y)) return av(x) - av(y);
+      return (x.startTs || 0) - (y.startTs || 0);
+    });
+    return out;
+  }
+  // Hand the player each card's ranked list before it opens, so
+  // the player can start instantly instead of waiting on its own
+  // aggregator fetch. The list lives in sessionStorage (same
+  // origin, copied to the new tab), never in the URL — the
+  // address bar shows only an opaque match token. Stale after
+  // 3 minutes; the player re-fetches the aggregator anyway.
+  var SRC_STORE_TTL_MS = 180000;
+  function storeSources(g){
+    try {
+      if (!g || !g.home || !g.away || !g.sources || !g.sources.length) return;
+      if (!window.sessionStorage) return;
+      sessionStorage.setItem("aayush-srcs:" + norm(g.home) + "|" + norm(g.away),
+        JSON.stringify({ ts: Date.now(), sources: g.sources,
+          startTs: (typeof g.startTs === "number" && g.startTs > 0) ? g.startTs : null,
+          status: g.status || "" }));
+    } catch (e) {}
   }
   // Live scores (featured/top games) — used only to attach live
   // scores and clocks to the stream cards, and to match the
@@ -302,30 +411,32 @@
     if (hs == null && as == null) return '<span class="g-score"><span class="vs">vs</span></span>';
     return '<span class="g-score">' + esc(hs == null ? "–" : hs) + " – " + esc(as == null ? "–" : as) + "</span>";
   }
-  // Stream URL for a game with a confirmed stream. TVApp is
-  // preferred when both confirmed; Footybite is the fallback.
-  // A soon match also gets a link: the player shows
-  // "Stream starts soon" and retries until it opens.
+  // Stream URL for a game with a stream. The link carries only an
+  // opaque match token and the server index to start at — the
+  // player resolves the ranked sources itself (sessionStorage
+  // first, then the aggregator), so no provider domain or stream
+  // URL ever appears in the address bar. A soon match also gets
+  // a link: the player shows "Stream starts soon" and retries
+  // until it opens.
   function streamHref(g){
-    if (!(g.streamAvailable || g.streamSoon) || !(g.tvappId || g.fbId)) return null;
-    var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "") +
-      "&name=" + encodeURIComponent(g.home + " vs " + g.away);
-    if (g.tvappId) return "stream.html?tvapp=" + encodeURIComponent(g.tvappId) + q;
-    return "stream.html?footybite=" + encodeURIComponent(g.fbId) + q;
+    if (!g || !g.home || !g.away) return null;
+    if (!(g.streamAvailable || g.streamSoon)) return null;
+    if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
+    var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
+    return "stream.html?m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
     try { return new Date(g.openAt * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}); } catch (e) { return ""; }
   }
-  // Link to stream.html with the full ranked list for this match,
-  // the clicked source first, plus the match name (and videoId
-  // when the feed carried one). The player plays the list
-  // best-first and falls through it on failure.
+  // Link to stream.html for one of the card's extra sources: the
+  // SAME ranked list as the Watch link, with `start` set to the
+  // tapped server's index in that list — so the player opens on
+  // the tapped server but Server N still means the same source
+  // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
-    var ranked = [g.sources[idx]].concat(g.sources.filter(function(e, i){ return i !== idx; }));
-    var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "") +
-      "&name=" + encodeURIComponent(g.home + " vs " + g.away);
-    return "stream.html?sources=" + encodeURIComponent(JSON.stringify(ranked)) + q;
+    var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
+    return "stream.html?m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
@@ -413,6 +524,11 @@
     });
     var seenCardIds = {};
     cards = cards.filter(function(g){ var k = String(g.id); if (seenCardIds[k]) return false; seenCardIds[k] = true; return true; });
+    // Union with the aggregator-only matches (every source's
+    // matches, not just the minters'): a match the minters never
+    // listed still gets a card here, with its ranked sources.
+    cards = mergeCards(cards, aggCards);
+    cards.forEach(function(g){ storeSources(g); });
     // The probe re-renders this list every 2 minutes — rebuilding
     // 49 cards' innerHTML while the user scrolls is what made
     // the page stutter. Skip the rebuild when nothing shown
@@ -482,6 +598,7 @@
     bulkP.then(function(j){
       if (!j || !Array.isArray(j.matches)) return; // keep the previous bulk list
       aggMatches = j.matches;
+      rebuildAggCards();
       attachSourcesToCards(streams, aggMatches);
       renderStreams();
     });
@@ -747,6 +864,22 @@
   setInterval(function(){ refreshFeed(); probeStreams(); }, FEED_MS);
   setInterval(tick, 1000);
   document.addEventListener("visibilitychange", function(){ if (!document.hidden) { refreshFeed(); probeStreams(); } });
+  // Store the tapped card's ranked list at click time (freshest
+  // copy, in case the render-time copy is a probe old): the
+  // player opens in a new tab, which inherits this tab's
+  // sessionStorage. The handler is delegated — the cards'
+  // innerHTML is rebuilt every probe.
+  document.addEventListener("click", function(ev){
+    var a = ev.target && ev.target.closest ? ev.target.closest('a[href*="stream.html?m="]') : null;
+    if (!a) return;
+    var card = a.closest ? a.closest(".game") : null;
+    if (!card) return;
+    var id = card.getAttribute("data-id");
+    var g = null;
+    streams.forEach(function(x){ if (String(x.id) === String(id)) g = x; });
+    if (!g) aggCards.forEach(function(x){ if (String(x.id) === String(id)) g = x; });
+    if (g) storeSources(g);
+  });
 })();
 
 </script>
