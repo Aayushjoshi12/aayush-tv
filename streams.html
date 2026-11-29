@@ -34,6 +34,26 @@
   section h3 { font-size: 20px; font-weight: 800; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
   section h3 .count { font-size: 12px; font-weight: 700; color: #9aa1b2; background: #1c2338; padding: 3px 9px; border-radius: 999px; }
   section .sub { color: #9aa1b2; font-size: 13px; margin-bottom: 12px; }
+  /* ---- search bar (1xBet-style dropdown) ---- */
+  .stream-search { position: relative; display: flex; align-items: center; gap: 8px; background: #12162a; border: 1px solid #262d42; border-radius: 999px; padding: 0 8px 0 14px; margin-bottom: 12px; }
+  .stream-search:focus-within { border-color: rgba(255,59,59,.7); }
+  .stream-search .ss-icon { font-size: 15px; color: #9aa1b2; flex-shrink: 0; }
+  .stream-search input { flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: #e8eaf0; font-size: 15px; font-family: inherit; padding: 11px 0; }
+  .stream-search input::placeholder { color: #6b7280; }
+  .stream-search input::-webkit-search-cancel-button { display: none; }
+  .ss-clear { background: #1c2338; color: #e8eaf0; border: none; border-radius: 50%; width: 26px; height: 26px; font-size: 16px; line-height: 1; cursor: pointer; flex-shrink: 0; }
+  .ss-clear:hover { background: #2a3040; }
+  .sr-drop { position: absolute; left: 0; right: 0; top: calc(100% + 6px); background: #12162a; border: 1px solid #2a3040; border-radius: 14px; overflow: hidden; z-index: 40; box-shadow: 0 12px 32px rgba(0,0,0,.5); max-height: 380px; overflow-y: auto; }
+  .sr-row { display: block; padding: 11px 14px; text-decoration: none; border-bottom: 1px solid #232838; cursor: pointer; }
+  .sr-row:last-child { border-bottom: none; }
+  .sr-row:hover { background: #1a2036; }
+  .sr-row .g-main { margin-top: 6px; }
+  .sr-row .g-team { font-size: 15px; }
+  .sr-row .g-score { font-size: 18px; }
+  .sr-row .g-clock { margin-top: 4px; font-size: 12px; }
+  .sr-none { padding: 14px; color: #9aa1b2; font-size: 14px; text-align: center; }
+  .sr-watch { color: #7be495; font-size: 12px; font-weight: 700; }
+  .sr-detail { color: #9aa1b2; font-size: 12px; font-weight: 700; }
   .games { display: flex; flex-direction: column; gap: 10px; }
   .game { background: #12162a; border: 1px solid #262d42; border-radius: 14px; padding: 14px 16px; cursor: pointer; transition: border-color .15s, transform .15s; content-visibility: auto; contain-intrinsic-size: auto 100px; }
   .game:hover { border-color: rgba(255,59,59,.7); transform: translateY(-1px); }
@@ -126,6 +146,12 @@
   <section id="streamsSec">
     <h3>📺 Live Streams <span class="count" id="streamsCount"></span></h3>
     <div class="sub">Matches with a stream — live now, or opening soon. Tap Watch to play in a new tab. The list updates itself every 2 minutes.</div>
+    <div class="stream-search" id="streamSearchWrap">
+      <span class="ss-icon">🔍</span>
+      <input id="streamSearch" type="search" placeholder="Search teams, leagues…" autocomplete="off" aria-label="Search streams">
+      <button id="streamSearchClear" class="ss-clear" type="button" aria-label="Clear search" style="display:none">×</button>
+      <div class="sr-drop" id="streamDrop" style="display:none"></div>
+    </div>
     <div class="none" id="streamsNone">Checking for streams…</div>
     <div class="games" id="streamsGames"></div>
   </section>
@@ -537,6 +563,7 @@
     // listed still gets a card here, with its ranked sources.
     cards = mergeCards(cards, aggCards);
     cards.forEach(function(g){ storeSources(g); });
+    lastCards = cards; // current merged list, for the search dropdown
     // The probe re-renders this list every 2 minutes — rebuilding
     // 49 cards' innerHTML while the user scrolls is what made
     // the page stutter. Skip the rebuild when nothing shown
@@ -560,6 +587,168 @@
     var liveCount = 0;
     cards.forEach(function(g){ if (g.status === "live" && g.streamAvailable) liveCount++; });
     $("heroLine").textContent = liveCount ? (liveCount + " live stream" + (liveCount === 1 ? "" : "s") + " right now — tap Watch to play.") : (streamProbed ? "No live streams right now — matches opening soon are listed below." : "Checking for streams…");
+  }
+  // Search bar (1xBet-style): type a team or league, get a
+  // dropdown of matches like 1xBet's own search — league, teams,
+  // live score and clock on each row. The stream cards answer
+  // instantly; the scores feed is searched in the background for
+  // matches with no stream yet. Tapping a row opens the player
+  // when the match has a stream, otherwise its Live Sports detail.
+  var lastCards = [];
+  var ssQuery = "", ssToken = 0, ssRows = [], ssTimer = null, ssCache = {};
+  function ssFeedId(g){
+    var id = String((g && g.id) || "");
+    if (!id || id.indexOf("tv-") === 0 || id.indexOf("agg-") === 0) return null;
+    return id;
+  }
+  function ssRowFor(g){
+    var href = streamHref(g);
+    if (href) return { g: g, href: href, stream: true };
+    var fid = ssFeedId(g);
+    if (fid) return { g: g, href: "scoreboard.html?game=" + encodeURIComponent(fid), stream: false };
+    return null;
+  }
+  function ssLocalRows(q){
+    var words = norm(q).split(" ").filter(function(w){ return w.length > 0; });
+    if (!words.length) return [];
+    var rows = [];
+    lastCards.forEach(function(g){
+      if (!g || !g.home || !g.away) return;
+      var hay = norm(g.home + " " + g.away + " " + (g.league || ""));
+      if (!words.every(function(w){ return hay.indexOf(w) !== -1; })) return;
+      var r = ssRowFor(g);
+      if (r) rows.push(r);
+    });
+    rows.sort(function(a, b){
+      var la = a.g.status === "live" ? 0 : 1, lb = b.g.status === "live" ? 0 : 1;
+      if (la !== lb) return la - lb;
+      return (a.g.startTs || 0) - (b.g.startTs || 0);
+    });
+    return rows.slice(0, 6);
+  }
+  function ssRowHtml(r, i){
+    var g = r.g;
+    var tag = r.stream ? '<span class="sr-watch">▶ Watch</span>' : '<span class="sr-detail">Scoreboard ›</span>';
+    return '<a class="sr-row" data-i="' + i + '" href="' + esc(r.href) + '" target="_blank" rel="noopener">' +
+      '<div class="g-league"><span>' + esc(g.league || "") + '</span><span>' + badge(g) + ' ' + tag + '</span></div>' +
+      '<div class="g-main"><span class="g-team">' + esc(g.home) + '</span>' + scoreHtml(g) + '<span class="g-team away">' + esc(g.away) + '</span></div>' +
+      clockHtml(g) +
+    '</a>';
+  }
+  function ssRender(rows){
+    ssRows = rows || [];
+    var drop = $("streamDrop");
+    if (!ssRows.length) { drop.innerHTML = ""; drop.style.display = "none"; return; }
+    drop.innerHTML = ssRows.map(ssRowHtml).join("");
+    drop.style.display = "";
+  }
+  function ssShowNote(html){
+    var drop = $("streamDrop");
+    drop.innerHTML = '<div class="sr-none">' + html + '</div>';
+    drop.style.display = "";
+  }
+  function ssMergeServerRows(localRows, serverRows){
+    var merged = localRows.slice();
+    (serverRows || []).forEach(function(g){
+      if (!g || !g.home || !g.away) return;
+      var dup = merged.some(function(r){
+        return String(r.g.id) === String(g.id) ||
+          (teamNamesMatch(r.g.home, g.home) && teamNamesMatch(r.g.away, g.away));
+      });
+      if (dup) return;
+      var r = ssRowFor(g);
+      if (r) merged.push(r);
+    });
+    merged.sort(function(a, b){
+      var la = a.g.status === "live" ? 0 : 1, lb = b.g.status === "live" ? 0 : 1;
+      if (la !== lb) return la - lb;
+      return (a.g.startTs || 0) - (b.g.startTs || 0);
+    });
+    return merged.slice(0, 6);
+  }
+  function ssServerSearch(q, token, slowTimer){
+    searchFetch(q).then(function(r){
+      if (slowTimer) clearTimeout(slowTimer);
+      if (token !== ssToken) return;
+      if (!r) {
+        if (!ssRows.length) ssShowNote("Scores feed is not answering right now — try again in a bit.");
+        return;
+      }
+      var rows = [];
+      if (r.detail) rows.push(r.detail);
+      (r.games || []).forEach(function(g){
+        if (!rows.some(function(x){ return String(x.id) === String(g.id); })) rows.push(g);
+      });
+      ssCache[norm(q)] = { rows: rows, at: Date.now() };
+      var merged = ssMergeServerRows(ssLocalRows(q), rows);
+      if (!merged.length) {
+        ssShowNote('No match for "' + esc(q) + '" — try another team or a game ID.');
+        return;
+      }
+      ssRender(merged);
+    }).catch(function(){
+      if (slowTimer) clearTimeout(slowTimer);
+      if (token !== ssToken) return;
+      if (!ssRows.length) ssShowNote("Scores feed is not answering right now — try again in a bit.");
+    });
+  }
+  function ssSearch(q){
+    var token = ++ssToken;
+    var drop = $("streamDrop");
+    if (!q || q.length < 2) { drop.innerHTML = ""; drop.style.display = "none"; return; }
+    var localRows = ssLocalRows(q);
+    if (localRows.length) { ssRender(localRows); ssServerSearch(q, token, null); return; }
+    var key = norm(q);
+    var cached = ssCache[key];
+    if (cached && Date.now() - cached.at < 60000) {
+      var merged = ssMergeServerRows(localRows, cached.rows);
+      if (merged.length) { ssRender(merged); return; }
+    }
+    ssShowNote("Searching…");
+    var slowTimer = setTimeout(function(){
+      if (token === ssToken && drop.querySelector(".sr-none")) {
+        ssShowNote("Still searching — the scores feed is slow right now…");
+      }
+    }, 8000);
+    ssServerSearch(q, token, slowTimer);
+  }
+  function ssHideDrop(){ var drop = $("streamDrop"); drop.innerHTML = ""; drop.style.display = "none"; }
+  function ssInitSearch(){
+    var input = $("streamSearch"), clearBtn = $("streamSearchClear"), wrap = $("streamSearchWrap");
+    if (!input) return;
+    input.addEventListener("input", function(){
+      var q = input.value.trim();
+      ssQuery = q;
+      clearBtn.style.display = q ? "" : "none";
+      if (ssTimer) clearTimeout(ssTimer);
+      ssTimer = setTimeout(function(){ ssSearch(q); }, 350);
+    });
+    input.addEventListener("keydown", function(ev){
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        if (ssRows.length) {
+          if (ssRows[0].stream) storeSources(ssRows[0].g);
+          window.open(ssRows[0].href, "_blank");
+        }
+      } else if (ev.key === "Escape") {
+        ssHideDrop(); input.blur();
+      }
+    });
+    clearBtn.addEventListener("click", function(){
+      input.value = ""; ssQuery = "";
+      clearBtn.style.display = "none";
+      ssHideDrop(); input.focus();
+    });
+    $("streamDrop").addEventListener("click", function(ev){
+      var row = ev.target && ev.target.closest ? ev.target.closest(".sr-row") : null;
+      if (!row) return;
+      var r = ssRows[parseInt(row.getAttribute("data-i"), 10)];
+      if (r && r.stream) storeSources(r.g);
+      ssHideDrop();
+    });
+    document.addEventListener("click", function(ev){
+      if (wrap && !wrap.contains(ev.target)) ssHideDrop();
+    });
   }
   // Probe which live games actually have a playable stream, at most
   // once every 2 minutes (the Footybite check mints and fetches a segment
@@ -828,12 +1017,15 @@
   // intermittently blocked by the 1xBet mirror, while the VM's
   // static IP answers in ~1s. Same response shape as the Vercel
   // ?mode=search. Falls back to Vercel when the VM errors.
+  // Fail fast like the Live Sports bar (29 Nov 2026): the mirror
+  // hangs both legs when it degrades, so race the VM at 4s and
+  // Vercel at 6s instead of spinning ~40s on the old 20s default.
   function searchFetch(q){
-    return fetchJson(VM_SEARCH + "?q=" + encodeURIComponent(q)).then(function(r){
+    return fetchJson(VM_SEARCH + "?q=" + encodeURIComponent(q), 4000).then(function(r){
       if (r && !r.error) return r;
-      return fetchJson(API + "?mode=search&q=" + encodeURIComponent(q));
+      return fetchJson(API + "?mode=search&q=" + encodeURIComponent(q), 6000);
     }).catch(function(){
-      return fetchJson(API + "?mode=search&q=" + encodeURIComponent(q));
+      return fetchJson(API + "?mode=search&q=" + encodeURIComponent(q), 6000);
     });
   }
   // Live scores only, for the cards' scores and clocks. The
@@ -868,6 +1060,7 @@
     });
   }
 
+  ssInitSearch();
   refreshFeed().then(function(){ probeStreams(); });
   setInterval(function(){ refreshFeed(); probeStreams(); }, FEED_MS);
   setInterval(tick, 1000);
