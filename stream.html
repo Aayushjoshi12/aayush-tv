@@ -286,12 +286,18 @@
   // before kickoff too (teams + kickoff time, never a guessed
   // score), live while the match runs, final score after it.
   const SCORE_VM = 'https://mret.balenshah.tech/onexbet-api/search';
+  const SCORE_LIVE_VM = 'https://mret.balenshah.tech/onexbet-api/live-score';
   const SCORE_VERCEL = 'https://aayush-tv-minter.vercel.app/api/onexbet?mode=search&q=';
   const scoreBar = document.getElementById('scoreBar');
   var scoreAnchor = null; // {sec, at} — the feed's clock value and
   // when it arrived. The clock ticks locally from this anchor so it
   // never freezes while the feed is slow; a refresh only moves the
   // anchor forward when the feed is ahead of the displayed time.
+  var liveGameId = null; // 1xBet id of the live match, once /search
+  // has named it — then the 1s poll uses /live-score (one mirror
+  // request, 2s cache) instead of the 30s-cached search. Works for
+  // any match: the id always comes from the match name, never
+  // hardcoded.
   var scoreStarted = false;
   var scoreFetching = false; // one feed request at a time — a slow
   // answer must not pile up behind the 1s timer
@@ -362,33 +368,44 @@
     if (m.length !== 2) return;
     scoreFetching = true;
     var q = encodeURIComponent(name);
-    fetchScoreJson(SCORE_VM + '?q=' + q, 8000)
-      .then(function(j){ return (j && !j.error) ? j : fetchScoreJson(SCORE_VERCEL + q, 8000); })
+    // Once the match is live and its id is known, poll /live-score
+    // (fresh every ~1s). If it misses (game not in the live list,
+    // endpoint not deployed yet), fall back to the search path.
+    var liveP = liveGameId
+      ? fetchScoreJson(SCORE_LIVE_VM + '?gameId=' + encodeURIComponent(liveGameId), 4000)
+          .then(function(j){ return (j && j.game) ? {games: [j.game]} : null; })
+      : Promise.resolve(null);
+    liveP.then(function(j){
+      return j || fetchScoreJson(SCORE_VM + '?q=' + q, 8000)
+        .then(function(j2){ return (j2 && !j2.error) ? j2 : fetchScoreJson(SCORE_VERCEL + q, 8000); });
+    })
       .then(function(j){
         var games = (j && j.games) || [];
         var g = null;
         games.forEach(function(c){ if (!g && teamNamesMatch(m[0], c.home) && teamNamesMatch(m[1], c.away)) g = c; });
-        if (!g) { scoreBar.style.display = 'none'; scoreAnchor = null; return; }
+        if (!g) { scoreBar.style.display = 'none'; scoreAnchor = null; liveGameId = null; return; }
         var hs = g.homeScore == null ? '–' : g.homeScore, as = g.awayScore == null ? '–' : g.awayScore;
         var league = g.league ? '<span class="sb-league">' + escHtml(g.league) + '</span>' : '';
-        if (g.status === 'live') {
+        if (g.status === 'live' || g.status === 'HT') {
           feedSaysLive = true; // the scores feed confirms the match is live — clears the soon-gate
+          if (g.id) liveGameId = String(g.id);
           var sec = liveClockSec(g);
           var clockTxt = sec != null ? mmss(sec) : scoreClock(g);
-          scoreBar.innerHTML = '<span class="sb-live">● LIVE</span><span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span><span class="sb-clock">' + escHtml(clockTxt) + '</span>' + league;
+          var liveTag = g.status === 'HT' ? '<span class="sb-live">Half time</span>' : '<span class="sb-live">● LIVE</span>';
+          scoreBar.innerHTML = liveTag + '<span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span><span class="sb-clock">' + escHtml(clockTxt) + '</span>' + league;
           scoreBar.style.display = '';
         } else if (g.status === 'upcoming') {
           // No score before kickoff — never guess one. Teams,
           // kickoff time and league only.
-          scoreAnchor = null;
+          scoreAnchor = null; liveGameId = null;
           scoreBar.innerHTML = '<span>' + escHtml(g.home) + '</span><span>' + escHtml(g.away) + '</span><span class="sb-league">' + escHtml(kickoffLabel(g.startTs)) + '</span>' + league;
           scoreBar.style.display = '';
         } else if (g.status === 'finished' || g.status === 'FT' || g.status === 'fulltime') {
-          scoreAnchor = null;
+          scoreAnchor = null; liveGameId = null;
           scoreBar.innerHTML = '<span class="sb-league">Full time</span><span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span>' + league;
           scoreBar.style.display = '';
         } else {
-          scoreBar.style.display = 'none'; scoreAnchor = null;
+          scoreBar.style.display = 'none'; scoreAnchor = null; liveGameId = null;
         }
       }).catch(function(){}).then(function(){ scoreFetching = false; });
   }
