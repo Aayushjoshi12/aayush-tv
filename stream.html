@@ -155,6 +155,10 @@
   if (stored) { rankedSources = stored.sources; aggStartTs = stored.startTs; aggStatus = stored.status; }
   var activeList = null; // list currently being played through (rankedSources, or a single-entry list for the legacy dispatch)
   var currentIdx = -1;
+  var currentEntry = null; // the entry actually playing, by
+  // kind+ref — the button highlight follows this, not the index,
+  // because the ranked list can re-order between fetches and an
+  // index then greys out the wrong server.
   var soonTimer = null;
   function clearSoonTimer(){ if (soonTimer) { clearTimeout(soonTimer); soonTimer = null; } }
   // What the aggregator said about this match (start time +
@@ -443,11 +447,16 @@
       iframeEl = document.createElement('iframe');
       iframeEl.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
       iframeEl.setAttribute('allowfullscreen', '');
-      // Sandboxed: an ad-heavy embed must not open popups or yank
-      // the whole tab to another page. Scripts + same-origin stay
-      // on so players keep working; popups and top navigation
-      // stay blocked.
-      iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
+      // NO sandbox attribute here, on purpose: these sports
+      // embeds refuse to play at all when sandboxed — StreamFree /
+      // LiveTV / Pitsport show "Remove sandbox attributes on the
+      // iframe tag" and ppv / FlyEmbed show "SANDBOX DETECTED"
+      // (verified live 29 Nov: all 5 embeds black with the sandbox
+      // on, Server 1 native unaffected). The Movies page keeps its
+      // sandbox because that embed tolerates it; these do not. If
+      // an embed starts showing ads, remove that server instead —
+      // a sandbox that kills the video is worse than the ads it
+      // was meant to block.
       iframeEl.style.cssText = 'width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:10px;display:block';
       video.parentNode.insertBefore(iframeEl, video.nextSibling);
     }
@@ -493,7 +502,11 @@
     list.forEach(function(entry, i){
       var b = document.createElement('button');
       b.textContent = sourceLabel(entry, i);
-      if (i === currentIdx) { b.disabled = true; b.style.opacity = '0.6'; b.style.cursor = 'default'; }
+      // Highlight by identity, not index: the ranked list can
+      // re-order between fetches, and an index then greys out the
+      // wrong server (seen live: Server 4 greyed out while Server
+      // 2/3 played).
+      if (currentEntry && entry.kind === currentEntry.kind && String(entry.ref) === String(currentEntry.ref)) { b.disabled = true; b.style.opacity = '0.6'; b.style.cursor = 'default'; }
       b.style.marginRight = '6px';
       b.onclick = function(){ playSource(entry, i, {manual: true}); syncSourcesUrl(); };
       altEl.appendChild(b);
@@ -661,6 +674,7 @@
     var found = -1;
     list.forEach(function(e, i){ if (found < 0 && e.kind === entry.kind && String(e.ref) === String(entry.ref)) found = i; });
     currentIdx = (typeof idx === 'number' && idx >= 0 && idx < list.length && list[idx].kind === entry.kind && String(list[idx].ref) === String(entry.ref)) ? idx : (found >= 0 ? found : 0);
+    currentEntry = entry;
     startIdx = currentIdx; // the retry entry point follows the server being played, not the load-time ?start=
     var myIdx = currentIdx; // stale responses from a previous source must not overwrite the current one
     function guardedFatal(){ if (currentIdx !== myIdx) return; handleFatal(); }
@@ -936,12 +950,15 @@
       if (!res || !res.sources || !res.sources.length) return;
       aggStartTs = res.startTs; aggStatus = res.status;
       var fresh = res.sources;
-      // The entry currently playing. rankedSources can still be
-      // null when the legacy dispatch started first (see
-      // startPlayback) — then it lives in activeList instead.
-      var cur = null;
-      if (rankedSources && currentIdx >= 0) cur = rankedSources[currentIdx];
-      else if (activeList && currentIdx >= 0) cur = activeList[currentIdx];
+      // The entry currently playing. Prefer the stored playing
+      // entry over the index: the ranked list can re-order
+      // between fetches, so an index can point at the wrong
+      // server after a refresh.
+      var cur = currentEntry;
+      if (!cur) {
+        if (rankedSources && currentIdx >= 0) cur = rankedSources[currentIdx];
+        else if (activeList && currentIdx >= 0) cur = activeList[currentIdx];
+      }
       var same = rankedSources && rankedSources.length === fresh.length &&
         rankedSources.every(function(e, i){ return e.kind === fresh[i].kind && String(e.ref) === String(fresh[i].ref); });
       if (same) return;
