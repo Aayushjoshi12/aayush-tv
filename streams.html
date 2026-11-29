@@ -564,6 +564,24 @@
     cards = mergeCards(cards, aggCards);
     cards.forEach(function(g){ storeSources(g); });
     lastCards = cards; // current merged list, for the search dropdown
+    // Aggregator-only cards never went through the feed mapping
+    // above, so a live one showed "vs" with no score, clock or
+    // league — and the search rows built from it looked just as
+    // empty. Attach the live score, clock and league from the
+    // featured feed by team names (scores only, never invented).
+    cards.forEach(function(g){
+      if (!g || g.status !== "live" || (g.homeScore != null || g.awayScore != null)) return;
+      var feed = null;
+      top.forEach(function(x){
+        if (!feed && x.status === "live" && teamNamesMatch(g.home, x.home) && teamNamesMatch(g.away, x.away)) feed = x;
+      });
+      if (!feed) return;
+      g.homeScore = feed.homeScore; g.awayScore = feed.awayScore;
+      g.period = feed.period; g.clock = feed.clock; g.timerSec = feed.timerSec;
+      g.cricket = feed.cricket; g.sportId = feed.sportId;
+      if (!g.league && feed.league) g.league = feed.league;
+      if (feed._halfTime) g._halfTime = true;
+    });
     // The probe re-renders this list every 2 minutes — rebuilding
     // 49 cards' innerHTML while the user scrolls is what made
     // the page stutter. Skip the rebuild when nothing shown
@@ -608,14 +626,35 @@
     if (fid) return { g: g, href: "scoreboard.html?game=" + encodeURIComponent(fid), stream: false };
     return null;
   }
+  // Nicknames, expanded as whole phrases first ("man utd" is two
+  // words — a per-word lookup would never see it), then single
+  // words match by themselves or by their alias. Same map as the
+  // Live Sports bar, so "barca" finds Barcelona here too.
+  var SS_PHRASES = { "man utd": "manchester united", "man united": "manchester united", "man city": "manchester city" };
+  var SS_ALIASES = { "barca": "barcelona", "spurs": "tottenham", "juve": "juventus", "psg": "paris saint germain", "atleti": "atletico madrid", "bvb": "dortmund" };
+  function ssExpandQuery(q){
+    var s = " " + q + " ";
+    Object.keys(SS_PHRASES).forEach(function(p){
+      s = s.split(" " + p + " ").join(" " + SS_PHRASES[p] + " ");
+    });
+    return s.trim();
+  }
+  function ssMatches(g, q){
+    var hay = norm((g.home || "") + " " + (g.away || "") + " " + (g.league || ""));
+    var words = ssExpandQuery(norm(q)).split(" ").filter(function(w){ return w; });
+    return words.every(function(w){
+      if (hay.indexOf(w) !== -1) return true;
+      var alt = SS_ALIASES[w];
+      return !!alt && hay.indexOf(alt) !== -1;
+    });
+  }
   function ssLocalRows(q){
-    var words = norm(q).split(" ").filter(function(w){ return w.length > 0; });
+    var words = ssExpandQuery(norm(q)).split(" ").filter(function(w){ return w.length > 0; });
     if (!words.length) return [];
     var rows = [];
     lastCards.forEach(function(g){
       if (!g || !g.home || !g.away) return;
-      var hay = norm(g.home + " " + g.away + " " + (g.league || ""));
-      if (!words.every(function(w){ return hay.indexOf(w) !== -1; })) return;
+      if (!ssMatches(g, q)) return;
       var r = ssRowFor(g);
       if (r) rows.push(r);
     });
@@ -710,6 +749,16 @@
         ssShowNote("Still searching — the scores feed is slow right now…");
       }
     }, 8000);
+    // Hard stop: even if the search fetch itself never settles,
+    // the dropdown must not spin past ~12s. Only replaces the
+    // in-progress notes — a final "No match" answer is left alone.
+    var hardTimer = setTimeout(function(){
+      if (token !== ssToken) return;
+      var note = drop.querySelector(".sr-none");
+      if (note && /Searching|Still searching/.test(note.textContent)) {
+        ssShowNote("Scores feed is not answering right now — try again in a bit.");
+      }
+    }, 12000);
     ssServerSearch(q, token, slowTimer);
   }
   function ssHideDrop(){ var drop = $("streamDrop"); drop.innerHTML = ""; drop.style.display = "none"; }
