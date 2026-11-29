@@ -11,8 +11,6 @@
 <style>
   body{margin:0;background:#0b0e14;color:#e8ecf1;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
   .wrap{max-width:960px;margin:0 auto;padding:16px}
-  .brand{font-size:24px;font-weight:800;letter-spacing:.2px;text-decoration:none;color:#fff}
-  .brand span{background:linear-gradient(135deg,#ff3b3b,#ff8a5c);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
   h1{font-size:20px;margin:8px 0 4px}
   .sub{color:#9aa7b8;font-size:14px;margin:0 0 12px}
   video{width:100%;aspect-ratio:16/9;background:#000;border-radius:10px}
@@ -31,7 +29,6 @@
 </head>
 <body>
 <div class="wrap">
-  <a class="brand" href="index.html"><span>▶</span> Aayush TV</a>
   <h1 id="title">Live Stream</h1>
   <p class="sub" id="sub">Loading…</p>
   <div id="scoreBar" class="scorebar" style="display:none"></div>
@@ -155,10 +152,6 @@
   if (stored) { rankedSources = stored.sources; aggStartTs = stored.startTs; aggStatus = stored.status; }
   var activeList = null; // list currently being played through (rankedSources, or a single-entry list for the legacy dispatch)
   var currentIdx = -1;
-  var currentEntry = null; // the entry actually playing, by
-  // kind+ref — the button highlight follows this, not the index,
-  // because the ranked list can re-order between fetches and an
-  // index then greys out the wrong server.
   var soonTimer = null;
   function clearSoonTimer(){ if (soonTimer) { clearTimeout(soonTimer); soonTimer = null; } }
   // What the aggregator said about this match (start time +
@@ -290,18 +283,12 @@
   // before kickoff too (teams + kickoff time, never a guessed
   // score), live while the match runs, final score after it.
   const SCORE_VM = 'https://mret.balenshah.tech/onexbet-api/search';
-  const SCORE_LIVE_VM = 'https://mret.balenshah.tech/onexbet-api/live-score';
   const SCORE_VERCEL = 'https://aayush-tv-minter.vercel.app/api/onexbet?mode=search&q=';
   const scoreBar = document.getElementById('scoreBar');
   var scoreAnchor = null; // {sec, at} — the feed's clock value and
   // when it arrived. The clock ticks locally from this anchor so it
   // never freezes while the feed is slow; a refresh only moves the
   // anchor forward when the feed is ahead of the displayed time.
-  var liveGameId = null; // 1xBet id of the live match, once /search
-  // has named it — then the 1s poll uses /live-score (one mirror
-  // request, 2s cache) instead of the 30s-cached search. Works for
-  // any match: the id always comes from the match name, never
-  // hardcoded.
   var scoreStarted = false;
   var scoreFetching = false; // one feed request at a time — a slow
   // answer must not pile up behind the 1s timer
@@ -372,44 +359,33 @@
     if (m.length !== 2) return;
     scoreFetching = true;
     var q = encodeURIComponent(name);
-    // Once the match is live and its id is known, poll /live-score
-    // (fresh every ~1s). If it misses (game not in the live list,
-    // endpoint not deployed yet), fall back to the search path.
-    var liveP = liveGameId
-      ? fetchScoreJson(SCORE_LIVE_VM + '?gameId=' + encodeURIComponent(liveGameId), 4000)
-          .then(function(j){ return (j && j.game) ? {games: [j.game]} : null; })
-      : Promise.resolve(null);
-    liveP.then(function(j){
-      return j || fetchScoreJson(SCORE_VM + '?q=' + q, 8000)
-        .then(function(j2){ return (j2 && !j2.error) ? j2 : fetchScoreJson(SCORE_VERCEL + q, 8000); });
-    })
+    fetchScoreJson(SCORE_VM + '?q=' + q, 8000)
+      .then(function(j){ return (j && !j.error) ? j : fetchScoreJson(SCORE_VERCEL + q, 8000); })
       .then(function(j){
         var games = (j && j.games) || [];
         var g = null;
         games.forEach(function(c){ if (!g && teamNamesMatch(m[0], c.home) && teamNamesMatch(m[1], c.away)) g = c; });
-        if (!g) { scoreBar.style.display = 'none'; scoreAnchor = null; liveGameId = null; return; }
+        if (!g) { scoreBar.style.display = 'none'; scoreAnchor = null; return; }
         var hs = g.homeScore == null ? '–' : g.homeScore, as = g.awayScore == null ? '–' : g.awayScore;
         var league = g.league ? '<span class="sb-league">' + escHtml(g.league) + '</span>' : '';
-        if (g.status === 'live' || g.status === 'HT') {
+        if (g.status === 'live') {
           feedSaysLive = true; // the scores feed confirms the match is live — clears the soon-gate
-          if (g.id) liveGameId = String(g.id);
           var sec = liveClockSec(g);
           var clockTxt = sec != null ? mmss(sec) : scoreClock(g);
-          var liveTag = g.status === 'HT' ? '<span class="sb-live">Half time</span>' : '<span class="sb-live">● LIVE</span>';
-          scoreBar.innerHTML = liveTag + '<span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span><span class="sb-clock">' + escHtml(clockTxt) + '</span>' + league;
+          scoreBar.innerHTML = '<span class="sb-live">● LIVE</span><span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span><span class="sb-clock">' + escHtml(clockTxt) + '</span>' + league;
           scoreBar.style.display = '';
         } else if (g.status === 'upcoming') {
           // No score before kickoff — never guess one. Teams,
           // kickoff time and league only.
-          scoreAnchor = null; liveGameId = null;
+          scoreAnchor = null;
           scoreBar.innerHTML = '<span>' + escHtml(g.home) + '</span><span>' + escHtml(g.away) + '</span><span class="sb-league">' + escHtml(kickoffLabel(g.startTs)) + '</span>' + league;
           scoreBar.style.display = '';
         } else if (g.status === 'finished' || g.status === 'FT' || g.status === 'fulltime') {
-          scoreAnchor = null; liveGameId = null;
+          scoreAnchor = null;
           scoreBar.innerHTML = '<span class="sb-league">Full time</span><span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span>' + league;
           scoreBar.style.display = '';
         } else {
-          scoreBar.style.display = 'none'; scoreAnchor = null; liveGameId = null;
+          scoreBar.style.display = 'none'; scoreAnchor = null;
         }
       }).catch(function(){}).then(function(){ scoreFetching = false; });
   }
@@ -447,19 +423,23 @@
       iframeEl = document.createElement('iframe');
       iframeEl.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
       iframeEl.setAttribute('allowfullscreen', '');
-      // NO sandbox attribute here, on purpose: these sports
-      // embeds refuse to play at all when sandboxed — StreamFree /
-      // LiveTV / Pitsport show "Remove sandbox attributes on the
-      // iframe tag" and ppv / FlyEmbed show "SANDBOX DETECTED"
-      // (verified live 29 Nov: all 5 embeds black with the sandbox
-      // on, Server 1 native unaffected). The Movies page keeps its
-      // sandbox because that embed tolerates it; these do not. If
-      // an embed starts showing ads, remove that server instead —
-      // a sandbox that kills the video is worse than the ads it
-      // was meant to block.
+      // Sandboxed: an ad-heavy embed must not open popups or yank
+      // the whole tab to another page. Scripts + same-origin stay
+      // on so players keep working; popups and top navigation
+      // stay blocked.
+      iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
       iframeEl.style.cssText = 'width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:10px;display:block';
       video.parentNode.insertBefore(iframeEl, video.nextSibling);
     }
+    // FlyEmbed's player refuses to run inside any sandboxed frame
+    // ("SANDBOX DETECTED") — its anti-bot module gates on it. So
+    // for fly embeds the sandbox comes off; every other embed
+    // keeps it (an ad-heavy embed must not open popups or yank
+    // the tab). Trade-off, stated plainly: an unsandboxed fly
+    // embed can open popunder tabs, like any ad-heavy player
+    // page. Only fly gets this treatment.
+    if (/flyembed\.sbs/i.test(url)) iframeEl.removeAttribute('sandbox');
+    else iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
     iframeEl.style.display = 'block';
     iframeEl.src = url;
     // An iframe's playback can never be observed from outside
@@ -502,11 +482,7 @@
     list.forEach(function(entry, i){
       var b = document.createElement('button');
       b.textContent = sourceLabel(entry, i);
-      // Highlight by identity, not index: the ranked list can
-      // re-order between fetches, and an index then greys out the
-      // wrong server (seen live: Server 4 greyed out while Server
-      // 2/3 played).
-      if (currentEntry && entry.kind === currentEntry.kind && String(entry.ref) === String(currentEntry.ref)) { b.disabled = true; b.style.opacity = '0.6'; b.style.cursor = 'default'; }
+      if (i === currentIdx) { b.disabled = true; b.style.opacity = '0.6'; b.style.cursor = 'default'; }
       b.style.marginRight = '6px';
       b.onclick = function(){ playSource(entry, i, {manual: true}); syncSourcesUrl(); };
       altEl.appendChild(b);
@@ -674,8 +650,8 @@
     var found = -1;
     list.forEach(function(e, i){ if (found < 0 && e.kind === entry.kind && String(e.ref) === String(entry.ref)) found = i; });
     currentIdx = (typeof idx === 'number' && idx >= 0 && idx < list.length && list[idx].kind === entry.kind && String(list[idx].ref) === String(entry.ref)) ? idx : (found >= 0 ? found : 0);
-    currentEntry = entry;
     startIdx = currentIdx; // the retry entry point follows the server being played, not the load-time ?start=
+    syncSourcesUrl(); // the address bar must follow the server actually playing — auto-advance (hls 403, slow-start drop, soon retry) never goes through the button handler that syncs it, so the URL used to name the wrong server while the next server's button sat disabled
     var myIdx = currentIdx; // stale responses from a previous source must not overwrite the current one
     function guardedFatal(){ if (currentIdx !== myIdx) return; handleFatal(); }
     // Slow start: a 1080p source that has not played a frame
@@ -950,15 +926,12 @@
       if (!res || !res.sources || !res.sources.length) return;
       aggStartTs = res.startTs; aggStatus = res.status;
       var fresh = res.sources;
-      // The entry currently playing. Prefer the stored playing
-      // entry over the index: the ranked list can re-order
-      // between fetches, so an index can point at the wrong
-      // server after a refresh.
-      var cur = currentEntry;
-      if (!cur) {
-        if (rankedSources && currentIdx >= 0) cur = rankedSources[currentIdx];
-        else if (activeList && currentIdx >= 0) cur = activeList[currentIdx];
-      }
+      // The entry currently playing. rankedSources can still be
+      // null when the legacy dispatch started first (see
+      // startPlayback) — then it lives in activeList instead.
+      var cur = null;
+      if (rankedSources && currentIdx >= 0) cur = rankedSources[currentIdx];
+      else if (activeList && currentIdx >= 0) cur = activeList[currentIdx];
       var same = rankedSources && rankedSources.length === fresh.length &&
         rankedSources.every(function(e, i){ return e.kind === fresh[i].kind && String(e.ref) === String(fresh[i].ref); });
       if (same) return;
