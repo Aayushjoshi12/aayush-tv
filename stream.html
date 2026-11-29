@@ -595,7 +595,7 @@
     var url = SOURCES_API + '?resolve=1&kind=' + encodeURIComponent(entry.kind) + '&ref=' + encodeURIComponent(entry.ref);
     return Promise.race([
       fetch(url).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
-      new Promise(function(res){ setTimeout(function(){ res(null); }, 6000); })
+      new Promise(function(res){ setTimeout(function(){ res(null); }, 12000); }) // round 7: the LiveTV resolve is a multi-hop chain that legitimately takes ~5s; the old 6s cap discarded successful resolves (player sat on "Getting the stream link…" while the resolver answered) — 12s still fails fast, well under the 30s watchdog
     ]).then(function(j){
       if (!j || typeof j !== 'object') return null;
       if (j.kind === 'hls' && typeof j.url === 'string' && j.url) return {kind: 'hls', url: j.url};
