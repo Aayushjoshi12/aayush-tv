@@ -20,6 +20,7 @@
   .scorebar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;background:#12162a;border:1px solid #2a3040;border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:15px;font-weight:600}
   .scorebar .sb-score{font-size:22px;font-weight:800}
   .scorebar .sb-live{color:#ff5252}
+  .scorebar .sb-clock{color:#7be495}
   .scorebar .sb-league{color:#9aa7b8;font-size:13px;font-weight:400}
   #altSrc button, #iframeHelp button{background:#1d2735;color:#e8ecf1;border:1px solid #2b3a4d;border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer;margin-top:4px}
   a{color:#7db8ff}
@@ -283,6 +284,8 @@
   const SCORE_VM = 'https://mret.balenshah.tech/onexbet-api/search';
   const SCORE_VERCEL = 'https://aayush-tv-minter.vercel.app/api/onexbet?mode=search&q=';
   const scoreBar = document.getElementById('scoreBar');
+  var lastScore = null; // {timerSec, at} for the 1s clock tick while live
+  var scoreStarted = false;
   function normStr(s){ return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
   function teamNamesMatch(a, b){
     var aw = normStr(a).split(' ').filter(function(w){ return w.length > 2; });
@@ -308,6 +311,29 @@
       new Promise(function(res){ setTimeout(function(){ res(null); }, ms); })
     ]).catch(function(){ return null; });
   }
+  function kickoffLabel(ts){
+    if (!ts) return '';
+    var d = new Date(ts * 1000);
+    var time = d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+    if (d.toDateString() === new Date().toDateString()) return 'Today ' + time;
+    return d.toLocaleDateString([], {day: 'numeric', month: 'short'}) + ' ' + time;
+  }
+  function tickScoreClock(){
+    // Tick the live clock locally between 15s feed refreshes, capped
+    // at feed+10s like the list pages (a frozen feed must not run away).
+    if (!lastScore || typeof lastScore.timerSec !== 'number') return;
+    var el = scoreBar.querySelector('.sb-clock');
+    if (!el) return;
+    var sec = Math.min(lastScore.timerSec + (Date.now() - lastScore.at) / 1000, lastScore.timerSec + 10);
+    el.textContent = mmss(sec);
+  }
+  function startScore(){
+    if (scoreStarted || !name) return;
+    scoreStarted = true;
+    refreshScore();
+    setInterval(refreshScore, 15000);
+    setInterval(tickScoreClock, 1000);
+  }
   function refreshScore(){
     if (!name) return;
     var m = name.split(/\s+vs\.?\s+/i);
@@ -316,15 +342,33 @@
     fetchScoreJson(SCORE_VM + '?q=' + q, 8000)
       .then(function(j){ return (j && !j.error) ? j : fetchScoreJson(SCORE_VERCEL + q, 8000); })
       .then(function(j){
-        var g = j && j.games && j.games[0];
-        if (!g || g.status !== 'live' || !teamNamesMatch(m[0], g.home) || !teamNamesMatch(m[1], g.away)) { scoreBar.style.display = 'none'; return; }
-        feedSaysLive = true; // the scores feed confirms the match is live — clears the soon-gate
+        var games = (j && j.games) || [];
+        var g = null;
+        games.forEach(function(c){ if (!g && teamNamesMatch(m[0], c.home) && teamNamesMatch(m[1], c.away)) g = c; });
+        if (!g) { scoreBar.style.display = 'none'; lastScore = null; return; }
         var hs = g.homeScore == null ? '–' : g.homeScore, as = g.awayScore == null ? '–' : g.awayScore;
-        scoreBar.innerHTML = '<span class="sb-live">● LIVE</span><span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span><span>' + escHtml(scoreClock(g)) + '</span>' + (g.league ? '<span class="sb-league">' + escHtml(g.league) + '</span>' : '');
-        scoreBar.style.display = '';
+        var league = g.league ? '<span class="sb-league">' + escHtml(g.league) + '</span>' : '';
+        if (g.status === 'live') {
+          feedSaysLive = true; // the scores feed confirms the match is live — clears the soon-gate
+          lastScore = (typeof g.timerSec === 'number' && g.timerSec > 0) ? {timerSec: g.timerSec, at: Date.now()} : null;
+          scoreBar.innerHTML = '<span class="sb-live">● LIVE</span><span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span><span class="sb-clock">' + escHtml(scoreClock(g)) + '</span>' + league;
+          scoreBar.style.display = '';
+        } else if (g.status === 'upcoming') {
+          // No score before kickoff — never guess one. Teams,
+          // kickoff time and league only.
+          lastScore = null;
+          scoreBar.innerHTML = '<span>' + escHtml(g.home) + '</span><span>' + escHtml(g.away) + '</span><span class="sb-league">' + escHtml(kickoffLabel(g.startTs)) + '</span>' + league;
+          scoreBar.style.display = '';
+        } else if (g.status === 'finished' || g.status === 'FT' || g.status === 'fulltime') {
+          lastScore = null;
+          scoreBar.innerHTML = '<span class="sb-league">Full time</span><span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span>' + league;
+          scoreBar.style.display = '';
+        } else {
+          scoreBar.style.display = 'none'; lastScore = null;
+        }
       }).catch(function(){});
   }
-  if (name) { refreshScore(); setInterval(refreshScore, 15000); }
+  if (name) startScore();
   function setStatus(msg, cls){ statusEl.textContent = msg; statusEl.className = 'status' + (cls ? ' ' + cls : ''); }
   // One-tap source switch: when the 1080p TVApp stream buffers, offer the
   // lighter 720p Footybite stream of the same match (and vice versa for
@@ -785,6 +829,7 @@
       var parts = String(found).split(/\s+vs\.?\s+/i);
       if (parts.length !== 2) return;
       name = parts[0].trim() + ' vs ' + parts[1].trim();
+      startScore();
       refreshRankedSources();
     });
   }
