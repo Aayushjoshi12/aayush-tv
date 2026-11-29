@@ -278,14 +278,20 @@
   });
   // Live scoreboard above the player: the match's score + clock
   // from the scores feed, looked up by team names (VM search
-  // first, Vercel as fallback) and refreshed every 15s. Shown
-  // only while the match is actually live — never a guessed
-  // score, and hidden for upcoming matches.
+  // first, Vercel as fallback) and refreshed every 1s. The clock
+  // also ticks locally every second between feed answers. Shown
+  // before kickoff too (teams + kickoff time, never a guessed
+  // score), live while the match runs, final score after it.
   const SCORE_VM = 'https://mret.balenshah.tech/onexbet-api/search';
   const SCORE_VERCEL = 'https://aayush-tv-minter.vercel.app/api/onexbet?mode=search&q=';
   const scoreBar = document.getElementById('scoreBar');
-  var lastScore = null; // {timerSec, at} for the 1s clock tick while live
+  var scoreAnchor = null; // {sec, at} — the feed's clock value and
+  // when it arrived. The clock ticks locally from this anchor so it
+  // never freezes while the feed is slow; a refresh only moves the
+  // anchor forward when the feed is ahead of the displayed time.
   var scoreStarted = false;
+  var scoreFetching = false; // one feed request at a time — a slow
+  // answer must not pile up behind the 1s timer
   function normStr(s){ return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
   function teamNamesMatch(a, b){
     var aw = normStr(a).split(' ').filter(function(w){ return w.length > 2; });
@@ -318,26 +324,40 @@
     if (d.toDateString() === new Date().toDateString()) return 'Today ' + time;
     return d.toLocaleDateString([], {day: 'numeric', month: 'short'}) + ' ' + time;
   }
+  function liveClockSec(g){
+    // Displayed clock seconds: the feed's timerSec, ticked forward
+    // locally from when it arrived, capped at feed+10s (a frozen
+    // feed must not run away). A refresh that is behind the
+    // displayed time is ignored — the anchor only moves forward.
+    var feedSec = (typeof g.timerSec === 'number' && g.timerSec > 0) ? g.timerSec : null;
+    if (feedSec == null) return null;
+    var now = Date.now();
+    if (!scoreAnchor) { scoreAnchor = {sec: feedSec, at: now}; return feedSec; }
+    var shown = Math.min(scoreAnchor.sec + (now - scoreAnchor.at) / 1000, scoreAnchor.sec + 10);
+    if (feedSec > shown) { scoreAnchor = {sec: feedSec, at: now}; return feedSec; }
+    return shown;
+  }
   function tickScoreClock(){
-    // Tick the live clock locally between 15s feed refreshes, capped
+    // Tick the live clock locally between feed answers, capped
     // at feed+10s like the list pages (a frozen feed must not run away).
-    if (!lastScore || typeof lastScore.timerSec !== 'number') return;
+    if (!scoreAnchor) return;
     var el = scoreBar.querySelector('.sb-clock');
     if (!el) return;
-    var sec = Math.min(lastScore.timerSec + (Date.now() - lastScore.at) / 1000, lastScore.timerSec + 10);
+    var sec = Math.min(scoreAnchor.sec + (Date.now() - scoreAnchor.at) / 1000, scoreAnchor.sec + 10);
     el.textContent = mmss(sec);
   }
   function startScore(){
     if (scoreStarted || !name) return;
     scoreStarted = true;
     refreshScore();
-    setInterval(refreshScore, 15000);
+    setInterval(refreshScore, 1000);
     setInterval(tickScoreClock, 1000);
   }
   function refreshScore(){
-    if (!name) return;
+    if (!name || scoreFetching) return;
     var m = name.split(/\s+vs\.?\s+/i);
     if (m.length !== 2) return;
+    scoreFetching = true;
     var q = encodeURIComponent(name);
     fetchScoreJson(SCORE_VM + '?q=' + q, 8000)
       .then(function(j){ return (j && !j.error) ? j : fetchScoreJson(SCORE_VERCEL + q, 8000); })
@@ -345,28 +365,29 @@
         var games = (j && j.games) || [];
         var g = null;
         games.forEach(function(c){ if (!g && teamNamesMatch(m[0], c.home) && teamNamesMatch(m[1], c.away)) g = c; });
-        if (!g) { scoreBar.style.display = 'none'; lastScore = null; return; }
+        if (!g) { scoreBar.style.display = 'none'; scoreAnchor = null; return; }
         var hs = g.homeScore == null ? '–' : g.homeScore, as = g.awayScore == null ? '–' : g.awayScore;
         var league = g.league ? '<span class="sb-league">' + escHtml(g.league) + '</span>' : '';
         if (g.status === 'live') {
           feedSaysLive = true; // the scores feed confirms the match is live — clears the soon-gate
-          lastScore = (typeof g.timerSec === 'number' && g.timerSec > 0) ? {timerSec: g.timerSec, at: Date.now()} : null;
-          scoreBar.innerHTML = '<span class="sb-live">● LIVE</span><span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span><span class="sb-clock">' + escHtml(scoreClock(g)) + '</span>' + league;
+          var sec = liveClockSec(g);
+          var clockTxt = sec != null ? mmss(sec) : scoreClock(g);
+          scoreBar.innerHTML = '<span class="sb-live">● LIVE</span><span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span><span class="sb-clock">' + escHtml(clockTxt) + '</span>' + league;
           scoreBar.style.display = '';
         } else if (g.status === 'upcoming') {
           // No score before kickoff — never guess one. Teams,
           // kickoff time and league only.
-          lastScore = null;
+          scoreAnchor = null;
           scoreBar.innerHTML = '<span>' + escHtml(g.home) + '</span><span>' + escHtml(g.away) + '</span><span class="sb-league">' + escHtml(kickoffLabel(g.startTs)) + '</span>' + league;
           scoreBar.style.display = '';
         } else if (g.status === 'finished' || g.status === 'FT' || g.status === 'fulltime') {
-          lastScore = null;
+          scoreAnchor = null;
           scoreBar.innerHTML = '<span class="sb-league">Full time</span><span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span>' + league;
           scoreBar.style.display = '';
         } else {
-          scoreBar.style.display = 'none'; lastScore = null;
+          scoreBar.style.display = 'none'; scoreAnchor = null;
         }
-      }).catch(function(){});
+      }).catch(function(){}).then(function(){ scoreFetching = false; });
   }
   if (name) startScore();
   function setStatus(msg, cls){ statusEl.textContent = msg; statusEl.className = 'status' + (cls ? ' ' + cls : ''); }
