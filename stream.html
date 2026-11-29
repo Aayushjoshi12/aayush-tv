@@ -62,7 +62,7 @@
   }
   var matchToken = q.get('m') || '';
   var matchName = b64urlDecode(matchToken);
-  const name = matchName || q.get('name') || q.get('title') || '';
+  let name = matchName || q.get('name') || q.get('title') || '';
   var startIdx = parseInt(q.get('start') || '0', 10);
   if (isNaN(startIdx) || startIdx < 0) startIdx = 0;
   const TVAPP_API = 'https://mret.balenshah.tech/tvapp-api';
@@ -358,6 +358,11 @@
       iframeEl = document.createElement('iframe');
       iframeEl.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
       iframeEl.setAttribute('allowfullscreen', '');
+      // Sandboxed: an ad-heavy embed must not open popups or yank
+      // the whole tab to another page. Scripts + same-origin stay
+      // on so players keep working; popups and top navigation
+      // stay blocked.
+      iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
       iframeEl.style.cssText = 'width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:10px;display:block';
       video.parentNode.insertBefore(iframeEl, video.nextSibling);
     }
@@ -393,9 +398,14 @@
     return 'Server ' + (i + 1) + (entry && entry.quality ? ' · ' + entry.quality : '');
   }
   function renderSourceButtons(){
-    if (!rankedSources || !rankedSources.length) return;
+    // Fall back to the list actually playing (legacy single-source
+    // dispatch) so a bare ?tvapp=<id> link still shows its server
+    // instead of an empty row — the full ranked list replaces it
+    // once the aggregator answers.
+    var list = (rankedSources && rankedSources.length) ? rankedSources : activeList;
+    if (!list || !list.length) return;
     altEl.innerHTML = '';
-    rankedSources.forEach(function(entry, i){
+    list.forEach(function(entry, i){
       var b = document.createElement('button');
       b.textContent = sourceLabel(entry, i);
       if (i === currentIdx) { b.disabled = true; b.style.opacity = '0.6'; b.style.cursor = 'default'; }
@@ -758,9 +768,30 @@
   // list first (8s timeout); if it answers with sources, play
   // those, else fall back to the existing dispatch order
   // (tvapp -> footybite -> url -> videoId) exactly as before.
+  // Bare ?tvapp=<id> links (the Discord kickoff link) carry no
+  // match name, so the player never asked the aggregator and the
+  // Server buttons never appeared. Look the title up from the
+  // TVApp catalog once, fill the name in, and fetch the ranked
+  // list in the background — the stream itself still starts at
+  // once via the legacy dispatch.
+  function fetchNameForTvapp(id){
+    if (name) return;
+    fetch(TVAPP_API + '/matches').then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }).then(function(j){
+      if (name) return;
+      var arr = Array.isArray(j) ? j : (j && j.matches) || [];
+      var found = null;
+      arr.forEach(function(m){ if (!found && String(m.id) === String(id) && m.title) found = m.title; });
+      if (!found) return;
+      var parts = String(found).split(/\s+vs\.?\s+/i);
+      if (parts.length !== 2) return;
+      name = parts[0].trim() + ' vs ' + parts[1].trim();
+      refreshRankedSources();
+    });
+  }
   function startLegacy(){
     if (tvappId) {
       playTvapp(tvappId);
+      fetchNameForTvapp(tvappId);
     } else if (fbId) {
       playFootybite(fbId);
     } else if (directUrl) {
