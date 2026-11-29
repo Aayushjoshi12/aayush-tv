@@ -75,6 +75,9 @@
   /* Watch button on a Live Streams card: same green, sized for the card. */
   .watch-inline { display: block; text-align: center; margin-top: 10px; padding: 10px; border-radius: 999px; background: linear-gradient(135deg, #22c55e, #16a34a); color: #fff; font-size: 15px; font-weight: 800; text-decoration: none; }
   .watch-inline:hover { filter: brightness(1.1); }
+  /* Extra sources for a card: small Server buttons under the main Watch link. */
+  .watch-extra { display: inline-block; margin: 6px 6px 0 0; padding: 7px 12px; border-radius: 999px; background: #1d2735; border: 1px solid #2b3a4d; color: #e8eaf0; font-size: 13px; font-weight: 700; text-decoration: none; }
+  .watch-extra:hover { background: #263449; }
   .watch-note { text-align: center; color: #9aa1b2; font-size: 13px; margin-top: 14px; }
   .detail h4 { font-size: 16px; font-weight: 800; margin: 22px 0 10px; }
   table.stats { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -145,7 +148,64 @@
   var VM_SEARCH = "https://mret.balenshah.tech/onexbet-api/search";
   var TVAPP = "https://mret.balenshah.tech/tvapp-api";
   var FB = "https://mret.balenshah.tech/footybite-api";
+  var SOURCES_API = "https://aayush-tv-minter.vercel.app/api/sources";
   var FEED_MS = 15000;
+  // Latest aggregator bulk list (GET /api/sources?list=1), or null
+  // when it has not answered yet / is down. Kept across probes so
+  // a card can be re-attached to it as soon as the probe rebuilds.
+  var aggMatches = null;
+  // Normalise one aggregator source entry to {kind, ref, quality}.
+  function normaliseAggSource(e){
+    if (!e || typeof e !== "object") return null;
+    var kind = String(e.kind || "").toLowerCase();
+    if (kind !== "tvapp" && kind !== "footybite" && kind !== "iframe" && kind !== "hls") return null;
+    var ref = String(e.ref == null ? "" : e.ref).trim();
+    if (!ref) return null;
+    return {kind: kind, ref: ref, quality: String(e.quality || "").trim()};
+  }
+  function dedupeSources(list){
+    var seen = {};
+    return (list || []).filter(function(e){
+      var k = e.kind + ":" + e.ref;
+      if (seen[k]) return false;
+      seen[k] = true;
+      return true;
+    });
+  }
+  // Quality the aggregator reports for a confirmed source, if any.
+  function aggQuality(bulkEntry, kind, ref){
+    if (!bulkEntry || !Array.isArray(bulkEntry.sources)) return "";
+    var q = "";
+    bulkEntry.sources.forEach(function(e){
+      var s = normaliseAggSource(e);
+      if (s && s.kind === kind && String(s.ref) === String(ref)) q = s.quality;
+    });
+    return q;
+  }
+  // Attach an additive ranked g.sources array to each card: the
+  // already-confirmed sources first, then the aggregator's sources
+  // for that match (deduped by kind+ref). Cards with no confirmed
+  // source and no aggregator match get no array. The confirmed
+  // entries keep their known quality when the aggregator does not
+  // report one for them.
+  function attachSourcesToCards(list, bulk){
+    bulk = bulk || aggMatches;
+    (list || []).forEach(function(g){
+      if (!g || !g.home || !g.away) return;
+      var bulkEntry = bulk ? matchInCatalog(bulk, g) : null;
+      var ranked = [];
+      if (g.tvappId) ranked.push({kind: "tvapp", ref: String(g.tvappId), quality: aggQuality(bulkEntry, "tvapp", g.tvappId) || "1080p"});
+      if (g.fbId) ranked.push({kind: "footybite", ref: String(g.fbId), quality: aggQuality(bulkEntry, "footybite", g.fbId) || "720p"});
+      if (bulkEntry && Array.isArray(bulkEntry.sources)) {
+        bulkEntry.sources.forEach(function(e){
+          var s = normaliseAggSource(e);
+          if (s) ranked.push(s);
+        });
+      }
+      ranked = dedupeSources(ranked);
+      if (ranked.length) g.sources = ranked;
+    });
+  }
   // Live scores (featured/top games) — used only to attach live
   // scores and clocks to the stream cards, and to match the
   // catalogs against. The streams themselves come from the
@@ -257,15 +317,36 @@
     if (!g.openAt) return "";
     try { return new Date(g.openAt * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}); } catch (e) { return ""; }
   }
+  // Link to stream.html with the full ranked list for this match,
+  // the clicked source first, plus the match name (and videoId
+  // when the feed carried one). The player plays the list
+  // best-first and falls through it on failure.
+  function extraSourceHref(g, idx){
+    var ranked = [g.sources[idx]].concat(g.sources.filter(function(e, i){ return i !== idx; }));
+    var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "") +
+      "&name=" + encodeURIComponent(g.home + " vs " + g.away);
+    return "stream.html?sources=" + encodeURIComponent(JSON.stringify(ranked)) + q;
+  }
   function streamCardHtml(g){
     var href = streamHref(g);
     var label = g.streamSoon ? ("▶ Watch — opens " + (openTime(g) || "soon")) : "▶ Watch live";
     var direct = g.streamAvailable && !g.streamSoon && String(g.id).indexOf("tv-") === 0;
+    // Extra sources (Server 2, Server 3, … — the primary Watch link
+    // is Server 1): one small button per source after the first.
+    var extra = "";
+    if (href && g.sources && g.sources.length > 1) {
+      extra = g.sources.slice(1).map(function(s, i){
+        var n = i + 2;
+        var lab = "Server " + n + (s.quality ? " · " + s.quality : "");
+        return '<a class="watch-extra" target="_blank" rel="noopener" href="' + esc(extraSourceHref(g, i + 1)) + '">' + esc(lab) + '</a>';
+      }).join("");
+    }
     return '<div class="game" data-id="' + esc(g.id) + '"' + (g.streamSoon ? ' data-soon="1"' : "") + (direct ? ' data-direct="1"' : "") + '>' +
       '<div class="g-league"><span>' + esc(g.league || "") + '</span>' + badge(g) + '</div>' +
       '<div class="g-main"><span class="g-team">' + esc(g.home) + '</span>' + scoreHtml(g) + '<span class="g-team away">' + esc(g.away) + '</span></div>' +
       clockHtml(g) +
       (href ? '<a class="watch-inline" target="_blank" rel="noopener" href="' + href + '">' + label + '</a>' : "") +
+      extra +
     '</div>';
   }
   // Normalise a team/title string the same way the minters do
@@ -327,7 +408,7 @@
           if (x.status === "live" && teamNamesMatch(g.home, x.home) && teamNamesMatch(g.away, x.away)) cur = x;
         });
       }
-      if (cur) { cur.tvappId = g.tvappId; cur.fbId = g.fbId; cur.streamAvailable = g.streamAvailable; return cur; }
+      if (cur) { cur.tvappId = g.tvappId; cur.fbId = g.fbId; cur.streamAvailable = g.streamAvailable; if (g.sources) cur.sources = g.sources; return cur; }
       return g;
     });
     var seenCardIds = {};
@@ -336,7 +417,7 @@
     // 49 cards' innerHTML while the user scrolls is what made
     // the page stutter. Skip the rebuild when nothing shown
     // actually changed.
-    var skey = JSON.stringify(cards.map(function(g){ return [g.id, g.homeScore, g.awayScore, g.status, g.streamAvailable, g.streamSoon, g.openAt]; }));
+    var skey = JSON.stringify(cards.map(function(g){ return [g.id, g.homeScore, g.awayScore, g.status, g.streamAvailable, g.streamSoon, g.openAt, JSON.stringify(g.sources || [])]; }));
     if (skey === lastStreamsKey) return;
     lastStreamsKey = skey;
     var count = $("streamsCount"), games = $("streamsGames"), none = $("streamsNone");
@@ -392,6 +473,18 @@
     }
     var tvP = cat(TVAPP + "/matches", 15000);
     var fbP = cat(FB + "/matches", 8000);
+    // Aggregator bulk list, once per probe (15s timeout; a failure
+    // is ignored and today's list is kept). It is not awaited by
+    // either phase: when it lands it is attached to the current
+    // cards and re-rendered, and the final Phase 2 assembly
+    // attaches it too if it already landed.
+    var bulkP = fetchJson(SOURCES_API + "?list=1", 15000).catch(function(){ return null; });
+    bulkP.then(function(j){
+      if (!j || !Array.isArray(j.matches)) return; // keep the previous bulk list
+      aggMatches = j.matches;
+      attachSourcesToCards(streams, aggMatches);
+      renderStreams();
+    });
     // Phase 1: soon matches from the TVApp catalog alone.
     // No /stream-check call here — that would mint a session per
     // match and trip the upstream rate limit (429). The catalog
@@ -420,6 +513,7 @@
           openAt: startSec - 900, startsAt: startSec });
       });
       probeSoon = soonList;
+      attachSourcesToCards(soonList, aggMatches);
       streams = soonList.slice();
       streamProbed = true;
       renderStreams();
@@ -577,6 +671,7 @@
             if (av(a) !== av(b)) return av(a) - av(b);
             return (a.startTs || 0) - (b.startTs || 0);
           });
+          attachSourcesToCards(streams, aggMatches);
           streamProbed = true;
           streamProbing = false;
           // The TVApp catalog didn't answer and the list is
