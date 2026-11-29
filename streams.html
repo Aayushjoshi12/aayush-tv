@@ -300,19 +300,27 @@
   }
   // Hand the player each card's ranked list before it opens, so
   // the player can start instantly instead of waiting on its own
-  // aggregator fetch. The list lives in sessionStorage (same
-  // origin, copied to the new tab), never in the URL — the
-  // address bar shows only an opaque match token. Stale after
-  // 3 minutes; the player re-fetches the aggregator anyway.
+  // aggregator fetch. The list lives in sessionStorage AND
+  // localStorage (same origin), never in the URL — the address
+  // bar shows only an opaque match token. sessionStorage alone
+  // is not enough: the player opens in a new tab with
+  // rel="noopener", and a noopener tab gets NO sessionStorage
+  // copy — so the player used to show only "Finding the best
+  // stream…" with no Server buttons until its own aggregator
+  // fetch answered seconds later. localStorage is origin-shared,
+  // so the handoff survives new tabs, middle-click and
+  // context-menu opens. Stale after 3 minutes; the player
+  // re-fetches the aggregator anyway.
   var SRC_STORE_TTL_MS = 180000;
   function storeSources(g){
     try {
       if (!g || !g.home || !g.away || !g.sources || !g.sources.length) return;
-      if (!window.sessionStorage) return;
-      sessionStorage.setItem("aayush-srcs:" + norm(g.home) + "|" + norm(g.away),
-        JSON.stringify({ ts: Date.now(), sources: g.sources,
-          startTs: (typeof g.startTs === "number" && g.startTs > 0) ? g.startTs : null,
-          status: g.status || "" }));
+      var payload = JSON.stringify({ ts: Date.now(), sources: g.sources,
+        startTs: (typeof g.startTs === "number" && g.startTs > 0) ? g.startTs : null,
+        status: g.status || "" });
+      var key = "aayush-srcs:" + norm(g.home) + "|" + norm(g.away);
+      if (window.sessionStorage) { try { sessionStorage.setItem(key, payload); } catch (e) {} }
+      if (window.localStorage) { try { localStorage.setItem(key, payload); } catch (e) {} }
     } catch (e) {}
   }
   // Live scores (featured/top games) — used only to attach live

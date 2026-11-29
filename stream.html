@@ -104,12 +104,19 @@
   }
   var rankedSources = parseSourcesParam();
   // The list page hands the player its ranked list through
-  // sessionStorage (same origin, copied to the new tab) so the
-  // player can start at once instead of waiting on the
-  // aggregator. Fresh for 3 minutes; the aggregator is still
-  // fetched in the background to re-canonicalise the order. The
-  // ?sources= param (old links) wins over the stored copy when
-  // both are present.
+  // sessionStorage AND localStorage (same origin) so the player
+  // can start at once instead of waiting on the aggregator.
+  // sessionStorage alone is NOT enough: the Watch/pill links
+  // open the player in a new tab with rel="noopener", and a
+  // noopener tab gets NO sessionStorage copy — so the player
+  // used to show only "Finding the best stream…" with no Server
+  // buttons until its own aggregator fetch answered seconds
+  // later. localStorage is origin-shared, so the handoff
+  // survives new tabs, middle-click and context-menu opens.
+  // Fresh for 3 minutes; the aggregator is still fetched in
+  // the background to re-canonicalise the order. The ?sources=
+  // param (old links) wins over the stored copy when both are
+  // present.
   var SRC_STORE_TTL_MS = 180000;
   function storeKeyFor(matchName){
     var m = String(matchName || '').split(/\s+vs\.?\s+/i);
@@ -119,12 +126,18 @@
   function readStoredSources(){
     try {
       var key = storeKeyFor(name);
-      if (!key || !window.sessionStorage) return null;
-      var raw = sessionStorage.getItem(key);
+      if (!key) return null;
+      var raw = null;
+      if (window.sessionStorage) { try { raw = sessionStorage.getItem(key); } catch (e) {} }
+      if (!raw && window.localStorage) { try { raw = localStorage.getItem(key); } catch (e) {} }
       if (!raw) return null;
       var j = JSON.parse(raw);
       if (!j || !Array.isArray(j.sources) || !j.sources.length) return null;
-      if (typeof j.ts !== 'number' || Date.now() - j.ts > SRC_STORE_TTL_MS) return null;
+      if (typeof j.ts !== 'number' || Date.now() - j.ts > SRC_STORE_TTL_MS) {
+        try { if (window.sessionStorage) sessionStorage.removeItem(key); } catch (e) {}
+        try { if (window.localStorage) localStorage.removeItem(key); } catch (e) {}
+        return null;
+      }
       var list = [];
       j.sources.forEach(function(e){ var s = normaliseSource(e); if (s) list.push(s); });
       if (!list.length) return null;
@@ -394,7 +407,7 @@
     if (aggStatus !== 'upcoming' || !aggStartTs) return false;
     return Date.now() < aggStartTs * 1000 - 900000;
   }
-  function showSoonAndRetry(){
+  function showSoonAndRetry(manual){
     var when = '';
     if (aggStartTs) {
       var t = new Date(aggStartTs * 1000);
@@ -403,7 +416,16 @@
     setStatus('Stream starts soon' + when + ' — checking again…');
     subEl.textContent = name || '';
     clearSoonTimer();
-    soonTimer = setTimeout(function(){ soonTimer = null; startPlayback(); }, 30000);
+    // Retry the server being attempted — NOT startPlayback(),
+    // which replays the load-time ?start= index and would move
+    // the active marker away from a server the user tapped.
+    var retryIdx = currentIdx;
+    var retryEntry = (activeList && activeList[retryIdx]) ? activeList[retryIdx] : null;
+    soonTimer = setTimeout(function(){
+      soonTimer = null;
+      if (retryEntry) playSource(retryEntry, retryIdx, {manual: !!manual});
+      else startPlayback();
+    }, 30000);
   }
   // Resolve one entry to a directly playable link, minted fresh
   // at click time (never stored): the aggregator's ?resolve=1
@@ -492,19 +514,20 @@
     var found = -1;
     list.forEach(function(e, i){ if (found < 0 && e.kind === entry.kind && String(e.ref) === String(entry.ref)) found = i; });
     currentIdx = (typeof idx === 'number' && idx >= 0 && idx < list.length && list[idx].kind === entry.kind && String(list[idx].ref) === String(entry.ref)) ? idx : (found >= 0 ? found : 0);
+    startIdx = currentIdx; // the retry entry point follows the server being played, not the load-time ?start=
     var myIdx = currentIdx; // stale responses from a previous source must not overwrite the current one
     function guardedFatal(){ if (currentIdx !== myIdx) return; handleFatal(); }
     renderSourceButtons();
     setStatus('Getting the stream link…');
     if (entry.kind === 'iframe') {
-      if (!opts.manual && matchNotStarted()) { showSoonAndRetry(); return; }
+      if (!opts.manual && matchNotStarted()) { showSoonAndRetry(opts.manual); return; }
       showIframe(entry.ref);
       return;
     }
     if (entry.kind === 'hls') { showVideo(); playUrl(entry.ref, {onFatal: guardedFatal, watchdog: true}); return; }
     if (entry.kind === 'dash') { playDash(entry.ref, entry.key, {onFatal: guardedFatal, watchdog: true}); return; }
     if (RESOLVABLE_KINDS[entry.kind]) {
-      if (!opts.manual && matchNotStarted()) { showSoonAndRetry(); return; }
+      if (!opts.manual && matchNotStarted()) { showSoonAndRetry(opts.manual); return; }
       resolveSource(entry).then(function(r){
         if (currentIdx !== myIdx) return; // user switched source while resolving
         if (!r) {
@@ -530,7 +553,11 @@
         // "Stream starts soon": only wait and retry when there is
         // no other live source after this one — a live alternate
         // must be tried next instead of waiting 30s for this one.
-        if (activeList && currentIdx + 1 < activeList.length) { playSource(activeList[currentIdx + 1], currentIdx + 1); return; }
+        // A MANUAL tap is never overridden: the user picked this
+        // server, so it waits on this server (and the active
+        // marker stays on it) instead of silently moving to the
+        // next one.
+        if (!opts.manual && activeList && currentIdx + 1 < activeList.length) { playSource(activeList[currentIdx + 1], currentIdx + 1); return; }
         return r.json().catch(function(){ return {}; }).then(function(j){
           if (currentIdx !== myIdx) return;
           var when = '';
@@ -542,7 +569,7 @@
           subEl.textContent = (j && j.name) ? j.name : '';
           clearSoonTimer();
           var retryIdx = currentIdx, retryEntry = entry;
-          soonTimer = setTimeout(function(){ soonTimer = null; playSource(retryEntry, retryIdx); }, 30000);
+          soonTimer = setTimeout(function(){ soonTimer = null; playSource(retryEntry, retryIdx, {manual: !!opts.manual}); }, 30000);
         });
       }
       handleSourceFailure();
