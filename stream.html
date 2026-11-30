@@ -79,12 +79,12 @@
   // dispatch applies. Entries: {kind, ref, quality} plus an
   // optional `iframe` fallback URL for entries whose direct form
   // is resolved at click time, and `key` for DASH ClearKey.
-  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, iframe: 1, hls: 1, dash: 1 };
+  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, iframe: 1, hls: 1, dash: 1 };
   // Kinds whose direct link is resolved at click time through the
   // aggregator's ?resolve=1 step (never stored, minted fresh like
   // the TVApp/Footybite minters do). On resolve failure the
   // entry's `iframe` fallback plays instead, if it has one.
-  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1 };
+  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1 };
   function normaliseSource(e){
     if (!e || typeof e !== 'object') return null;
     var kind = String(e.kind || '').toLowerCase();
@@ -623,6 +623,69 @@
           })
           .catch(function(){ return pitFallback(); });
       }
+      // ZicoTV: same caller-bound mint as Pitsport — the renew
+      // POST 403s datacenter IPs (so the minter cannot mint),
+      // but it is CORS-open and the tokens it returns bind to
+      // the caller, so the viewer's browser POSTs the signed
+      // renew URL the resolver extracted from the player page.
+      // The returned token lives ~ttl seconds and the CDN
+      // re-validates it on every request, so the minted state
+      // travels with the result: playUrl's xhrSetup swaps the
+      // freshest token into every playlist/segment request and
+      // re-renews past half the TTL, mirroring the embed's own
+      // player. Any failure falls back to the embed.
+      if (j.kind === 'zico' && typeof j.renew === 'string' && j.renew) {
+        var zicoIframe = (typeof j.iframe === 'string' && j.iframe) ? j.iframe : null;
+        var zicoFallback = function(){ return zicoIframe ? {kind: 'iframe', url: zicoIframe} : null; };
+        var zNative = !(window.Hls && Hls.isSupported());
+        var zHeaders = {'Content-Type': 'application/json', 'Accept': 'application/json'};
+        var zBody = {native: zNative};
+        if (j.view) { zBody.view = true; zBody.ref = location.href; }
+        return fetch(j.renew, {method: 'POST', headers: zHeaders, body: JSON.stringify(zBody)})
+          .then(function(r){ return r.ok ? r.json() : null; })
+          .then(function(d){
+            var url = null;
+            if (d && Array.isArray(d.sources)) {
+              for (var i = 0; i < d.sources.length; i++) {
+                var su = d.sources[i] && d.sources[i].url;
+                if (typeof su === 'string' && su.indexOf('.m3u8') >= 0) { url = su; break; }
+              }
+            }
+            if (!url) return zicoFallback();
+            var zico = {
+              renew: j.renew,
+              ttl: (d && typeof d.ttl === 'number' && d.ttl > 0) ? d.ttl : ((typeof j.ttl === 'number' && j.ttl > 0) ? j.ttl : 1200),
+              at: Date.now(),
+              token: (url.match(/[?&]token=([^&]+)/) || [])[1] || '',
+              refreshing: false,
+              refresh: null
+            };
+            zico.refresh = function(){
+              if (zico.refreshing) return;
+              zico.refreshing = true;
+              fetch(zico.renew, {method: 'POST', headers: zHeaders, body: JSON.stringify({native: zNative})})
+                .then(function(r){ return r.ok ? r.json() : null; })
+                .then(function(nd){
+                  if (nd && Array.isArray(nd.sources)) {
+                    for (var i = 0; i < nd.sources.length; i++) {
+                      var nu = nd.sources[i] && nd.sources[i].url;
+                      var nt = typeof nu === 'string' ? (nu.match(/[?&]token=([^&]+)/) || [])[1] : null;
+                      if (nt) {
+                        zico.token = nt;
+                        zico.at = Date.now();
+                        if (typeof nd.ttl === 'number' && nd.ttl > 0) zico.ttl = nd.ttl;
+                        break;
+                      }
+                    }
+                  }
+                })
+                .catch(function(){})
+                .then(function(){ zico.refreshing = false; });
+            };
+            return fetch(url).then(function(r){ return r.ok ? {kind: 'hls', url: url, zico: zico} : zicoFallback(); }).catch(function(){ return zicoFallback(); });
+          })
+          .catch(function(){ return zicoFallback(); });
+      }
       return null;
     }).catch(function(){ return null; });
   }
@@ -733,7 +796,20 @@
           handleSourceFailure();
           return;
         }
-        if (r.kind === 'hls') { showVideo(); playUrl(r.url, {onFatal: guardedFatal, watchdog: true}); return; }
+        if (r.kind === 'hls') {
+          var playOpts = {onFatal: guardedFatal, watchdog: true};
+          if (r.zico) {
+            var zc = r.zico;
+            playOpts.xhrSetup = function(xhr, u){
+              if (Date.now() - zc.at > zc.ttl * 500) zc.refresh();
+              if (zc.token && u.indexOf('token=') >= 0) {
+                var nu = u.replace(/([?&]token=)[^&]+/, '$1' + zc.token);
+                if (nu !== u) xhr.open('GET', nu, true);
+              }
+            };
+          }
+          showVideo(); playUrl(r.url, playOpts); return;
+        }
         if (r.kind === 'dash') { playDash(r.url, r.key, {onFatal: guardedFatal, watchdog: true}); return; }
         if (r.kind === 'iframe') { showIframe(r.url, myIdx); return; }
         handleSourceFailure();
@@ -831,6 +907,7 @@
       // picture less often. The 1080p stream needs ~6 Mbps steady.
       var cfg = {maxBufferLength: 60, maxMaxBufferLength: 600, liveSyncDurationCount: 5, manifestLoadingMaxRetry: 4, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 1000};
       if (opts.strip) cfg.fLoader = StripLoader;
+      if (opts.xhrSetup) cfg.xhrSetup = opts.xhrSetup;
       var hls = new Hls(cfg);
       currentHls = hls;
       hlsActive = true;

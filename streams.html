@@ -308,8 +308,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // pit / fly / bintv / livetv / cdnlivetv (resolved to a direct
   // link at click time, iframe as fallback), iframe (embed only,
   // incl. ZicoTV), hls / dash (already-resolved direct links).
-  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1 };
-  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, iframe: 1, hls: 1, dash: 1 };
+  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1 };
+  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, iframe: 1, hls: 1, dash: 1 };
   function normaliseAggSource(e){
     if (!e || typeof e !== "object") return null;
     var kind = String(e.kind || "").toLowerCase();
@@ -338,6 +338,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       case "pit": return (e.quality === "UHD") ? 6 : 7;
       case "ppv": return 8;
       case "fly": return 9;
+      case "zico": return 10;
       case "iframe": return 10;
       case "hls": return 2;
       case "dash": return 3;
