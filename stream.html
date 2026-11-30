@@ -623,73 +623,69 @@
           })
           .catch(function(){ return pitFallback(); });
       }
-      // ZicoTV: same caller-bound mint as Pitsport — the renew
-      // POST 403s datacenter IPs (so the minter cannot mint),
-      // but it is CORS-open and the tokens it returns bind to
-      // the caller, so the viewer's browser POSTs the signed
-      // renew URL the resolver extracted from the player page.
-      // The returned token lives ~ttl seconds and the CDN
+      // ZicoTV: the resolver mints the .m3u8 server-side (the
+      // renew POST answers its network and the token replays
+      // from the viewer's IP) and returns it as j.url — play it
+      // directly. The token lives ~ttl seconds and the CDN
       // re-validates it on every request, so the minted state
       // travels with the result: playUrl's xhrSetup swaps the
-      // freshest token into every playlist/segment request and
-      // re-renews past half the TTL, mirroring the embed's own
-      // player. Any failure falls back to the embed.
-      if (j.kind === 'zico' && typeof j.renew === 'string' && j.renew) {
+      // freshest token into every playlist/segment request,
+      // refreshed past half the TTL by re-resolving through
+      // the aggregator (a plain GET). If the resolver could not
+      // mint, it hands over the signed renew URL instead and
+      // the viewer's browser POSTs it (CORS-open; tokens bind
+      // to the caller). Any failure falls back to the embed.
+      if (j.kind === 'zico' && ((typeof j.url === 'string' && j.url) || (typeof j.renew === 'string' && j.renew))) {
         var zicoIframe = (typeof j.iframe === 'string' && j.iframe) ? j.iframe : null;
         var zicoFallback = function(){ return zicoIframe ? {kind: 'iframe', url: zicoIframe} : null; };
-        var zDbg = /[?&]zdebug=1/.test(location.search);
-        var zStep = function(t){ if (zDbg) { try { document.title = 'ZDBG ' + t; } catch (e) {} } };
+        var zMakeState = function(mintedUrl, ttlSecs){
+          var st = {
+            ttl: ttlSecs,
+            at: Date.now(),
+            token: (mintedUrl.match(/[?&]token=([^&]+)/) || [])[1] || '',
+            refreshing: false,
+            refresh: null
+          };
+          st.refresh = function(){
+            if (st.refreshing) return;
+            st.refreshing = true;
+            fetch(SOURCES_API + '?resolve=1&kind=zico&ref=' + encodeURIComponent(entry.ref))
+              .then(function(r){ return r.ok ? r.json() : null; })
+              .then(function(nj){
+                var nu = (nj && typeof nj.url === 'string') ? nj.url : null;
+                var nt = nu ? (nu.match(/[?&]token=([^&]+)/) || [])[1] : null;
+                if (nt) {
+                  st.token = nt;
+                  st.at = Date.now();
+                  if (typeof nj.ttl === 'number' && nj.ttl > 0) st.ttl = nj.ttl;
+                }
+              })
+              .catch(function(){})
+              .then(function(){ st.refreshing = false; });
+          };
+          return st;
+        };
+        if (typeof j.url === 'string' && j.url) {
+          return {kind: 'hls', url: j.url, zico: zMakeState(j.url, (typeof j.ttl === 'number' && j.ttl > 0) ? j.ttl : 1200)};
+        }
         var zNative = !(window.Hls && Hls.isSupported());
         var zHeaders = {'Content-Type': 'application/json', 'Accept': 'application/json'};
         var zBody = {native: zNative};
         if (j.view) { zBody.view = true; zBody.ref = location.href; }
         return fetch(j.renew, {method: 'POST', headers: zHeaders, body: JSON.stringify(zBody)})
-          .then(function(r){ zStep('POST HTTP ' + r.status); return r.ok ? r.json() : null; })
+          .then(function(r){ return r.ok ? r.json() : null; })
           .then(function(d){
             var url = null;
             if (d && Array.isArray(d.sources)) {
               for (var i = 0; i < d.sources.length; i++) {
                 var su = d.sources[i] && d.sources[i].url;
-                if (typeof su === 'string' && su.indexOf('.m3u8') >= 0) { url = su; break; }
+                if (typeof su === 'string' && su.indexOf('.m3u8') >= 0 && !d.sources[i].hidden && !d.sources[i].locked && !d.sources[i].off) { url = su; break; }
               }
             }
-            if (!url) {
-              zStep('NO-URL ' + (!d ? 'resp-null' : (Array.isArray(d.sources) ? d.sources.map(function(x){ return (x && x.label || '?') + ':' + ((x && x.url) ? 'url' : '-') + ((x && x.hidden) ? 'H' : '') + ((x && x.locked) ? 'L' : '') + ((x && x.off) ? 'O' : ''); }).join(',') : 'keys:' + Object.keys(d).join(','))));
-              return zicoFallback();
-            }
-            var zico = {
-              renew: j.renew,
-              ttl: (d && typeof d.ttl === 'number' && d.ttl > 0) ? d.ttl : ((typeof j.ttl === 'number' && j.ttl > 0) ? j.ttl : 1200),
-              at: Date.now(),
-              token: (url.match(/[?&]token=([^&]+)/) || [])[1] || '',
-              refreshing: false,
-              refresh: null
-            };
-            zico.refresh = function(){
-              if (zico.refreshing) return;
-              zico.refreshing = true;
-              fetch(zico.renew, {method: 'POST', headers: zHeaders, body: JSON.stringify({native: zNative})})
-                .then(function(r){ return r.ok ? r.json() : null; })
-                .then(function(nd){
-                  if (nd && Array.isArray(nd.sources)) {
-                    for (var i = 0; i < nd.sources.length; i++) {
-                      var nu = nd.sources[i] && nd.sources[i].url;
-                      var nt = typeof nu === 'string' ? (nu.match(/[?&]token=([^&]+)/) || [])[1] : null;
-                      if (nt) {
-                        zico.token = nt;
-                        zico.at = Date.now();
-                        if (typeof nd.ttl === 'number' && nd.ttl > 0) zico.ttl = nd.ttl;
-                        break;
-                      }
-                    }
-                  }
-                })
-                .catch(function(){})
-                .then(function(){ zico.refreshing = false; });
-            };
-            return fetch(url).then(function(r){ zStep('GET HTTP ' + r.status); return r.ok ? {kind: 'hls', url: url, zico: zico} : zicoFallback(); }).catch(function(e){ zStep('GET THREW ' + (e && e.message)); return zicoFallback(); });
+            if (!url) return zicoFallback();
+            return fetch(url).then(function(r){ return r.ok ? {kind: 'hls', url: url, zico: zMakeState(url, (d && typeof d.ttl === 'number' && d.ttl > 0) ? d.ttl : 1200)} : zicoFallback(); }).catch(function(){ return zicoFallback(); });
           })
-          .catch(function(e){ zStep('POST THREW ' + (e && e.message)); return zicoFallback(); });
+          .catch(function(){ return zicoFallback(); });
       }
       return null;
     }).catch(function(){ return null; });
