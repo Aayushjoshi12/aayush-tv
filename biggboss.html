@@ -75,6 +75,11 @@
   #bb-screen video { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; background: #000; display: block; }
   #bb-note { font-size: 12px; color: #9aa1b2; margin-top: 8px; line-height: 1.6; }
   #bb-note a { color: #7dd3fc; }
+  /* ---- seek-back (rewind) bar: native playback only ---- */
+  #bb-seek { display: none; gap: 8px; margin: 10px 0 0; flex-wrap: wrap; align-items: center; }
+  #bb-seek .psrc { border-color: #3a435e; }
+  #bb-seek .seek-hint { font-size: 12px; color: #9aa1b2; margin-left: 2px; }
+  #bb-seek .seek-hint.live { color: #4ade80; font-weight: 700; }
   .q-label { font-size: 12px; color: #9aa1b2; margin-right: 6px; }
   .offline-box { background: #151a26; border: 1px solid #262d42; border-radius: 12px; padding: 26px 20px; text-align: center; }
   .offline-box .big { font-size: 18px; font-weight: 800; }
@@ -220,6 +225,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     </div>
     <div class="p-srcs" id="bb-srcs"></div>
     <div id="bb-screen"></div>
+    <div id="bb-seek"></div>
     <div id="bb-note"></div>
     <div class="p-srcs" id="bb-qual"></div>
   </div>
@@ -382,6 +388,7 @@ function setSrcs(list, active) {
 }
 function destroyHls() {
   if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
+  hideSeekBar();
   var v = $("bb-screen").querySelector("video");
   if (v) { try { v.pause(); } catch (e) {} }
 }
@@ -403,7 +410,10 @@ function playNative(m3u8, noteHtml) {
   $("bb-screen").innerHTML = '<video id="bb-video" controls playsinline autoplay></video>';
   var v = $("bb-video");
   if (window.Hls && Hls.isSupported()) {
-    hls = new Hls({ liveSyncDurationCount: 3, maxBufferLength: 30 });
+    /* backBufferLength keeps ~2 min of played segments seekable,
+       so the rewind buttons below can jump back. liveSyncDurationCount
+       still pins normal playback to the live edge. */
+    hls = new Hls({ liveSyncDurationCount: 3, maxBufferLength: 30, backBufferLength: 120 });
     hls.loadSource(m3u8);
     hls.attachMedia(v);
     hls.on(Hls.Events.ERROR, function (ev, d) {
@@ -413,7 +423,64 @@ function playNative(m3u8, noteHtml) {
     v.src = m3u8;
   }
   v.play().catch(function () {});
+  initSeekBar(v);
   $("bb-note").innerHTML = noteHtml || "";
+}
+
+/* ---- Seek-back (rewind) bar — native <video> only ----
+   −10s / −1 min jump back within what has been buffered since
+   the stream was opened (at most ~2 min, see backBufferLength).
+   Rewinds clamp to the earliest buffered point, so they never
+   fail. "Go Live" jumps to the live edge and only shows while
+   the viewer is behind it. The bar is hidden for the iframe
+   fallback and whenever the player is closed. */
+var seekTimer = null;
+function hideSeekBar() {
+  if (seekTimer) { clearInterval(seekTimer); seekTimer = null; }
+  var bar = $("bb-seek");
+  if (bar) { bar.style.display = "none"; bar.innerHTML = ""; }
+}
+function initSeekBar(v) {
+  var bar = $("bb-seek");
+  if (!bar || !v) return;
+  hideSeekBar();
+  bar.innerHTML =
+    '<button type="button" class="psrc" id="bb-rw10" title="Go back 10 seconds">−10s</button>' +
+    '<button type="button" class="psrc" id="bb-rw60" title="Go back 1 minute">−1 min</button>' +
+    '<button type="button" class="psrc" id="bb-golive" style="display:none" title="Jump back to the live edge">● Go Live</button>' +
+    '<span class="seek-hint live" id="bb-behind">● LIVE</span>' +
+    '<span class="seek-hint">Rewind reaches back to when you opened the stream (up to ~2 min).</span>';
+  bar.style.display = "flex";
+  function seekStart() { try { return v.seekable.length ? v.seekable.start(0) : 0; } catch (e) { return 0; } }
+  function seekEnd() { try { return v.seekable.length ? v.seekable.end(v.seekable.length - 1) : NaN; } catch (e) { return NaN; } }
+  function resume() { if (v.paused) v.play().catch(function () {}); }
+  function rewind(sec) {
+    var t = v.currentTime - sec, s = seekStart();
+    if (t < s) t = s;
+    v.currentTime = t;
+    resume();
+  }
+  function goLive() {
+    var target = (hls && hls.liveSyncPosition) || seekEnd();
+    if (isFinite(target)) v.currentTime = target;
+    resume();
+  }
+  $("bb-rw10").addEventListener("click", function () { rewind(10); });
+  $("bb-rw60").addEventListener("click", function () { rewind(60); });
+  $("bb-golive").addEventListener("click", goLive);
+  function tick() {
+    var end = seekEnd();
+    var behind = isFinite(end) ? end - v.currentTime : 0;
+    var go = $("bb-golive"), hint = $("bb-behind");
+    if (go) go.style.display = behind > 8 ? "" : "none";
+    if (hint) {
+      if (behind > 8) { hint.textContent = "−" + Math.round(behind) + "s behind live"; hint.classList.remove("live"); }
+      else { hint.textContent = "● LIVE"; hint.classList.add("live"); }
+    }
+  }
+  v.addEventListener("timeupdate", tick);
+  seekTimer = setInterval(tick, 1000);
+  tick();
 }
 
 /* ---- Kick (native first, embed fallback) ---- */
