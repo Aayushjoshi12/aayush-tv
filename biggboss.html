@@ -55,6 +55,7 @@
   .bb-card:hover .poster { transform: translateY(-4px); border-color: rgba(255,59,59,.7); box-shadow: 0 16px 34px rgba(0,0,0,.55), 0 0 0 1px rgba(255,59,59,.3); }
   .bb-card .poster .big { font-size: 34px; font-weight: 800; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,.6); text-align: center; padding: 0 10px; line-height: 1.15; }
   .bb-card.kick .poster { background: linear-gradient(135deg, #0f2a1a, #14532d); }
+  .bb-card.tv .poster { background: linear-gradient(135deg, #1e3a8a, #7c3aed); }
   .bb-card .live-dot { position: absolute; top: 8px; left: 8px; font-size: 10px; font-weight: 800; letter-spacing: .4px; padding: 3px 7px; border-radius: 999px; background: rgba(11,14,20,.82); color: #4ade80; border: 1px solid rgba(74,222,128,.5); backdrop-filter: blur(4px); }
   .bb-card .live-dot::before { content: "● "; }
   .bb-card .name { font-size: 14px; font-weight: 700; line-height: 1.35; margin-top: 8px; color: #f2f4fa; }
@@ -232,14 +233,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 
   <div class="hero">
     <h2>Bigg Boss — <em>Live 24/7</em></h2>
-    <p>Every Bigg Boss live feed in one place — Tamil, Telugu, Malayalam, Kannada and Hindi — plus the live watchparty streams (Mogambo, Neyoo Gaming and KaashPlays). Tap a card and it plays here.</p>
+    <p>Every Bigg Boss live feed in one place — Tamil, Telugu, Malayalam, Kannada and Hindi — plus the live watchparty streams (Mogambo, Neyoo Gaming and KaashPlays) and the live TV channels that air the daily episode. Tap a card and it plays here.</p>
     <div class="ep-time">🕘 New episode every day at 9:15 PM</div>
   </div>
 
   <div class="row-title">🔴 Live 24/7</div>
   <div class="grid-row" id="live-grid"></div>
 
-  <p class="hint">The watchparty streams play right here, inside this site. The five language feeds play here too, through the India server. Bigg Boss Hindi airs at 9 PM.</p>
+  <p class="hint">The watchparty streams play right here, inside this site. The five language feeds play here too, through the India server. The Live TV tiles are the broadcast channels (Colors, Star Maa, Asianet, Colors Kannada) — they air the daily episode live, not the 24/7 house feed. Bigg Boss Hindi airs at 9 PM.</p>
 </main>
 
 <footer>
@@ -309,7 +310,21 @@ var FEEDS = [
   { key: "tamil",     name: "Bigg Boss Tamil",       sub: "Season 10",               cls: "",          kind: "lang", short: "https://maskr.blog/58TyuQQRSPFmvge8oLQq" },
   { key: "telugu",    name: "Bigg Boss Telugu",      sub: "Season 10",                 cls: "",          kind: "lang", short: "https://maskr.blog/MNH5dIkHE9xF09T0aNAk" },
   { key: "malayalam", name: "Bigg Boss Malayalam",   sub: "Season 8",                 cls: "",          kind: "lang", short: "https://maskr.blog/AUPMfoXAbYeRBr0sKFtX" },
-  { key: "kannada",   name: "Bigg Boss Kannada",     sub: "Season 13",         cls: "",          kind: "lang", short: "https://maskr.blog/OVxQxTdI9nxYdJVewO9S" }
+  { key: "kannada",   name: "Bigg Boss Kannada",     sub: "Season 13",         cls: "",          kind: "lang", short: "https://maskr.blog/OVxQxTdI9nxYdJVewO9S" },
+  /* Live TV channels (30 Nov 2026) — the broadcast channels that air
+     the daily episode. All four are free direct .m3u8, CORS *,
+     verified live 30 Nov (chunklist media sequence advancing):
+     Colors Hindi (via the amazeyourself/adaptive-streams master),
+     Star Maa Telugu 720p, Asianet Malayalam 1080p, Colors Kannada
+     HD. They play natively via playDirect (kind "direct"). They
+     are NOT the 24/7 house feed — the 24/7 feeds above are frozen
+     (zoloj's backend is dead; only a paid JioHotstar login would
+     restore them). Tamil has no channel here: Bigg Boss Tamil airs
+     on Star Vijay, which is in no public list. */
+  { key: "tv-hindi",    name: "Colors Hindi — Live TV",  sub: "Daily episode, live now", cls: "tv", kind: "direct", big: "COLORS",         badge: "LIVE TV", m3u8: "https://raw.githubusercontent.com/amazeyourself/adaptive-streams/refs/heads/main/streams/sg/YuppTV/ColorsAPAC.m3u8", note: "Live TV channel — the daily Bigg Boss Hindi episode airs here at <b>10:45 PM</b>. This is the broadcast channel, not the 24/7 house feed." },
+  { key: "tv-telugu",   name: "Star Maa — Live TV",      sub: "Daily episode, live now", cls: "tv", kind: "direct", big: "STAR MAA",      badge: "LIVE TV", m3u8: "https://da86m1sqpm3o0.cloudfront.net/28072023/smil:starmaa1.smil/chunklist_b2628000.m3u8", note: "Live TV channel — the daily Bigg Boss Telugu episode airs here. This is the broadcast channel, not the 24/7 house feed." },
+  { key: "tv-malayalam", name: "Asianet — Live TV",       sub: "Daily episode, live now", cls: "tv", kind: "direct", big: "ASIANET",       badge: "LIVE TV", m3u8: "https://da86m1sqpm3o0.cloudfront.net/28072023/smil:starasianet.smil/chunklist_b1928000.m3u8", note: "Live TV channel — the daily Bigg Boss Malayalam episode airs here. This is the broadcast channel, not the 24/7 house feed." },
+  { key: "tv-kannada",  name: "Colors Kannada — Live TV", sub: "Daily episode, live now", cls: "tv", kind: "direct", big: "COLORS KANNADA", badge: "LIVE TV", m3u8: "https://da86m1sqpm3o0.cloudfront.net/28072023/smil:colorskannadahd1.smil/playlist.m3u8", note: "Live TV channel — the daily Bigg Boss Kannada episode airs here. This is the broadcast channel, not the 24/7 house feed." }
 ];
 
 /* Bigg Boss Hindi (Season 20, Colors TV) sits in the Live grid now,
@@ -330,7 +345,7 @@ function renderTiles() {
   g.innerHTML = FEEDS.map(function (f) {
     var big = f.big || (f.kind === "kick" ? "KICK" : f.name.replace("Bigg Boss ", "").toUpperCase());
     return '<div class="bb-card ' + f.cls + '" data-key="' + f.key + '">' +
-      '<div class="poster"><span class="live-dot">LIVE 24/7</span><span class="big">' + esc(big) + '</span></div>' +
+      '<div class="poster"><span class="live-dot">' + esc(f.badge || "LIVE 24/7") + '</span><span class="big">' + esc(big) + '</span></div>' +
       '<div class="name">' + esc(f.name) + '</div><div class="sub">' + esc(f.sub) + '</div></div>';
   }).join("");
   g.querySelectorAll(".bb-card").forEach(function (el) {
@@ -501,7 +516,7 @@ function playDirect(f) {
   playDirectNow(f);
 }
 function playDirectNow(f) {
-  playNative(f.m3u8, 'Live channel, playing directly here. Bigg Boss Hindi airs at <b>9 PM</b> (new episode 9:15 PM).');
+  playNative(f.m3u8, f.note || 'Live channel, playing directly here. Bigg Boss Hindi airs at <b>9 PM</b> (new episode 9:15 PM).');
 }
 function playKick(f) {
   showPlayer(f.name);
