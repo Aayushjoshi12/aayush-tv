@@ -553,6 +553,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     renderChannels();
     var q = query.trim().toLowerCase();
     var list = EPISODES.filter(function(e){
+      if (PLAYABLE[e.guid] === false) return false; // verified unplayable — don't list it
       if (activeChannel !== "All" && e.channel !== activeChannel) return false;
       if (q && (e.show+" "+e.channel).toLowerCase().indexOf(q) === -1) return false;
       return true;
@@ -572,6 +573,23 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         '</div></article>';
     }).join("");
     addRatingsToCards(grid); // IMDb ★ per show (25 Nov 2026)
+    // Verify the visible episodes can actually play; hide the ones
+    // that definitively can't (see verifyEpisodes).
+    var cards = Array.prototype.slice.call(grid.querySelectorAll(".card[data-guid]"));
+    var items = cards.map(function (el) {
+      var g = el.getAttribute("data-guid");
+      var ep = EP_MAP[g];
+      return ep ? { guid: g, link: ep.link, el: el } : null;
+    }).filter(Boolean);
+    verifyEpisodes(items, function (removed) {
+      if (removed > 0) {
+        renderChannels();
+        renderHero();
+        var u = document.getElementById("updated");
+        if (u) u.textContent = removed + " episode" + (removed === 1 ? "" : "s") + " hidden — not posted on any source yet. " + u.textContent;
+      }
+      document.getElementById("empty").hidden = grid.querySelectorAll(".card").length > 0;
+    });
     var stamp = SNAPSHOT.generated_at ? new Date(SNAPSHOT.generated_at) : null;
     document.getElementById("updated").textContent = stamp
       ? "Listings updated " + stamp.toLocaleString() + " · source: Desi Tashan RSS feed (50 latest episodes)."
@@ -652,6 +670,56 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // EP_MAP lets the player play any episode the page has loaded, whether
   // from the Latest snapshot or from a show's episode list.
   var EP_MAP = {};
+  // ---- Playability filter (30 Nov 2026) ----
+  // "If a serial can't play, it should not be there." The Latest list
+  // comes from Desi Tashan's RSS, but an episode only plays if a
+  // fallback source (SerialHub / YoDesi / Vkspeed) has posted it —
+  // and those post with a delay, so today's episode of some shows is
+  // listed but unplayable. After every render, each visible episode
+  // is checked against the resolver's ?check= endpoint; one that is
+  // definitively on no fallback is removed from the list (and from
+  // EPISODES, so the channel counts and hero update too). A check
+  // that errors or times out keeps the episode — only a clean
+  // "playable: false" hides it, so a slow source never hides a
+  // playable episode. Results are cached per guid for the session,
+  // so re-renders (channel/search filter) don't re-check.
+  var PLAYABLE = {}; // guid -> true | false (false = verified unplayable)
+  function verifyEpisodes(items, onDone) {
+    // items: [{ guid, link, el }] — el is the card/row to remove.
+    var todo = items.filter(function (it) { return PLAYABLE[it.guid] === undefined; });
+    if (!todo.length) { if (onDone) onDone(0); return; }
+    var removed = 0, done = 0;
+    var CONC = 6, idx = 0;
+    function next() {
+      if (idx >= todo.length) return;
+      var it = todo[idx++];
+      fetch(RESOLVER + "?check=1&url=" + encodeURIComponent(it.link), { cache: "no-store" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (d && d.playable === false) {
+            PLAYABLE[it.guid] = false;
+            removed++;
+            if (it.el && it.el.parentNode) it.el.parentNode.removeChild(it.el);
+            // Drop it from the master list so counts/hero stay right.
+            for (var i = 0; i < EPISODES.length; i++) {
+              if (EPISODES[i].guid === it.guid) { EPISODES.splice(i, 1); break; }
+            }
+            delete EP_MAP[it.guid];
+          } else if (d && d.playable === true) {
+            PLAYABLE[it.guid] = true;
+          }
+          // A null/error result leaves PLAYABLE unset (keep the card;
+          // it will be re-checked on the next render).
+        })
+        .catch(function () { /* keep the card on a failed check */ })
+        .finally(function () {
+          done++;
+          if (done === todo.length) { if (onDone) onDone(removed); }
+          else next();
+        });
+    }
+    for (var i = 0; i < Math.min(CONC, todo.length); i++) next();
+  }
   function indexEpisodes(list){
     list.forEach(function(e){ EP_MAP[e.guid] = e; });
   }
@@ -850,12 +918,38 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
             ? '<img src="'+esc(e.poster)+'" alt="" loading="lazy" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>📺</div>\'">'
             : '<div class="noimg">📺</div>';
           var title = e.episode ? "Episode " + e.episode : "Full episode";
-          return '<article class="ep-row">' + img +
+          return '<article class="ep-row" data-guid="'+esc(e.guid)+'">' + img +
             '<div class="ep-info"><div class="ep-title">'+esc(title)+'</div>' +
             '<div class="ep-date">'+esc(e.date)+'</div></div>' +
             '<button class="ep-watch" type="button" onclick="playEpisode(\''+esc(e.guid)+'\', 1)">▶ Watch</button>' +
             '</article>';
         }).join("");
+        // Verify these episodes can actually play; hide the ones
+        // that definitively can't (see verifyEpisodes). If the
+        // latest episode is hidden, point "Play latest" at the
+        // first one that remains.
+        var rows = Array.prototype.slice.call(grid.querySelectorAll(".ep-row[data-guid]"));
+        var items = rows.map(function (el) {
+          var g = el.getAttribute("data-guid");
+          var ep = EP_MAP[g];
+          return ep ? { guid: g, link: ep.link, el: el } : null;
+        }).filter(Boolean);
+        verifyEpisodes(items, function (removed) {
+          if (removed > 0) {
+            var remaining = grid.querySelectorAll(".ep-row[data-guid]");
+            if (remaining.length) {
+              st.latestGuid = remaining[0].getAttribute("data-guid");
+              document.getElementById("showPlayLatest").disabled = false;
+              st.loaded = remaining.length;
+              document.getElementById("showCount").textContent = st.loaded + " episode" + (st.loaded === 1 ? "" : "s") + (st.page === 1 && remaining.length ? " • Latest " + (EP_MAP[st.latestGuid] ? EP_MAP[st.latestGuid].date : "") : "");
+            } else {
+              st.latestGuid = null;
+              document.getElementById("showPlayLatest").disabled = true;
+              st.loaded = 0;
+              document.getElementById("showCount").textContent = "No playable episodes yet.";
+            }
+          }
+        });
         st.hasMore = !!res.d.hasMore;
         document.getElementById("loadMore").classList.toggle("show", st.hasMore);
         if (!eps.length && st.page === 1) {
