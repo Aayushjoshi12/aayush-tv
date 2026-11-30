@@ -934,12 +934,21 @@ button.chip.active, .tabs .tab.active, .chips button.active { background:rgba(12
           v.appendChild(tr);
         }
         setStatus(d.title ? d.title : ("Part " + currentPart), false);
-        // Play through the resolver's ?video= Range proxy, NOT the raw
-        // Yandex URL: the host marks the file Content-Disposition:
+        // Yandex URLs go through the resolver's ?video= Range proxy, NOT
+        // the raw URL: that host marks the file Content-Disposition:
         // attachment (and 403s on any Referer), which makes a <video>
         // fail outright. The proxy re-serves the same bytes with clean
         // headers (video/mp4, no Content-Disposition, Range support).
-        v.src = RESOLVER + "?video=" + encodeURIComponent(d.video);
+        // Any other source (e.g. the YoDesi/MegaPlays fallback, a direct
+        // MP4 with CORS * and Range support) plays directly — the proxy
+        // only accepts Yandex URLs and 400s on anything else, which is
+        // exactly why playback broke when the fallback went live
+        // (30 Nov 2026: "Unable to play media" on every part).
+        if (/^https:\/\/mds\.storage\.yandex\.net\//.test(d.video)) {
+          v.src = RESOLVER + "?video=" + encodeURIComponent(d.video);
+        } else {
+          v.src = d.video;
+        }
         v.load();
         // Wait until the video has buffered enough to play before
         // starting it, so it does not flash an error while the first
