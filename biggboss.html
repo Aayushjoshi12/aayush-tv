@@ -21,6 +21,24 @@
   nav.main-nav a:hover { background: #1c2338; color: #fff; transform: translateY(-1px); }
   nav.main-nav a.active { background: linear-gradient(135deg, #ff3b3b, #ff5c5c); color: #fff; box-shadow: 0 4px 16px rgba(255,59,59,.45); }
 
+  /* ---- mobile side-panel nav (drawer reuses nav.main-nav) ---- */
+  .menu-btn { display: none; margin-left: auto; background: #1c2338; color: #fff; border: 1px solid #2a3040; border-radius: 10px; width: 42px; height: 42px; font-size: 20px; line-height: 1; cursor: pointer; flex-shrink: 0; }
+  .menu-btn:hover { background: #232c44; }
+  .nav-close { display: none; }
+  .nav-overlay { display: none; }
+  @media (max-width: 760px) {
+    .head-inner { flex-wrap: nowrap; }
+    .menu-btn { display: inline-flex; align-items: center; justify-content: center; }
+    nav.main-nav { position: fixed; top: 0; left: 0; height: 100vh; height: 100dvh; width: 280px; max-width: 85vw; flex-direction: column; flex-wrap: nowrap; gap: 6px; margin-left: 0; padding: 16px 14px 24px; background: #0d111c; border-right: 1px solid #232838; box-shadow: 0 0 40px rgba(0,0,0,.6); transform: translateX(-105%); transition: transform .25s ease; z-index: 60; overflow-y: auto; }
+    nav.main-nav.open { transform: translateX(0); }
+    nav.main-nav a { padding: 12px 14px; font-size: 16px; border-radius: 10px; }
+    .nav-close { display: block; align-self: flex-end; background: none; border: none; color: #cfd3dd; font-size: 22px; line-height: 1; cursor: pointer; padding: 6px 10px; margin-bottom: 6px; }
+    .nav-close:hover { color: #fff; }
+    .nav-overlay { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 5; /* below sticky header (z 10): drawer lives inside header, stays on top */ }
+    .nav-overlay.show { opacity: 1; pointer-events: auto; }
+    body.nav-open { overflow: hidden; }
+  }
+
   main { max-width: 1440px; margin: 0 auto; padding: 18px 20px 36px; }
   .hero { padding: 26px 4px 6px; }
   .hero h2 { font-size: clamp(28px, 4vw, 36px); font-weight: 900; line-height: 1.15; letter-spacing: -.8px; margin: 0; }
@@ -79,7 +97,10 @@
 <header>
   <div class="head-inner">
     <a class="brand" href="index.html"><span>▶</span> Aayush TV</a>
-    <nav class="main-nav">
+    <button class="menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobileNav">☰</button>
+    <nav class="main-nav" id="mobileNav">
+      <button class="nav-close" type="button" aria-label="Close menu">✕</button>
+
       <a href="index.html">🏠 Home</a>
       <a href="channels.html">📺 Channels</a>
       <a href="movies.html">🎬 Movies</a>
@@ -90,6 +111,8 @@
     </nav>
   </div>
 </header>
+  <div class="nav-overlay" id="navOverlay"></div>
+
 
 <main>
   <div id="bb-player">
@@ -389,6 +412,24 @@ function playProxy(f) {
 }
 
 renderTiles();
+</script>
+
+<script>
+(function(){
+  var btn=document.querySelector('.menu-btn'), nav=document.querySelector('nav.main-nav'), overlay=document.getElementById('navOverlay'), closeBtn=document.querySelector('.nav-close');
+  if(!btn||!nav) return;
+  function setOpen(open){
+    nav.classList.toggle('open',open);
+    if(overlay) overlay.classList.toggle('show',open);
+    document.body.classList.toggle('nav-open',open);
+    btn.setAttribute('aria-expanded', open?'true':'false');
+  }
+  btn.addEventListener('click',function(){ setOpen(!nav.classList.contains('open')); });
+  if(closeBtn) closeBtn.addEventListener('click',function(){ setOpen(false); });
+  if(overlay) overlay.addEventListener('click',function(){ setOpen(false); });
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape') setOpen(false); });
+  nav.querySelectorAll('a').forEach(function(a){ a.addEventListener('click',function(){ setOpen(false); }); });
+})();
 </script>
 </body>
 </html>
