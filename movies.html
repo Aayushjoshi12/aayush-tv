@@ -242,8 +242,80 @@
     #new-row-wrap .grid-row .card .poster, #browse-grid-wrap .grid-row .card .poster, #featured-row-wrap .grid-row .card .poster, #topshows-row-wrap .grid-row .card .poster { width: 140px; }
   }
 </style>
+
+<style id="movies-redesign-2026">
+/* ===== Movies whole-page redesign (30 Nov 2026) — layout like the
+   reference app: black page, thin left icon rail, purple filter
+   pills, wrapping poster grid, rating badge on the poster.
+   Purely visual: every id/class the page scripts use is untouched. */
+body { background:#000 !important; background-image:none !important; padding-left:76px; }
+header { background:rgba(0,0,0,.92) !important; border-bottom:1px solid #13131a !important; box-shadow:none !important; }
+.head-inner { display:none !important; }
+.search-row { max-width:none; padding:14px 22px 12px; }
+#search { background:#101017 !important; border:1px solid #23232e !important; border-radius:14px !important; height:50px; font-size:15px; }
+#search:focus { border-color:#7c5cff !important; box-shadow:0 0 0 3px rgba(124,92,255,.22) !important; }
+main { max-width:none; padding:10px 22px 40px; }
+/* left icon rail */
+.side-rail { position:fixed; left:0; top:0; bottom:0; width:76px; background:#000; border-right:1px solid #12121a; z-index:90; display:flex; flex-direction:column; align-items:center; padding:16px 0 20px; gap:8px; }
+.side-rail .rail-logo { color:#4db2ff; margin-bottom:22px; display:flex; }
+.side-rail .rail-item { position:relative; width:46px; height:46px; border-radius:14px; display:flex; align-items:center; justify-content:center; color:#8b8b96; text-decoration:none; margin:3px 0; }
+.side-rail .rail-item:hover { color:#fff; background:#12121a; }
+.side-rail .rail-item.active { color:#fff; }
+.side-rail .rail-item.active::before { content:""; position:absolute; left:-15px; top:9px; width:3px; height:28px; border-radius:3px; background:#7c5cff; }
+.side-rail .rail-spacer { flex:1; }
+/* big page title like the reference */
+.page-head { padding:14px 2px 6px !important; }
+.page-head .hero-photo { display:none !important; }
+.page-head h2 { font-size:42px !important; font-weight:900 !important; letter-spacing:-1px !important; color:#fff; }
+.page-head p { color:#8b8b96 !important; }
+/* hero keeps working, just rounder / cleaner */
+#hero { border-radius:20px !important; }
+/* filter pills: tabs + genre chips share one look */
+.tabs { gap:10px !important; flex-wrap:wrap; }
+.tabs .tab, .chips button { background:#101016 !important; border:1px solid #23232e !important; color:#d7d7de !important; border-radius:999px !important; padding:10px 20px !important; font-size:14px !important; font-weight:700 !important; }
+.tabs .tab:hover, .chips button:hover { border-color:#7c5cff !important; color:#fff !important; }
+.tabs .tab.active, .chips button.active { background:rgba(124,92,255,.28) !important; border-color:#7c5cff !important; color:#fff !important; box-shadow:0 0 0 1px #7c5cff inset; }
+.chips { flex-wrap:nowrap !important; overflow-x:auto; padding-bottom:8px; scrollbar-width:none; }
+.chips::-webkit-scrollbar { display:none; }
+.chips button { flex:0 0 auto; }
+/* count line ("20,001 movies found" in the reference) */
+#browse-count { color:#c9c9d2; font-size:15px; margin:14px 2px 12px; font-weight:600; }
+/* browse: wrapping grid instead of a sideways scroller */
+#browse-grid-wrap .grid-row { display:grid !important; grid-template-columns:repeat(auto-fill,minmax(165px,1fr)); gap:24px 16px !important; overflow:visible !important; padding:6px 2px 24px !important; scroll-snap-type:none !important; }
+#browse-grid-wrap .grid-row .card { width:auto !important; flex:none !important; scroll-snap-align:none !important; }
+#browse-grid-wrap .grid-row .card .poster, .card .poster { width:100% !important; border-radius:18px !important; border-color:#1c1c26 !important; }
+.card:hover .poster { transform:translateY(-4px); border-color:rgba(124,92,255,.8) !important; box-shadow:0 18px 38px rgba(0,0,0,.65), 0 0 24px rgba(124,92,255,.22) !important; }
+.card .name { font-size:15px !important; font-weight:700 !important; margin-top:10px !important; }
+.card .year { color:#8b8b96 !important; font-size:13px !important; margin-top:3px; }
+.card .badge, .card .site { display:none !important; }
+.card .poster .rating-badge { position:absolute; top:10px; right:10px; z-index:3; background:rgba(0,0,0,.78); color:#ffc531; font-size:13px; font-weight:800; padding:5px 9px; border-radius:9px; backdrop-filter:blur(4px); margin:0 !important; }
+.row-title { color:#fff; font-size:20px; font-weight:800; }
+footer { border-top:1px solid #13131a; }
+@media (max-width:640px){
+  body { padding-left:64px; }
+  .side-rail { width:64px; }
+  .side-rail .rail-item.active::before { left:-9px; }
+  main { padding:8px 14px 32px; }
+  .search-row { padding:12px 14px 10px; }
+  .page-head h2 { font-size:34px !important; }
+  #browse-grid-wrap .grid-row { grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:20px 12px !important; }
+}
+</style>
 </head>
 <body>
+<aside class="side-rail" aria-label="Sections">
+  <a class="rail-logo" href="index.html" title="Aayush TV"><svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1l2.6 7.2L22 9.3l-6 4.9 1.9 7.3L12 16.9l-5.9 4.6L8 14.2 2 9.3l7.4-1.1z"/></svg></a>
+  <a class="rail-item" href="index.html" title="Home"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></a>
+  <a class="rail-item" href="#" id="rail-search" title="Search"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></a>
+  <a class="rail-item" href="channels.html" title="Channels"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4"/></svg></a>
+  <a class="rail-item active" href="movies.html" title="Movies"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16v12H4z"/><path d="M4 8l1.5-4h13L20 8"/><path d="M9 4l-1.5 4M15 4l-1.5 4"/></svg></a>
+  <a class="rail-item" href="entertainment.html" title="TV Serials"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M8 5v14M16 5v14"/></svg></a>
+  <a class="rail-item" href="biggboss.html" title="Bigg Boss"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/></svg></a>
+  <a class="rail-item" href="india.html" title="India's Got Latent"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a>
+  <div class="rail-spacer"></div>
+  <a class="rail-item" href="scoreboard.html" title="Live Sports"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7l3 2.2-1.1 3.6h-3.8L9 9.2zM12 3v4M20.5 9.5 17 9.2M17.5 19.5l-2.4-2.9M6.5 19.5 8.9 16.6M3.5 9.5 7 9.2"/></svg></a>
+</aside>
+
 <header>
   <div class="head-inner">
     <a class="brand" href="index.html"><span>▶</span> Aayush TV</a>
@@ -3510,6 +3582,41 @@ loadBrowse();
   if(overlay) overlay.addEventListener('click',function(){ setOpen(false); });
   document.addEventListener('keydown',function(e){ if(e.key==='Escape') setOpen(false); });
   nav.querySelectorAll('a').forEach(function(a){ a.addEventListener('click',function(){ setOpen(false); }); });
+})();
+</script>
+
+<script id="movies-redesign-js">
+(function(){
+  // Rating badge on the poster (reference layout) + "N titles found" line.
+  function fixCard(card){
+    if(!card || card.dataset.rdDone) return;
+    var rating = card.querySelector('.year .rating');
+    var poster = card.querySelector('.poster');
+    if(rating && poster){ rating.classList.add('rating-badge'); poster.appendChild(rating); }
+    card.dataset.rdDone = '1';
+  }
+  function fixAll(root){ (root||document).querySelectorAll('.card').forEach(fixCard); }
+  var countEl = null, countTimer = null;
+  function updateCount(){
+    var wrap = document.getElementById('browse-grid-wrap');
+    var genres = document.getElementById('browse-genres');
+    if(!wrap || !genres) return;
+    if(!countEl){ countEl = document.createElement('div'); countEl.id='browse-count'; genres.after(countEl); }
+    var n = wrap.querySelectorAll('.card').length;
+    if(!n){ countEl.textContent=''; return; }
+    var tab = document.querySelector('#browse-tabs .tab.active');
+    var word = tab && tab.dataset.tab==='series' ? 'series found' : tab && tab.dataset.tab==='top' ? 'titles found' : 'movies found';
+    countEl.textContent = n.toLocaleString('en-IN') + ' ' + word;
+  }
+  function schedule(){ clearTimeout(countTimer); countTimer=setTimeout(function(){ fixAll(document); updateCount(); }, 120); }
+  var obs = new MutationObserver(schedule);
+  document.addEventListener('DOMContentLoaded', function(){
+    fixAll(document); updateCount();
+    var main = document.getElementById('main');
+    if(main) obs.observe(main, {childList:true, subtree:true});
+    var rs = document.getElementById('rail-search');
+    if(rs) rs.addEventListener('click', function(e){ e.preventDefault(); var s=document.getElementById('search'); if(s){ s.focus(); s.scrollIntoView({behavior:'smooth', block:'center'}); } });
+  });
 })();
 </script>
 </body>
