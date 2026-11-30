@@ -865,12 +865,19 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     });
     return merged.slice(0, 6);
   }
+  // True while the dropdown still shows an in-progress note. The
+  // feed-error message must only replace one of those — never a
+  // final "No match" answer (see ssSearch's fast no-match timer).
+  function ssNoteIsSearching(){
+    var note = $("streamDrop").querySelector(".sr-none");
+    return !!note && /Searching|Still searching/.test(note.textContent);
+  }
   function ssServerSearch(q, token, slowTimer){
     searchFetch(q).then(function(r){
       if (slowTimer) clearTimeout(slowTimer);
       if (token !== ssToken) return;
       if (!r) {
-        if (!ssRows.length) ssShowNote("Scores feed is not answering right now — try again in a bit.");
+        if (!ssRows.length && ssNoteIsSearching()) ssShowNote("Scores feed is not answering right now — try again in a bit.");
         return;
       }
       var rows = [];
@@ -888,7 +895,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     }).catch(function(){
       if (slowTimer) clearTimeout(slowTimer);
       if (token !== ssToken) return;
-      if (!ssRows.length) ssShowNote("Scores feed is not answering right now — try again in a bit.");
+      if (!ssRows.length && ssNoteIsSearching()) ssShowNote("Scores feed is not answering right now — try again in a bit.");
     });
   }
   function ssSearch(q){
@@ -902,10 +909,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (cached && Date.now() - cached.at < 60000) {
       var merged = ssMergeServerRows(localRows, cached.rows);
       if (merged.length) { ssRender(merged); return; }
+      // Cached negative: the feed already answered "nothing" for
+      // this term — say so at once instead of asking it again.
+      ssShowNote('No match for "' + esc(q) + '" — try another team or a game ID.');
+      return;
     }
     ssShowNote("Searching…");
     var slowTimer = setTimeout(function(){
-      if (token === ssToken && drop.querySelector(".sr-none")) {
+      if (token === ssToken && ssNoteIsSearching()) {
         ssShowNote("Still searching — the scores feed is slow right now…");
       }
     }, 8000);
@@ -919,6 +930,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         ssShowNote("Scores feed is not answering right now — try again in a bit.");
       }
     }, 12000);
+    // Fast no-match: the local list already has nothing for this
+    // term, and a healthy feed answers in ~1s. If it has not
+    // answered in 2s, say "No match" now instead of spinning
+    // until the 12s hard stop — the background search below still
+    // replaces this note with real rows if the feed finds any,
+    // and the guards above stop the slow/hard timers and the
+    // feed-error path from overwriting it afterwards.
+    var noMatchTimer = setTimeout(function(){
+      if (token === ssToken && ssNoteIsSearching()) {
+        ssShowNote('No match for "' + esc(q) + '" — try another team or a game ID.');
+      }
+    }, 2000);
     ssServerSearch(q, token, slowTimer);
   }
   function ssHideDrop(){ var drop = $("streamDrop"); drop.innerHTML = ""; drop.style.display = "none"; }
