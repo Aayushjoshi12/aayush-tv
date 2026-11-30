@@ -637,12 +637,14 @@
       if (j.kind === 'zico' && typeof j.renew === 'string' && j.renew) {
         var zicoIframe = (typeof j.iframe === 'string' && j.iframe) ? j.iframe : null;
         var zicoFallback = function(){ return zicoIframe ? {kind: 'iframe', url: zicoIframe} : null; };
+        var zDbg = /[?&]zdebug=1/.test(location.search);
+        var zStep = function(t){ if (zDbg) { try { document.title = 'ZDBG ' + t; } catch (e) {} } };
         var zNative = !(window.Hls && Hls.isSupported());
         var zHeaders = {'Content-Type': 'application/json', 'Accept': 'application/json'};
         var zBody = {native: zNative};
         if (j.view) { zBody.view = true; zBody.ref = location.href; }
         return fetch(j.renew, {method: 'POST', headers: zHeaders, body: JSON.stringify(zBody)})
-          .then(function(r){ return r.ok ? r.json() : null; })
+          .then(function(r){ zStep('POST HTTP ' + r.status); return r.ok ? r.json() : null; })
           .then(function(d){
             var url = null;
             if (d && Array.isArray(d.sources)) {
@@ -651,7 +653,10 @@
                 if (typeof su === 'string' && su.indexOf('.m3u8') >= 0) { url = su; break; }
               }
             }
-            if (!url) return zicoFallback();
+            if (!url) {
+              zStep('NO-URL ' + (!d ? 'resp-null' : (Array.isArray(d.sources) ? d.sources.map(function(x){ return (x && x.label || '?') + ':' + ((x && x.url) ? 'url' : '-') + ((x && x.hidden) ? 'H' : '') + ((x && x.locked) ? 'L' : '') + ((x && x.off) ? 'O' : ''); }).join(',') : 'keys:' + Object.keys(d).join(','))));
+              return zicoFallback();
+            }
             var zico = {
               renew: j.renew,
               ttl: (d && typeof d.ttl === 'number' && d.ttl > 0) ? d.ttl : ((typeof j.ttl === 'number' && j.ttl > 0) ? j.ttl : 1200),
@@ -682,9 +687,9 @@
                 .catch(function(){})
                 .then(function(){ zico.refreshing = false; });
             };
-            return fetch(url).then(function(r){ return r.ok ? {kind: 'hls', url: url, zico: zico} : zicoFallback(); }).catch(function(){ return zicoFallback(); });
+            return fetch(url).then(function(r){ zStep('GET HTTP ' + r.status); return r.ok ? {kind: 'hls', url: url, zico: zico} : zicoFallback(); }).catch(function(e){ zStep('GET THREW ' + (e && e.message)); return zicoFallback(); });
           })
-          .catch(function(){ return zicoFallback(); });
+          .catch(function(e){ zStep('POST THREW ' + (e && e.message)); return zicoFallback(); });
       }
       return null;
     }).catch(function(){ return null; });
