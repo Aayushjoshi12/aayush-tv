@@ -137,6 +137,47 @@ button.chip.active, .tabs .tab.active, .chips button.active { background:rgba(12
 @media (max-width:640px){ .side-rail:focus-within { width:208px; } }
 </style>
 
+
+<style id="premium-2026">
+/* ===== Premium polish (30 Nov 2026): smoother motion, glass rail,
+   soft glows, card lift. Visual only, no markup or script changes. */
+html { scroll-behavior:smooth; }
+body { -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility; }
+::selection { background:rgba(124,92,255,.45); color:#fff; }
+::-webkit-scrollbar { width:9px; height:9px; }
+::-webkit-scrollbar-track { background:#050507; }
+::-webkit-scrollbar-thumb { background:#26262f; border-radius:99px; border:2px solid #050507; }
+::-webkit-scrollbar-thumb:hover { background:#3a3a48; }
+@keyframes aatvPageIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
+/* Glass rail, springier expand */
+.side-rail { background:rgba(5,5,9,.82) !important; backdrop-filter:blur(18px) saturate(1.4); -webkit-backdrop-filter:blur(18px) saturate(1.4); border-right:1px solid rgba(255,255,255,.07) !important; transition:width .38s cubic-bezier(.22,1,.36,1) !important; }
+.side-rail .rail-item { transition:background .25s, color .25s, transform .25s !important; }
+.side-rail .rail-item:hover { transform:translateX(2px); }
+.side-rail .rail-item.active { background:linear-gradient(90deg, rgba(124,92,255,.28), rgba(124,92,255,.05)); box-shadow:inset 0 0 0 1px rgba(124,92,255,.35), 0 4px 18px rgba(124,92,255,.18); }
+.side-rail .rail-label { transform:translateX(-4px); transition:opacity .25s ease .06s, transform .3s cubic-bezier(.22,1,.36,1) .06s !important; }
+.side-rail:hover .rail-label, .side-rail:focus-within .rail-label { transform:none; }
+.side-rail .rail-brand { transition:transform .3s cubic-bezier(.22,1,.36,1), box-shadow .3s; }
+.side-rail .rail-logo:hover .rail-brand { transform:scale(1.07); box-shadow:0 8px 26px rgba(255,59,59,.55); }
+/* Pills and buttons: soft, springy */
+#browse-tabs .tab, #browse-genres .chip, button.chip, .tabs .tab { transition:all .25s cubic-bezier(.22,1,.36,1) !important; }
+#browse-tabs .tab:hover, #browse-genres .chip:hover, button.chip:hover, .tabs .tab:hover { transform:translateY(-1px); border-color:rgba(124,92,255,.65) !important; color:#fff !important; }
+#browse-tabs .tab.active, #browse-genres .chip.active { box-shadow:0 6px 22px rgba(124,92,255,.35); }
+/* Cards: lift, glow, image zoom */
+.card, .bb-card, .showcard { transition:transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s !important; }
+.card:hover, .bb-card:hover, .showcard:hover { transform:translateY(-6px); box-shadow:0 18px 40px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.07); }
+.card .poster img, .bb-card img, .showcard img { transition:transform .6s cubic-bezier(.22,1,.36,1) !important; }
+.card:hover .poster img, .bb-card:hover img, .showcard:hover img { transform:scale(1.06); }
+/* Search glow */
+#search, #searchGames, #streamSearch { transition:border-color .25s, box-shadow .25s !important; }
+#search:focus, #searchGames:focus, #streamSearch:focus { border-color:#7c5cff !important; box-shadow:0 0 0 4px rgba(124,92,255,.20), 0 8px 28px rgba(124,92,255,.12) !important; outline:none !important; }
+@media (prefers-reduced-motion: reduce){
+  html { scroll-behavior:auto; }
+  main { animation:none; }
+  .card, .bb-card, .showcard, .card .poster img, .bb-card img, .showcard img, .side-rail { transition:none !important; }
+}
+</style>
+
 </head>
 <body>
 <aside class="side-rail" aria-label="Sections">
