@@ -263,7 +263,7 @@ main { max-width:none; padding:10px 22px 40px; }
 .side-rail .rail-item:hover { color:#fff; background:#12121a; }
 .side-rail .rail-item.active { color:#fff; }
 .side-rail .rail-item.active::before { content:""; position:absolute; left:-15px; top:9px; width:3px; height:28px; border-radius:3px; background:#7c5cff; }
-.side-rail .rail-spacer { flex:1; }
+.side-rail .rail-spacer { flex:1; pointer-events:none; }
 /* big page title like the reference */
 .page-head { padding:14px 2px 6px !important; }
 .page-head .hero-photo { display:none !important; }
@@ -325,6 +325,18 @@ footer { border-top:1px solid #13131a; }
 .side-rail:focus-within { width:228px; box-shadow:24px 0 48px rgba(0,0,0,.55); }
 .side-rail:focus-within .rail-label { opacity:1; }
 @media (max-width:640px){ .side-rail:focus-within { width:208px; } }
+/* Touch devices (30 Nov 2026): do NOT expand the rail on hover/focus.
+   On a phone the first tap was expanding the rail to 208px (sticky
+   touch hover/focus) instead of navigating, and the expanded rail then
+   covered the movie detail — "can't switch section from inside a movie".
+   Keep it collapsed on touch; the icons are the tap targets. */
+@media (hover: none) {
+  .side-rail:hover, .side-rail:focus-within { width:76px !important; box-shadow:none !important; }
+  .side-rail:hover .rail-label, .side-rail:focus-within .rail-label { opacity:0 !important; }
+}
+@media (hover: none) and (max-width:640px) {
+  .side-rail:hover, .side-rail:focus-within { width:64px !important; }
+}
 </style>
 
 
