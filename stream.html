@@ -601,6 +601,28 @@
       if (j.kind === 'hls' && typeof j.url === 'string' && j.url) return {kind: 'hls', url: j.url};
       if (j.kind === 'dash' && typeof j.url === 'string' && j.url) return {kind: 'dash', url: j.url, key: (j.key && j.key.length === 2) ? [String(j.key[0]), String(j.key[1])] : null};
       if (j.kind === 'iframe' && typeof j.url === 'string' && j.url) return {kind: 'iframe', url: j.url};
+      // Pitsport (round 10): the manifest token is bound to whoever
+      // calls the watch API — a minter-minted URL 403s in browsers,
+      // and a browser-minted one 403s from a server (both proven
+      // 30 Nov 2026), while the embed's own player sets no headers
+      // on the manifest fetch. So only the viewer's own browser can
+      // mint a working token: the player calls the CORS-open watch
+      // API itself (api.embdlol.st/watch, ACAO:*) with the embed
+      // slug the resolver hands over, then validates the returned
+      // playlist URL with a plain GET first — if it is not readable
+      // here, fall back to the embed (which plays after tap, close
+      // ad, tap again). Never a stored URL: minted fresh per tap.
+      if (j.kind === 'pit' && typeof j.watchId === 'string' && j.watchId) {
+        var pitIframe = (typeof j.iframe === 'string' && j.iframe) ? j.iframe : null;
+        var pitFallback = function(){ return pitIframe ? {kind: 'iframe', url: pitIframe} : null; };
+        return fetch('https://api.embdlol.st/watch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({watchId: j.watchId})})
+          .then(function(r){ return r.ok ? r.json() : null; })
+          .then(function(w){
+            if (!w || typeof w.url !== 'string' || !w.url) return pitFallback();
+            return fetch(w.url).then(function(r){ return r.ok ? {kind: 'hls', url: w.url} : pitFallback(); }).catch(function(){ return pitFallback(); });
+          })
+          .catch(function(){ return pitFallback(); });
+      }
       return null;
     }).catch(function(){ return null; });
   }
