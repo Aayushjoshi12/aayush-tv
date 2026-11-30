@@ -317,6 +317,16 @@ footer { border-top:1px solid #13131a; }
 @media (max-width:640px){ .side-rail:hover { width:208px; } .side-rail .rail-logo { margin-left:9px !important; } .side-rail .rail-item { margin-left:9px !important; padding-left:10px; } }
 </style>
 
+
+<style id="rail-fix-2">
+/* Rail robustness: stay above page overlays, and also expand when a
+   rail link has keyboard focus. */
+.side-rail { z-index:999 !important; }
+.side-rail:focus-within { width:228px; box-shadow:24px 0 48px rgba(0,0,0,.55); }
+.side-rail:focus-within .rail-label { opacity:1; }
+@media (max-width:640px){ .side-rail:focus-within { width:208px; } }
+</style>
+
 </head>
 <body>
 <aside class="side-rail" aria-label="Sections">
