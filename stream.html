@@ -79,12 +79,12 @@
   // dispatch applies. Entries: {kind, ref, quality} plus an
   // optional `iframe` fallback URL for entries whose direct form
   // is resolved at click time, and `key` for DASH ClearKey.
-  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, iframe: 1, hls: 1, dash: 1 };
+  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, iframe: 1, hls: 1, dash: 1 };
   // Kinds whose direct link is resolved at click time through the
   // aggregator's ?resolve=1 step (never stored, minted fresh like
   // the TVApp/Footybite minters do). On resolve failure the
   // entry's `iframe` fallback plays instead, if it has one.
-  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1 };
+  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1 };
   function normaliseSource(e){
     if (!e || typeof e !== 'object') return null;
     var kind = String(e.kind || '').toLowerCase();

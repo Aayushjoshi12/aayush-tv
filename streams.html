@@ -255,11 +255,11 @@ button.chip.active, .tabs .tab.active, .chips button.active { background:rgba(12
   // (plus an optional `iframe` fallback URL for entries whose
   // direct form is resolved at click time). The aggregator's kinds:
   // tvapp / footybite (native HLS via the minters), sf / ppv /
-  // pit / fly / bintv / livetv (resolved to a direct link at click
-  // time, iframe as fallback), iframe (embed only), hls / dash
-  // (already-resolved direct links).
-  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1 };
-  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, iframe: 1, hls: 1, dash: 1 };
+  // pit / fly / bintv / livetv / cdnlivetv (resolved to a direct
+  // link at click time, iframe as fallback), iframe (embed only,
+  // incl. ZicoTV), hls / dash (already-resolved direct links).
+  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1 };
+  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, iframe: 1, hls: 1, dash: 1 };
   function normaliseAggSource(e){
     if (!e || typeof e !== "object") return null;
     var kind = String(e.kind || "").toLowerCase();
@@ -273,24 +273,25 @@ button.chip.active, .tabs .tab.active, .chips button.active { background:rgba(12
   // Rank of one source entry — mirrors the aggregator's order so
   // Server N means the same source on the list page and in the
   // player: native 1080p, direct 1080p, native 720p, direct
-  // DASH, direct HLS, direct HD/UHD, HD iframe, unknown iframe,
-  // gated last-resort iframe. Must match the RANK table in
-  // api/sources.js.
+  // DASH, direct HLS, native 720p (CDN), direct HD/UHD, HD
+  // iframe, unknown iframe, gated last-resort iframe. Must match
+  // the RANK table in api/sources.js.
   function sourceRank(e){
-    if (!e) return 9;
+    if (!e) return 10;
     switch (e.kind) {
       case "tvapp": return 0;
       case "sf": return 1;
       case "footybite": return 2;
       case "bintv": return 3;
       case "livetv": return 4;
-      case "pit": return (e.quality === "UHD") ? 5 : 6;
-      case "ppv": return 7;
-      case "fly": return 8;
-      case "iframe": return 9;
+      case "cdnlivetv": return 5;
+      case "pit": return (e.quality === "UHD") ? 6 : 7;
+      case "ppv": return 8;
+      case "fly": return 9;
+      case "iframe": return 10;
       case "hls": return 2;
       case "dash": return 3;
-      default: return 9;
+      default: return 10;
     }
   }
   // Opaque match token for player links: base64url of
@@ -342,9 +343,10 @@ button.chip.active, .tabs .tab.active, .chips button.active { background:rgba(12
   }
   // Cards built from the aggregator bulk list alone — matches that
   // exist ONLY in the new sources (StreamFree, ppv, Pitsport,
-  // FlyEmbed, BINTV, DaddyLive, LiveTV) and never in the
-  // TVApp/Footybite catalogs. Without these, adding sources adds
-  // no new cards: the page used to render only minter matches.
+  // FlyEmbed, BINTV, DaddyLive, LiveTV, CDN Live TV, ZicoTV)
+  // and never in the TVApp/Footybite catalogs. Without these,
+  // adding sources adds no new cards: the page used to render
+  // only minter matches.
   var aggCards = [];
   function aggMatchToCard(m){
     if (!m || !m.home || !m.away || !Array.isArray(m.sources) || !m.sources.length) return null;
