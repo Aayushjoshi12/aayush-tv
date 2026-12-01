@@ -480,16 +480,24 @@ function initSeekBar(v) {
   bar.style.display = "flex";
   function seekStart() { try { return v.seekable.length ? v.seekable.start(0) : 0; } catch (e) { return 0; } }
   function seekEnd() { try { return v.seekable.length ? v.seekable.end(v.seekable.length - 1) : NaN; } catch (e) { return NaN; } }
+  /* Earliest point that is actually buffered and playable. The
+     seekable range can start before anything was buffered (buffer
+     only exists since the stream was opened), and seeking there
+     made the player fetch gone fragments and snap back to live. */
+  function bufferedStart() { try { return v.buffered.length ? v.buffered.start(0) : seekStart(); } catch (e) { return seekStart(); } }
   function resume() { if (v.paused) v.play().catch(function () {}); }
+  var userRewound = false;
   function rewind(sec) {
-    var t = v.currentTime - sec, s = seekStart();
+    var t = v.currentTime - sec, s = Math.max(seekStart(), bufferedStart() + 0.5);
     if (t < s) t = s;
     v.currentTime = t;
+    userRewound = true;
     resume();
   }
   function goLive() {
     var target = (hls && hls.liveSyncPosition) || seekEnd();
     if (isFinite(target)) v.currentTime = target;
+    userRewound = false;
     resume();
   }
   $("bb-rw10").addEventListener("click", function () { rewind(10); });
@@ -499,7 +507,11 @@ function initSeekBar(v) {
     var end = seekEnd();
     var behind = isFinite(end) ? end - v.currentTime : 0;
     var go = $("bb-golive"), hint = $("bb-behind");
-    if (go) go.style.display = behind > 8 ? "" : "none";
+    /* The player normally sits ~15–20s behind the playlist edge,
+       so "behind > 8" alone would show Go Live forever. Show it
+       only after a real rewind, until playback is back at live. */
+    if (behind < 22) userRewound = false;
+    if (go) go.style.display = (userRewound && behind > 8) ? "" : "none";
     if (hint) {
       if (behind > 8) { hint.textContent = "−" + Math.round(behind) + "s behind live"; hint.classList.remove("live"); }
       else { hint.textContent = "● LIVE"; hint.classList.add("live"); }
