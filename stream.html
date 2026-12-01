@@ -447,20 +447,31 @@
       iframeEl = document.createElement('iframe');
       iframeEl.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
       iframeEl.setAttribute('allowfullscreen', '');
-      // NO sandbox attribute here, on purpose: these sports
-      // embeds refuse to play at all when sandboxed — StreamFree /
-      // LiveTV / Pitsport show "Remove sandbox attributes on the
-      // iframe tag" and ppv / FlyEmbed show "SANDBOX DETECTED"
-      // (verified live 29 Nov: all 5 embeds black with the sandbox
-      // on, Server 1 native unaffected). The Movies page keeps its
-      // sandbox because that embed tolerates it; these do not. If
-      // an embed starts showing ads, remove that server instead —
-      // a sandbox that kills the video is worse than the ads it
-      // was meant to block.
+      // Sandbox is decided per-server further below — do NOT add
+      // a blanket sandbox attribute here: StreamFree / LiveTV /
+      // Pitsport demand "Remove sandbox attributes on the iframe
+      // tag" and ppv / FlyEmbed show "SANDBOX DETECTED" (verified
+      // live 29 Nov: all 5 embeds black with the sandbox on,
+      // Server 1 native unaffected). Only DaddyLive-family
+      // embeds get the popup shield, applied per URL below.
       iframeEl.style.cssText = 'width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:10px;display:block';
       video.parentNode.insertBefore(iframeEl, video.nextSibling);
     }
     iframeEl.style.display = 'block';
+    // Popup shield, DaddyLive-family embeds only (thedaddy.li /
+    // dlhd / dembed): a sandbox WITHOUT allow-popups or
+    // allow-top-navigation, so the embed's ad scripts cannot open
+    // popup tabs or hijack this page, while allow-scripts +
+    // allow-same-origin keep the player itself (and its captcha
+    // check) working. Every other embed stays unsandboxed (see
+    // the note at creation above). This element is reused across
+    // servers, so the attribute is set or removed on every call,
+    // before src changes and the new document loads.
+    if (/thedaddy\.li|dlhd\.|dembed\./i.test(url)) {
+      iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+    } else {
+      iframeEl.removeAttribute('sandbox');
+    }
     iframeEl.src = url;
     // An iframe's playback can never be observed from outside
     // (cross-origin), so it must never claim "Playing." — the
