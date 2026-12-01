@@ -535,6 +535,16 @@ const NEXUS_RESOLVER = "https://mret.balenshah.tech/nexus-api";
 // If the minter is down or Chrome is closed, Server 3 falls back
 // to its embed (see renderCinesrcPlayer).
 const CINESRC_MINTER = "https://mret.balenshah.tech/cinesrc-api";
+// 1 Dec 2026: a second CineSrc minter runs on a free FPS.ms
+// Node container (mint-fps.js + server.js, GET /mint?tmdb=..):
+// it solves the site's proof-of-work in pure Node, so it mints
+// with Chrome closed, in ~3s. fetchCinesrcManifest tries it
+// FIRST and falls back to the VM minter above. The container
+// is free-tier — it needs a renewal every ~24h and its public
+// name can change if the container is recreated; if it is
+// down, the VM path and then the embed fallback behave
+// exactly as before.
+const CINESRC_MINTER_FPS = "https://vivid-koala.hostedbyfps.com";
 const MOVIE_RESOLVER_FALLBACK = "https://aayush-tv-movies-geesc6d8g6fchvfk.koreacentral-01.azurewebsites.net/api/resolve-movie";
 const $ = (id) => document.getElementById(id);
 
@@ -2507,13 +2517,27 @@ function pickAstraSource(sources, tmdb) {
 // copy — the caller falls back to the embed.
 async function fetchCinesrcManifest(tmdb) {
   const type = currentIsSeries ? "tv" : "movie";
+  const q = "tmdb=" + tmdb + "&type=" + type + "&season=" + currentWatchSeason + "&episode=" + currentWatchEpisode;
+  // Mint sources, in order: (1) the FPS.ms container minter
+  // (pure Node proof-of-work — works with Chrome closed, ~3s);
+  // (2) the VM cinesrc-minter (forever cache of past titles;
+  // new titles mint through his Chrome). Both answer {url}.
+  const minters = [
+    CINESRC_MINTER_FPS + "/mint?" + q,
+    CINESRC_MINTER + "/cinesrc?" + q,
+  ];
+  let url = "";
+  for (const m of minters) {
+    try {
+      const d = await (await fetch(m)).json();
+      if (d && d.url) { url = d.url; break; }
+    } catch { /* try the next minter */ }
+  }
+  if (!url) return "";
   try {
-    const r = await fetch(CINESRC_MINTER + "/cinesrc?tmdb=" + tmdb + "&type=" + type + "&season=" + currentWatchSeason + "&episode=" + currentWatchEpisode);
-    const d = await r.json();
-    if (!d || !d.url) return "";
-    const m = await (await fetch(d.url, { referrerPolicy: "no-referrer" })).text();
+    const m = await (await fetch(url, { referrerPolicy: "no-referrer" })).text();
     if (!m.startsWith("#EXTM3U")) return "";
-    const base = d.url.slice(0, d.url.lastIndexOf("/") + 1);
+    const base = url.slice(0, url.lastIndexOf("/") + 1);
     return m.split("\n").map((l) => {
       const t = l.trim();
       return (t && !t.startsWith("#") && t.indexOf("://") === -1) ? base + t : l;
