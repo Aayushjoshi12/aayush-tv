@@ -176,27 +176,6 @@
   var iframeTimer = null; // "still black?" prompt timer for iframe sources (no watchdog can watch an iframe)
   function clearIframeTimer(){ if (iframeTimer) { clearTimeout(iframeTimer); iframeTimer = null; } if (iframeHelpEl) iframeHelpEl.innerHTML = ''; }
   var currentHls = null, currentShaka = null, shakaLoading = null;
-  // Dead-server removal (round 14): the standing rule is "if a
-  // server is not working, REMOVE it from the playable link — do
-  // not offer it". A server proven dead in this session is never
-  // offered again: its button is removed and auto-advance skips
-  // it. Session-scoped only — a reload re-fetches the ranked
-  // list, so a server that comes back is offered again. TVApp
-  // (Server 1) is NEVER removed: it is the primary source and
-  // its 503/soon path is not a failure. Removal needs a DEFINITE
-  // failure (DNS-dead host, resolve 4xx, iframe that never
-  // loads, a fatal stream error before the first frame) — never
-  // a single transient error (resolve timeout, 5xx, a stall
-  // mid-play).
-  var deadServers = {}; // "kind\0ref" -> true, this session only
-  function serverKey(entry){ return entry ? entry.kind + '\0' + String(entry.ref) : ''; }
-  function isServerDead(entry){ return !!entry && !!deadServers[serverKey(entry)]; }
-  function markServerDead(entry){
-    if (!entry || entry.kind === 'tvapp' || isServerDead(entry)) return false;
-    deadServers[serverKey(entry)] = true;
-    renderSourceButtons(); // the dead server's button disappears at once
-    return true;
-  }
   // Auto quality drop: once per page load, a 1080p source that
   // cannot get going (or keeps rebuffering) drops to the 720p
   // Footybite source in the ranked list instead of making the
@@ -238,12 +217,6 @@
     watchdogTimer = setTimeout(function(){
       watchdogTimer = null;
       if (currentIdx !== myIdx || !hlsActive || playedYet) return;
-      // 30s and not one frame: this server is not working in
-      // this session — remove it instead of leaving its button
-      // for the user to retry (TVApp never reaches here: its
-      // mint path arms no watchdog, and markServerDead guards
-      // it anyway).
-      markServerDead(activeList ? activeList[myIdx] : currentEntry);
       setStatus('Source failed — trying next server…', 'err');
       failCurrentSource();
     }, 30000);
@@ -305,11 +278,8 @@
   video.addEventListener('error', function(){
     // Native (Safari) playback only — hls.js / Shaka failures
     // arrive through their own error handlers. Ignored while a
-    // source switch is tearing the old player down. A native
-    // error before the first frame means the server never got
-    // going — remove it; a mid-play error only advances.
+    // source switch is tearing the old player down.
     if (!nativeActive) return;
-    if (!playedYet) markServerDead(currentEntry);
     setStatus('Video error — trying next server…', 'err');
     failCurrentSource();
   });
@@ -469,14 +439,9 @@
   }
   // ---- Multi-source player ----
   var iframeEl = null;
-  var iframeAttempt = 0; // increments per showIframe call; stale callbacks ignore themselves
-  var iframeLoadTimer = null; // "page never arrived" timer — a hanging host, not a black video
-  var iframeMyIdx = -1; // index of the server the iframe currently shows (for the shared error listener)
-  var iframeEntry = null; // entry the iframe currently shows
-  var iframeLoadedFor = ''; // URL whose `load` last fired — a same-URL re-tap may not fire `load` again, so the no-load timer is not armed for a URL already known loaded
-  var IFRAME_LOAD_MS = 15000; // an embed page is a small shell: it normally fires `load` in <5s. 15s is generous against slow hosts and short enough that a dead server is gone before the user gives up on it.
-  function clearIframeLoadTimer(){ if (iframeLoadTimer) { clearTimeout(iframeLoadTimer); iframeLoadTimer = null; } }
-  function showIframe(url, myIdx, entry){
+  var frameWrap = null;
+  var clickShieldEl = null;
+  function showIframe(url, myIdx){
     destroyPlayers();
     try { video.pause(); } catch (e) {}
     video.style.display = 'none';
@@ -493,26 +458,32 @@
       // embeds and the taifood (PPV) embed get the popup shield,
       // applied per URL below.
       iframeEl.style.cssText = 'width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:10px;display:block';
-      // Failure detection, attached once. `load` means the embed
-      // page arrived (cancels the no-load timer). `error` means
-      // the navigation failed outright — it rarely fires: Chrome
-      // usually reports a failed navigation as a `load` of its
-      // error page, which is why the no-cors probe below, not
-      // this listener, is the real DNS-dead detector.
-      iframeEl.addEventListener('load', function(){
-        try { iframeLoadedFor = iframeEl.getAttribute('src') || ''; } catch (e) {}
-        clearIframeLoadTimer();
+      frameWrap = document.createElement('div');
+      frameWrap.style.cssText = 'position:relative;width:100%;display:block';
+      frameWrap.appendChild(iframeEl);
+      // Click shield: a transparent layer over embeds that may
+      // NOT be sandboxed (StreamFree / LiveTV / Pitsport and the
+      // other partner embeds refuse to load with a sandbox).
+      // Those embeds fire their popup ad on the viewer's FIRST
+      // click anywhere in the player; the shield absorbs exactly
+      // that one click (the click never reaches the embed, so no
+      // popup can open), then removes itself so every later
+      // click works normally. Sandboxed embeds (DaddyLive /
+      // taifood) don't need it — the sandbox already blocks
+      // their popups — so it stays hidden for them.
+      clickShieldEl = document.createElement('div');
+      clickShieldEl.style.cssText = 'position:absolute;inset:0;z-index:3;background:transparent;border-radius:10px;display:none;cursor:pointer';
+      clickShieldEl.addEventListener('pointerdown', function(ev){
+        ev.preventDefault();
+        ev.stopPropagation();
+        clickShieldEl.style.display = 'none';
+        subEl.textContent = 'Shield blocked an ad click — tap the player again to play.';
       });
-      iframeEl.addEventListener('error', function(){
-        if (!iframeEntry || currentIdx !== iframeMyIdx) return;
-        if (markServerDead(iframeEntry)) {
-          setStatus('Server ' + (iframeMyIdx + 1) + ' failed to load — removed.', 'err');
-          handleSourceFailure();
-        }
-      });
-      video.parentNode.insertBefore(iframeEl, video.nextSibling);
+      frameWrap.appendChild(clickShieldEl);
+      video.parentNode.insertBefore(frameWrap, video.nextSibling);
     }
     iframeEl.style.display = 'block';
+    frameWrap.style.display = 'block';
     // Popup shield, applied per URL below: DaddyLive-family
     // embeds (thedaddy.li / dlhd / dembed) and the PPV partner
     // player (taifood-blog.asia) get a sandbox WITHOUT
@@ -524,66 +495,22 @@
     // is reused across servers, so the attribute is set or
     // removed on every call, before src changes and the new
     // document loads.
-    if (/thedaddy\.li|dlhd\.|dembed\.|taifood-blog\.asia/i.test(url)) {
+    var shielded = /thedaddy\.li|dlhd\.|dembed\.|taifood-blog\.asia/i.test(url);
+    if (shielded) {
       iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+      clickShieldEl.style.display = 'none';
     } else {
       iframeEl.removeAttribute('sandbox');
+      // Unsandboxable embed: arm the click shield instead, so
+      // its first-click popup ad is absorbed (see creation).
+      clickShieldEl.style.display = 'block';
     }
-    var attempt = ++iframeAttempt;
-    iframeMyIdx = (typeof myIdx === 'number') ? myIdx : -1;
-    iframeEntry = entry || null;
     iframeEl.src = url;
     // An iframe's playback can never be observed from outside
     // (cross-origin), so it must never claim "Playing." — the
     // honest status is that the server's page was opened.
     setStatus('Stream opened — if the picture stays black, tap another server below.');
     subEl.textContent = 'Direct stream';
-    // Dead-host probe (round 14): a cross-origin fetch with
-    // mode:'no-cors' cannot read the page, but it CAN tell
-    // whether the host answers at all — a DNS-dead host rejects
-    // the promise while any HTTP answer (even 403/404) resolves
-    // opaque. That is the one signal a cross-origin iframe
-    // cannot give the player. It runs in parallel with the
-    // iframe load, so a working embed is never delayed by it;
-    // only a rejection removes the server. A timeout (8s) is
-    // "unknown", not dead — the no-load timer is the judge
-    // there. An offline browser removes nothing.
-    if (/^https?:\/\//i.test(url)) {
-      var probeCtrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-      var probeTimer = setTimeout(function(){ try { if (probeCtrl) probeCtrl.abort(); } catch (e) {} }, 8000);
-      var probeOpts = {mode: 'no-cors', method: 'HEAD', cache: 'no-store'};
-      if (probeCtrl) probeOpts.signal = probeCtrl.signal;
-      fetch(url, probeOpts).then(function(){ clearTimeout(probeTimer); }).catch(function(err){
-        clearTimeout(probeTimer);
-        if (err && err.name === 'AbortError') return; // hung host, not a proven failure
-        if (typeof navigator !== 'undefined' && navigator && navigator.onLine === false) return;
-        if (attempt !== iframeAttempt || currentIdx !== myIdx) return;
-        if (markServerDead(entry)) {
-          setStatus('Server ' + (myIdx + 1) + ' is not reachable — removed.', 'err');
-          handleSourceFailure();
-        }
-      });
-    }
-    // No-load timer (round 14): the page never arrived — a
-    // hanging host. Only armed for a URL whose `load` has not
-    // fired before; a same-URL re-tap may not fire `load` again
-    // and must not false-trigger on a working embed. What this
-    // CANNOT catch, and nothing on our side can: a page that
-    // loads (HTTP 200) but whose video stays black — a
-    // cross-origin iframe cannot be inspected, so the "Still
-    // black?" prompt below stays as the manual escape for that
-    // case.
-    clearIframeLoadTimer();
-    if (iframeLoadedFor !== url) {
-      iframeLoadTimer = setTimeout(function(){
-        iframeLoadTimer = null;
-        if (attempt !== iframeAttempt || currentIdx !== myIdx) return;
-        if (markServerDead(entry)) {
-          setStatus('Server ' + (myIdx + 1) + ' did not load — removed.', 'err');
-          handleSourceFailure();
-        }
-      }, IFRAME_LOAD_MS);
-    }
     // No watchdog can watch an iframe, so after 15s offer a
     // one-tap move to the next server — a dead embed otherwise
     // sits black until the user guesses. Never auto-advances:
@@ -603,6 +530,7 @@
   }
   function showVideo(){
     if (iframeEl) { iframeEl.style.display = 'none'; try { iframeEl.src = 'about:blank'; } catch (e) {} }
+    if (frameWrap) { frameWrap.style.display = 'none'; }
     video.style.display = '';
   }
   function sourceLabel(entry, i){
@@ -617,11 +545,6 @@
     if (!list || !list.length) return;
     altEl.innerHTML = '';
     list.forEach(function(entry, i){
-      // A server proven dead this session is never offered
-      // again — its button is gone, and the numbers of the rest
-      // do not shift (Server N still means the same source on
-      // the list page and here).
-      if (isServerDead(entry)) return;
       var b = document.createElement('button');
       b.textContent = sourceLabel(entry, i);
       // Highlight by identity, not index: the ranked list can
@@ -655,22 +578,13 @@
       history.replaceState(null, '', u.toString());
     } catch (e) {}
   }
-  // Advance to the next ranked source that is not proven dead;
-  // mint(videoId) is the final fallback after the list is
-  // exhausted. Returns true if something was started, false if
-  // there is nothing left to try.
-  function nextAliveIndex(from){
-    if (!activeList) return -1;
-    for (var i = from; i < activeList.length; i++) {
-      if (!isServerDead(activeList[i])) return i;
-    }
-    return -1;
-  }
+  // Advance to the next ranked source; mint(videoId) is the final
+  // fallback after the list is exhausted. Returns true if something
+  // was started, false if there is nothing left to try.
   function advanceOrMint(){
-    var ni = nextAliveIndex(currentIdx + 1);
-    if (ni >= 0) {
+    if (activeList && currentIdx + 1 < activeList.length) {
       setStatus('Source failed — trying next server…', 'err');
-      playSource(activeList[ni], ni);
+      playSource(activeList[currentIdx + 1], currentIdx + 1);
       return true;
     }
     if (videoId) { mint(videoId); return true; }
@@ -725,15 +639,10 @@
   function resolveSource(entry){
     var url = SOURCES_API + '?resolve=1&kind=' + encodeURIComponent(entry.kind) + '&ref=' + encodeURIComponent(entry.ref);
     return Promise.race([
-      // A 410 means the aggregator has proven this entry's host
-      // DNS-dead (round 14 dead-host guard) — a definite failure,
-      // carried through as a sentinel so playSource can remove
-      // the server at once instead of waiting out the iframe.
-      fetch(url).then(function(r){ if (r.ok) return r.json(); if (r.status === 410) return {__deadHost: true}; return null; }).catch(function(){ return null; }),
+      fetch(url).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
       new Promise(function(res){ setTimeout(function(){ res(null); }, 12000); }) // round 7: the LiveTV resolve is a multi-hop chain that legitimately takes ~5s; the old 6s cap discarded successful resolves (player sat on "Getting the stream link…" while the resolver answered) — 12s still fails fast, well under the 30s watchdog
     ]).then(function(j){
       if (!j || typeof j !== 'object') return null;
-      if (j.__deadHost) return {kind: '__deadHost'};
       if (j.kind === 'hls' && typeof j.url === 'string' && j.url) return {kind: 'hls', url: j.url};
       if (j.kind === 'dash' && typeof j.url === 'string' && j.url) return {kind: 'dash', url: j.url, key: (j.key && j.key.length === 2) ? [String(j.key[0]), String(j.key[1])] : null};
       if (j.kind === 'iframe' && typeof j.url === 'string' && j.url) return {kind: 'iframe', url: j.url};
@@ -862,19 +771,16 @@
         player.configure({ drm: { clearKeys: ck } });
       }
       player.addEventListener('error', function(){
-        if (!playedYet) markServerDead(currentEntry);
         if (opts.onFatal) { var f = opts.onFatal; opts.onFatal = null; f(); }
       });
       return player.load(url).then(function(){
         video.play().catch(function(){});
         if (opts.watchdog) armWatchdog(currentIdx);
       }).catch(function(){
-        if (!playedYet) markServerDead(currentEntry);
         if (opts.onFatal) { var f = opts.onFatal; opts.onFatal = null; f(); }
       });
     }).catch(function(){
       setStatus('Could not load the video player.', 'err');
-      if (!playedYet) markServerDead(currentEntry);
       if (opts.onFatal) opts.onFatal();
     });
   }
@@ -888,14 +794,10 @@
   // player area instead of the <video>.
   function playSource(entry, idx, opts){
     if (!entry) return;
-    // Belt and braces: a dead server's button is gone, but a
-    // stale start index or soon-retry must not replay it either.
-    if (isServerDead(entry)) { advanceOrMint(); return; }
     opts = opts || {};
     clearSoonTimer();
     clearWatchdog();
     clearIframeTimer();
-    clearIframeLoadTimer();
     destroyPlayers();
     playedYet = false; failGuard = false;
     var list = (rankedSources && rankedSources.length) ? rankedSources : [entry];
@@ -926,7 +828,7 @@
     setStatus('Getting the stream link…');
     if (entry.kind === 'iframe') {
       if (!opts.manual && matchNotStarted()) { showSoonAndRetry(opts.manual); return; }
-      showIframe(entry.ref, myIdx, entry);
+      showIframe(entry.ref, myIdx);
       return;
     }
     if (entry.kind === 'hls') { showVideo(); playUrl(entry.ref, {onFatal: guardedFatal, watchdog: true}); return; }
@@ -936,14 +838,10 @@
       resolveSource(entry).then(function(r){
         if (currentIdx !== myIdx) return; // user switched source while resolving
         if (!r) {
-          if (entry.iframe) { showIframe(entry.iframe, myIdx, entry); return; }
+          if (entry.iframe) { showIframe(entry.iframe, myIdx); return; }
           handleSourceFailure();
           return;
         }
-        // The aggregator proved this entry's host DNS-dead:
-        // remove the server at once — no 15s iframe wait for a
-        // page that can never load.
-        if (r.kind === '__deadHost') { markServerDead(entry); handleSourceFailure(); return; }
         if (r.kind === 'hls') {
           var playOpts = {onFatal: guardedFatal, watchdog: true};
           if (r.zico) {
@@ -959,7 +857,7 @@
           showVideo(); playUrl(r.url, playOpts); return;
         }
         if (r.kind === 'dash') { playDash(r.url, r.key, {onFatal: guardedFatal, watchdog: true}); return; }
-        if (r.kind === 'iframe') { showIframe(r.url, myIdx, entry); return; }
+        if (r.kind === 'iframe') { showIframe(r.url, myIdx); return; }
         handleSourceFailure();
       });
       return;
@@ -987,8 +885,7 @@
         // server, so it waits on this server (and the active
         // marker stays on it) instead of silently moving to the
         // next one.
-        var ni503 = nextAliveIndex(currentIdx + 1);
-        if (!opts.manual && ni503 >= 0) { playSource(activeList[ni503], ni503); return; }
+        if (!opts.manual && activeList && currentIdx + 1 < activeList.length) { playSource(activeList[currentIdx + 1], currentIdx + 1); return; }
         return r.json().catch(function(){ return {}; }).then(function(j){
           if (currentIdx !== myIdx) return;
           var when = '';
@@ -1003,10 +900,6 @@
           soonTimer = setTimeout(function(){ soonTimer = null; playSource(retryEntry, retryIdx, {manual: !!opts.manual}); }, 30000);
         });
       }
-      // A 4xx mint is definite: the minter has no stream for this
-      // match (404) or refuses it — remove the server. A 5xx is
-      // transient: advance, but leave the button for a retry.
-      if (r.status >= 400 && r.status < 500) markServerDead(entry);
       handleSourceFailure();
     }).catch(function(){
       if (currentIdx !== myIdx) return;
@@ -1020,10 +913,6 @@
         playSource(entry, currentIdx, {manual: !!opts.manual, _mintRetried: true});
         return;
       }
-      // Two consecutive mint failures (the retry above already
-      // spent the one transient pass) — definite enough to
-      // remove. TVApp is guarded inside markServerDead.
-      markServerDead(entry);
       handleSourceFailure();
     });
   }
@@ -1073,12 +962,6 @@
       hls.on(Hls.Events.MANIFEST_PARSED, function(){ setStatus('Loading video…'); video.play().catch(()=>{}); });
       hls.on(Hls.Events.ERROR, function(ev, data){
         if (data && data.fatal) {
-          // A fatal error before the first frame (manifest 403/
-          // 404, unrecoverable load failure after hls.js's own
-          // retries) means this server never got going — remove
-          // it. A fatal after playback started only advances:
-          // a mid-play hiccup is not proof the server is dead.
-          if (!playedYet) markServerDead(currentEntry);
           if (opts.onFatal) { var f = opts.onFatal; opts.onFatal = null; f(); return; }
           setStatus('Stream error: ' + (data.details || data.type || 'unknown'), 'err');
         }
