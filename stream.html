@@ -452,22 +452,25 @@
       // Pitsport demand "Remove sandbox attributes on the iframe
       // tag" and ppv / FlyEmbed show "SANDBOX DETECTED" (verified
       // live 29 Nov: all 5 embeds black with the sandbox on,
-      // Server 1 native unaffected). Only DaddyLive-family
-      // embeds get the popup shield, applied per URL below.
+      // Server 1 native unaffected). Only the DaddyLive-family
+      // embeds and the taifood (PPV) embed get the popup shield,
+      // applied per URL below.
       iframeEl.style.cssText = 'width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:10px;display:block';
       video.parentNode.insertBefore(iframeEl, video.nextSibling);
     }
     iframeEl.style.display = 'block';
-    // Popup shield, DaddyLive-family embeds only (thedaddy.li /
-    // dlhd / dembed): a sandbox WITHOUT allow-popups or
-    // allow-top-navigation, so the embed's ad scripts cannot open
-    // popup tabs or hijack this page, while allow-scripts +
-    // allow-same-origin keep the player itself (and its captcha
-    // check) working. Every other embed stays unsandboxed (see
-    // the note at creation above). This element is reused across
-    // servers, so the attribute is set or removed on every call,
-    // before src changes and the new document loads.
-    if (/thedaddy\.li|dlhd\.|dembed\./i.test(url)) {
+    // Popup shield, applied per URL below: DaddyLive-family
+    // embeds (thedaddy.li / dlhd / dembed) and the PPV partner
+    // player (taifood-blog.asia) get a sandbox WITHOUT
+    // allow-popups or allow-top-navigation, so the embed's ad
+    // scripts cannot open popup tabs or hijack this page, while
+    // allow-scripts + allow-same-origin keep the player itself
+    // (and its captcha check) working. Every other embed stays
+    // unsandboxed (see the note at creation above). This element
+    // is reused across servers, so the attribute is set or
+    // removed on every call, before src changes and the new
+    // document loads.
+    if (/thedaddy\.li|dlhd\.|dembed\.|taifood-blog\.asia/i.test(url)) {
       iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin');
     } else {
       iframeEl.removeAttribute('sandbox');
