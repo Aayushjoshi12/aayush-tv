@@ -2842,11 +2842,14 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
   wrap.appendChild(video);
   loadWatchSubtitles(video);
   attachSkipButtons(video);
-  // Watchdog: if the video has not started playing within 20s,
+  // Watchdog: if the video has not started playing within 30s,
   // fall back to the next source instead of buffering forever.
   // Cleared on first 'playing' and whenever the player is
-  // re-rendered.
-  watchWatchdog = setTimeout(() => { watchFallback(); }, 20000);
+  // re-rendered. (30s, not 20s: the nebula segments intermittently
+  // 404 from some IPs — verified 1 Dec 2026, same URL flipping
+  // 404/200 within seconds — and the player below retries through
+  // that; the embed proves the content plays once a fetch lands.)
+  watchWatchdog = setTimeout(() => { watchFallback(); }, 30000);
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
@@ -2854,7 +2857,14 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
     new Blob([text], { type: "application/vnd.apple.mpegurl" })
   );
   if (window.Hls && Hls.isSupported()) {
-    watchHls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 60 });
+    // Patient retries (1 Dec 2026): the nebula segments and init
+    // intermittently 404 (same URL 404 then 200 within seconds),
+    // so the player retries level/fragment loads several times
+    // instead of failing on the first 404 like the old maxRetry: 1
+    // config did. The CineSrc embed plays the same files by
+    // retrying; this matches that patience. Falls back via the
+    // watchdog / fatal-error handler if nothing lands in 30s.
+    watchHls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 4, levelLoadingRetryDelay: 1000, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 1000, maxBufferLength: 60 });
     watchHls.loadSource(watchBlobUrl);
     watchHls.attachMedia(video);
     watchHls.on(Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); });
