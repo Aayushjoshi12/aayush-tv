@@ -993,6 +993,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   var currentPart = 1;
   var currentParts = [1];
   var errTimer = null;
+  // Resolve retries for just-aired episodes (2 Dec 2026): the backup
+  // sites index a new episode a few minutes after Desi Tashan lists it,
+  // so a resolve that fails right after airing is usually "not there
+  // yet", not "never there". Counts attempts of the current tap only.
+  var resolveTries = 0;
 
   // Auto-play the next part when one ends, so an episode plays straight
   // through like a single video (Part 1 -> 2 -> 3).
@@ -1071,7 +1076,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     v.pause();
     document.getElementById("partBtns").innerHTML = "";
     setStatus("Loading Part " + currentPart + "…", false);
-    fetch(RESOLVER + "?url=" + encodeURIComponent(ep.link) + "&part=" + currentPart, { cache: "no-store" })
+    resolveTries = 0;
+    doResolve(ep.guid, currentPart);
+  }
+
+  // Resolve one part's video URL, with auto-retry for just-aired
+  // episodes (see resolveTries above). Split out of playEpisode so a
+  // retry re-runs only the resolve, not the whole player setup.
+  function doResolve(guid, part){
+    var ep = EP_MAP[guid] || null;
+    if (!ep) return;
+    var v = document.getElementById("player");
+    fetch(RESOLVER + "?url=" + encodeURIComponent(ep.link) + "&part=" + part, { cache: "no-store" })
       .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
       .then(function(res){
         if (!res.ok || !res.d.video) throw new Error((res.d && res.d.error) || "no stream found");
@@ -1120,6 +1136,27 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         setTimeout(doPlay, 10000);
       })
       .catch(function(err){
+        // Just-aired episodes: the backup sites index them a few minutes
+        // after Desi Tashan lists them (2 Dec 2026: Koffee With Karan S9
+        // 2 Dec failed at 20:04 NPT, YoDesi had it at 20:05). A resolve
+        // failure on an episode dated today is usually "not indexed yet",
+        // so retry every 30 s for up to ~10 min instead of dying. Only
+        // for today's episodes: an older episode no source carries will
+        // never appear, so it fails at once as before. The retry stops
+        // if the user closed the player or opened another episode.
+        var today = false;
+        try {
+          var epDay = new Date(ep.date);
+          var now = new Date();
+          today = !isNaN(epDay) && epDay <= now && (now - epDay) < 24*60*60*1000;
+        } catch (_) { today = false; }
+        if (today && resolveTries < 20 && currentEp && currentEp.guid === guid &&
+            document.getElementById("playerWrap").classList.contains("open")) {
+          resolveTries++;
+          setStatus("This episode just aired — checking again…", false);
+          setTimeout(function(){ doResolve(guid, part); }, 30000);
+          return;
+        }
         renderParts([], 0);
         setStatus("Could not play this episode (" + err.message + "). ", true);
         var s = document.getElementById("playerStatus");
