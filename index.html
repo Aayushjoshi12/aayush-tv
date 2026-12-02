@@ -103,7 +103,7 @@ header { background:rgba(0,0,0,.92) !important; border-bottom:1px solid #13131a 
 .side-rail .rail-item.active::before { content:""; position:absolute; left:-15px; top:9px; width:3px; height:28px; border-radius:3px; background:#7c5cff; }
 .side-rail .rail-label { opacity:0; white-space:nowrap; font-size:14.5px; font-weight:700; color:inherit; transition:opacity .18s ease .05s; pointer-events:none; }
 .side-rail:hover .rail-label { opacity:1; }
-.side-rail .rail-spacer { flex:1; }
+.side-rail .rail-spacer { flex:1; pointer-events:none; }
 button.chip.active, .tabs .tab.active, .chips button.active { background:rgba(124,92,255,.28) !important; border-color:#7c5cff !important; color:#fff !important; }
 @media (max-width:640px){
   body { padding-left:64px; }
@@ -123,6 +123,16 @@ button.chip.active, .tabs .tab.active, .chips button.active { background:rgba(12
 .side-rail:focus-within { width:228px; box-shadow:24px 0 48px rgba(0,0,0,.55); }
 .side-rail:focus-within .rail-label { opacity:1; }
 @media (max-width:640px){ .side-rail:focus-within { width:208px; } }
+/* Mobile (2 Dec 2026): on touch devices the rail must never expand on
+   hover/focus — same fix as Movies/Bigg Boss/Serials (30 Nov). The first
+   tap navigates instead of expanding, and the spacer can't swallow taps. */
+@media (hover: none) {
+  .side-rail:hover, .side-rail:focus-within { width:76px !important; box-shadow:none !important; }
+  .side-rail:hover .rail-label, .side-rail:focus-within .rail-label { opacity:0 !important; }
+}
+@media (hover: none) and (max-width:640px) {
+  .side-rail:hover, .side-rail:focus-within { width:64px !important; }
+}
 </style>
 
 
