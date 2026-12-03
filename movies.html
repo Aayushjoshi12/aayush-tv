@@ -3349,6 +3349,9 @@ const HERO_ROTATE_MS = 8000;
 const HERO_DESC_FALLBACK = "One of the highest-rated titles on IMDb — tap Play to watch it now.";
 let heroSlides = [];   // { item, display, kicker, rating, yearLabel }
 let newFeedItems = []; // newest titles from the New row feed (loadNewRow fills this)
+let heroDailyStartDone = false; // the day-of-year opening slide applies once, on the first complete build
+let heroBrowseDone = false;     // loadBrowse finished (catalogs in or failed)
+let heroNewsDone = false;       // loadNewRow finished (feed in or failed)
 let heroIndex = 0;
 let heroTimer = null;
 let heroToken = 0;    // guards async meta fills against slide changes
@@ -3417,9 +3420,6 @@ function startHeroTimer() {
 function stopHeroTimer() { if (heroTimer) { clearInterval(heroTimer); heroTimer = null; } }
 function resetHeroTimer() { startHeroTimer(); }
 function buildHeroSlides() {
-  // First build only: the opening slide changes every day (same all
-  // day), so the hero no longer opens on Dhindora 2 permanently.
-  const firstBuild = heroSlides.length <= 1;
   // Merge the two top-12 lists (movies + series), best first.
   // Sorted by the live IMDb rating where our service has one
   // (26 Nov 2026), Cinemeta otherwise.
@@ -3451,7 +3451,13 @@ function buildHeroSlides() {
   });
   if (slides.length < 2) return; // catalogs failed — Dhindora only
   heroSlides = slides;
-  if (firstBuild) {
+  // The opening slide rotates daily (same all day), but only once the
+  // slide list is complete — both the catalogs and the New feed in.
+  // Applying it on a half-built list made the opening slide depend on
+  // which fetch finished first (3 Dec 2026 tap-test: it opened on
+  // Dhindora 2 instead of the daily slide).
+  if (!heroDailyStartDone && heroBrowseDone && heroNewsDone) {
+    heroDailyStartDone = true;
     const now = new Date();
     const dayOfYear = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000);
     heroIndex = dayOfYear % slides.length;
@@ -3561,6 +3567,7 @@ async function loadNewRow() {
     } catch { /* Cinemeta ratings stand */ }
     // Feed the hero (3 Dec 2026): new titles join the hero rotation.
     newFeedItems = items.slice();
+    heroNewsDone = true;
     buildHeroSlides();
     wrap.appendChild(el("div", "row-title", "New on Aayush TV"));
     const row = el("div", "grid-row");
@@ -3572,6 +3579,8 @@ async function loadNewRow() {
   } catch {
     // New row is a bonus — a failed feed must not break the page.
     // Drop the loading line so the home page looks clean.
+    heroNewsDone = true;
+    buildHeroSlides(); // feed failed — hero still gets its daily slide from the catalogs
     wrap.innerHTML = "";
   }
 }
@@ -3727,8 +3736,11 @@ async function loadBrowse() {
     renderBrowseRows();
     renderRecommendedRow();
     renderTopShowsRow();
+    heroBrowseDone = true;
     buildHeroSlides(); // rotating hero: top-rated movies + shows (26 Nov 2026)
   } catch {
+    heroBrowseDone = true;
+    buildHeroSlides(); // catalogs failed — hero still gets its daily slide + new arrivals
     wrap.innerHTML = "";
   }
 }
