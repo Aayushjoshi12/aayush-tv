@@ -93,6 +93,11 @@
   #watch-wrap .watch-srcs { display: flex; gap: 8px; margin-bottom: 10px; }
 .watch-eps { display: flex; gap: 8px; margin-bottom: 10px; }
 .watch-eps select { padding: 7px 10px; border-radius: 999px; border: 1px solid #2b3348; background: #171b28; color: #c6cddc; cursor: pointer; font-size: 13px; font-weight: 700; max-width: 100%; }
+  /* Server 2 quality menu (4 Dec 2026): a pill select under the
+     video, same style as the episode picker. Hidden until there
+     is more than one quality to pick from. */
+  #watch-wrap .watch-quality { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: #c6cddc; }
+  #watch-wrap .watch-quality select { padding: 7px 10px; border-radius: 999px; border: 1px solid #2b3348; background: #171b28; color: #c6cddc; cursor: pointer; font-size: 13px; font-weight: 700; }
   #watch-wrap .wsrc { padding: 7px 14px; border-radius: 999px; border: 1px solid #2b3348; background: #171b28; color: #c6cddc; cursor: pointer; font-size: 13px; font-weight: 700; }
   #watch-wrap .wsrc.active { border-color: #22c55e; background: #16a34a; color: #fff; }
   #dl-note { display: none; margin-top: 12px; font-size: 13px; color: #9aa1b2; line-height: 1.7; }
@@ -1798,6 +1803,7 @@ function stopWatchPlayer() {
   if (watchHls) { watchHls.destroy(); watchHls = null; }
   if (watchBlobUrl) { URL.revokeObjectURL(watchBlobUrl); watchBlobUrl = null; }
   if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
+  if (nxSwapTimer) { clearTimeout(nxSwapTimer); nxSwapTimer = null; }
   abortRace();
 }
 // Series episode picker: seasons + episodes from the Cinemeta
@@ -2295,6 +2301,9 @@ async function raceNativePlayers(wrap, tmdb) {
       b.classList.toggle("active", b.textContent === raceLabel(racer.id));
     });
     wrap.appendChild(el("div", "watch-note", raceLabel(racer.id) + " ready in " + ((Date.now() - raceStart) / 1000).toFixed(1) + "s — plays in this page with no ads. If a source doesn't load, the next one opens by itself — or tap Download for the file instead."));
+    // Server 2 race winner (4 Dec 2026): the same quality menu
+    // as a manual Server 2 tap (see nxAttachRaceMenu).
+    if (racer.id === "skyflix") nxAttachRaceMenu(wrap, racer.video, racer, tmdb);
     // A later fatal error on the winner falls back as usual.
     racer.video.addEventListener("error", () => { if (alive()) watchFallback(); }, { once: true });
     if (racer.hls) {
@@ -2345,7 +2354,7 @@ async function raceNativePlayers(wrap, tmdb) {
       video.title = "Watch " + currentTitle;
       video.style.display = "none"; // hidden until it wins
       wrap.appendChild(video);
-      const racer = { id, video, hls: null, blobUrl: null };
+      const racer = { id, video, hls: null, blobUrl: null, manifestText: null, mp4Url: null };
       racers.push(racer);
       (ans.tracks || []).forEach((t) => {
         if (!t || !t.url) return;
@@ -2359,6 +2368,7 @@ async function raceNativePlayers(wrap, tmdb) {
       video.addEventListener("playing", () => { if (alive()) win(racer); }, { once: true });
       video.addEventListener("error", () => { if (alive()) fail(id); }, { once: true });
       if (ans.kind === "mp4") {
+        racer.mp4Url = ans.url;
         video.src = ans.url;
         video.play().catch(() => {});
         return;
@@ -2366,6 +2376,7 @@ async function raceNativePlayers(wrap, tmdb) {
       racer.blobUrl = URL.createObjectURL(
         new Blob([ans.text], { type: "application/vnd.apple.mpegurl" })
       );
+      racer.manifestText = ans.text;
       if (window.Hls && Hls.isSupported()) {
         const hls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 60 });
         racer.hls = hls;
@@ -2812,28 +2823,194 @@ async function resolveNetMirrorId(title, year, isSeries, season, episode) {
 }
 
 // Nexus player: fetch the direct stream from the resolver
-// (?nexus= answers with the rewritten master manifest, or
-// {url, kind:"mp4"} for a direct file, or {noSource:true} when
-// no provider has a copy), then play it natively like Direct —
-// no iframe, no ads. Same 20s watchdog + fallback as Direct.
+// ---------- Server 2 quality menu (4 Dec 2026) ----------
+// The resolver's ?list=1 answer carries every probed-working copy,
+// one per quality tier, best first — so the user can switch quality
+// while watching, instead of the resolver picking one for him.
+// Switching inside one m3u8 manifest just moves the hls.js level
+// (seamless, no rebuffer); switching to another copy (e.g. the
+// 2160p mp4 <-> the 1080p m3u8) reloads that copy at the same
+// timestamp. Auto = hls.js ABR for m3u8 / best copy for mp4.
+// A switch that stalls for 20s reverts to the copy that was
+// playing — it never falls through to another server.
+let nxSources = [];
+let nxCurrent = null;
+let nxMenuSel = null;
+let nxMenuRow = null;
+let nxSwapTimer = null;
+function nxManifestTop(text) {
+  let best = 0;
+  for (const m of String(text || "").matchAll(/RESOLUTION=\d+x(\d+)/g)) best = Math.max(best, +m[1]);
+  return best || 720;
+}
+function nxMenuQualities() {
+  const qs = new Set(nxSources.map((s) => s.quality));
+  if (watchHls && watchHls.levels) watchHls.levels.forEach((l) => { if (l.height) qs.add(l.height); });
+  return [...qs].sort((a, b) => b - a);
+}
+function nxRebuildMenu() {
+  if (!nxMenuSel || !nxMenuSel.isConnected) return;
+  const cur = nxMenuSel.value;
+  nxMenuSel.innerHTML = "";
+  const auto = document.createElement("option");
+  auto.value = "auto"; auto.textContent = "Auto";
+  nxMenuSel.appendChild(auto);
+  nxMenuQualities().forEach((q) => {
+    const o = document.createElement("option");
+    o.value = String(q); o.textContent = q + "p";
+    nxMenuSel.appendChild(o);
+  });
+  nxMenuSel.value = [...nxMenuSel.options].some((o) => o.value === cur) ? cur : "auto";
+  if (nxMenuRow) nxMenuRow.style.display = nxMenuSel.options.length > 2 ? "" : "none";
+}
+function nxAttachQualityMenu(wrap, video, sources) {
+  nxSources = sources || [];
+  const row = el("div", "watch-quality");
+  row.style.display = "none";
+  row.appendChild(el("span", "", "Quality:"));
+  const sel = document.createElement("select");
+  sel.setAttribute("aria-label", "Quality");
+  nxMenuSel = sel;
+  nxMenuRow = row;
+  sel.addEventListener("change", () => nxSwitchQuality(sel.value, video));
+  row.appendChild(sel);
+  wrap.appendChild(row);
+  nxRebuildMenu();
+}
+// Quality menu for a Server 2 RACE winner: the race only resolved
+// one copy, so fetch the list now and match the copy that is
+// already playing (manifest text for m3u8, URL path for mp4 —
+// the signature query changes per fetch, the path does not).
+async function nxAttachRaceMenu(wrap, video, racer, tmdb) {
+  const type = currentIsSeries ? "tv" : "movie";
+  const url = NEXUS_RESOLVER + "/nexus?tmdb=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode + "&list=1";
+  let sources = [];
+  try {
+    const r = await fetch(url);
+    const d = await r.json();
+    if (d && Array.isArray(d.sources)) sources = d.sources;
+  } catch { sources = []; }
+  if (!sources.length || !video.isConnected) return;
+  let cur = null;
+  if (racer.manifestText) cur = sources.find((s) => s.kind === "m3u8" && s.manifest === racer.manifestText);
+  if (!cur && racer.mp4Url) cur = sources.find((s) => s.kind === "mp4" && s.url.split("?")[0] === racer.mp4Url.split("?")[0]);
+  nxCurrent = cur || sources[0];
+  nxAttachQualityMenu(wrap, video, sources);
+  if (nxMenuSel) nxMenuSel.value = nxCurrent === sources[0] ? "auto" : String(nxCurrent.quality);
+}
+// Load one quality entry into the video, resuming at seekTo (0 for
+// a fresh play). done(true/false) reports whether it started.
+function nxLoadSource(entry, video, seekTo, wasPaused, done) {
+  if (watchHls) { watchHls.destroy(); watchHls = null; }
+  if (watchBlobUrl) { URL.revokeObjectURL(watchBlobUrl); watchBlobUrl = null; }
+  video.removeAttribute("src");
+  try { video.load(); } catch { /* already empty */ }
+  let finished = false;
+  const finish = (ok) => { if (!finished) { finished = true; done(ok); } };
+  const resume = () => {
+    if (seekTo > 0) { try { video.currentTime = seekTo; } catch { /* not ready */ } }
+    if (!wasPaused) video.play().catch(() => {});
+  };
+  if (entry.kind === "mp4") {
+    video.src = entry.url;
+    video.addEventListener("loadedmetadata", () => { resume(); finish(true); }, { once: true });
+    video.addEventListener("error", () => finish(false), { once: true });
+    return;
+  }
+  watchBlobUrl = URL.createObjectURL(
+    new Blob([entry.manifest], { type: "application/vnd.apple.mpegurl" })
+  );
+  if (window.Hls && Hls.isSupported()) {
+    watchHls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 60 });
+    watchHls.loadSource(watchBlobUrl);
+    watchHls.attachMedia(video);
+    watchHls.on(Hls.Events.MANIFEST_PARSED, () => {
+      // Start at the highest quality: hls.js ABR otherwise starts
+      // low and only ramps up if it measures enough bandwidth.
+      // ABR stays on, so it still steps down if the connection
+      // cannot sustain the top level.
+      if (watchHls.levels && watchHls.levels.length > 1) watchHls.nextLevel = watchHls.levels.length - 1;
+      resume();
+      nxRebuildMenu(); // the manifest's sub-levels join the menu
+      finish(true);
+    });
+    watchHls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal) finish(false); });
+  } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+    video.src = watchBlobUrl;
+    video.addEventListener("loadedmetadata", () => { resume(); finish(true); }, { once: true });
+    video.addEventListener("error", () => finish(false), { once: true });
+  } else {
+    finish(false);
+  }
+}
+function nxSwapTo(entry, video, allowRevert) {
+  const prev = nxCurrent;
+  const t = video.currentTime || 0;
+  const wasPaused = video.paused;
+  if (nxSwapTimer) { clearTimeout(nxSwapTimer); nxSwapTimer = null; }
+  nxSwapTimer = setTimeout(() => {
+    nxSwapTimer = null;
+    if (allowRevert !== false && prev && prev !== entry) nxSwapTo(prev, video, false);
+  }, 20000);
+  nxLoadSource(entry, video, t, wasPaused, (ok) => {
+    if (nxSwapTimer) { clearTimeout(nxSwapTimer); nxSwapTimer = null; }
+    if (!ok && allowRevert !== false && prev && prev !== entry) { nxSwapTo(prev, video, false); return; }
+    if (ok) {
+      nxCurrent = entry;
+      if (nxMenuSel && nxMenuSel.isConnected) nxMenuSel.value = String(entry.quality);
+    }
+  });
+}
+function nxSwitchQuality(val, video) {
+  if (!video || !video.isConnected) return;
+  if (val === "auto") {
+    if (watchHls) { watchHls.nextLevel = -1; return; }
+    if (nxCurrent && nxSources[0] && nxCurrent !== nxSources[0]) nxSwapTo(nxSources[0], video);
+    return;
+  }
+  const q = +val;
+  const target = nxSources.find((s) => s.quality === q);
+  // Same copy, another level inside its manifest: seamless.
+  if (target && target === nxCurrent && watchHls && watchHls.levels) {
+    const idx = watchHls.levels.findIndex((l) => l.height === q);
+    if (idx >= 0) { watchHls.nextLevel = idx; return; }
+  }
+  if (target && target !== nxCurrent) { nxSwapTo(target, video); return; }
+  // A level of the current manifest with no separate copy (e.g. a
+  // 480p level inside the 1080p manifest): seamless level move.
+  if (watchHls && watchHls.levels) {
+    const idx = watchHls.levels.findIndex((l) => l.height === q);
+    if (idx >= 0) watchHls.nextLevel = idx;
+  }
+}
+
+// (?nexus= answers with the quality list {sources:[...]} when
+// &list=1, or the single best copy (rewritten master manifest, or
+// {url, kind:"mp4"}) for an old resolver), then play it natively
+// like Direct — no iframe, no ads. Same 20s watchdog + fallback
+// as Direct. The quality menu lets the user switch copies while
+// watching (see nxSwitchQuality above).
 async function renderNexusPlayer(wrap, tmdb) {
   const type = currentIsSeries ? "tv" : "movie";
   const loading = el("div", "watch-note", "Loading Server 2…");
   wrap.appendChild(loading);
-  const url = NEXUS_RESOLVER + "/nexus?tmdb=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode;
+  const url = NEXUS_RESOLVER + "/nexus?tmdb=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode + "&list=1";
   let text = "";
   try {
     const r = await fetch(url);
     text = await r.text();
   } catch { text = ""; }
-  let mp4Url = "";
-  if (!text.startsWith("#EXTM3U")) {
+  let sources = [];
+  if (text.startsWith("#EXTM3U")) {
+    sources = [{ quality: nxManifestTop(text), kind: "m3u8", provider: "", label: "", manifest: text }];
+  } else {
     try {
       const d = JSON.parse(text);
-      if (d && d.kind === "mp4" && d.url) mp4Url = d.url;
+      if (d && Array.isArray(d.sources)) sources = d.sources;
+      else if (d && d.kind === "mp4" && d.url) sources = [{ quality: 720, kind: "mp4", provider: d.provider || "", label: d.label || "", url: d.url }];
     } catch { /* not JSON: fall through to the fallback below */ }
   }
-  if (!text.startsWith("#EXTM3U") && !mp4Url) { watchFallback(); return; }
+  if (!sources.length) { watchFallback(); return; }
   if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
   const video = document.createElement("video");
   video.controls = true;
@@ -2844,6 +3021,8 @@ async function renderNexusPlayer(wrap, tmdb) {
   wrap.appendChild(video);
   loadWatchSubtitles(video);
   attachSkipButtons(video);
+  nxSources = sources;
+  nxCurrent = sources[0];
   // Watchdog: if the video has not started playing within 20s,
   // fall back to the next source instead of buffering forever.
   // Cleared on first 'playing' and whenever the player is
@@ -2852,39 +3031,8 @@ async function renderNexusPlayer(wrap, tmdb) {
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
-  if (mp4Url) {
-    video.src = mp4Url;
-    video.addEventListener("error", () => watchFallback(), { once: true });
-    video.play().catch(() => {});
-    return;
-  }
-  watchBlobUrl = URL.createObjectURL(
-    new Blob([text], { type: "application/vnd.apple.mpegurl" })
-  );
-  if (window.Hls && Hls.isSupported()) {
-    watchHls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 60 });
-    watchHls.loadSource(watchBlobUrl);
-    watchHls.attachMedia(video);
-    watchHls.on(Hls.Events.MANIFEST_PARSED, () => {
-      // Start at the highest quality (3 Dec 2026): hls.js ABR
-      // otherwise starts low and only ramps up if it measures
-      // enough bandwidth — Server 2 should open at its best.
-      // ABR stays on, so it still steps down if the connection
-      // cannot sustain the top level.
-      if (watchHls.levels && watchHls.levels.length > 1) watchHls.nextLevel = watchHls.levels.length - 1;
-      video.play().catch(() => {});
-    });
-    watchHls.on(Hls.Events.ERROR, (_, data) => {
-      if (!data.fatal) return;
-      watchFallback();
-    });
-  } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-    video.src = watchBlobUrl;
-    video.addEventListener("error", () => watchFallback(), { once: true });
-    video.play().catch(() => {});
-  } else {
-    watchFallback();
-  }
+  nxLoadSource(sources[0], video, 0, false, (ok) => { if (!ok) watchFallback(); });
+  nxAttachQualityMenu(wrap, video, sources);
 }
 
 // CineSrc player (25 Nov 2026): play the direct master.m3u8 from
