@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>VidRift native-resolve test</title>
+<style>body{background:#111;color:#0f0;font:14px monospace;padding:16px;white-space:pre-wrap;word-break:break-all}</style>
+</head>
+<body>
+<div id="out">starting...</div>
+<script>
+const out = document.getElementById('out');
+function log(s){ out.textContent += '\n' + s; }
+async function fetchTimeout(url, opts, ms){
+  const c = new AbortController();
+  const t = setTimeout(()=>c.abort(), ms || 25000);
+  try { return await fetch(url, Object.assign({}, opts||{}, {signal: c.signal})); }
+  finally { clearTimeout(t); }
+}
+(async function(){
+  out.textContent = 'VidRift native-resolve test, Panchayat S1E1 (tmdb 101352)';
+  const EMBED = 'https://embed.vidrift.net/embed/tv/101352/1/1?autoPlay=true';
+  const BOOT = 'https://embed.vidrift.net/api/boot/tv/101352/1/1';
+  const SRC = (tok)=>'https://embed.vidrift.net/api/source/tv/101352/1/1?token='+encodeURIComponent(tok)+'&provider=orion&parent='+encodeURIComponent('balenshah.tech');
+  let token = null, m3u8url = null;
+
+  // 1. embed HTML: extract token / baked streams / gate flags
+  try {
+    const r = await fetchTimeout(EMBED, {credentials:'include'}, 25000);
+    log('1. embed HTML status: ' + r.status);
+    const html = await r.text();
+    log('   html bytes: ' + html.length);
+    const tok = html.match(/playbackToken["']?\s*[:=]\s*["']([^"'\s,}]+)/);
+    log('   playbackToken in html: ' + (tok ? tok[1].slice(0,40) + '...' : 'NOT FOUND'));
+    if (tok) token = tok[1];
+    const gb = html.match(/gateBlock["']?\s*[:=]\s*(true|false)/);
+    const gp = html.match(/gateProbe["']?\s*[:=]\s*(true|false)/);
+    const gt = html.match(/gateTrusted["']?\s*[:=]\s*(true|false)/);
+    log('   gateBlock=' + (gb&&gb[1]) + ' gateProbe=' + (gp&&gp[1]) + ' gateTrusted=' + (gt&&gt[1]));
+    const m3 = html.match(/https:\/\/[^"'\s]*\.m3u8[^"'\s]*/g);
+    log('   m3u8 urls in html: ' + (m3 ? m3.length + ' -> ' + m3[0].slice(0,160) : 'none'));
+    if (m3 && m3[0]) m3u8url = m3[0];
+    const oi = html.indexOf('orionStreams');
+    log('   orionStreams present: ' + (oi>=0) + (oi>=0 ? ' snippet: ' + html.slice(oi, oi+400).replace(/\s+/g,' ') : ''));
+  } catch(e){ log('1. embed HTML FAILED: ' + e.name + ' ' + e.message); }
+
+  // 2. /api/boot
+  try {
+    const r = await fetchTimeout(BOOT, {credentials:'include', headers:{'x-embed-parent':'https://balenshah.tech'}}, 25000);
+    log('2. /api/boot status: ' + r.status);
+    const t = await r.text();
+    log('   boot body: ' + t.slice(0, 300));
+    try { const j = JSON.parse(t); const bt = j && j.meta && j.meta.playbackToken; if (bt && !token) token = bt; log('   boot token: ' + (bt ? 'YES' : 'no')); } catch(e){}
+  } catch(e){ log('2. /api/boot FAILED: ' + e.name + ' ' + e.message); }
+  log('   token available: ' + (token ? 'YES' : 'NO'));
+
+  // 3. /api/source with token
+  if (token) {
+    try {
+      const r = await fetchTimeout(SRC(token), {credentials:'include'}, 25000);
+      log('3. /api/source status: ' + r.status);
+      const t = await r.text();
+      log('   source body: ' + t.slice(0, 500));
+      try { const j = JSON.parse(t); if (j.streams && j.streams.length) { m3u8url = j.streams[0].url || j.streams[0].proxyUrl; log('   streams: ' + j.streams.length + ' first url: ' + String(m3u8url).slice(0,200)); } } catch(e){}
+    } catch(e){ log('3. /api/source FAILED: ' + e.name + ' ' + e.message); }
+  } else { log('3. /api/source SKIPPED (no token)'); }
+
+  // 4. fetch the m3u8
+  if (m3u8url) {
+    try {
+      const r = await fetchTimeout(m3u8url, {credentials:'include'}, 25000);
+      log('4. m3u8 fetch status: ' + r.status);
+      const t = await r.text();
+      log('   m3u8 bytes: ' + t.length + ' starts #EXTM3U: ' + t.startsWith('#EXTM3U'));
+      log('   m3u8 head: ' + t.slice(0, 300).replace(/\n/g,' | '));
+      const lines = t.split('\n').map(s=>s.trim()).filter(Boolean);
+      const seg = lines.find(s=>!s.startsWith('#') && /^https?:/.test(s)) || lines.find(s=>!s.startsWith('#'));
+      log('   first segment: ' + (seg ? seg.slice(0,200) : 'none'));
+      // 5. fetch one segment (proves CORS for hls.js)
+      if (seg) {
+        const segUrl = /^https?:/.test(seg) ? seg : new URL(seg, m3u8url).href;
+        try {
+          const r2 = await fetchTimeout(segUrl, {credentials:'include'}, 30000);
+          log('5. segment fetch status: ' + r2.status);
+          const buf = await r2.arrayBuffer();
+          log('   segment bytes: ' + buf.byteLength + ' (CORS OK if bytes > 0)');
+        } catch(e){ log('5. segment fetch FAILED: ' + e.name + ' ' + e.message); }
+      }
+    } catch(e){ log('4. m3u8 fetch FAILED: ' + e.name + ' ' + e.message); }
+  } else { log('4. m3u8 SKIPPED (no url found)'); }
+
+  log('--- TEST COMPLETE ---');
+  document.title = 'DONE';
+})();
+</script>
+</body>
+</html>
