@@ -3336,17 +3336,19 @@ function fillCardRating(card, item) {
 }
 
 /* ---------- Netflix-style rotating hero (26 Nov 2026) ---------- */
-// The hero cycles on its own through the highest IMDb-rated movies
-// + TV shows (the two top-12 lists loadBrowse already fetched,
-// merged and sorted best-first), Dhindora 2 first. Play opens
-// that title's detail + Watch flow; More Info opens its detail
-// panel. Dots/arrows jump manually and reset the timer; hovering
-// pauses it. If the catalogs fail, the hero stays on Dhindora 2
-// alone (no rotation, no controls).
+// The hero cycles on its own through new arrivals + the highest
+// IMDb-rated movies + TV shows (3 Dec 2026: new titles from the
+// sites join the rotation, and the opening slide changes every day
+// — same all day — so it no longer opens on Dhindora 2 forever).
+// Play opens that title's detail + Watch flow; More Info opens its
+// detail panel. Dots/arrows jump manually and reset the timer;
+// hovering pauses it. If the catalogs fail, the hero stays on
+// Dhindora 2 alone (no rotation, no controls).
 const FEATURED_ITEM = { title: "Dhindora", year: "2021", series: true, poster: DHINDORA_POSTER, rating: "8.8", imdb: "tt14650074" };
 const HERO_ROTATE_MS = 8000;
 const HERO_DESC_FALLBACK = "One of the highest-rated titles on IMDb — tap Play to watch it now.";
 let heroSlides = [];   // { item, display, kicker, rating, yearLabel }
+let newFeedItems = []; // newest titles from the New row feed (loadNewRow fills this)
 let heroIndex = 0;
 let heroTimer = null;
 let heroToken = 0;    // guards async meta fills against slide changes
@@ -3415,21 +3417,45 @@ function startHeroTimer() {
 function stopHeroTimer() { if (heroTimer) { clearInterval(heroTimer); heroTimer = null; } }
 function resetHeroTimer() { startHeroTimer(); }
 function buildHeroSlides() {
+  // First build only: the opening slide changes every day (same all
+  // day), so the hero no longer opens on Dhindora 2 permanently.
+  const firstBuild = heroSlides.length <= 1;
   // Merge the two top-12 lists (movies + series), best first.
   // Sorted by the live IMDb rating where our service has one
   // (26 Nov 2026), Cinemeta otherwise.
   const merged = [...topRated(browseTop, 12), ...topRated(browseSeries, 12)]
     .filter((m) => m && m.name && parseFloat(metaRating(m)) > 0)
     .sort((a, b) => parseFloat(metaRating(b)) - parseFloat(metaRating(a)))
-    .slice(0, 8);
-  if (!merged.length) return; // catalogs failed — Dhindora only
+    .slice(0, 5);
+  // New arrivals (3 Dec 2026): the hero used to show the same
+  // top-rated classics forever. New titles from the sites now join
+  // the rotation, with a "New" kicker, so the hero changes as new
+  // movies and series arrive.
+  const fresh = (newFeedItems || [])
+    .filter((it) => it && it.title && it.poster && !/dhindora/i.test(it.title))
+    .slice(0, 3)
+    .map((it) => {
+      const item = { title: baseTitle(it.title), year: String(it.year || "").slice(0, 4), poster: it.poster, series: !!it.series, site: it.site || "", slug: it.slug || "", imdb: it.imdb || "", rating: it.rating || "" };
+      return heroSlideFor(item, baseTitle(it.title), "New • " + (it.series ? "TV Show" : "Movie"), String(it.year || "").slice(0, 4));
+    });
+  const seen = new Set();
   const slides = [dhindoraSlide()];
+  fresh.forEach((s) => { const k = (s.display + "|" + s.yearLabel).toLowerCase(); if (!seen.has(k)) { seen.add(k); slides.push(s); } });
   merged.forEach((m) => {
+    const k = ((m.name || "") + "|" + String(m.releaseInfo || m.year || "").slice(0, 4)).toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
     const it = browseItem(m);
     it.year = String(m.releaseInfo || m.year || "").slice(0, 4);
     slides.push(heroSlideFor(it, m.name, "Top Rated • " + (it.series ? "TV Show" : "Movie")));
   });
+  if (slides.length < 2) return; // catalogs failed — Dhindora only
   heroSlides = slides;
+  if (firstBuild) {
+    const now = new Date();
+    const dayOfYear = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000);
+    heroIndex = dayOfYear % slides.length;
+  }
   const hero = $("hero");
   if (hero) hero.classList.add("has-slides");
   const dots = $("hero-dots");
@@ -3533,6 +3559,9 @@ async function loadNewRow() {
         if (lr !== null) it.rating = String(lr);
       });
     } catch { /* Cinemeta ratings stand */ }
+    // Feed the hero (3 Dec 2026): new titles join the hero rotation.
+    newFeedItems = items.slice();
+    buildHeroSlides();
     wrap.appendChild(el("div", "row-title", "New on Aayush TV"));
     const row = el("div", "grid-row");
     items.forEach((it) => {
@@ -3679,12 +3708,17 @@ async function loadBrowse() {
     // be the one cut off.
     const liveIds = ["tt14650074", ...[...movies, ...series, ...top].map((m) => m.imdb_id || m.id)];
     await fetchLiveRatings(liveIds);
-    // Top Rated tab (27 Nov 2026): the tab grid used the raw
-    // catalog order, so it was not sorted by rating at all
-    // (★6.1 first, then ★8.3...). Sort best-first on the
-    // effective (live-first) rating before rendering. The rows
-    // below re-sort with topRated() anyway, so this is safe.
-    browseTop = top.slice().sort((a, b) => (parseFloat(metaRating(b)) || 0) - (parseFloat(metaRating(a)) || 0));
+    // Rating order, all three tabs (3 Dec 2026): the grids below
+    // the hero sort best-first on the effective (live-first) IMDb
+    // rating — the same order every day, since ratings refresh
+    // once a morning. (27 Nov 2026: the Top Rated tab used the raw
+    // catalog order, ★6.1 first, then ★8.3... — the Movies and
+    // Series tabs had the same problem.) The rows below re-sort
+    // with topRated() anyway, so this is safe.
+    const byRating = (a, b) => (parseFloat(metaRating(b)) || 0) - (parseFloat(metaRating(a)) || 0);
+    browseMovies = movies.slice().sort(byRating);
+    browseSeries = series.slice().sort(byRating);
+    browseTop = top.slice().sort(byRating);
     const dhLive = liveRating("tt14650074");
     if (dhLive !== null) FEATURED_ITEM.rating = String(dhLive);
     const loading = $("browse-loading");
