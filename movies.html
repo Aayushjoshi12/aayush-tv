@@ -147,10 +147,11 @@
      red glow. Tabs, genre chips and "Show more" are untouched
      (they re-render the same .grid-row; only its layout changes).
      The Featured row (#featured-row-wrap) keeps the grid above. */
-  #new-row-wrap .grid-row, #browse-grid-wrap .grid-row, #featured-row-wrap .grid-row, #topshows-row-wrap .grid-row { display: flex; gap: 14px; overflow-x: auto; overflow-y: hidden; padding: 6px 2px 20px; scroll-snap-type: x proximity; scrollbar-width: none; -ms-overflow-style: none; }
-  #new-row-wrap .grid-row::-webkit-scrollbar, #browse-grid-wrap .grid-row::-webkit-scrollbar { display: none; }
-  #new-row-wrap .grid-row .card, #browse-grid-wrap .grid-row .card { flex: 0 0 auto; width: 160px; scroll-snap-align: start; }
-  #new-row-wrap .grid-row .card .poster, #browse-grid-wrap .grid-row .card .poster { width: 160px; }
+  #new-row-wrap .grid-row, #browse-grid-wrap .grid-row, #featured-row-wrap .grid-row, #topshows-row-wrap .grid-row, #trending-row-wrap .grid-row { display: flex; gap: 14px; overflow-x: auto; overflow-y: hidden; padding: 6px 2px 20px; scroll-snap-type: x proximity; scrollbar-width: none; -ms-overflow-style: none; }
+  #new-row-wrap .grid-row::-webkit-scrollbar, #browse-grid-wrap .grid-row::-webkit-scrollbar, #trending-row-wrap .grid-row::-webkit-scrollbar { display: none; }
+  #new-row-wrap .grid-row .card, #browse-grid-wrap .grid-row .card, #trending-row-wrap .grid-row .card { flex: 0 0 auto; width: 160px; scroll-snap-align: start; }
+  #new-row-wrap .grid-row .card .poster, #browse-grid-wrap .grid-row .card .poster, #trending-row-wrap .grid-row .card .poster { width: 160px; }
+  #trending-row-wrap .row-sub { color: #9aa3b8; font-size: 13px; margin: -6px 0 4px; }
   #new-row-wrap .card:hover .poster, #browse-grid-wrap .card:hover .poster { transform: translateY(-4px) scale(1.05); border-color: rgba(255,59,59,.85); box-shadow: 0 18px 38px rgba(0,0,0,.6), 0 0 0 1px rgba(255,59,59,.45), 0 0 24px rgba(255,59,59,.25); }
   .card { flex: 0 0 auto; width: 150px; cursor: pointer; }
   .card .poster { position: relative; width: 150px; aspect-ratio: 2 / 3; border-radius: 16px; overflow: hidden; background: radial-gradient(120px 90px at 50% 40%, #232a42, #161b2c); border: 1px solid #262d42; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
@@ -238,7 +239,7 @@
     #hero .hero-title { font-size: 32px; letter-spacing: -.5px; }
     #hero .hero-desc { font-size: 14px; }
     #hero .hero-play, #hero .hero-info { padding: 11px 20px; font-size: 14px; }
-    #new-row-wrap .grid-row .card, #browse-grid-wrap .grid-row .card, #featured-row-wrap .grid-row .card, #topshows-row-wrap .grid-row .card { width: 140px; }
+    #new-row-wrap .grid-row .card, #browse-grid-wrap .grid-row .card, #featured-row-wrap .grid-row .card, #topshows-row-wrap .grid-row .card, #trending-row-wrap .grid-row .card { width: 140px; }
     #new-row-wrap .grid-row .card .poster, #browse-grid-wrap .grid-row .card .poster, #featured-row-wrap .grid-row .card .poster, #topshows-row-wrap .grid-row .card .poster { width: 140px; }
   }
 </style>
@@ -480,6 +481,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         <p>Tap a poster to watch or download.</p>
       </div>
     </div>
+    <div id="trending-row-wrap"></div>
     <div id="featured-row-wrap"></div>
     <div id="new-row-wrap"><div class="row-title" id="new-loading">New on Aayush TV — loading…</div></div>
     <div id="topshows-row-wrap"></div>
@@ -3343,6 +3345,110 @@ function renderTopShowsRow() {
   });
   wrap.appendChild(row);
 }
+
+// ---------- Trending row (3 Dec 2026) ----------
+// Real trending, with no key and no account: rank the titles this
+// page already carries (top-rated + new arrivals) by what people
+// are actually looking up — 7-day Wikipedia pageviews for each
+// title's article. The row rebuilds itself once a day (localStorage
+// cache, 24h TTL), so the order moves on its own as interest
+// moves; the candidates come from the page's own catalog, so every
+// card opens Watch / Download exactly like the other rows. (The
+// TMDB trending chart would need a free TMDB API key — this needs
+// nothing.)
+const TREND_CACHE_KEY = "aayush-trending-v1";
+const TREND_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+let trendingStarted = false;
+function trendCacheGet() {
+  try {
+    const all = JSON.parse(localStorage.getItem(TREND_CACHE_KEY) || "null");
+    if (all && Date.now() - all.at < TREND_CACHE_TTL_MS) return all.items;
+  } catch {}
+  return null;
+}
+function trendCacheSet(items) {
+  try { localStorage.setItem(TREND_CACHE_KEY, JSON.stringify({ at: Date.now(), items })); } catch {}
+}
+function trendYmd(d) {
+  return d.getUTCFullYear() + String(d.getUTCMonth() + 1).padStart(2, "0") + String(d.getUTCDate()).padStart(2, "0");
+}
+async function wikiArticleFor(title, series) {
+  // Wikipedia search: "<title> film" or "<title> TV series" — the
+  // first hit is the article people land on for that title.
+  const q = title + (series ? " TV series" : " film");
+  const d = await getJSON("https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=" + encodeURIComponent(q) + "&srlimit=1&format=json&origin=*").catch(() => null);
+  const hit = d && d.query && d.query.search && d.query.search[0];
+  return hit ? hit.title : null;
+}
+async function wikiViews7d(article) {
+  // Pageviews lag ~a day: the last complete 7 days, ending yesterday.
+  const end = new Date(Date.now() - 86400000);
+  const start = new Date(end.getTime() - 6 * 86400000);
+  const art = encodeURIComponent(String(article).replace(/ /g, "_"));
+  const d = await getJSON("https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia.org/all-access/user/" + art + "/daily/" + trendYmd(start) + "/" + trendYmd(end)).catch(() => null);
+  return ((d && d.items) || []).reduce((s, i) => s + (i.views || 0), 0);
+}
+function trendingCandidates() {
+  const out = [];
+  const seen = new Set();
+  const add = (it) => {
+    if (!it || !it.title || /dhindora/i.test(it.title)) return; // Dhindora lives in the hero only
+    const k = String(it.title).toLowerCase() + "|" + (it.year || "");
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push(it);
+  };
+  (newFeedItems || []).slice(0, 12).forEach(add);
+  topRated(browseTop, 12).map(browseItem).forEach(add);
+  topRated(browseSeries, 12).map(browseItem).forEach(add);
+  return out.slice(0, 24);
+}
+function renderTrendingRow(ranked) {
+  const wrap = $("trending-row-wrap");
+  if (!wrap) return;
+  wrap.innerHTML = "";
+  if (!ranked || !ranked.length) { wrap.style.display = "none"; return; }
+  wrap.style.display = "";
+  wrap.appendChild(el("div", "row-title", "🔥 Trending"));
+  wrap.appendChild(el("div", "row-sub", "What people are looking up this week — updates daily"));
+  const row = el("div", "grid-row");
+  ranked.slice(0, 10).forEach((it) => {
+    const card = makeCard(it, (item) => openMoviesMod(item));
+    row.appendChild(card);
+    fillCardRating(card, it);
+  });
+  wrap.appendChild(row);
+}
+async function loadTrending() {
+  if (trendingStarted) return;
+  trendingStarted = true;
+  const wrap = $("trending-row-wrap");
+  const cached = trendCacheGet();
+  if (cached && cached.length) { renderTrendingRow(cached); return; }
+  if (wrap) wrap.innerHTML = '<div class="row-title">🔥 Trending — loading…</div>';
+  const cands = trendingCandidates();
+  if (!cands.length) { if (wrap) wrap.style.display = "none"; return; }
+  // Resolve + rank 6 at a time (48 calls one-by-one would take a
+  // minute); a title with no article or no views drops out.
+  const scored = [];
+  let i = 0;
+  const workers = Array.from({ length: Math.min(6, cands.length) }, async () => {
+    while (i < cands.length) {
+      const it = cands[i++];
+      try {
+        const art = await wikiArticleFor(baseTitle(it.title), isSeries(it));
+        if (!art) continue;
+        const views = await wikiViews7d(art);
+        if (views > 0) scored.push({ item: it, views });
+      } catch {}
+    }
+  });
+  await Promise.all(workers);
+  scored.sort((a, b) => b.views - a.views);
+  const ranked = scored.slice(0, 10).map((s) => s.item);
+  if (ranked.length) trendCacheSet(ranked);
+  renderTrendingRow(ranked);
+}
 // Fill a missing ★ rating on a rendered card from Cinemeta's full
 // meta (cached per title+year, so repeats are free). Same source
 // the New row uses — patched in place so the card never waits.
@@ -3500,6 +3606,9 @@ function buildHeroSlides() {
     const dayOfYear = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000);
     heroIndex = dayOfYear % slides.length;
   }
+  // Trending needs the same two feeds (top-rated catalogs + the New
+  // feed) — start it once both are in, cached daily after that.
+  if (heroBrowseDone && heroNewsDone) loadTrending();
   const hero = $("hero");
   if (hero) hero.classList.add("has-slides");
   const dots = $("hero-dots");
