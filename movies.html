@@ -1028,6 +1028,24 @@ function openMoviesMod(item) {
   currentPageUrl = "";
   const series = isSeries(item);
   currentIsSeries = series;
+  // Season from the tapped card (3 Dec 2026): a "Show — Season N"
+  // card must open Watch at that season, not Season 1 — before
+  // this, every season card played S1 (Panchayat S2/S3/S4 all
+  // showed S1, and so did every other show's later seasons). The
+  // season comes from the item when search / the New feed carries
+  // it, else from " — Season N" in the title. Set it before the
+  // prefetches so Watch AND the Nexus prefetch target the right
+  // season; the Watch-open reset (watchStartSeason) keeps it.
+  // Whole-show cards (no season) keep the S1 default, and the
+  // Dhindora featured card still jumps via its own watchStartSeason.
+  const seasonFromItem = (item && Number.isInteger(item.season) && item.season > 0)
+    ? item.season
+    : (function () { const m = /Season\s*(\d{1,2})/i.exec(item.title || ""); return m ? parseInt(m[1], 10) : 0; })();
+  if (series && seasonFromItem > 0) {
+    currentWatchSeason = seasonFromItem;
+    currentWatchEpisode = 1;
+    watchStartSeason = seasonFromItem;
+  }
   // Start resolving the download links NOW, while the user reads
   // the panel — Download then shows them at once instead of
   // waiting ~4-8s (or ~10-14s for a movie, which used to run a
