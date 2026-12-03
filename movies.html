@@ -1327,7 +1327,7 @@ const WATCH_SOURCES = [
   // resolver's ?astra= mode fetches it server-side; the page
   // plays the direct link (no proxy in the play path).
   { id: "nova", label: "Server 6", native: true, astra: true },
-  { id: "filix", label: "Server 7", base: "https://nhdapi.com", suffix: "?autoPlay=true", dead: true }, // times out since 21 Nov 2026 — never probed, row is ✕ at once
+  { id: "filix", label: "Server 7", base: "https://nhdapi.com", suffix: "?autoPlay=true" }, // BACK 3 Dec 2026 (was dead since 21 Nov; embedcheck now 200 for Inception) — probed again like the other embeds
   // NetMirror (native <video>): HLS via hls.js when net52
   // answers, otherwise the direct MP4 fallback. Falls back to
   // the next source by itself when the title has no copy.
@@ -3356,18 +3356,26 @@ function renderTopShowsRow() {
 // card opens Watch / Download exactly like the other rows. (The
 // TMDB trending chart would need a free TMDB API key — this needs
 // nothing.)
-const TREND_CACHE_KEY = "aayush-trending-v1";
-const TREND_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const TREND_CACHE_KEY = "aayush-trending-v2";
 let trendingStarted = false;
+function trendToday() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
 function trendCacheGet() {
+  // Day-based (3 Dec 2026): the row rebuilds once per calendar day,
+  // so it changes daily — a rolling 24h TTL kept yesterday's order
+  // alive for a full day after a push and hid new code behind the
+  // old cache (the Hindi slots were live on the server but invisible
+  // until the v1 cache expired).
   try {
     const all = JSON.parse(localStorage.getItem(TREND_CACHE_KEY) || "null");
-    if (all && Date.now() - all.at < TREND_CACHE_TTL_MS) return all.items;
+    if (all && all.date === trendToday()) return all.items;
   } catch {}
   return null;
 }
 function trendCacheSet(items) {
-  try { localStorage.setItem(TREND_CACHE_KEY, JSON.stringify({ at: Date.now(), items })); } catch {}
+  try { localStorage.setItem(TREND_CACHE_KEY, JSON.stringify({ date: trendToday(), items })); } catch {}
 }
 function trendYmd(d) {
   return d.getUTCFullYear() + String(d.getUTCMonth() + 1).padStart(2, "0") + String(d.getUTCDate()).padStart(2, "0");
