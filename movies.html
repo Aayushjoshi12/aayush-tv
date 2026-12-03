@@ -1880,12 +1880,12 @@ function renderWatchPlayer() {
   } else {
     const f = document.createElement("iframe");
     f.src = watchSourceUrl(currentWatchSource, tmdb);
-    // Server 4 (VidRift) runs UNSANDBOXED on purpose: VidRift
-    // refuses sandboxed iframes outright ("Remove sandboxing to
-    // enable playback", seen 3 Dec 2026) and its own docs say a
-    // sandboxed iframe cannot play. The 25 Nov sandbox blocked
-    // popup ad tabs on Play, but it now blocks playback itself —
-    // playing wins over the popup block, so no sandbox here.
+    // Server 4 (VidRift) is sandboxed: the sandbox blocks its
+    // popup ad tabs (window.open) on Play/seek, so no ads open.
+    // Restored 3 Dec 2026 — removing it earlier on 3 Dec let the
+    // 1xBet clickunder ads back in. The gate workaround for the
+    // "Remove sandboxing" death is handled separately (see below).
+    if (currentWatchSource === "vidrift") f.sandbox = "allow-scripts allow-same-origin";
     f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
     f.allowFullscreen = true;
     f.title = "Watch " + currentTitle;
@@ -2130,10 +2130,11 @@ async function raceNativePlayers(wrap, tmdb) {
     embedRaceIds.push(s.id);
     const f = document.createElement("iframe");
     f.src = watchSourceUrl(s.id, tmdb);
-    // Server 4 (VidRift) runs UNSANDBOXED — same reason as the
-    // single-player path: VidRift refuses sandboxed iframes and
-    // shows "Remove sandboxing to enable playback" instead of
-    // playing. (3 Dec 2026; the 25 Nov sandbox is removed.)
+    // Server 4 (VidRift) is sandboxed — same reason as the
+    // single-player path: the sandbox blocks its popup ad tabs,
+    // so no ads open on Play/seek. Restored 3 Dec 2026 (the
+    // 3 Dec removal let the 1xBet clickunder ads back in).
+    if (s.id === "vidrift") f.sandbox = "allow-scripts allow-same-origin";
     f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
     f.allowFullscreen = true;
     f.title = "Watch " + currentTitle;
