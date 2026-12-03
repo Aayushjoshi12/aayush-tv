@@ -3403,6 +3403,112 @@ function trendingCandidates() {
   topRated(browseSeries, 12).map(browseItem).forEach(add);
   return out.slice(0, 24);
 }
+
+// ---------- Hindi series in Trending (3 Dec 2026) ----------
+// The Cinemeta catalogs carry no Indian title at all, so the
+// Western-only pool could never surface one. Hindi candidates come
+// from Wikidata instead — a SPARQL query for Hindi web series +
+// Hindi TV series from India (the database returns whatever
+// matches; no title list from anyone), trimmed to what this site
+// actually carries (the modlist search) and ranked by the same
+// 7-day Wikipedia pageviews. Three of the ten Trending slots are
+// reserved for the top Hindi series, so they always show; if fewer
+// than three resolve, Western titles fill the row.
+function hindiSparqlUrl(classQid, limit) {
+  const q = "SELECT ?item ?itemLabel ?sitelinks WHERE { " +
+    "?item wdt:P31 wd:" + classQid + " . " +
+    "?item wdt:P495 wd:Q668 . " +
+    "?item (wdt:P364|wdt:P407) wd:Q1568 . " +
+    "?item wikibase:sitelinks ?sitelinks . " +
+    'SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } } ' +
+    "ORDER BY DESC(?sitelinks) LIMIT " + limit;
+  return "https://query.wikidata.org/sparql?query=" + encodeURIComponent(q) + "&format=json";
+}
+async function hindiSeriesLabels() {
+  // Two queries, each its own top-N by sitelinks, so streaming
+  // hits are not crowded out by decades-old soaps (web series and
+  // TV series are separate classes on Wikidata).
+  const urls = [hindiSparqlUrl("Q526877", 40), hindiSparqlUrl("Q5398426", 40)];
+  const seen = new Set();
+  const labels = [];
+  for (const u of urls) {
+    const d = await getJSON(u).catch(() => null);
+    const rows = (d && d.results && d.results.bindings) || [];
+    for (const r of rows) {
+      const label = r && r.itemLabel && r.itemLabel.value;
+      if (!label) continue;
+      const k = String(label).toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      labels.push(label);
+    }
+  }
+  return labels;
+}
+function hindiSeasonNum(it) {
+  const n = parseInt(it && it.season, 10);
+  return isNaN(n) ? 0 : n;
+}
+async function modlistSeriesFor(label) {
+  // Search the modlist for this Hindi series and return the latest
+  // season's item, or null. The match must be the SAME show, not a
+  // prefix lookalike: "She" must not match "She-Hulk", but "Scam"
+  // (the item) is the same show as "Scam 1992: ..." (the label),
+  // where the label continues with a year.
+  const d = await getJSON(MOVIE_RESOLVER + "?dq=" + encodeURIComponent(label)).catch(() => null);
+  const items = (d && (d.items || d.results)) || [];
+  const want = normTitle(label);
+  if (!want) return null;
+  const cands = items.filter((it) => {
+    if (!it || !it.series) return false;
+    const b = normTitle(baseTitle(it.title || ""));
+    if (!b) return false;
+    if (b === want) return true;
+    if (want.startsWith(b)) {
+      const rest = want.slice(b.length);
+      return rest.length > 0 && rest[0] >= "0" && rest[0] <= "9"; // continues with a year: same show
+    }
+    return false;
+  });
+  if (!cands.length) return null;
+  cands.sort((a, b) => (hindiSeasonNum(b) - hindiSeasonNum(a)) || ((parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0)));
+  return cands[0];
+}
+async function loadHindiTrending() {
+  const labels = await hindiSeriesLabels().catch(() => []);
+  if (!labels.length) return [];
+  // Only what the site carries (the modlist search), 6 at a time.
+  const found = [];
+  let i = 0;
+  const workers = Array.from({ length: Math.min(6, labels.length) }, async () => {
+    while (i < labels.length) {
+      const label = labels[i++];
+      try {
+        const it = await modlistSeriesFor(label);
+        if (it) found.push(it);
+      } catch {}
+    }
+  });
+  await Promise.all(workers);
+  if (!found.length) return [];
+  // Rank the survivors by the same 7-day Wikipedia pageviews.
+  const scored = [];
+  let j = 0;
+  const vw = Array.from({ length: Math.min(6, found.length) }, async () => {
+    while (j < found.length) {
+      const it = found[j++];
+      try {
+        const art = await wikiArticleFor(baseTitle(it.title), true);
+        if (!art) continue;
+        const views = await wikiViews7d(art);
+        if (views > 0) scored.push({ item: it, views });
+      } catch {}
+    }
+  });
+  await Promise.all(vw);
+  scored.sort((a, b) => b.views - a.views);
+  return scored;
+}
 function renderTrendingRow(ranked) {
   const wrap = $("trending-row-wrap");
   if (!wrap) return;
@@ -3428,6 +3534,8 @@ async function loadTrending() {
   if (wrap) wrap.innerHTML = '<div class="row-title">🔥 Trending — loading…</div>';
   const cands = trendingCandidates();
   if (!cands.length) { if (wrap) wrap.style.display = "none"; return; }
+  // Western candidates and Hindi discovery run at the same time.
+  const hindiPromise = loadHindiTrending().catch(() => []);
   // Resolve + rank 6 at a time (48 calls one-by-one would take a
   // minute); a title with no article or no views drops out.
   const scored = [];
@@ -3445,7 +3553,21 @@ async function loadTrending() {
   });
   await Promise.all(workers);
   scored.sort((a, b) => b.views - a.views);
-  const ranked = scored.slice(0, 10).map((s) => s.item);
+  const hindi = await hindiPromise;
+  // Final row: top 7 Western + top 3 Hindi, no title twice; if
+  // fewer than 3 Hindi resolve, Western titles fill the row.
+  const ranked = [];
+  const seenTitles = new Set();
+  const push = (it) => {
+    if (!it || !it.title) return;
+    const k = String(it.title).toLowerCase();
+    if (seenTitles.has(k)) return;
+    seenTitles.add(k);
+    ranked.push(it);
+  };
+  scored.slice(0, 7).forEach((s) => push(s.item));
+  hindi.slice(0, 3).forEach((s) => push(s.item));
+  if (ranked.length < 10) scored.slice(7).forEach((s) => { if (ranked.length < 10) push(s.item); });
   if (ranked.length) trendCacheSet(ranked);
   renderTrendingRow(ranked);
 }
