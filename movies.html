@@ -1897,6 +1897,17 @@ function renderWatchPlayer() {
   wrap.appendChild(row);
   renderWatchEpisodePicker(wrap);
   const src = WATCH_SOURCES.find((x) => x.id === currentWatchSource) || WATCH_SOURCES[0];
+  if (src.dead) {
+    // Known-dead host (3 Dec 2026: Aura/vidgod.site is DNS-dead) —
+    // never render it, not even on a manual tap. A manual tap
+    // bypasses the probe-dead skip below, which is right when a
+    // probe might be wrong — but a host that does not resolve at
+    // all cannot play, so tapping it only showed a Chrome DNS
+    // error page that stuck with no fallback (Inception tap-test,
+    // 3 Dec). Fall back to the next live server instead.
+    watchFallback();
+    return;
+  }
   if (!manualPick && src.id === "direct" && watchTriedSources.size === 0) {
     // Fresh Watch open: race all 8 servers in parallel instead
     // of trying them one by one (see raceNativePlayers).
@@ -1955,7 +1966,7 @@ function watchFallback() {
   const idx = WATCH_SOURCES.findIndex((x) => x.id === currentWatchSource);
   for (let i = 1; i <= WATCH_SOURCES.length; i++) {
     const next = WATCH_SOURCES[(idx + i) % WATCH_SOURCES.length];
-    if (next && !watchTriedSources.has(next.id)) {
+    if (next && !next.dead && !watchTriedSources.has(next.id)) {
       currentWatchSource = next.id;
       renderWatchPlayer();
       return;
