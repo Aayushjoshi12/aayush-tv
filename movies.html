@@ -2865,7 +2865,15 @@ async function renderNexusPlayer(wrap, tmdb) {
     watchHls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 60 });
     watchHls.loadSource(watchBlobUrl);
     watchHls.attachMedia(video);
-    watchHls.on(Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); });
+    watchHls.on(Hls.Events.MANIFEST_PARSED, () => {
+      // Start at the highest quality (3 Dec 2026): hls.js ABR
+      // otherwise starts low and only ramps up if it measures
+      // enough bandwidth — Server 2 should open at its best.
+      // ABR stays on, so it still steps down if the connection
+      // cannot sustain the top level.
+      if (watchHls.levels && watchHls.levels.length > 1) watchHls.nextLevel = watchHls.levels.length - 1;
+      video.play().catch(() => {});
+    });
     watchHls.on(Hls.Events.ERROR, (_, data) => {
       if (!data.fatal) return;
       watchFallback();
