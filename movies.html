@@ -3611,7 +3611,15 @@ function fillCardRating(card, item) {
     return;
   }
   if (item.rating) return; // no live rating: keep the Cinemeta one
-  cinemetaMetaCached(baseTitle(item.title), item.year, isSeries(item)).then((m) => {
+  // Pass the FULL title (3 Dec 2026): cinemetaMeta drops the year
+  // for a season-suffixed title, so "Bigg Boss — Season 19" (card
+  // year 2025) matches the show (first year 2006) and its rating
+  // shows. Passing baseTitle() here stripped the suffix first, so
+  // the year was wrongly required and season cards of older shows
+  // (Bigg Boss S19, Panchayat S4) got no stars — while The Empire
+  // S1 (first year 2021, same as the card) worked, which is why
+  // only it showed a rating in Trending.
+  cinemetaMetaCached(item.title, item.year, isSeries(item)).then((m) => {
     if (!m || !m.imdbRating || !card.isConnected) return;
     if (card.querySelector(".rating")) return;
     let y = card.querySelector(".year");
