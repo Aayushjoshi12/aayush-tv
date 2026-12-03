@@ -1880,13 +1880,12 @@ function renderWatchPlayer() {
   } else {
     const f = document.createElement("iframe");
     f.src = watchSourceUrl(currentWatchSource, tmdb);
-    if (currentWatchSource === "vidrift") {
-      // Server 4 (VidRift) opens popup ad tabs when Play is tapped:
-      // sandbox it so window.open (popups) and top-page navigation
-      // are blocked, while scripts + same-origin keep the player
-      // itself working. No allow-popups, no allow-top-navigation.
-      f.sandbox = "allow-scripts allow-same-origin";
-    }
+    // Server 4 (VidRift) runs UNSANDBOXED on purpose: VidRift
+    // refuses sandboxed iframes outright ("Remove sandboxing to
+    // enable playback", seen 3 Dec 2026) and its own docs say a
+    // sandboxed iframe cannot play. The 25 Nov sandbox blocked
+    // popup ad tabs on Play, but it now blocks playback itself —
+    // playing wins over the popup block, so no sandbox here.
     f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
     f.allowFullscreen = true;
     f.title = "Watch " + currentTitle;
@@ -2131,12 +2130,10 @@ async function raceNativePlayers(wrap, tmdb) {
     embedRaceIds.push(s.id);
     const f = document.createElement("iframe");
     f.src = watchSourceUrl(s.id, tmdb);
-    if (s.id === "vidrift") {
-      // Server 4 (VidRift) opens popup ad tabs on Play: same
-      // sandbox as the single-player path — blocks popups and
-      // top-page navigation, player itself keeps working.
-      f.sandbox = "allow-scripts allow-same-origin";
-    }
+    // Server 4 (VidRift) runs UNSANDBOXED — same reason as the
+    // single-player path: VidRift refuses sandboxed iframes and
+    // shows "Remove sandboxing to enable playback" instead of
+    // playing. (3 Dec 2026; the 25 Nov sandbox is removed.)
     f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
     f.allowFullscreen = true;
     f.title = "Watch " + currentTitle;
