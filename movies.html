@@ -1621,6 +1621,16 @@ async function watchTitle() {
   wrap.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+// Server 4 (VidRift) wrapper (3 Dec 2026): VidRift gates playback on the
+// PARENT host and balenshah.tech is flagged server-side, so a click inside
+// the player kills it. The player is loaded through a fresh parent host
+// (a Cloudflare Worker page) instead, which is not flagged — clicks
+// survive, while the sandbox on the iframes still blocks the popup ads.
+// The liveness probe still checks the DIRECT VidRift URL (a wrapper page
+// always loads, so it cannot tell whether the title exists).
+const VIDRIFT_WRAP = "https://vr-wrap.aayushjoshi592.workers.dev/wrap?u=";
+function vidriftFrameUrl(direct) { return VIDRIFT_WRAP + encodeURIComponent(direct); }
+
 function watchSourceUrl(sourceId, tmdb) {
   const s = WATCH_SOURCES.find((x) => x.id === sourceId) || WATCH_SOURCES[0];
   if (currentIsSeries && s.tvQuery) {
@@ -1879,7 +1889,10 @@ function renderWatchPlayer() {
     return;
   } else {
     const f = document.createElement("iframe");
-    f.src = watchSourceUrl(currentWatchSource, tmdb);
+    const directUrl = watchSourceUrl(currentWatchSource, tmdb);
+    // Server 4 loads through the wrapper host (see vidriftFrameUrl):
+    // direct embeds are gated on the balenshah.tech parent.
+    f.src = currentWatchSource === "vidrift" ? vidriftFrameUrl(directUrl) : directUrl;
     // Server 4 (VidRift) is sandboxed: the sandbox blocks its
     // popup ad tabs (window.open) on Play/seek, so no ads open.
     // Restored 3 Dec 2026 — removing it earlier on 3 Dec let the
@@ -2129,7 +2142,9 @@ async function raceNativePlayers(wrap, tmdb) {
     if (!s.base || s.id === "cinesrc" || watchEmbedAlive[s.id] === false) return;
     embedRaceIds.push(s.id);
     const f = document.createElement("iframe");
-    f.src = watchSourceUrl(s.id, tmdb);
+    const directUrl = watchSourceUrl(s.id, tmdb);
+    // Server 4 loads through the wrapper host (see vidriftFrameUrl).
+    f.src = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : directUrl;
     // Server 4 (VidRift) is sandboxed — same reason as the
     // single-player path: the sandbox blocks its popup ad tabs,
     // so no ads open on Play/seek. Restored 3 Dec 2026 (the
