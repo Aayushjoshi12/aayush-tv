@@ -796,7 +796,9 @@ async function runSearch(q) {
         // ★7.7. Year must agree when both sides know it.
         const metaForItem = (it) => {
           const want = normTitle(baseTitle(it.title || ""));
-          const y = String(it.year || "").slice(0, 4);
+          // Same season-year rule as cinemetaMeta (3 Dec 2026):
+          // a season card's year is the season's, not the show's.
+          const y = /Season\s*\d/i.test(it.title || "") ? "" : String(it.year || "").slice(0, 4);
           if (!want) return null;
           const series = isSeries(it);
           // Same-type first, exact name before prefix (27 Nov
@@ -939,6 +941,7 @@ const DL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 let downloadPrefetch = null; // {key, promise}
 let currentIsSeries = false;
 let currentWatchSeason = 1; // Watch episode picker (series only)
+let currentCardSeason = 0; // Season of the tapped card (3 Dec 2026; 0 = whole show / no season) — the Download view auto-opens this season, not seasons[0]
 let watchStartSeason = 0; // Featured-card jump (e.g. Dhindora 2): open Watch at this season
 let lastWatchTitleKey = ""; // Watch only resets season/episode when the title changes (see watchTitle)
 let currentWatchEpisode = 1;
@@ -1041,6 +1044,7 @@ function openMoviesMod(item) {
   const seasonFromItem = (item && Number.isInteger(item.season) && item.season > 0)
     ? item.season
     : (function () { const m = /Season\s*(\d{1,2})/i.exec(item.title || ""); return m ? parseInt(m[1], 10) : 0; })();
+  currentCardSeason = seasonFromItem; // Download auto-opens this season (0 = first season)
   if (series && seasonFromItem > 0) {
     currentWatchSeason = seasonFromItem;
     currentWatchEpisode = 1;
@@ -1471,6 +1475,14 @@ async function cinemetaMeta(title, year, isSeries) {
   // film first and the 2026 series played the 1985 film. A year
   // must agree when known. No match anywhere returns null, and
   // Watch shows "not found" instead of playing something else.
+  // EXCEPT (3 Dec 2026): a season card ("Show — Season 2") carries
+  // the SEASON's year, while the show's catalog entry carries its
+  // FIRST year (Panchayat S2 says 2022, the show says 2020) — so
+  // requiring the year to agree rejected the right show and Watch
+  // said "No stream found" for every non-first season. For a
+  // season-suffixed title, match on the name alone.
+  const seasonSuffixed = /Season\s*\d/i.test(title || "");
+  const matchYear = seasonSuffixed ? "" : year;
   const query = baseTitle(title);
   const want = normTitle(query);
   if (!want) return null;
@@ -1479,7 +1491,7 @@ async function cinemetaMeta(title, year, isSeries) {
     const s = await getJSON(CINEMETA + "/catalog/" + type + "/top/search=" + encodeURIComponent(query) + ".json").catch(() => null);
     const metas = (s && s.metas) || [];
     if (!metas.length) continue;
-    const m = pickCinemetaMeta(metas, want, year, false);
+    const m = pickCinemetaMeta(metas, want, matchYear, false);
     if (!m || !m.imdb_id) continue;
     const meta = await getJSON(CINEMETA + "/meta/" + type + "/" + m.imdb_id + ".json").catch(() => null);
     if (meta && meta.meta) return meta.meta;
@@ -1542,6 +1554,9 @@ async function cinemetaPosterMeta(title, year, isSeries) {
   const base = baseTitle(title);
   if (!base) return null;
   const bl = normTitle(base);
+  // Same season-year rule as cinemetaMeta (3 Dec 2026): a season
+  // card's year is the season's, not the show's first year.
+  const matchYear = /Season\s*\d/i.test(title || "") ? "" : year;
   const types = isSeries ? ["series", "movie"] : ["movie", "series"];
   for (const type of types) {
     const s = await getJSON(CINEMETA + "/catalog/" + type + "/top/search=" + encodeURIComponent(base) + ".json").catch(() => null);
@@ -1553,7 +1568,7 @@ async function cinemetaPosterMeta(title, year, isSeries) {
     // "Rob Lowe: The Outsider", so those cards stayed 🎬.
     // Exact name wins over a prefix match, whatever order
     // Cinemeta returns them in.
-    const m = pickCinemetaMeta(metas, bl, year, false);
+    const m = pickCinemetaMeta(metas, bl, matchYear, false);
     if (!m || !m.imdb_id) continue;
     if (year && m.releaseInfo && String(m.releaseInfo).slice(0, 4) !== String(year)) continue;
     const meta = await getJSON(CINEMETA + "/meta/" + type + "/" + m.imdb_id + ".json").catch(() => null);
@@ -3083,8 +3098,13 @@ function renderSeriesNote(note, d, title) {
   const holder = el("div", "");
   holder.id = "season-holder";
   note.appendChild(holder);
-  // Auto-open the first season so the user sees downloads at once.
-  pickSeason(seasons[0].season, picker.querySelector("button"), title);
+  // Auto-open the TAPPED season (3 Dec 2026): a "Show — Season 2"
+  // card used to open on Season 1's downloads even though its own
+  // season's packs were right there (Squid Game S2 showed S1's
+  // 2160p zip until the Season 2 button was tapped). Fall back to
+  // the first season when the card carries no season.
+  const startIdx = Math.max(0, seasons.findIndex((s) => s.season === currentCardSeason));
+  pickSeason(seasons[startIdx].season, picker.querySelectorAll("button")[startIdx], title);
 }
 
 // Show one season's whole-season zips + an episode loader.
