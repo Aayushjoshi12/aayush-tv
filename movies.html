@@ -1371,7 +1371,7 @@ function watchCacheSet(key, tmdb) {
 
 let watchPrefetch = null; // {key, promise}
 let watchNmPrefetch = null; // {key, promise} — NetMirror id lookup
-let watchNativePrefetch = null; // {key, skyflix: Promise<text>, nova: Promise<text>} — native manifests prefetched with the detail panel (24 Nov 2026)
+let watchNativePrefetch = null; // {key, skyflix/nova/cinesrc/filix: Promise<text>, filixAt} — native manifests prefetched with the detail panel (24 Nov 2026; filix added 4 Dec 2026)
 // Start the TMDB lookup as soon as a title is tapped (see
 // openMoviesMod): Watch then opens on the first source at once
 // instead of waiting ~1-2s for the Cinemeta round-trips. The
@@ -1419,6 +1419,19 @@ function prefetchWatch() {
       })(),
       nova: fetchAstraManifest(tmdb).catch(() => ""),
       cinesrc: fetchCinesrcManifest(tmdb).catch(() => ""),
+      // Server 7 (4 Dec 2026): the Filix resolve takes ~3-5s even
+      // in parallel, so start it with the detail panel like the
+      // other natives — a manual Server 7 tap then reuses the
+      // already-resolved copy instead of waiting from zero. filixAt
+      // is the fetch start: Filix tokens expire in minutes, so the
+      // prefetch is only reused while it is under 90s old.
+      filixAt: Date.now(),
+      filix: (async () => {
+        try {
+          const r = await fetch(FILIX_RESOLVER + "/filix?tmdb=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode);
+          return await r.text();
+        } catch { return ""; }
+      })(),
     };
   }).catch(() => {});
 }
@@ -2087,10 +2100,14 @@ async function raceResolve(id, tmdb, gen) {
   }
   if (id === "filix") {
     let text = "";
-    try {
-      const r = await fetch(FILIX_RESOLVER + "/filix?tmdb=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode);
-      text = await r.text();
-    } catch { text = ""; }
+    if (watchNativePrefetch && watchNativePrefetch.key === watchProbeKey(tmdb) && watchNativePrefetch.filix && Date.now() - (watchNativePrefetch.filixAt || 0) < 90000) {
+      text = await watchNativePrefetch.filix; // prefetched with the detail panel
+    } else {
+      try {
+        const r = await fetch(FILIX_RESOLVER + "/filix?tmdb=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode);
+        text = await r.text();
+      } catch { text = ""; }
+    }
     if (stale()) return null;
     if (text.startsWith("#EXTM3U")) return { kind: "hls", text };
     try {
@@ -3836,12 +3853,18 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
   const type = currentIsSeries ? "tv" : "movie";
   const loading = el("div", "watch-note", "Loading Server 7…");
   wrap.appendChild(loading);
-  const url = FILIX_RESOLVER + "/filix?tmdb=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode;
+  // Reuse the detail-panel prefetch when it is fresh (under 90s —
+  // Filix tokens expire in minutes); otherwise resolve fresh.
   let text = "";
-  try {
-    const r = await fetch(url);
-    text = await r.text();
-  } catch { text = ""; }
+  if (watchNativePrefetch && watchNativePrefetch.key === watchProbeKey(tmdb) && watchNativePrefetch.filix && Date.now() - (watchNativePrefetch.filixAt || 0) < 90000) {
+    text = await watchNativePrefetch.filix;
+  } else {
+    const url = FILIX_RESOLVER + "/filix?tmdb=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode;
+    try {
+      const r = await fetch(url);
+      text = await r.text();
+    } catch { text = ""; }
+  }
   let mp4Url = "";
   if (!text.startsWith("#EXTM3U")) {
     try {
