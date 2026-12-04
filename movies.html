@@ -1795,6 +1795,13 @@ let watchNxLoader = null; // parallel MP4 loader (Server 2, 4 Dec 2026) — see 
 // re-render so a stale race's async steps abort; raceCleanupFn
 // destroys the current race's hidden players, if any.
 let raceGen = 0;
+// Render generation (4 Dec 2026): bumped in stopWatchPlayer on
+// every re-render, so a stale single-player renderer still
+// awaiting its fetch cannot append a second video after the new
+// render (two players stacked on Server 2 / Server 7, Panchayat
+// S5E1). Each renderer captures the generation at entry and bails
+// when it has changed.
+let watchRenderGen = 0;
 let raceCleanupFn = null;
 function abortRace() {
   raceGen++;
@@ -1809,6 +1816,7 @@ function abortRace() {
 // otherwise a removed <video> keeps playing audio and a stale
 // watchdog / race can re-render the old title's player.
 function stopWatchPlayer() {
+  watchRenderGen++; // a re-render (or a new title) invalidates in-flight renderers
   if (watchNxLoader) { watchNxLoader.destroy(); watchNxLoader = null; }
   if (watchHls) { watchHls.destroy(); watchHls = null; }
   if (watchBlobUrl) { URL.revokeObjectURL(watchBlobUrl); watchBlobUrl = null; }
@@ -2687,9 +2695,11 @@ async function fetchAstraManifest(tmdb) {
   } catch { return ""; }
 }
 async function renderAstraPlayer(wrap, tmdb) {
+  const myGen = watchRenderGen;
   const loading = el("div", "watch-note", "Loading Server 6…");
   wrap.appendChild(loading);
   const text = await fetchAstraManifest(tmdb);
+  if (myGen !== watchRenderGen) return; // a newer render took over: never append
   if (!text.startsWith("#EXTM3U")) { watchFallback(); return; }
   if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
   const video = document.createElement("video");
@@ -2723,7 +2733,7 @@ async function renderAstraPlayer(wrap, tmdb) {
     });
   } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
     video.src = watchBlobUrl;
-    video.addEventListener("error", () => watchFallback(), { once: true });
+    video.addEventListener("error", () => { if (video.isConnected) watchFallback(); }, { once: true });
     video.play().catch(() => {});
   } else {
     watchFallback();
@@ -2738,6 +2748,7 @@ async function renderAstraPlayer(wrap, tmdb) {
 // playlists inside it are absolute resolver URLs and the segments
 // are absolute CDN links, so the blob base does not matter.
 async function renderDirectPlayer(wrap, tmdb) {
+  const myGen = watchRenderGen;
   const type = currentIsSeries ? "tv" : "movie";
   // Show that Direct is being looked up, so the player area
   // is never a blank black box while ?watch= resolves.
@@ -2784,6 +2795,7 @@ async function renderDirectPlayer(wrap, tmdb) {
       }
     } catch { /* fall through to the fallback below */ }
   }
+  if (myGen !== watchRenderGen) return; // a newer render took over: never append
   if (!text.startsWith("#EXTM3U")) { watchFallback(); return; }
   if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
   const video = document.createElement("video");
@@ -2818,7 +2830,7 @@ async function renderDirectPlayer(wrap, tmdb) {
     });
   } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
     video.src = watchBlobUrl;
-    video.addEventListener("error", () => watchFallback(), { once: true });
+    video.addEventListener("error", () => { if (video.isConnected) watchFallback(); }, { once: true });
     video.play().catch(() => {});
   } else {
     watchFallback();
@@ -3681,6 +3693,7 @@ function nxSwapTo(entry, video, allowRevert) {
     if (allowRevert !== false && prev && prev !== entry) nxSwapTo(prev, video, false);
   }, 20000);
   nxLoadSource(entry, video, t, wasPaused, (ok) => {
+    if (!video.isConnected) return; // a newer render took over: leave the new player alone
     if (nxSwapTimer) { clearTimeout(nxSwapTimer); nxSwapTimer = null; }
     if (!ok && allowRevert !== false && prev && prev !== entry) { nxSwapTo(prev, video, false); return; }
     if (ok) {
@@ -3760,6 +3773,7 @@ function nxArmStallRecovery(video) {
 // as Direct. The quality menu lets the user switch copies while
 // watching (see nxSwitchQuality above).
 async function renderNexusPlayer(wrap, tmdb) {
+  const myGen = watchRenderGen;
   const type = currentIsSeries ? "tv" : "movie";
   const loading = el("div", "watch-note", "Loading Server 2…");
   wrap.appendChild(loading);
@@ -3779,6 +3793,7 @@ async function renderNexusPlayer(wrap, tmdb) {
       else if (d && d.kind === "mp4" && d.url) sources = [{ quality: 720, kind: "mp4", provider: d.provider || "", label: d.label || "", url: d.url }];
     } catch { /* not JSON: fall through to the fallback below */ }
   }
+  if (myGen !== watchRenderGen) return; // a newer render took over: never append
   if (!sources.length) { watchFallback(); return; }
   if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
   const video = document.createElement("video");
@@ -3800,7 +3815,7 @@ async function renderNexusPlayer(wrap, tmdb) {
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
-  nxLoadSource(sources[0], video, 0, false, (ok) => { if (!ok) watchFallback(); });
+  nxLoadSource(sources[0], video, 0, false, (ok) => { if (!ok && video.isConnected) watchFallback(); });
   nxArmStallRecovery(video);
   nxAttachQualityMenu(wrap, video, sources);
 }
@@ -3817,6 +3832,7 @@ async function renderNexusPlayer(wrap, tmdb) {
 // stays as the fallback, like Server 3's. (A probe-dead title
 // skips the embed too, unless the user tapped Server 7 by hand.)
 async function renderFilixPlayer(wrap, tmdb, manualPick) {
+  const myGen = watchRenderGen;
   const type = currentIsSeries ? "tv" : "movie";
   const loading = el("div", "watch-note", "Loading Server 7…");
   wrap.appendChild(loading);
@@ -3833,6 +3849,7 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
       if (d && d.kind === "mp4" && d.url) mp4Url = d.url;
     } catch { /* not JSON: fall through to the embed below */ }
   }
+  if (myGen !== watchRenderGen) return; // a newer render took over: never append
   if (!text.startsWith("#EXTM3U") && !mp4Url) {
     if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
     if (watchEmbedAlive["filix"] === false && !manualPick) { watchFallback(); return; }
@@ -3864,7 +3881,7 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
   }, { once: true });
   if (mp4Url) {
     video.src = mp4Url;
-    video.addEventListener("error", () => watchFallback(), { once: true });
+    video.addEventListener("error", () => { if (video.isConnected) watchFallback(); }, { once: true });
     video.play().catch(() => {});
     return;
   }
@@ -3887,7 +3904,7 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
     });
   } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
     video.src = watchBlobUrl;
-    video.addEventListener("error", () => watchFallback(), { once: true });
+    video.addEventListener("error", () => { if (video.isConnected) watchFallback(); }, { once: true });
     video.play().catch(() => {});
   } else {
     watchFallback();
@@ -3903,6 +3920,7 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
 // still plays, just slowly. (A probe-dead title skips the embed
 // too, unless the user tapped Server 3 by hand.)
 async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
+  const myGen = watchRenderGen;
   const type = currentIsSeries ? "tv" : "movie";
   const loading = el("div", "watch-note", "Loading Server 3…");
   wrap.appendChild(loading);
@@ -3912,6 +3930,7 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
   }
   // Retry: a failed/empty prefetch must not fall back to the embed — fetch fresh.
   if (!text.startsWith("#EXTM3U")) text = await fetchCinesrcManifest(tmdb);
+  if (myGen !== watchRenderGen) return; // a newer render took over: never append
   if (!text.startsWith("#EXTM3U")) {
     if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
     if (watchEmbedAlive["cinesrc"] === false && !manualPick) { watchFallback(); return; }
@@ -3971,7 +3990,7 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
     });
   } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
     video.src = watchBlobUrl;
-    video.addEventListener("error", () => watchFallback(), { once: true });
+    video.addEventListener("error", () => { if (video.isConnected) watchFallback(); }, { once: true });
     video.play().catch(() => {});
   } else {
     watchFallback();
@@ -3989,6 +4008,7 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
 //   back as captions and are added as <track>s.
 // Anything missing or fatal falls back to the next source.
 async function renderNetMirrorPlayer(wrap) {
+  const myGen = watchRenderGen;
   const title = currentTitle;
   const year = currentYear;
   // Show that NetMirror is being looked up, so the player area
@@ -4020,6 +4040,7 @@ async function renderNetMirrorPlayer(wrap) {
         "&year=" + encodeURIComponent(year || ""));
     } catch { d = null; }
   }
+  if (myGen !== watchRenderGen) return; // a newer render took over: never append
   if (!d || d.noSource || d.error) { watchFallback(); return; }
   if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
   const video = document.createElement("video");
@@ -4039,7 +4060,7 @@ async function renderNetMirrorPlayer(wrap) {
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
-  video.addEventListener("error", () => { watchFallback(); }, { once: true });
+  video.addEventListener("error", () => { if (video.isConnected) watchFallback(); }, { once: true });
   const addTracks = (list) => {
     (list || []).forEach((t) => {
       if (!t || !t.url) return;
@@ -4058,6 +4079,7 @@ async function renderNetMirrorPlayer(wrap) {
       const r = await fetch(d.manifestUrl);
       text = await r.text();
     } catch { text = ""; }
+    if (myGen !== watchRenderGen) return; // a newer render took over
     if (!text.startsWith("#EXTM3U")) { watchFallback(); return; }
     watchBlobUrl = URL.createObjectURL(
       new Blob([text], { type: "application/vnd.apple.mpegurl" })
@@ -4093,6 +4115,7 @@ async function renderNetMirrorPlayer(wrap) {
       const pr = await fetch(best.url, { headers: { Range: "bytes=0-0" } });
       ok = pr.ok || pr.status === 206;
     } catch { ok = false; }
+    if (myGen !== watchRenderGen) return; // a newer render took over
     if (!ok) { watchFallback(); return; }
     video.src = best.url;
     video.play().catch(() => {});
