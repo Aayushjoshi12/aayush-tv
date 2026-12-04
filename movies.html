@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Movies — Aayush TV</title>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mp4box@0.5.3/dist/mp4box.all.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -1789,6 +1790,7 @@ let watchBlobUrl = null;
 let watchTriedSources = new Set(); // sources auto-fallback already tried in this Watch open
 let watchManualPick = false; // a server-button tap means "show me this server", even if its probe said dead
 let watchWatchdog = null;
+let watchNxLoader = null; // parallel MP4 loader (Server 2, 4 Dec 2026) — see nxStartMp4
 // Parallel race (21 Nov 2026): raceGen is bumped on every
 // re-render so a stale race's async steps abort; raceCleanupFn
 // destroys the current race's hidden players, if any.
@@ -1807,6 +1809,7 @@ function abortRace() {
 // otherwise a removed <video> keeps playing audio and a stale
 // watchdog / race can re-render the old title's player.
 function stopWatchPlayer() {
+  if (watchNxLoader) { watchNxLoader.destroy(); watchNxLoader = null; }
   if (watchHls) { watchHls.destroy(); watchHls = null; }
   if (watchBlobUrl) { URL.revokeObjectURL(watchBlobUrl); watchBlobUrl = null; }
   if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
@@ -2194,6 +2197,7 @@ async function raceNativePlayers(wrap, tmdb) {
   const failed = new Set();
   let winner = null;
   const destroyRacer = (r) => {
+    try { if (r.nxLoader) r.nxLoader.destroy(); } catch { /* already gone */ }
     try { if (r.hls) r.hls.destroy(); } catch { /* already gone */ }
     try { if (r.video) r.video.pause(); } catch { /* already gone */ }
     if (r.blobUrl) URL.revokeObjectURL(r.blobUrl);
@@ -2315,6 +2319,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // Adopt the winner as the page's player, so a later
     // re-render (episode change, server tap) cleans it up.
     watchHls = racer.hls;
+    watchNxLoader = racer.nxLoader || null;
     watchBlobUrl = racer.blobUrl;
     currentWatchSource = racer.id;
     // The winner takes the visible spot: the status list goes
@@ -2393,7 +2398,7 @@ async function raceNativePlayers(wrap, tmdb) {
       video.title = "Watch " + currentTitle;
       video.style.display = "none"; // hidden until it wins
       wrap.appendChild(video);
-      const racer = { id, video, hls: null, blobUrl: null, manifestText: null, mp4Url: null, mp4Label: null };
+      const racer = { id, video, hls: null, blobUrl: null, manifestText: null, mp4Url: null, mp4Label: null, nxLoader: null };
       racers.push(racer);
       (ans.tracks || []).forEach((t) => {
         if (!t || !t.url) return;
@@ -2409,8 +2414,16 @@ async function raceNativePlayers(wrap, tmdb) {
       if (ans.kind === "mp4") {
         racer.mp4Url = ans.url;
         racer.mp4Label = ans.label || "";
-        video.src = ans.url;
-        video.play().catch(() => {});
+        // Parallel loader first (4 connections); plain video.src if
+        // it bails before winning, or if MSE/mp4box is unavailable.
+        // After the win, a loader failure is left to stall recovery.
+        const plain = () => { if (alive() && !winner) { video.src = ans.url; video.play().catch(() => {}); } };
+        racer.nxLoader = nxStartMp4(ans.url, video, 0, false, {
+          onPlaying: () => {},
+          onBail: plain,
+          onStalled: plain,
+        });
+        if (!racer.nxLoader) plain();
         return;
       }
       racer.blobUrl = URL.createObjectURL(
@@ -2950,7 +2963,654 @@ async function nxAttachRaceMenu(wrap, video, racer, tmdb) {
 }
 // Load one quality entry into the video, resuming at seekTo (0 for
 // a fresh play). done(true/false) reports whether it started.
+// Parallel MP4 loader core for Server 2 (Nexus) — Aayush TV movies.html.
+// Browser-compatible (no Node APIs). Tested in node: /tmp/nx-pump-test.cjs
+// Verbatim copy of this file is inlined into movies.html (diff-verified).
+
+// ---------------------------------------------------------------------------
+// nxStripStalePrefix(buf, rapDts)
+// mp4box.js does not clear a partially-built segment when file.seek() is
+// called: the first segment emitted after a seek can start with stale
+// moof+mdat pairs left over from the pre-seek position (measured: the first
+// moof after a 120s->600s seek carried tfdt=68.07s while the seek RAP sample
+// was 594.34s; later moofs in the same segment were correct). Appending a
+// stale moof would place a sample at the old time inside the new buffer.
+// Drop leading moof+mdat pairs until the first moof's tfdt equals the seek
+// RAP sample's dts (known exactly from the sample tables). Returns the kept
+// tail (a Uint8Array view) or null if the whole segment was stale.
+// buf: Uint8Array of one mp4box segment (moof+mdat pairs). rapDts: integer.
+// ---------------------------------------------------------------------------
+function nxStripStalePrefix(buf, rapDts) {
+  var off = 0, dropped = 0;
+  function u32(p) {
+    return ((buf[p] << 24) | (buf[p + 1] << 16) | (buf[p + 2] << 8) | buf[p + 3]) >>> 0;
+  }
+  function typeAt(p) {
+    return String.fromCharCode(buf[p], buf[p + 1], buf[p + 2], buf[p + 3]);
+  }
+  while (off + 8 <= buf.length && dropped < 128) {
+    var size = u32(off);
+    if (typeAt(off + 4) !== "moof" || size < 8 || off + size > buf.length) break;
+    // find 'tfdt' inside this moof (moof is small, < 200 bytes)
+    var tidx = -1;
+    for (var i = off + 8; i + 4 <= off + size; i++) {
+      if (buf[i] === 116 && buf[i + 1] === 102 && buf[i + 2] === 100 && buf[i + 3] === 116) { tidx = i; break; }
+    }
+    if (tidx < 0) break;
+    var ver = buf[tidx + 4];
+    var tfdt;
+    if (ver === 1) {
+      // 64-bit baseMediaDecodeTime
+      tfdt = 0;
+      for (var k = 0; k < 8; k++) tfdt = tfdt * 256 + buf[tidx + 8 + k];
+    } else {
+      tfdt = u32(tidx + 8);
+    }
+    if (tfdt === rapDts) break; // found the RAP sample: keep from here
+    // stale moof: skip it + its following mdat
+    var mdatOff = off + size;
+    if (mdatOff + 8 > buf.length || typeAt(mdatOff + 4) !== "mdat") break;
+    var mdatSize = u32(mdatOff);
+    if (mdatSize < 8 || mdatOff + mdatSize > buf.length) break;
+    off = mdatOff + mdatSize;
+    dropped++;
+  }
+  if (off >= buf.length) return { kept: null, dropped: dropped };
+  return { kept: buf.subarray(off), dropped: dropped };
+}
+
+// ---------------------------------------------------------------------------
+// NxPumpRanges — parallel ordered Range pump.
+// Fetches [start, end) in `chunk` sized pieces, up to `parallel` in flight,
+// and delivers completed pieces to onChunk(offset, arrayBuffer) in strict
+// offset order, even when later pieces finish first.
+// - setLimit(byteOffset): never start a piece at/after the limit; raising
+//   the limit resumes fetching. (Used for the ~120s-ahead fetch window.)
+// - resetTo(offset): abort everything in flight, drop undelivered pieces,
+//   and restart fetching from offset. (Used on seek.)
+// - abort(): stop everything permanently.
+// - A piece that fails (network/timeout) is retried once, then onError(err)
+//   fires and the pump stops.
+// fetchFn(url, rangeStart, rangeEnd, signal) must return a Promise that
+// resolves to an ArrayBuffer of exactly (rangeEnd - rangeStart) bytes.
+// ---------------------------------------------------------------------------
+function NxPumpRanges(opts) {
+  this.url = opts.url;
+  this.start = opts.start;
+  this.end = opts.end;
+  this.chunk = opts.chunk || 2 * 1024 * 1024;
+  this.parallel = opts.parallel || 4;
+  this.fetchFn = opts.fetchFn;
+  this.onChunk = opts.onChunk;
+  this.onDone = opts.onDone;
+  this.onError = opts.onError;
+  this.limit = opts.limit != null ? opts.limit : opts.end;
+  this.nextStart = opts.start;   // next piece offset to launch
+  this.nextDeliver = opts.start; // next piece offset to deliver
+  this.pending = {};             // offset -> ArrayBuffer (arrived, not yet delivered)
+  this.inflight = {};            // offset -> { ctrl, timer, tries }
+  this.inflightCount = 0;
+  this.stopped = false;
+  this.errored = false;
+  this.gen = 0;                  // increments on reset/abort; stale callbacks ignore
+}
+NxPumpRanges.prototype._launch = function () {
+  var self = this;
+  while (!this.stopped && !this.errored && this.inflightCount < this.parallel &&
+         this.nextStart < this.end && this.nextStart < this.limit) {
+    var off = this.nextStart;
+    var size = Math.min(this.chunk, this.end - off);
+    this.nextStart += size;
+    this._fetchPiece(off, size, 1);
+  }
+  if (!this.stopped && !this.errored && this.inflightCount === 0 &&
+      this.nextDeliver >= this.end && Object.keys(this.pending).length === 0) {
+    if (this.onDone) this.onDone();
+  }
+};
+NxPumpRanges.prototype._fetchPiece = function (off, size, tries) {
+  var self = this;
+  var gen = this.gen;
+  var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : { abort: function () {}, signal: undefined };
+  var entry = { ctrl: ctrl, tries: tries };
+  this.inflight[off] = entry;
+  this.inflightCount++;
+  var done = false;
+  var timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 20000);
+  entry.timer = timer;
+  var p;
+  try {
+    p = this.fetchFn(this.url, off, off + size, ctrl.signal);
+  } catch (e) {
+    p = Promise.reject(e);
+  }
+  p.then(function (buf) {
+    if (done) return; done = true; clearTimeout(timer);
+    if (gen !== self.gen || self.stopped || self.errored) return;
+    delete self.inflight[off];
+    self.inflightCount--;
+    if (buf && buf.byteLength === size) {
+      self.pending[off] = buf;
+      self._deliver();
+      self._launch();
+    } else {
+      self._failPiece(off, size, tries, new Error("short chunk: got " + (buf ? buf.byteLength : 0) + " of " + size));
+    }
+  }, function (err) {
+    if (done) return; done = true; clearTimeout(timer);
+    if (gen !== self.gen || self.stopped || self.errored) return;
+    delete self.inflight[off];
+    self.inflightCount--;
+    self._failPiece(off, size, tries, err);
+  });
+};
+NxPumpRanges.prototype._failPiece = function (off, size, tries, err) {
+  if (tries < 2) {
+    // one retry of the same range
+    this._fetchPiece(off, size, tries + 1);
+    return;
+  }
+  this.errored = true;
+  this._abortInflight();
+  if (this.onError) this.onError(err);
+};
+NxPumpRanges.prototype._deliver = function () {
+  while (this.pending[this.nextDeliver] !== undefined) {
+    var buf = this.pending[this.nextDeliver];
+    delete this.pending[this.nextDeliver];
+    var off = this.nextDeliver;
+    this.nextDeliver += buf.byteLength;
+    if (this.onChunk) this.onChunk(off, buf);
+    if (this.stopped || this.errored) return;
+  }
+};
+NxPumpRanges.prototype._abortInflight = function () {
+  for (var off in this.inflight) {
+    var e = this.inflight[off];
+    try { clearTimeout(e.timer); } catch (x) {}
+    try { e.ctrl.abort(); } catch (x) {}
+  }
+  this.inflight = {};
+  this.inflightCount = 0;
+};
+NxPumpRanges.prototype.setLimit = function (byteOffset) {
+  this.limit = byteOffset;
+  this._launch();
+};
+NxPumpRanges.prototype.resetTo = function (offset) {
+  this.gen++;
+  this._abortInflight();
+  this.pending = {};
+  this.nextStart = offset;
+  this.nextDeliver = offset;
+  this.errored = false;
+  this._launch();
+};
+NxPumpRanges.prototype.abort = function () {
+  this.gen++;
+  this.stopped = true;
+  this._abortInflight();
+  this.pending = {};
+};
+// ---------- Parallel MP4 loader for Server 2 (4 Dec 2026) ----------
+// Why: a 2160p mp4 needs ~8-10 Mbps sustained, but the CDN serves
+// ~7.6-12 Mbps per connection; 4 parallel Range fetches measured
+// ~31 Mbps aggregate (dev VM). The user's own line is 259 Mbps, so
+// the bottleneck is per-connection, not his plan. This loader fetches
+// the mp4 in 2 MB chunks over 4 connections, parses the moov with
+// mp4box.js, and feeds a MediaSource — so playback starts from a
+// fast-filled buffer instead of one slow stream.
+// Safety: ANY failure (no MSE, mp4box missing, moov parse fails,
+// codec unsupported by MSE, append error, timeout) falls back to the
+// plain video.src path exactly as before — never a black player.
+// Seeking (must-pass, 4 Dec 13:30): file.seek(time, true) maps the
+// target to a sync-sample byte offset via the sample tables; in-flight
+// fetches are aborted and fetching restarts at the keyframe. mp4box
+// leaves a stale moof from the pre-seek position in the first
+// post-seek segment (measured: tfdt 68s after a 120s->600s seek) —
+// nxStripStalePrefix drops it before appending. Small seeks inside
+// the already-buffered range play straight from the buffer.
+// Only Server 2 mp4 copies use this; m3u8/hls.js and every other
+// server are untouched, and the quality menu keeps working (a quality
+// switch just calls nxLoadSource again, which destroys this loader).
+
+const NX_MP4_CHUNK = 2 * 1024 * 1024; // 2 MB per Range fetch
+const NX_MP4_PARALLEL = 4; // connections in flight
+const NX_MP4_AHEAD_S = 120; // fetch up to ~120 s ahead of the playhead
+const NX_MP4_BEHIND_S = 30; // keep 30 s behind the playhead, prune older
+const NX_MP4_START_TIMEOUT_MS = 15000; // bail to plain video if not playing by then
+const NX_MP4_MOOV_TIMEOUT_MS = 12000; // moov must arrive within this
+
+// One Range fetch. Returns a Promise<ArrayBuffer> of exactly (end-start) bytes.
+function nxRangeFetch(url, start, end, signal) {
+  return fetch(url, { headers: { Range: "bytes=" + start + "-" + (end - 1) }, signal: signal })
+    .then((r) => {
+      if (r.status !== 206) throw new Error("range fetch " + r.status);
+      return r.arrayBuffer();
+    });
+}
+
+// Same as nxRangeFetch, but also returns the file size (from Content-Range).
+function nxRangeFetchTotal(url, start, end, signal) {
+  return fetch(url, { headers: { Range: "bytes=" + start + "-" + (end - 1) }, signal: signal })
+    .then((r) => {
+      if (r.status !== 206) throw new Error("range fetch " + r.status);
+      const cr = r.headers.get("Content-Range") || "";
+      const m = cr.match(/\/(\d+)/);
+      return r.arrayBuffer().then((buf) => ({ buf: buf, total: m ? +m[1] : 0 }));
+    });
+}
+
+// Fetch [start, end) in `parts` parallel ranges, assembled in order.
+function nxFetchParallel(url, start, end, parts, signal) {
+  const total = end - start;
+  const per = Math.ceil(total / parts);
+  const jobs = [];
+  for (let i = 0; i < parts; i++) {
+    const s = start + i * per;
+    const e = Math.min(end, s + per);
+    if (s >= e) break;
+    jobs.push(nxRangeFetch(url, s, e, signal));
+  }
+  return Promise.all(jobs).then((bufs) => {
+    const out = new Uint8Array(total);
+    let o = 0;
+    bufs.forEach((b) => { out.set(new Uint8Array(b), o); o += b.byteLength; });
+    return out.buffer;
+  });
+}
+
+// Top-level boxes in a Uint8Array: [{type, start, size, partial}]
+// A box that runs past the end of the buffer is reported partial
+// with its declared size (moov is 9.5 MB here — bigger than the probe).
+function nxParseTopBoxes(buf) {
+  const out = [];
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let o = 0;
+  while (o + 8 <= buf.length) {
+    let size = dv.getUint32(o);
+    let hdr = 8;
+    if (size === 1) {
+      if (o + 16 > buf.length) break;
+      size = Number(dv.getBigUint64(o + 8));
+      hdr = 16;
+    } else if (size === 0) {
+      break;
+    }
+    const type = String.fromCharCode(buf[o + 4], buf[o + 5], buf[o + 6], buf[o + 7]);
+    if (size < hdr) break;
+    if (o + size > buf.length) { out.push({ type: type, start: o, size: size, partial: true }); break; }
+    out.push({ type: type, start: o, size: size });
+    o += size;
+  }
+  return out;
+}
+
+// Fetch the moov (faststart: at the file start, usually larger than the
+// 1 MB probe; otherwise at the file end). Returns
+// { parts: [{buf, fileStart}], fileSize }. Parts are fed to mp4box in
+// order; the faststart part carries its true offset 0, and the at-end
+// part is ftyp+moov packed contiguously at offset 0 (see below).
+async function nxFetchMoov(url, signal) {
+  const first = await nxRangeFetchTotal(url, 0, 1048576, signal);
+  const total = first.total;
+  if (!total || total <= 0) throw new Error("no file size");
+  const head = new Uint8Array(first.buf);
+  const boxes = nxParseTopBoxes(head);
+  const ftyp = boxes.find((b) => b.type === "ftyp");
+  const moov = boxes.find((b) => b.type === "moov");
+  if (moov) {
+    if (!moov.partial) {
+      return { parts: [{ buf: first.buf.slice(0, moov.start + moov.size), fileStart: 0 }], fileSize: total };
+    }
+    // moov starts inside the probe but runs past it: fetch the rest in parallel
+    const rest = await nxFetchParallel(url, 1048576, moov.start + moov.size, 4, signal);
+    const out = new Uint8Array(moov.start + moov.size);
+    out.set(head.subarray(0, 1048576), 0);
+    out.set(new Uint8Array(rest), 1048576);
+    return { parts: [{ buf: out.buffer, fileStart: 0 }], fileSize: total };
+  }
+  // Moov not in the first 1 MB: it is at the file end. Scan the tail
+  // (up to 16 MB) backwards for a 'moov' box that fits inside the file.
+  const tailSize = Math.min(16 * 1024 * 1024, total);
+  const tail = await nxFetchParallel(url, total - tailSize, total, 4, signal);
+  const tb = new Uint8Array(tail);
+  let found = null;
+  for (let i = tb.length - 4; i >= 0; i--) {
+    if (tb[i] === 109 && tb[i + 1] === 111 && tb[i + 2] === 111 && tb[i + 3] === 118) { // 'moov'
+      if (i < 4) continue;
+      const size = new DataView(tb.buffer, tb.byteOffset + i - 4, 4).getUint32(0);
+      const start = total - tailSize + i - 4;
+      if (size > 8 && start + size <= total && start >= total - tailSize) { found = { start: start, size: size }; break; }
+    }
+  }
+  if (!found) throw new Error("moov not found");
+  const moovBuf = await nxFetchParallel(url, found.start, found.start + found.size, 4, signal);
+  // Feed ftyp+moov as ONE contiguous buffer at fileStart 0 (mp4box
+  // parses boxes sequentially and cannot jump a gap, so the moov
+  // must not be fed at its true offset). mp4box auto-removes the
+  // buffer once parsed (it is fully consumed), so it cannot shadow
+  // the media chunks fed later at their true offsets — sample
+  // offsets in the moov are absolute and are resolved against the
+  // media chunks, not against this buffer.
+  const out = new Uint8Array((ftyp ? ftyp.size : 0) + found.size);
+  if (ftyp) out.set(head.subarray(ftyp.start, ftyp.start + ftyp.size), 0);
+  out.set(new Uint8Array(moovBuf), ftyp ? ftyp.size : 0);
+  return { parts: [{ buf: out.buffer, fileStart: 0 }], fileSize: total };
+}
+
+// Plain video.src playback for an mp4 copy — exactly what nxLoadSource
+// did before the loader existed. Used when the loader is unavailable
+// or bails. `done` is nxLoadSource's guarded finish callback.
+function nxPlayMp4Plain(video, entry, seekTo, wasPaused, done) {
+  let finished = false;
+  const finish = (ok) => { if (!finished) { finished = true; done(ok); } };
+  const resume = () => {
+    if (seekTo > 0) { try { video.currentTime = seekTo; } catch { /* not ready */ } }
+    if (!wasPaused) video.play().catch(() => {});
+  };
+  video.src = entry.url;
+  video.addEventListener("loadedmetadata", () => { resume(); finish(true); }, { once: true });
+  video.addEventListener("error", () => finish(false), { once: true });
+}
+
+// Start the parallel loader for one mp4 copy. Returns { destroy() } or
+// null when the loader cannot even start (no MSE / no mp4box) — the
+// caller then plays the plain path. cb: onPlaying() when playback
+// actually starts, onBail() when the loader gives up before starting
+// (caller falls back to plain), onStalled() when it fails mid-stream
+// (caller leaves the buffer playing; stall recovery steps down).
+function nxStartMp4(url, video, seekTo, wasPaused, cb) {
+  if (!window.MediaSource || !window.MP4Box || typeof MediaSource.isTypeSupported !== "function") return null;
+  const L = {
+    destroyed: false, started: false, fired: false,
+    file: null, ms: null, blobUrl: null, initSegs: null,
+    sbs: {}, queues: {},
+    vId: 0, aId: 0, vCodec: "", aCodec: "",
+    fileSize: 0, duration: 0,
+    pump: null, moovCtrl: null,
+    startTimer: null, limitTimer: null,
+    rapDts: {}, stripArmed: {},
+    firstVideoAppended: false, eof: false, msEnded: false, quotaHit: false,
+    startOffset: 0, rapTime: 0,
+  };
+  const onPlayingVideo = () => { if (!L.destroyed) nxFirePlaying(); };
+  const onCanPlayVideo = () => { if (!L.destroyed && wasPaused) nxFirePlaying(); };
+  const onSeekingVideo = () => { if (!L.destroyed && L.started) nxDoSeek(video.currentTime || 0); };
+  const onErrorVideo = () => { if (L.destroyed) return; if (!L.started) nxBail(); else nxStall(); };
+  video.addEventListener("playing", onPlayingVideo);
+  video.addEventListener("canplay", onCanPlayVideo, { once: true });
+  video.addEventListener("seeking", onSeekingVideo);
+  video.addEventListener("error", onErrorVideo);
+
+  function nxFirePlaying() {
+    if (L.fired) return;
+    L.fired = true;
+    L.started = true;
+    if (L.startTimer) { clearTimeout(L.startTimer); L.startTimer = null; }
+    try { cb.onPlaying(); } catch (e) { /* caller */ }
+  }
+  function nxClearTimers() {
+    if (L.startTimer) { clearTimeout(L.startTimer); L.startTimer = null; }
+    if (L.limitTimer) { clearInterval(L.limitTimer); L.limitTimer = null; }
+  }
+  function nxRemoveVideoListeners() {
+    try { video.removeEventListener("playing", onPlayingVideo); } catch (e) {}
+    try { video.removeEventListener("canplay", onCanPlayVideo); } catch (e) {}
+    try { video.removeEventListener("seeking", onSeekingVideo); } catch (e) {}
+    try { video.removeEventListener("error", onErrorVideo); } catch (e) {}
+  }
+  function nxDestroyInternal() {
+    if (L.destroyed) return;
+    L.destroyed = true;
+    if (L.pump) { try { L.pump.abort(); } catch (e) {} }
+    if (L.moovCtrl) { try { L.moovCtrl.abort(); } catch (e) {} }
+    nxClearTimers();
+    nxRemoveVideoListeners();
+    if (L.file) { try { L.file.stop(); } catch (e) {} }
+    // Detach the MediaSource first so revoking its blob URL cannot
+    // fire a spurious 'error' on the video element.
+    try { video.removeAttribute("src"); video.load(); } catch (e) {}
+    if (L.blobUrl) { try { URL.revokeObjectURL(L.blobUrl); } catch (e) {} }
+    L.blobUrl = null;
+  }
+  function nxBail() {
+    if (L.destroyed) return;
+    nxDestroyInternal();
+    try { cb.onBail(); } catch (e) { /* caller */ }
+  }
+  function nxStall() {
+    // Mid-stream failure: stop feeding, leave the video and its
+    // buffer alone so it plays out, and let the page's stall
+    // recovery (nxArmStallRecovery) step down when it stalls.
+    if (L.destroyed) return;
+    L.destroyed = true;
+    if (L.pump) { try { L.pump.abort(); } catch (e) {} }
+    nxClearTimers();
+    nxRemoveVideoListeners();
+    try { cb.onStalled(); } catch (e) { /* caller */ }
+  }
+  function nxSbPump(id) {
+    if (L.destroyed) return;
+    const sb = L.sbs[id];
+    const q = L.queues[id];
+    if (!sb || !q || sb.updating || !q.length) return;
+    const buf = q.shift();
+    try {
+      sb.appendBuffer(buf);
+    } catch (e) {
+      if (e && e.name === "QuotaExceededError") {
+        // Forward buffer full: re-queue this segment, freeze the
+        // fetch pump, and let the cleanup interval free space.
+        q.unshift(buf);
+        L.quotaHit = true;
+        if (L.pump) L.pump.setLimit(L.pump.nextDeliver);
+        return;
+      }
+      if (!L.started) nxBail(); else nxStall();
+    }
+  }
+  function nxMaybeEof() {
+    if (L.destroyed || !L.eof || L.msEnded) return;
+    for (const id in L.queues) { if (L.queues[id].length) return; }
+    for (const id in L.sbs) { if (L.sbs[id].updating) return; }
+    try {
+      if (L.ms && L.ms.readyState === "open") L.ms.endOfStream();
+      L.msEnded = true;
+    } catch (e) { /* already ended */ }
+  }
+  function nxIsBuffered(t, ahead) {
+    try {
+      const b = video.buffered;
+      for (let i = 0; i < b.length; i++) {
+        if (b.start(i) <= t + 0.1 && b.end(i) >= t + ahead) return true;
+      }
+    } catch (e) { /* no ranges */ }
+    return false;
+  }
+  function nxUpdateLimit() {
+    if (!L.pump || L.destroyed || L.quotaHit) return;
+    const ahead = (video.currentTime || 0) + NX_MP4_AHEAD_S;
+    const lim = Math.min(L.fileSize, Math.floor((ahead / L.duration) * L.fileSize));
+    L.pump.setLimit(Math.max(lim, L.pump.nextDeliver + NX_MP4_CHUNK));
+  }
+  function nxCleanupBuffers() {
+    if (L.destroyed) return;
+    const ct = video.currentTime || 0;
+    if (ct < NX_MP4_BEHIND_S + 5) return;
+    const cut = ct - NX_MP4_BEHIND_S;
+    let freed = false;
+    for (const id in L.sbs) {
+      const sb = L.sbs[id];
+      if (!sb || sb.updating) continue;
+      try {
+        const b = sb.buffered;
+        for (let i = 0; i < b.length; i++) {
+          if (b.start(i) < cut && b.end(i) > b.start(i)) {
+            sb.remove(b.start(i), Math.min(cut, b.end(i)));
+            freed = true;
+            break; // one remove per interval per SourceBuffer
+          }
+        }
+      } catch (e) { /* range gone */ }
+    }
+    if (freed && L.quotaHit) {
+      L.quotaHit = false;
+      nxUpdateLimit();
+    }
+  }
+  function nxMaybePlay() {
+    if (L.destroyed) return;
+    // First media segment is in: position at the keyframe the loader
+    // started from (seekTo's RAP time, or 0) and play unless paused.
+    if (L.rapTime > 0) {
+      try { video.currentTime = L.rapTime; } catch (e) { /* not ready */ }
+      L.rapTime = 0; // set once only
+    }
+    if (!wasPaused) {
+      video.play().catch(() => { if (!L.started) nxBail(); });
+    } else if (video.readyState >= 2) {
+      nxFirePlaying();
+    }
+  }
+  function nxDoSeek(t) {
+    if (L.destroyed || !L.file) return;
+    if (L.msEnded) { nxStall(); return; } // file fully played; let recovery reload
+    // Small seek inside already-buffered data: play from the buffer,
+    // no reload — the pump keeps fetching ahead from the new position.
+    if (nxIsBuffered(t, 2)) { nxUpdateLimit(); return; }
+    let res;
+    try { res = L.file.seek(t, true); } catch (e) { nxStall(); return; }
+    // Record each track's RAP sample dts so the stale-moof strip in
+    // onSegment can tell the new data from the pre-seek leftovers.
+    L.rapDts = {};
+    const v = L.file.getTrackById(L.vId);
+    if (v && v.samples[v.nextSample]) L.rapDts[L.vId] = v.samples[v.nextSample].dts;
+    if (L.aId) {
+      const a = L.file.getTrackById(L.aId);
+      if (a && a.samples[a.nextSample]) L.rapDts[L.aId] = a.samples[a.nextSample].dts;
+    }
+    L.stripArmed = {};
+    L.stripArmed[L.vId] = true;
+    if (L.aId) L.stripArmed[L.aId] = true;
+    // Drop queued appends for the old position. The old buffered
+    // ranges stay until the cleanup interval prunes them.
+    for (const id in L.queues) L.queues[id].length = 0;
+    if (L.pump) L.pump.resetTo(res.offset);
+    nxUpdateLimit();
+  }
+
+  L.startTimer = setTimeout(() => { if (!L.started) nxBail(); }, NX_MP4_START_TIMEOUT_MS);
+  L.moovCtrl = new AbortController();
+  const moovTimeout = setTimeout(() => { try { L.moovCtrl.abort(); } catch (e) {} }, NX_MP4_MOOV_TIMEOUT_MS);
+  nxFetchMoov(url, L.moovCtrl.signal).then((m) => {
+    clearTimeout(moovTimeout);
+    if (L.destroyed) return;
+    L.fileSize = m.fileSize;
+    const file = MP4Box.createFile();
+    L.file = file;
+    file.onError = () => { if (L.destroyed) return; if (!L.started) nxBail(); else nxStall(); };
+    file.onReady = (info) => {
+      if (L.destroyed) return;
+      const v = info.tracks.find((t) => t.type === "video");
+      const a = info.tracks.find((t) => t.type === "audio");
+      if (!v) { nxBail(); return; }
+      L.vId = v.id;
+      L.vCodec = v.codec;
+      if (a) { L.aId = a.id; L.aCodec = a.codec; }
+      L.duration = info.duration / info.timescale;
+      if (!L.duration || !L.fileSize) { nxBail(); return; }
+      // MSE codec gate: a plain <video> may play HEVC while MSE does
+      // not — check before creating any SourceBuffer.
+      if (!MediaSource.isTypeSupported('video/mp4; codecs="' + v.codec + '"')) { nxBail(); return; }
+      if (a && !MediaSource.isTypeSupported('audio/mp4; codecs="' + a.codec + '"')) { nxBail(); return; }
+      file.setSegmentOptions(L.vId, null, { nbSamples: 48 }); // ~2 s at 24 fps
+      if (L.aId) file.setSegmentOptions(L.aId, null, { nbSamples: 96 }); // ~2 s of AAC
+      L.initSegs = file.initializeSegmentation();
+      file.start();
+      if (seekTo > 0) {
+        try {
+          const res = file.seek(seekTo, true);
+          L.startOffset = res.offset;
+          L.rapTime = res.time;
+        } catch (e) { L.startOffset = 0; L.rapTime = 0; }
+      }
+      L.ms = new MediaSource();
+      L.blobUrl = URL.createObjectURL(L.ms);
+      L.ms.addEventListener("sourceopen", () => {
+        if (L.destroyed) return;
+        try {
+          L.sbs[L.vId] = L.ms.addSourceBuffer('video/mp4; codecs="' + L.vCodec + '"');
+          L.queues[L.vId] = [];
+          L.sbs[L.vId].addEventListener("updateend", () => { nxSbPump(L.vId); nxMaybeEof(); });
+          L.sbs[L.vId].addEventListener("error", () => { if (!L.started) nxBail(); else nxStall(); });
+          if (L.aId) {
+            L.sbs[L.aId] = L.ms.addSourceBuffer('audio/mp4; codecs="' + L.aCodec + '"');
+            L.queues[L.aId] = [];
+            L.sbs[L.aId].addEventListener("updateend", () => { nxSbPump(L.aId); nxMaybeEof(); });
+            L.sbs[L.aId].addEventListener("error", () => { if (!L.started) nxBail(); else nxStall(); });
+          }
+        } catch (e) { nxBail(); return; }
+        (L.initSegs || []).forEach((s) => {
+          if (L.sbs[s.id]) { L.queues[s.id].push(s.buffer); nxSbPump(s.id); }
+        });
+        L.pump = new NxPumpRanges({
+          url: url, start: L.startOffset, end: L.fileSize,
+          chunk: NX_MP4_CHUNK, parallel: NX_MP4_PARALLEL,
+          fetchFn: nxRangeFetch,
+          limit: Math.min(L.fileSize, L.startOffset + NX_MP4_CHUNK * NX_MP4_PARALLEL),
+          onChunk: (off, buf) => {
+            if (L.destroyed) return;
+            buf.fileStart = off;
+            try { L.file.appendBuffer(buf); } catch (e) { if (!L.started) nxBail(); else nxStall(); }
+          },
+          onDone: () => {
+            if (L.destroyed) return;
+            L.eof = true;
+            try { L.file.flush(); } catch (e) { /* drain */ }
+            nxMaybeEof();
+          },
+          onError: () => { if (!L.started) nxBail(); else nxStall(); },
+        });
+        nxUpdateLimit();
+        L.limitTimer = setInterval(() => { nxUpdateLimit(); nxCleanupBuffers(); }, 2000);
+      });
+      video.src = L.blobUrl;
+    };
+    file.onSegment = (id, user, buffer, sampleNum, is_last) => {
+      if (L.destroyed) return;
+      if (!L.sbs[id]) return;
+      let toAppend = buffer;
+      if (L.stripArmed[id]) {
+        L.stripArmed[id] = false;
+        const rap = L.rapDts[id];
+        if (rap != null) {
+          const r = nxStripStalePrefix(new Uint8Array(buffer), rap);
+          if (!r.kept) return; // whole segment was stale; the next one is clean
+          toAppend = r.kept;
+        }
+      }
+      L.queues[id].push(toAppend);
+      nxSbPump(id);
+      if (id === L.vId && !L.firstVideoAppended) {
+        L.firstVideoAppended = true;
+        nxMaybePlay();
+      }
+    };
+    m.parts.forEach((p) => {
+      const ab = p.buf.slice(0);
+      ab.fileStart = p.fileStart;
+      file.appendBuffer(ab);
+    });
+  }).catch(() => {
+    clearTimeout(moovTimeout);
+    if (!L.destroyed && !L.started) nxBail();
+  });
+  return { destroy: () => nxDestroyInternal() };
+}
+
 function nxLoadSource(entry, video, seekTo, wasPaused, done) {
+  if (watchNxLoader) { watchNxLoader.destroy(); watchNxLoader = null; }
   if (watchHls) { watchHls.destroy(); watchHls = null; }
   if (watchBlobUrl) { URL.revokeObjectURL(watchBlobUrl); watchBlobUrl = null; }
   video.removeAttribute("src");
@@ -2962,9 +3622,27 @@ function nxLoadSource(entry, video, seekTo, wasPaused, done) {
     if (!wasPaused) video.play().catch(() => {});
   };
   if (entry.kind === "mp4") {
-    video.src = entry.url;
-    video.addEventListener("loadedmetadata", () => { resume(); finish(true); }, { once: true });
-    video.addEventListener("error", () => finish(false), { once: true });
+    // Parallel loader first (4 connections, MSE); plain video.src
+    // if it bails before starting or MSE/mp4box is unavailable.
+    // A mid-stream loader failure leaves the buffer playing and
+    // lets stall recovery step down (see nxArmStallRecovery).
+    const loader = nxStartMp4(entry.url, video, seekTo, wasPaused, {
+      onPlaying: () => finish(true),
+      onBail: () => {
+        watchNxLoader = null;
+        // The loader spent up to 15 s trying; give the plain path
+        // a fresh 20 s watchdog instead of the expiring one, and
+        // clear the swap revert timer so a slow plain load is not
+        // reverted while it is still loading (a plain failure
+        // still reverts via the done callback below).
+        if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = setTimeout(() => { watchFallback(); }, 20000); }
+        if (nxSwapTimer) { clearTimeout(nxSwapTimer); nxSwapTimer = null; }
+        nxPlayMp4Plain(video, entry, seekTo, wasPaused, finish);
+      },
+      onStalled: () => {},
+    });
+    if (loader) { watchNxLoader = loader; return; }
+    nxPlayMp4Plain(video, entry, seekTo, wasPaused, finish);
     return;
   }
   watchBlobUrl = URL.createObjectURL(
