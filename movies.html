@@ -1727,20 +1727,83 @@ function watchSourceUrl(sourceId, tmdb) {
 //   (true/false; undefined = still unknown) — the iframe branch
 //   never waits on a probe, it only skips a known-dead host.
 let watchProbes = null; // {key, direct: Promise, nm: Promise, embeds: {id: Promise}}
+let watchManualSource = null; // server the user tapped, until it plays or falls back
+let watchFallbackNote = ""; // "Server 8 couldn't play…" shown under the player
 let watchEmbedAlive = {}; // id -> true/false once its probe settles
 function watchProbeKey(tmdb) {
   return "watch-probe|" + tmdb + "|" + (currentIsSeries ? "tv" : "movie") + "|S" + currentWatchSeason + "E" + currentWatchEpisode;
 }
+// Server 1 (Direct) manifest, Titan first (5 Dec 2026). The page
+// used to claim HEVC whenever MediaSource.isTypeSupported said
+// yes — Chrome on Windows says yes but cannot actually decode
+// the Orion HEVC copy: hls.js loaded the variant playlists and
+// died before fetching a single segment, so tapping Server 1
+// always jumped to Server 2 (tap-test + network capture, 5 Dec).
+// Titan is the H.264 copy and plays everywhere; Orion (HEVC,
+// 480p) is only the last resort when Titan yields nothing.
+// Returns the manifest text, or "" when Direct has no copy.
+async function directWatchText(tmdb) {
+  const type = currentIsSeries ? "tv" : "movie";
+  const base = MOVIE_RESOLVER + "?watch=" + tmdb + "&type=" + type +
+    "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode;
+  let text = "";
+  try { text = await (await fetch(base + "&hevc=0")).text(); } catch { text = ""; }
+  if (text.startsWith("#EXTM3U")) return text;
+  // The resolver could not fetch Titan itself (its host bot-checks
+  // servers) and handed back the Titan link for this browser to
+  // try directly. A real browser passes the check; if the answer
+  // is readable from this page, play it natively.
+  try {
+    const d = JSON.parse(text);
+    const turl = d && d.titanUrl;
+    if (turl) {
+      const tj = await (await fetch(turl)).json();
+      const ss = (tj && tj.streams) || [];
+      const surl = (ss[0] && ss[0].url) || "";
+      if (surl) {
+        const mt = await (await fetch(surl)).text();
+        if (mt.startsWith("#EXTM3U")) return mt;
+      }
+    }
+  } catch { /* fall through to Orion below */ }
+  try {
+    const t2 = await (await fetch(base + "&hevc=1")).text();
+    if (t2.startsWith("#EXTM3U")) return t2;
+  } catch { /* no Direct copy */ }
+  return "";
+}
+// Server 8 (NetMirror) MP4 check with retries (5 Dec 2026): the
+// CDN 429s when busy, but the throttle lifts and falls — a single
+// 1-byte Range check gave up on copies that would have served a
+// second later. Three tries, 1.5s apart, only on 429.
+async function nmRangeOk(url) {
+  for (let i = 0; i < 3; i++) {
+    try {
+      const pr = await fetch(url, { headers: { Range: "bytes=0-0" } });
+      if (pr.ok || pr.status === 206) return true;
+      if (pr.status !== 429) return false;
+    } catch { return false; }
+    if (i < 2) await new Promise((r) => setTimeout(r, 1500));
+  }
+  return false;
+}
+// Server 8 ?play= answer by id, or by title alone when the
+// catalogue search has no id for the title (5 Dec 2026: the
+// search returns nothing for Fight Club, so the page never asked
+// — while the backup catalogue carries it). play=none tells the
+// resolver to skip the id lookup and run its title chain.
+// Season/episode ride along so a series fallback plays the
+// tapped episode, not S1E1.
+async function nmPlayAnswer(id) {
+  return getJSON(MOVIE_RESOLVER + "?play=" + encodeURIComponent(id || "none") +
+    "&title=" + encodeURIComponent(baseTitle(currentTitle)) +
+    "&year=" + encodeURIComponent(currentYear || "") +
+    "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode);
+}
 function startWatchProbes(tmdb) {
   const key = watchProbeKey(tmdb);
   if (watchProbes && watchProbes.key === key) return watchProbes;
-  const type = currentIsSeries ? "tv" : "movie";
-  const hevcOk = !!(
-    window.MediaSource &&
-    MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90"')
-  );
-  const directUrl = MOVIE_RESOLVER + "?watch=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode + "&hevc=" + (hevcOk ? "1" : "0");
-  const direct = fetch(directUrl).then((r) => r.text()).catch(() => "");
+  const direct = directWatchText(tmdb);
   const nm = (async () => {
     let id = null;
     try {
@@ -1751,11 +1814,8 @@ function startWatchProbes(tmdb) {
         id = await resolveNetMirrorId(currentTitle, currentYear, currentIsSeries, currentWatchSeason, currentWatchEpisode);
       }
     } catch { id = null; }
-    if (!id) return null;
     try {
-      return await getJSON(MOVIE_RESOLVER + "?play=" + encodeURIComponent(id) +
-        "&title=" + encodeURIComponent(baseTitle(currentTitle)) +
-        "&year=" + encodeURIComponent(currentYear || ""));
+      return await nmPlayAnswer(id);
     } catch { return null; }
   })();
   const embeds = {};
@@ -1927,6 +1987,8 @@ function renderWatchPlayer() {
       currentWatchSource = s.id;
       watchTriedSources = new Set();
       watchManualPick = true;
+      watchManualSource = s.id;
+      watchFallbackNote = "";
       renderWatchPlayer();
     });
     row.appendChild(b);
@@ -1950,6 +2012,8 @@ function renderWatchPlayer() {
     // of trying them one by one (see raceNativePlayers).
     // The race shows the status list and renders the winner
     // itself, so nothing else is appended here.
+    watchFallbackNote = "";
+    watchManualSource = null;
     raceNativePlayers(wrap, tmdb);
     wrap.classList.add("show");
     return;
@@ -1989,7 +2053,7 @@ function renderWatchPlayer() {
     f.title = "Watch " + currentTitle;
     wrap.appendChild(f);
   }
-  wrap.appendChild(el("div", "watch-note", "If a source doesn't load, the next one opens by itself — or tap Download for the file instead."));
+  wrap.appendChild(el("div", "watch-note", watchFallbackNote || "If a source doesn't load, the next one opens by itself — or tap Download for the file instead."));
   wrap.classList.add("show");
 }
 
@@ -2006,6 +2070,14 @@ function watchFallback() {
   for (let i = 1; i <= WATCH_SOURCES.length; i++) {
     const next = WATCH_SOURCES[(idx + i) % WATCH_SOURCES.length];
     if (next && !next.dead && !watchTriedSources.has(next.id)) {
+      // A tapped server that cannot play jumps to the next one —
+      // say so under the player instead of silently switching
+      // (5 Dec 2026: Server 1/8 taps looked ignored).
+      if (watchManualSource === currentWatchSource) {
+        watchFallbackNote = raceLabel(currentWatchSource) +
+          " couldn't play this title — switched to " + raceLabel(next.id) + ".";
+        watchManualSource = null;
+      }
       currentWatchSource = next.id;
       renderWatchPlayer();
       return;
@@ -2050,33 +2122,9 @@ async function raceResolve(id, tmdb, gen) {
   const probes = watchProbes && watchProbes.key === watchProbeKey(tmdb) ? watchProbes : null;
   const stale = () => gen !== raceGen;
   if (id === "direct") {
-    let text = "";
-    if (probes) {
-      text = await probes.direct;
-    } else {
-      try {
-        const r = await fetch(MOVIE_RESOLVER + "?watch=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode);
-        text = await r.text();
-      } catch { text = ""; }
-    }
-    if (stale()) return null;
-    if (!text.startsWith("#EXTM3U")) {
-      // Same Titan handoff as renderDirectPlayer: the resolver
-      // hands back the Titan link for this browser to try.
-      try {
-        const d = JSON.parse(text);
-        const turl = d && d.titanUrl;
-        if (turl) {
-          const tj = await (await fetch(turl)).json();
-          const ss = (tj && tj.streams) || [];
-          const surl = (ss[0] && ss[0].url) || "";
-          if (surl) {
-            const mt = await (await fetch(surl)).text();
-            if (mt.startsWith("#EXTM3U")) text = mt;
-          }
-        }
-      } catch { /* fall through to null below */ }
-    }
+    // The probe already resolved Titan-first (directWatchText);
+    // without a probe, resolve the same way here.
+    const text = probes ? await probes.direct : await directWatchText(tmdb);
     if (stale()) return null;
     return text.startsWith("#EXTM3U") ? { kind: "hls", text } : null;
   }
@@ -2149,11 +2197,7 @@ async function raceResolve(id, tmdb, gen) {
       } else {
         nid = await resolveNetMirrorId(currentTitle, currentYear, currentIsSeries, currentWatchSeason, currentWatchEpisode);
       }
-      if (nid) {
-        d = await getJSON(MOVIE_RESOLVER + "?play=" + encodeURIComponent(nid) +
-          "&title=" + encodeURIComponent(baseTitle(currentTitle)) +
-          "&year=" + encodeURIComponent(currentYear || ""));
-      }
+      d = await nmPlayAnswer(nid);
     } catch { d = null; }
   }
   if (stale()) return null;
@@ -2167,14 +2211,10 @@ async function raceResolve(id, tmdb, gen) {
   if (d.kind === "mp4" && Array.isArray(d.streams) && d.streams.length) {
     const best = d.streams.slice().sort((a, b) => (b.resolution || 0) - (a.resolution || 0))[0];
     if (!best || !best.url) return null;
-    // Same 1-byte Range check as renderNetMirrorPlayer: the MP4
-    // host 429s when busy, and a <video> fed a 429 page just
-    // sits black until the watchdog.
-    let ok = false;
-    try {
-      const pr = await fetch(best.url, { headers: { Range: "bytes=0-0" } });
-      ok = pr.ok || pr.status === 206;
-    } catch { ok = false; }
+    // Same Range check (with 429 retries) as renderNetMirrorPlayer:
+    // the MP4 host 429s when busy, and a <video> fed a 429 page
+    // just sits black until the watchdog.
+    const ok = await nmRangeOk(best.url);
     if (stale()) return null;
     return ok ? { kind: "mp4", url: best.url, tracks: d.captions } : null;
   }
@@ -2766,52 +2806,15 @@ async function renderAstraPlayer(wrap, tmdb) {
 // are absolute CDN links, so the blob base does not matter.
 async function renderDirectPlayer(wrap, tmdb) {
   const myGen = watchRenderGen;
-  const type = currentIsSeries ? "tv" : "movie";
-  // Show that Direct is being looked up, so the player area
-  // is never a blank black box while ?watch= resolves.
-  const loading = el("div", "watch-note", "Loading Direct…");
+  // Show that Server 1 is being looked up, so the player area
+  // is never a blank black box while it resolves.
+  const loading = el("div", "watch-note", "Loading Server 1…");
   wrap.appendChild(loading);
-  // Tell the resolver whether this browser can decode HEVC: if not,
-  // it serves the H.264 (Titan) copy instead of the HEVC (Orion) one.
-  const hevcOk = !!(
-    window.MediaSource &&
-    MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90"')
-  );
-  const url = MOVIE_RESOLVER + "?watch=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode + "&hevc=" + (hevcOk ? "1" : "0");
-  let text = "";
-  // The parallel probe (started at Watch open) already fetched
-  // this URL: use its answer instead of fetching twice.
+  // Titan-first manifest (directWatchText): the parallel probe
+  // started at Watch open already resolved it; reuse that answer
+  // instead of fetching twice.
   const probes = watchProbes && watchProbes.key === watchProbeKey(tmdb) ? watchProbes : null;
-  if (probes) {
-    text = await probes.direct;
-  } else {
-    try {
-      const r = await fetch(url);
-      text = await r.text();
-    } catch { text = ""; }
-  }
-  if (!text.startsWith("#EXTM3U")) {
-    // The resolver could not fetch Titan itself (VidRift now
-    // bot-checks servers) and handed back the Titan link for
-    // this browser to try directly. A real browser passes the
-    // check; if the answer is readable from this page, play
-    // it natively. Anything failing here falls back to the
-    // next source, exactly as a missing Direct copy would.
-    try {
-      const d = JSON.parse(text);
-      const turl = d && d.titanUrl;
-      if (turl) {
-        const tj = await (await fetch(turl)).json();
-        const ss = (tj && tj.streams) || [];
-        const surl = (ss[0] && ss[0].url) || "";
-        if (surl) {
-          const mr = await fetch(surl);
-          const mt = await mr.text();
-          if (mt.startsWith("#EXTM3U")) text = mt;
-        }
-      }
-    } catch { /* fall through to the fallback below */ }
-  }
+  const text = probes ? await probes.direct : await directWatchText(tmdb);
   if (myGen !== watchRenderGen) return; // a newer render took over: never append
   if (!text.startsWith("#EXTM3U")) { watchFallback(); return; }
   if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
@@ -4037,7 +4040,7 @@ async function renderNetMirrorPlayer(wrap) {
   // Show that NetMirror is being looked up, so the player area
   // is never a blank black box while the resolver works through
   // its chain (net52 -> LokLok -> Astro can take seconds).
-  const loading = el("div", "watch-note", "Loading Server 5…");
+  const loading = el("div", "watch-note", "Loading Server 8…");
   wrap.appendChild(loading);
   let id = null;
   let d = null;
@@ -4056,11 +4059,8 @@ async function renderNetMirrorPlayer(wrap) {
         id = await resolveNetMirrorId(title, year, currentIsSeries, currentWatchSeason, currentWatchEpisode);
       }
     } catch { id = null; }
-    if (!id) { watchFallback(); return; }
     try {
-      d = await getJSON(MOVIE_RESOLVER + "?play=" + encodeURIComponent(id) +
-        "&title=" + encodeURIComponent(baseTitle(title)) +
-        "&year=" + encodeURIComponent(year || ""));
+      d = await nmPlayAnswer(id);
     } catch { d = null; }
   }
   if (myGen !== watchRenderGen) return; // a newer render took over: never append
@@ -4130,14 +4130,11 @@ async function renderNetMirrorPlayer(wrap) {
     if (!best || !best.url) { watchFallback(); return; }
     // The MP4 host rate-limits (HTTP 429) when it is busy — a
     // <video> fed a 429 page just sits black until the watchdog.
-    // A cheap 1-byte Range fetch tells us first: if the file
-    // will not serve, fall back at once instead of hanging.
+    // A cheap 1-byte Range fetch tells us first (nmRangeOk retries
+    // on 429, since the throttle lifts and falls): if the file
+    // will not serve, fall back instead of hanging.
     // (The host sends CORS *, so this fetch is allowed.)
-    let ok = false;
-    try {
-      const pr = await fetch(best.url, { headers: { Range: "bytes=0-0" } });
-      ok = pr.ok || pr.status === 206;
-    } catch { ok = false; }
+    const ok = await nmRangeOk(best.url);
     if (myGen !== watchRenderGen) return; // a newer render took over
     if (!ok) { watchFallback(); return; }
     video.src = best.url;
