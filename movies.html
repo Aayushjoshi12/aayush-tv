@@ -2070,7 +2070,7 @@ async function raceResolve(id, tmdb, gen) {
     if (text.startsWith("#EXTM3U")) return { kind: "hls", text };
     try {
       const d = JSON.parse(text);
-      if (d && d.kind === "mp4" && d.url) return { kind: "mp4", url: d.url };
+      if (d && d.kind === "mp4" && d.url) return { kind: "mp4", url: d.url, label: d.label || "" };
     } catch { /* not JSON: no copy */ }
     return null;
   }
@@ -2329,8 +2329,20 @@ async function raceNativePlayers(wrap, tmdb) {
     });
     wrap.appendChild(el("div", "watch-note", raceLabel(racer.id) + " ready in " + ((Date.now() - raceStart) / 1000).toFixed(1) + "s — plays in this page with no ads. If a source doesn't load, the next one opens by itself — or tap Download for the file instead."));
     // Server 2 race winner (4 Dec 2026): the same quality menu
-    // as a manual Server 2 tap (see nxAttachRaceMenu).
-    if (racer.id === "skyflix") nxAttachRaceMenu(wrap, racer.video, racer, tmdb);
+    // as a manual Server 2 tap (see nxAttachRaceMenu), plus stall
+    // recovery. Seed the copy list from the winner itself — the
+    // menu fetch replaces it when it lands, but recovery needs to
+    // know what is playing even before that fetch returns.
+    if (racer.id === "skyflix") {
+      if (racer.manifestText) {
+        nxSources = [{ quality: nxManifestTop(racer.manifestText), kind: "m3u8", provider: "", label: "", manifest: racer.manifestText }];
+      } else if (racer.mp4Url) {
+        nxSources = [{ quality: nxLabelQuality(racer.mp4Label || ""), kind: "mp4", provider: "", label: racer.mp4Label || "", url: racer.mp4Url }];
+      } else { nxSources = []; }
+      nxCurrent = nxSources[0] || null;
+      nxAttachRaceMenu(wrap, racer.video, racer, tmdb);
+      nxArmStallRecovery(racer.video);
+    }
     // A later fatal error on the winner falls back as usual.
     racer.video.addEventListener("error", () => { if (alive()) watchFallback(); }, { once: true });
     if (racer.hls) {
@@ -2381,7 +2393,7 @@ async function raceNativePlayers(wrap, tmdb) {
       video.title = "Watch " + currentTitle;
       video.style.display = "none"; // hidden until it wins
       wrap.appendChild(video);
-      const racer = { id, video, hls: null, blobUrl: null, manifestText: null, mp4Url: null };
+      const racer = { id, video, hls: null, blobUrl: null, manifestText: null, mp4Url: null, mp4Label: null };
       racers.push(racer);
       (ans.tracks || []).forEach((t) => {
         if (!t || !t.url) return;
@@ -2396,6 +2408,7 @@ async function raceNativePlayers(wrap, tmdb) {
       video.addEventListener("error", () => { if (alive()) fail(id); }, { once: true });
       if (ans.kind === "mp4") {
         racer.mp4Url = ans.url;
+        racer.mp4Label = ans.label || "";
         video.src = ans.url;
         video.play().catch(() => {});
         return;
@@ -2870,6 +2883,16 @@ function nxManifestTop(text) {
   for (const m of String(text || "").matchAll(/RESOLUTION=\d+x(\d+)/g)) best = Math.max(best, +m[1]);
   return best || 720;
 }
+// Quality parsed from an mp4 copy's label ("Original Audio :
+// 2160p - [NX]") — same rule as the resolver's _quality, so the
+// race winner's mp4 can be seeded with its real tier.
+function nxLabelQuality(label) {
+  const t = String(label || "");
+  const m = t.match(/(\d{3,4})\s*p/i);
+  if (m) return +m[1];
+  if (/4k|2160/i.test(t)) return 2160;
+  return 720;
+}
 function nxMenuQualities() {
   const qs = new Set(nxSources.map((s) => s.quality));
   if (watchHls && watchHls.levels) watchHls.levels.forEach((l) => { if (l.height) qs.add(l.height); });
@@ -3011,6 +3034,47 @@ function nxSwitchQuality(val, video) {
   }
 }
 
+// Stall recovery for Server 2 (4 Dec 2026): a copy that starts
+// playing can still stall forever — the 20s watchdog only covers
+// the start, hls.js ABR cannot step down inside a single-level
+// manifest or a plain mp4 (e.g. the 2160p file needs ~8-10 Mbps
+// sustained and the CDN serves ~7.6), and a fatal fragment error
+// after playback starts has no fallback (the load callback already
+// fired). So: once playback has started, if the video sits
+// buffering for 12s, or stalls 3 times in a minute, step down to
+// the next lower copy; if already on the lowest, fall back to the
+// next server. At most 2 automatic step-downs per video, then the
+// next server. A stall before the first 'playing' belongs to the
+// 20s watchdog, not to this.
+function nxArmStallRecovery(video) {
+  const st = { events: [], timer: null, swaps: 0, lastSwapAt: 0, started: false };
+  const stepDown = () => {
+    if (!video.isConnected || !nxSources.length) return;
+    if (Date.now() - st.lastSwapAt < 30000) return; // let the new copy settle
+    if (st.swaps >= 2) { watchFallback(); return; }
+    const cur = nxCurrent || nxSources[0];
+    const lower = nxSources.find((s) => s.quality < cur.quality);
+    if (!lower) { watchFallback(); return; }
+    st.swaps++;
+    st.lastSwapAt = Date.now();
+    st.events = [];
+    nxSwapTo(lower, video);
+  };
+  video.addEventListener("waiting", () => {
+    if (!st.started) return;
+    const now = Date.now();
+    st.events = st.events.filter((t) => now - t < 60000);
+    st.events.push(now);
+    if (st.events.length >= 3) { st.events = []; stepDown(); return; }
+    if (st.timer) clearTimeout(st.timer);
+    st.timer = setTimeout(stepDown, 12000);
+  });
+  video.addEventListener("playing", () => {
+    st.started = true;
+    if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+  });
+}
+
 // (?nexus= answers with the quality list {sources:[...]} when
 // &list=1, or the single best copy (rewritten master manifest, or
 // {url, kind:"mp4"}) for an old resolver), then play it natively
@@ -3059,6 +3123,7 @@ async function renderNexusPlayer(wrap, tmdb) {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
   nxLoadSource(sources[0], video, 0, false, (ok) => { if (!ok) watchFallback(); });
+  nxArmStallRecovery(video);
   nxAttachQualityMenu(wrap, video, sources);
 }
 
