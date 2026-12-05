@@ -1044,7 +1044,6 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // header. Stream URLs are signed and expire (~1h), so resolve fresh at
   // every tap and never store them.
   var currentEp = null;
-  var playGen = 0; // generation token: bumped on every play/close, so a late resolve cannot hijack a newer selection or autoplay into a closed player
   var currentPart = 1;
   var currentParts = [1];
   var errTimer = null;
@@ -1064,9 +1063,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // after the error, and clear the message as soon as playback starts.
   document.getElementById("player").addEventListener("error", function(){
     if (errTimer) clearTimeout(errTimer);
-    var genAtError = playGen;
     errTimer = setTimeout(function(){
-      if (genAtError !== playGen) return; // closed/switched since the error
       var v = document.getElementById("player");
       if (v.paused && !v.ended && v.readyState < 2) {
         setStatus("Could not play this part. Try tapping it again, or open the episode page ↗.", true);
@@ -1087,8 +1084,6 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
 
   function closePlayer(){
-    playGen++; // invalidate any in-flight resolve / pending autoplay
-    if (errTimer) { clearTimeout(errTimer); errTimer = null; }
     var v = document.getElementById("player");
     v.pause();
     v.removeAttribute("src");
@@ -1116,7 +1111,6 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var ep = EP_MAP[guid] || null;
     if (!ep) return;
     currentEp = ep;
-    var gen = ++playGen;
     currentPart = part || 1;
     var wrap = document.getElementById("playerWrap");
     var v = document.getElementById("player");
@@ -1132,9 +1126,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     document.getElementById("partBtns").innerHTML = "";
     setStatus("Loading Part " + currentPart + "…", false);
     fetch(RESOLVER + "?url=" + encodeURIComponent(ep.link) + "&part=" + currentPart, { cache: "no-store" })
-      .then(function(r){ if (gen !== playGen) return null; return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
+      .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
       .then(function(res){
-        if (gen !== playGen || !res) return; // closed or superseded while resolving: do not set src / autoplay
         if (!res.ok || !res.d.video) throw new Error((res.d && res.d.error) || "no stream found");
         var d = res.d;
         currentParts = d.parts || [1];
@@ -1172,7 +1165,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         // chunk is still loading. Fall back to playing after 10s.
         var started = false;
         var doPlay = function(){
-          if (started || gen !== playGen) return; // canplay/10s fallback must not autoplay after close/switch
+          if (started) return;
           started = true;
           var p = v.play();
           if (p && p.catch) p.catch(function(){ /* autoplay blocked; user taps play */ });
@@ -1181,7 +1174,6 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         setTimeout(doPlay, 10000);
       })
       .catch(function(err){
-        if (gen !== playGen) return; // stale failure must not overwrite a newer selection / closed player
         renderParts([], 0);
         setStatus("Could not play this episode (" + err.message + "). ", true);
         var s = document.getElementById("playerStatus");

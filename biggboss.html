@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bigg Boss — Aayush TV</title>
-<link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyklEQVR4nM2XSw6DMAxE7agLKrHjMNyjB+09OBFLunIEaaR8PHYyyxAxj8GxHF7WjTK6cosAcbrwcjJO3x9BgqN5DiQCeJo/IEJpl7UCjfl60TVFAkWdn30sgEBYgDT/AjREVw0g01AVIQIEcgo0ELBj2JsGvA+0gpg1oloI005Yk0Y6D0D1/h7FPSYANcYmAC3GUIAeY5G6CDXmRIoEtMbdACjjZgC0sYiXdRs5E84xFf9dlxzFUyRANCYFvgN4Q0Sv9BjKA7fr+Q+z6y+ezHZymQAAAABJRU5ErkJggg==">
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -223,12 +222,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <link rel="preconnect" href="https://mret.balenshah.tech" crossorigin>
 
 <!-- AUDIT-FIX 2026-12-05 (BUG-14): canonical/OG/description. NOTE: after the domain fix (BUG-02), change balenshah.tech to aayushlife.live in these tags. -->
-<meta name="description" content="Bigg Boss watchparty streams and live TV channels, plus Hindi, Telugu, Tamil, Malayalam and Kannada 24/7 feeds (may be frozen) — Aayush TV.">
+<meta name="description" content="Bigg Boss live 24x7 feeds in Hindi, Telugu, Tamil, Malayalam, Kannada and more — Aayush TV.">
 <link rel="canonical" href="https://balenshah.tech/biggboss.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Aayush TV">
 <meta property="og:title" content="Bigg Boss — Aayush TV">
-<meta property="og:description" content="Bigg Boss watchparty streams and live TV channels, plus Hindi, Telugu, Tamil, Malayalam and Kannada 24/7 feeds (may be frozen) — Aayush TV.">
+<meta property="og:description" content="Bigg Boss live 24x7 feeds in Hindi, Telugu, Tamil, Malayalam, Kannada and more — Aayush TV.">
 <meta property="og:url" content="https://balenshah.tech/biggboss.html">
 <meta name="twitter:card" content="summary">
 <style>
@@ -300,15 +299,15 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   </div>
 
   <div class="hero">
-    <h2>Bigg Boss — <em>Watchparty &amp; feeds</em></h2>
-    <p>The live watchparty streams (Mogambo, Neyoo Gaming and KaashPlays) and the live TV channels that air the daily episode, plus the five language 24/7 feeds — Tamil, Telugu, Malayalam, Kannada and Hindi — which may be frozen (upstream stopped 30 Nov). Tap a card and it plays here.</p>
+    <h2>Bigg Boss — <em>Live 24/7</em></h2>
+    <p>Every Bigg Boss live feed in one place — Tamil, Telugu, Malayalam, Kannada and Hindi — plus the live watchparty streams (Mogambo, Neyoo Gaming and KaashPlays) and the live TV channels that air the daily episode. Tap a card and it plays here.</p>
     <div class="ep-time">🕘 New episode every day at 9:15 PM</div>
   </div>
 
-  <div class="row-title">🔴 Watchparty &amp; Live TV · 24/7 feeds may be frozen</div>
+  <div class="row-title">🔴 Live 24/7</div>
   <div class="grid-row" id="live-grid"></div>
 
-  <p class="hint">The watchparty streams play right here, inside this site. The five language 24/7 feeds play here too, through the India server, but may be frozen — upstream stopped 30 Nov. The Live TV tiles are the broadcast channels (Colors, Star Maa, Asianet, Colors Kannada) — they air the daily episode live, not the 24/7 house feed. Bigg Boss Hindi airs at 9 PM.</p>
+  <p class="hint">The watchparty streams play right here, inside this site. The five language feeds play here too, through the India server. The Live TV tiles are the broadcast channels (Colors, Star Maa, Asianet, Colors Kannada) — they air the daily episode live, not the 24/7 house feed. Bigg Boss Hindi airs at 9 PM.</p>
 </main>
 
 <footer>
@@ -403,7 +402,6 @@ var FEEDS = [
 
 var hls = null;         // active hls.js instance (Kick native)
 var currentKey = null;  // which feed is open
-var playGen = 0;        // generation token: bumped on every open/switch/close, so a late Kick resolve cannot hijack a newer selection or inject autoplay into a closed panel
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); } // AUDIT-FIX 2026-12-05 (BUG-07): full escaping
@@ -414,7 +412,7 @@ function renderTiles() {
   g.innerHTML = FEEDS.map(function (f) {
     var big = f.big || (f.kind === "kick" ? "KICK" : f.name.replace("Bigg Boss ", "").toUpperCase());
     return '<div class="bb-card ' + f.cls + '" data-key="' + f.key + '">' +
-      '<div class="poster"><span class="live-dot">' + esc(f.badge || (f.kind === "kick" ? "WATCHPARTY" : "24/7 FEED · MAY BE FROZEN")) + '</span><span class="big">' + esc(big) + '</span></div>' +
+      '<div class="poster"><span class="live-dot">' + esc(f.badge || "LIVE 24/7") + '</span><span class="big">' + esc(big) + '</span></div>' +
       '<div class="name">' + esc(f.name) + '</div><div class="sub">' + esc(f.sub) + '</div></div>';
   }).join("");
   g.querySelectorAll(".bb-card").forEach(function (el) {
@@ -477,7 +475,6 @@ function destroyHls() {
   if (v) { try { v.pause(); } catch (e) {} }
 }
 function stopPlayer() {
-  playGen++; // invalidate any in-flight Kick resolve
   destroyHls();
   $("bb-screen").innerHTML = "";
   $("bb-srcs").innerHTML = "";
@@ -490,7 +487,7 @@ function stopPlayer() {
 function iframeHtml(src, tall) {
   return '<iframe src="' + src + '" class="' + (tall ? "tall" : "") + '" allowfullscreen allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="no-referrer-when-downgrade"></iframe>';
 }
-function playNative(m3u8, noteHtml, frozen) { // frozen: 24/7 language feed — seek bar must not claim LIVE
+function playNative(m3u8, noteHtml) {
   destroyHls();
   $("bb-screen").innerHTML = '<video id="bb-video" controls playsinline autoplay></video>';
   var v = $("bb-video");
@@ -508,47 +505,26 @@ function playNative(m3u8, noteHtml, frozen) { // frozen: 24/7 language feed — 
        to the live edge — the "looks like seek back but isn't" bug.
        Resume at the current position instead; only after repeated
        failures fall back to the live edge. */
-    var bbErrAt = 0, bbErrN = 0, bbFatalN = 0, myHls = hls;
-    /* A loaded fragment proves recovery, so the fatal cap below
-       counts consecutive failures only, not a whole session. */
-    hls.on(Hls.Events.FRAG_LOADED, function () { bbErrN = 0; bbFatalN = 0; });
+    var bbErrAt = 0, bbErrN = 0;
     hls.on(Hls.Events.ERROR, function (ev, d) {
       if (d && d.fatal) {
-        if (hls !== myHls) return; // superseded/closed instance must not touch the new player
-        bbFatalN++;
         var now = Date.now();
         bbErrN = (now - bbErrAt < 5000) ? bbErrN + 1 : 1;
         bbErrAt = now;
         var dbg = $("bb-dbg");
         if (dbg) dbg.textContent = "last error: " + (d.type || "?") + "/" + (d.details || "?") + " x" + bbErrN;
-        if (bbFatalN > 5) {
-          /* Cap recovery: five startLoad() attempts with no fragment
-             loaded in between is a dead stream, not a blip — stop
-             and say so instead of retrying forever. */
-          destroyHls();
-          $("bb-note").innerHTML = "This stream stopped after repeated errors. Tap the card again to retry, or pick another server.";
-          return;
-        }
         var end = NaN;
         try { end = v.seekable.length ? v.seekable.end(v.seekable.length - 1) : NaN; } catch (e) {}
         var behind = isFinite(end) ? end - v.currentTime : 0;
-        if (behind > 25 && bbErrN <= 2 && isFinite(v.currentTime)) { myHls.startLoad(v.currentTime); }
-        else { myHls.startLoad(); }
+        if (behind > 25 && bbErrN <= 2 && isFinite(v.currentTime)) { hls.startLoad(v.currentTime); }
+        else { hls.startLoad(); }
       }
     });
   } else if (v.canPlayType("application/vnd.apple.mpegurl")) {
-    /* Safari/native HLS: no hls.js error events, so surface the
-       video element's own error instead of a silent black box. */
-    v.onerror = function () {
-      if ($("bb-video") !== v) return; // closed/switched since
-      $("bb-note").innerHTML = "This stream could not be played. Tap the card again to retry, or pick another server.";
-    };
     v.src = m3u8;
-  } else {
-    noteHtml = "This browser cannot play this stream. Try another server.";
   }
   v.play().catch(function () {});
-  initSeekBar(v, frozen);
+  initSeekBar(v);
   $("bb-note").innerHTML = noteHtml || "";
 }
 
@@ -567,15 +543,15 @@ function hideSeekBar() {
   var bar = $("bb-seek");
   if (bar) { bar.style.display = "none"; bar.innerHTML = ""; }
 }
-function initSeekBar(v, frozen) {
+function initSeekBar(v) {
   var bar = $("bb-seek");
   if (!bar || !v) return;
   hideSeekBar();
   bar.innerHTML =
     '<button type="button" class="psrc" id="bb-rw10" title="Go back 10 seconds">−10s</button>' +
     '<button type="button" class="psrc" id="bb-rw60" title="Go back 1 minute">−1 min</button>' +
-    '<button type="button" class="psrc" id="bb-golive" style="display:none" title="' + (frozen ? "Jump to the latest point in the feed" : "Jump back to the live edge") + '">' + (frozen ? "● Go to latest" : "● Go Live") + '</button>' +
-    '<span class="seek-hint' + (frozen ? "" : " live") + '" id="bb-behind">' + (frozen ? "24/7 FEED · MAY BE FROZEN" : "● LIVE") + '</span>' +
+    '<button type="button" class="psrc" id="bb-golive" style="display:none" title="Jump back to the live edge">● Go Live</button>' +
+    '<span class="seek-hint live" id="bb-behind">● LIVE</span>' +
     '<span class="seek-hint" id="bb-dbg"></span>' +
     '<span class="seek-hint">Rewind reaches back to when you opened the stream (up to ~2 min).</span>';
   bar.style.display = "flex";
@@ -614,8 +590,7 @@ function initSeekBar(v, frozen) {
     if (behind < 22) userRewound = false;
     if (go) go.style.display = (userRewound && behind > 8) ? "" : "none";
     if (hint) {
-      if (behind > 8) { hint.textContent = "−" + Math.round(behind) + "s behind " + (frozen ? "latest" : "live"); hint.classList.remove("live"); }
-      else if (frozen) { hint.textContent = "24/7 FEED · MAY BE FROZEN"; hint.classList.remove("live"); }
+      if (behind > 8) { hint.textContent = "−" + Math.round(behind) + "s behind live"; hint.classList.remove("live"); }
       else { hint.textContent = "● LIVE"; hint.classList.add("live"); }
     }
   }
@@ -629,8 +604,7 @@ function openFeed(key) {
   var f = FEEDS.filter(function (x) { return x.key === key; })[0];
   if (!f) return;
   currentKey = key;
-  var gen = ++playGen; // switching invalidates any in-flight resolve from the previous feed
-  if (f.kind === "kick") return playKick(f, gen);
+  if (f.kind === "kick") return playKick(f);
   if (f.kind === "direct") return playDirect(f);
   return playProxy(f);
 }
@@ -645,26 +619,22 @@ function playDirect(f) {
 function playDirectNow(f) {
   playNative(f.m3u8, f.note || 'Live channel, playing directly here. Bigg Boss Hindi airs at <b>9 PM</b> (new episode 9:15 PM).');
 }
-function playKick(f, gen) {
+function playKick(f) {
   showPlayer(f.name);
-  destroyHls(); // stop the previous feed's HLS before replacing the screen, or it keeps loading/playing behind the checking box
   $("bb-screen").innerHTML = '<div class="offline-box"><div class="big">Checking if ' + esc(f.big ? f.big.charAt(0) + f.big.slice(1).toLowerCase() : "the stream") + ' is live…</div></div>';
   $("bb-note").innerHTML = "";
-  setSrcs([{ label: "Native", run: function () { playKickNative(f, ++playGen); } }], 0);
-  playKickNative(f, gen);
+  setSrcs([{ label: "Native", run: function () { playKickNative(f); } }], 0);
+  playKickNative(f);
 }
-function playKickNative(f, gen) {
-  if (gen === undefined) gen = ++playGen; // retry button: a fresh attempt supersedes any older one
-  var stale = function () { return gen !== playGen || currentKey !== f.key; };
+function playKickNative(f) {
   /* Each Kick feed has its own channel; Mogambo's addresses are
      the defaults, so the old tile is unchanged. */
   var api = f.channel ? "https://kick.com/api/v2/channels/" + f.channel : KICK_API;
   var site = f.channel ? "https://kick.com/" + f.channel : KICK_SITE;
   var label = f.big ? f.big.charAt(0) + f.big.slice(1).toLowerCase() : "Mogambo";
   fetch(api, { cache: "no-store" })
-    .then(function (r) { if (stale()) return null; return r.json(); })
+    .then(function (r) { return r.json(); })
     .then(function (d) {
-      if (stale()) return; // closed or superseded while checking: do not inject autoplay
       var ls = d && d.livestream;
       /* The channel is live when livestream exists and is_live is
          true. The video address is at the TOP level of the API
@@ -681,9 +651,8 @@ function playKickNative(f, gen) {
            on the best (1080p) and the quality menu below lets
            you switch. If the resolver fails, try the master. */
         fetch(KICK_RESOLVER + encodeURIComponent(url), { cache: "no-store" })
-          .then(function (r) { if (stale()) return null; return r.json(); })
+          .then(function (r) { return r.json(); })
           .then(function (k) {
-            if (stale()) return; // closed or superseded while resolving qualities
             var list = (k && k.variants) || [];
             var quals = list.map(function (v) {
               return { label: qualLabel(v.resolution, v.bandwidth), url: v.url };
@@ -693,7 +662,6 @@ function playKickNative(f, gen) {
             setQual(quals, 0);
           })
           .catch(function () {
-            if (stale()) return;
             kickQual = null;
             setQual(null, 0);
             playNative(url, note);
@@ -706,7 +674,6 @@ function playKickNative(f, gen) {
       }
     })
     .catch(function () {
-      if (stale()) return; // stale failure must not destroy/overwrite a newer selection
       destroyHls();
       $("bb-screen").innerHTML = '<div class="offline-box"><div class="big">Could not check if ' + esc(label) + ' is live</div>' +
         '<p><button id="bb-retry" style="margin-top:10px;padding:8px 18px;border-radius:8px;border:0;background:#e50914;color:#fff;font-size:14px;cursor:pointer">Try again</button></p></div>';
@@ -721,9 +688,9 @@ function playKickNative(f, gen) {
 function playProxy(f) {
   showPlayer(f.name);
   var m3u8 = BB_PROXY + f.key;
-  var note = '24/7 feed (may be frozen — upstream stopped 30 Nov) — playing here, through the India server. New episode every day at <b>9:15 PM</b>.';
-  setSrcs([{ label: "24/7 feed", run: function () { playNative(m3u8, note, true); } }], 0);
-  playNative(m3u8, note, true);
+  var note = 'Live 24/7 — playing here, through the India server. New episode every day at <b>9:15 PM</b>.';
+  setSrcs([{ label: "Live", run: function () { playNative(m3u8, note); } }], 0);
+  playNative(m3u8, note);
 }
 
 renderTiles();

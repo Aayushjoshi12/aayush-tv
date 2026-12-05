@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Aayush TV</title>
-<link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyklEQVR4nM2XSw6DMAxE7agLKrHjMNyjB+09OBFLunIEaaR8PHYyyxAxj8GxHF7WjTK6cosAcbrwcjJO3x9BgqN5DiQCeJo/IEJpl7UCjfl60TVFAkWdn30sgEBYgDT/AjREVw0g01AVIQIEcgo0ELBj2JsGvA+0gpg1oloI005Yk0Y6D0D1/h7FPSYANcYmAC3GUIAeY5G6CDXmRIoEtMbdACjjZgC0sYiXdRs5E84xFf9dlxzFUyRANCYFvgN4Q0Sv9BjKA7fr+Q+z6y+ezHZymQAAAABJRU5ErkJggg==">
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -671,7 +670,7 @@ function renderGrid() {
     // card looks finished.
     const words = ch.name.replace(/[^A-Za-z0-9 ]/g, " ").split(" ").filter(Boolean);
     const initials = !words.length ? "?" : (words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[1][0]).toUpperCase();
-    return `<div class="card" tabindex="0" data-id="${esc(ch.id)}" data-name="${esc(ch.name)}">
+    return `<div class="card" tabindex="0" data-id="${ch.id}" data-name="${ch.name.replace(/"/g, "&quot;")}">
       <div class="logo-box"><div class="logo-fallback">${initials}</div>${ch.logo ? `<img src="${esc(ch.logo)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ""}</div>
       <div class="name">${esc(ch.name)}</div>
       ${srcInfo ? `<div class="src ${srcInfo[1]}">${srcInfo[0]}</div>` : ""}
@@ -826,7 +825,7 @@ function showPremiumEmbed(url, name) {
   video.style.display = "none";
   frame.classList.add("open");
   frame.src = url;
-  $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#ff5252">● LIVE</span>`;
+  $("now-playing").innerHTML = `Now playing: <b>${name}</b> <span style="color:#ff5252">● LIVE</span>`;
   const idx = premiumEmbeds.findIndex(e => e.url === url);
   if (premiumEmbeds.length > 1 && idx >= 0) {
     premiumEmbedIndex = idx;
@@ -847,7 +846,7 @@ function showPremiumOffline(name) {
   $("frame-player").classList.remove("open");
   $("frame-player").src = "about:blank";
   $("source-switch").style.display = "none";
-  $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#ff5252">● OFFLINE</span>`;
+  $("now-playing").innerHTML = `Now playing: <b>${name}</b> <span style="color:#ff5252">● OFFLINE</span>`;
   const note = $("offline-note");
   note.textContent = `${name} is offline right now — its source is down and no backup is playing. It will play here when the source returns.`;
   note.style.display = "block";
@@ -871,9 +870,7 @@ function updateSourceSwitch(name) {
 
 // AUDIT-FIX 2026-12-05 (BUG-12): player close button
 $("player-close").addEventListener("click", () => {
-  playToken++; // invalidate any in-flight playChannel await (checked after each await below)
-  premiumEmbeds = [];
-  premiumWatchUrl = "";
+  playToken++;
   const wrap = $("player-wrap"), video = $("player"), fr = $("frame-player");
   if (hls) { hls.destroy(); hls = null; }
   try { video.pause(); } catch (e) {}
@@ -899,7 +896,7 @@ async function playChannel(id, name) {
   if (hls) { hls.destroy(); hls = null; }
   try { video.pause(); } catch (e) {}
   wrap.classList.add("open");
-  $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> — fetching stream...`;
+  $("now-playing").innerHTML = `Now playing: <b>${name}</b> — fetching stream...`;
   wrap.scrollIntoView({ behavior: "smooth", block: "start" });
   try {
     let url;
@@ -920,7 +917,6 @@ async function playChannel(id, name) {
         const resp = await resolvePremium(id);
         sources = resp && resp.sources ? resp.sources : null;
       } catch (e) { sources = null; }
-      if (myPlay !== playToken) return; // closed or a newer channel won while resolving
       if (!sources) {
         showPremiumEmbed(entry.watch, name);
         return;
@@ -956,9 +952,7 @@ async function playChannel(id, name) {
       // second identical resolver call.
       try {
         url = await resolveStream(id);
-        if (myPlay !== playToken) return; // closed or a newer channel won while resolving
       } catch (e) {
-        if (myPlay !== playToken) return;
         // No minter (or minting failed): fall back to the independent
         // copy when this channel has one, instead of failing outright.
         // Techjail-only channels still fail with the original error.
@@ -976,7 +970,6 @@ async function playChannel(id, name) {
     // (GitHub Pages "Enforce HTTPS" stays OFF, so http serves
     // normally) — but only with "Automatic HTTPS" switched off, or
     // the browser upgrades it to https on its own.
-    if (myPlay !== playToken) return;
     if (url.startsWith("http:") && location.protocol === "https:") {
       if (altUrl && altUrl.startsWith("https:")) {
         // The independent copy of this channel is https, so it plays
@@ -991,7 +984,7 @@ async function playChannel(id, name) {
       // below sends this http: link through the Nepal proxy, since
       // direct is blocked as mixed content on an https page.
     }
-    $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#ff5252">● LIVE</span>`;
+    $("now-playing").innerHTML = `Now playing: <b>${name}</b> <span style="color:#ff5252">● LIVE</span>`;
     if (hls) { hls.destroy(); hls = null; }
     video.onerror = null;
     // A hard time limit per attempt. Without it, a stalled route
@@ -1002,11 +995,11 @@ async function playChannel(id, name) {
     let watchdog = null;
     let liveAttempt = 0;
     const clearWatchdog = () => { if (watchdog) { clearTimeout(watchdog); watchdog = null; } };
-    const showError = (msg) => { if (myPlay !== playToken) return; clearWatchdog(); $("now-playing").textContent = msg; };
+    const showError = (msg) => { clearWatchdog(); $("now-playing").textContent = msg; };
     const onPlaying = () => {
       if (myPlay !== playToken) return;
       clearWatchdog();
-      $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#ff5252">● LIVE</span>`;
+      $("now-playing").innerHTML = `Now playing: <b>${name}</b> <span style="color:#ff5252">● LIVE</span>`;
       video.play().catch(() => {});
     };
     if (!url.includes(".m3u8")) {
@@ -1103,7 +1096,7 @@ async function playChannel(id, name) {
       attemptCount++;
       if (attemptCount > 1) {
         const label = candMode === "proxy" ? "proxy stream" : "alternate source";
-        $("now-playing").innerHTML = `First attempt failed for <b>${esc(name)}</b>, trying ${label}...`;
+        $("now-playing").innerHTML = `First attempt failed for <b>${name}</b>, trying ${label}...`;
       }
       const cand = candidates[candIndex];
       startHls(candMode === "proxy" ? proxiedFor(cand.url) : cand.url);
@@ -1135,7 +1128,7 @@ async function playChannel(id, name) {
     };
     advance();
   } catch (e) {
-    if (myPlay === playToken) $("now-playing").textContent = `Could not load ${name}: ${e.message}`;
+    $("now-playing").textContent = `Could not load ${name}: ${e.message}`;
   }
 }
 
@@ -1216,26 +1209,7 @@ function cleanName(name) {
 }
     allChannels = merged.map(ch => ({ ...ch, name: cleanName(ch.name), category: ch.category || classify(ch.name) }))
       .filter(ch => !/^test\d*$/i.test((ch.name || "").trim())); // AUDIT-FIX 2026-12-05 (BUG-12): drop test entries
-    // Dedupe exact duplicates only (first wins): same id, same direct
-    // url, or same full name within the same category. The name key
-    // keeps numbers and suffixes ("beIN Sports 2" != "beIN Sports 3",
-    // "Star Sports 1" != "Star Sports 1 HD", "Sky Sports+" !=
-    // "Sky Sports"), and scoping by category keeps a Premium tile
-    // whose name also exists in the techjail/indie lists — the old
-    // name-only key dropped 6 Premium tiles (163 -> 157).
-    {
-      const _seenIds = new Set(), _seenUrls = new Set(), _seenNames = new Set();
-      allChannels = allChannels.filter(ch => {
-        const nameKey = (ch.category || "") + "|" + String(ch.name || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9+]/g, "");
-        if (ch.id && _seenIds.has(String(ch.id))) return false;
-        if (ch.url && _seenUrls.has(ch.url)) return false;
-        if (_seenNames.has(nameKey)) return false;
-        if (ch.id) _seenIds.add(String(ch.id));
-        if (ch.url) _seenUrls.add(ch.url);
-        _seenNames.add(nameKey);
-        return true;
-      });
-    }
+    { const _seen = new Set(); allChannels = allChannels.filter(ch => { const k = (ch.name || "").toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(hd|sd|fhd|uhd)$/, ""); if (_seen.has(k)) return false; _seen.add(k); return true; }); } // AUDIT-FIX BUG-12 dedupe
     renderGrid();
   };
   // GitHub Pages has no server, so both lists come without one:

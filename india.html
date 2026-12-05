@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>India's Got Latent — Aayush TV</title>
-<link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyklEQVR4nM2XSw6DMAxE7agLKrHjMNyjB+09OBFLunIEaaR8PHYyyxAxj8GxHF7WjTK6cosAcbrwcjJO3x9BgqN5DiQCeJo/IEJpl7UCjfl60TVFAkWdn30sgEBYgDT/AjREVw0g01AVIQIEcgo0ELBj2JsGvA+0gpg1oloI005Yk0Y6D0D1/h7FPSYANcYmAC3GUIAeY5G6CDXmRIoEtMbdACjjZgC0sYiXdRs5E84xFf9dlxzFUyRANCYFvgN4Q0Sv9BjKA7fr+Q+z6y+ezHZymQAAAABJRU5ErkJggg==">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -323,9 +322,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
    it mints a fresh signed video link per play, so nothing here goes
    stale. Season 1 left YouTube in Feb 2025 and has no official copy. */
 var RESOLVER = 'https://aayush-tv-minter.vercel.app/api/latent';
-var playGen = 0; // generation token: bumped on every play/close, so a late resolve cannot hijack a newer selection or inject autoplay into a closed panel
 function playEp(yt, title) {
-  playGen++; // switching to an embed invalidates any in-flight playLatent fetch
   document.getElementById('bb-note').textContent = "Plays here, straight from the show's official channel.";
   var p = document.getElementById('bb-player');
   document.getElementById('bb-title').textContent = title;
@@ -337,7 +334,6 @@ function playEp(yt, title) {
   p.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 function playLatent(id, title) {
-  var gen = ++playGen;
   document.getElementById('bb-note').textContent = 'Plays here from the archive — a fresh link is fetched for each play.';
   var p = document.getElementById('bb-player');
   document.getElementById('bb-title').textContent = title;
@@ -347,9 +343,8 @@ function playLatent(id, title) {
   p.scrollIntoView({ behavior: 'smooth', block: 'start' });
   window._escAttr = window._escAttr || function (t) { return String(t == null ? "" : t).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }; // AUDIT-FIX 2026-12-05 (BUG-15)
     fetch(RESOLVER + '?id=' + encodeURIComponent(id))
-    .then(function (r) { if (gen !== playGen) return null; return r.json(); })
+    .then(function (r) { return r.json(); })
     .then(function (d) {
-      if (gen !== playGen) return; // closed or superseded while resolving: do not inject autoplay
       if (!d || !d.streams || !d.streams.length) throw new Error('no streams');
       var btns = d.streams.map(function (s, i) {
         return '<button type="button" class="psrc' + (i === 0 ? ' active' : '') + '" data-url="' + window._escAttr(s.url) + '">' + (s.type || 'play') + '</button>';
@@ -359,11 +354,9 @@ function playLatent(id, title) {
         '<video id="latent-video" controls autoplay playsinline src="' + window._escAttr(d.streams[0].url) + '"></video>';
       screen.querySelectorAll('.psrc').forEach(function (b) {
         b.addEventListener('click', function () {
-          if (gen !== playGen) return;
           screen.querySelectorAll('.psrc').forEach(function (x) { x.classList.remove('active'); });
           b.classList.add('active');
           var v = document.getElementById('latent-video');
-          if (!v) return;
           var t = v.currentTime || 0;
           v.src = b.getAttribute('data-url');
           v.currentTime = t;
@@ -372,12 +365,10 @@ function playLatent(id, title) {
       });
     })
     .catch(function () {
-      if (gen !== playGen) return; // stale failure must not overwrite a newer selection / closed panel
       screen.innerHTML = '<div class="offline-box"><div class="big">Couldn\u2019t load this episode right now</div><p>The archive didn\u2019t answer. Try again in a moment.</p><p><a href="#" onclick="playLatent(\'' + id + '\', \'' + title.replace(/'/g, "\\'") + '\'); return false;">Try again</a></p></div>';
     });
 }
 function stopPlayer() {
-  playGen++; // invalidate any in-flight resolve
   document.getElementById('bb-player').classList.remove('show');
   document.getElementById('bb-screen').innerHTML = '';
 }

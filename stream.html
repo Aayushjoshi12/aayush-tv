@@ -4,13 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live Stream — Aayush TV</title>
-<meta name="description" content="Watch live sports streams on Aayush TV — football and more, free in your browser.">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Aayush TV">
-<meta property="og:title" content="Live Stream — Aayush TV">
-<meta property="og:description" content="Watch live sports streams on Aayush TV — football and more, free in your browser.">
-<meta property="og:url" content="https://balenshah.tech/stream.html">
-<meta name="twitter:card" content="summary">
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -158,27 +151,20 @@
         status: String(j.status || '') };
     } catch (e) { return null; }
   }
-  // What the aggregator said about this match (start time +
-  // live/upcoming), used by the soon-gate so an iframe for a
-  // match that has not kicked off yet is never auto-played empty.
-  // Declared BEFORE the stored copy is read below: the
-  // initializer used to sit after that assignment and reset
-  // aggStartTs/aggStatus to null/'', so the soon-gate never saw
-  // the stored values and upcoming matches auto-played an
-  // empty iframe.
-  var aggStartTs = null, aggStatus = '';
   var stored = (!rankedSources) ? readStoredSources() : null;
   if (stored) { rankedSources = stored.sources; aggStartTs = stored.startTs; aggStatus = stored.status; }
   var activeList = null; // list currently being played through (rankedSources, or a single-entry list for the legacy dispatch)
   var currentIdx = -1;
-  var playGen = 0; // generation of the current play attempt, incremented on every playSource/mint — async continuations compare against this, not the server index (a 2->1->2 tap sequence lands back on the same index, and a list re-order moves it)
-  var iframeShown = false; // an embed is on screen — it can never report playback, so slow-start/auto-drop must never yank it
   var currentEntry = null; // the entry actually playing, by
   // kind+ref — the button highlight follows this, not the index,
   // because the ranked list can re-order between fetches and an
   // index then greys out the wrong server.
   var soonTimer = null;
   function clearSoonTimer(){ if (soonTimer) { clearTimeout(soonTimer); soonTimer = null; } }
+  // What the aggregator said about this match (start time +
+  // live/upcoming), used by the soon-gate so an iframe for a
+  // match that has not kicked off yet is never auto-played empty.
+  var aggStartTs = null, aggStatus = '';
   // True once the scores feed has shown this match live — a
   // second liveness signal that clears the soon-gate.
   var feedSaysLive = false;
@@ -197,17 +183,8 @@
   // away from a source that is already playing well.
   var autoDropped = false, slowStartTimer = null, stallCount = 0, firstStallAt = 0;
   function clearSlowStart(){ if (slowStartTimer) { clearTimeout(slowStartTimer); slowStartTimer = null; } }
-  function armSlowStart(entry, myGen){
-    clearSlowStart();
-    if (autoDropped || !entry || entry.kind === 'iframe' || (entry.quality !== '1080p' && entry.kind !== 'tvapp')) return;
-    slowStartTimer = setTimeout(function(){
-      slowStartTimer = null;
-      if (myGen !== playGen || iframeShown) return;
-      if (!playedYet && !matchNotStarted()) tryAutoDrop();
-    }, 12000);
-  }
   function tryAutoDrop(){
-    if (autoDropped || iframeShown || !activeList || currentIdx < 0) return false;
+    if (autoDropped || !activeList || currentIdx < 0) return false;
     var cur = activeList[currentIdx];
     if (!cur || cur.kind === 'iframe' || (cur.quality !== '1080p' && cur.kind !== 'tvapp')) return false;
     var ti = -1;
@@ -235,12 +212,11 @@
     failGuard = true;
     handleFatal();
   }
-  function armWatchdog(myGen){
-    if (typeof myGen !== 'number') myGen = playGen;
+  function armWatchdog(myIdx){
     clearWatchdog();
     watchdogTimer = setTimeout(function(){
       watchdogTimer = null;
-      if (myGen !== playGen || (!hlsActive && !nativeActive) || playedYet) return;
+      if (currentIdx !== myIdx || !hlsActive || playedYet) return;
       setStatus('Source failed — trying next server…', 'err');
       failCurrentSource();
     }, 30000);
@@ -285,7 +261,7 @@
   // parse or iframe load, so an empty 0-second player or an
   // error frame can no longer claim to be playing.
   video.addEventListener('playing', function(){
-    if (!hlsActive && !nativeActive) return;
+    if (!hlsActive) return;
     if (video.currentTime > 0) { playedYet = true; clearWatchdog(); clearSlowStart(); setStatus('Playing.', 'ok'); }
   });
   video.addEventListener('waiting', function(){
@@ -465,9 +441,7 @@
   var iframeEl = null;
   var frameWrap = null;
   var clickShieldEl = null;
-  function showIframe(url, myGen){
-    iframeShown = true;
-    clearSlowStart(); // a working embed can never set playedYet — the 12s slow-start timer must not yank it
+  function showIframe(url, myIdx){
     destroyPlayers();
     try { video.pause(); } catch (e) {}
     video.style.display = 'none';
@@ -545,7 +519,7 @@
     clearIframeTimer();
     iframeTimer = setTimeout(function(){
       iframeTimer = null;
-      if (typeof myGen !== 'number' || myGen !== playGen) return;
+      if (typeof myIdx !== 'number' || currentIdx !== myIdx) return;
       if (!iframeHelpEl) return;
       iframeHelpEl.innerHTML = '';
       var b = document.createElement('button');
@@ -555,7 +529,6 @@
     }, 15000);
   }
   function showVideo(){
-    iframeShown = false;
     if (iframeEl) { iframeEl.style.display = 'none'; try { iframeEl.src = 'about:blank'; } catch (e) {} }
     if (frameWrap) { frameWrap.style.display = 'none'; }
     video.style.display = '';
@@ -588,30 +561,19 @@
     // The address bar shows only the opaque match token and the
     // server index — never the source list, a provider domain or
     // a stream URL. Legacy params (?sources=, ?tvapp=,
-    // ?footybite=, ?url=, ?name=) are dropped only once the match
-    // name is known, because the ?m= token set then is what lets
-    // a refresh re-resolve the match. Wiping a bare
-    // ?tvapp=/?footybite= link before the name lookup landed (or
-    // when it never lands — footybite has no name lookup at all)
-    // left a refresh, or an early copy of the URL, with nothing
-    // to play ("No match given"). Until the name is known the
-    // identifying params stay in the URL (also when the name is
-    // not in "X vs Y" form, which the aggregator cannot look
-    // up) so a refresh re-runs the same dispatch; the in-memory
-    // values still back the legacy fallback if the aggregator
-    // never answers.
+    // ?footybite=, ?url=, ?name=) are dropped once the ranked
+    // list is known; the in-memory values still back the legacy
+    // fallback if the aggregator never answers.
     try {
       if (!window.history || !history.replaceState) return;
       var u = new URL(location.href);
-      if (name && /\s+vs\.?\s+/i.test(name)) {
-        u.searchParams.delete('sources');
-        u.searchParams.delete('tvapp');
-        u.searchParams.delete('footybite');
-        u.searchParams.delete('url');
-        u.searchParams.delete('name');
-        u.searchParams.delete('title');
-        u.searchParams.set('m', b64urlEncode(name));
-      }
+      u.searchParams.delete('sources');
+      u.searchParams.delete('tvapp');
+      u.searchParams.delete('footybite');
+      u.searchParams.delete('url');
+      u.searchParams.delete('name');
+      u.searchParams.delete('title');
+      if (name) u.searchParams.set('m', b64urlEncode(name));
       if (rankedSources && rankedSources.length && currentIdx >= 0) u.searchParams.set('start', String(currentIdx));
       history.replaceState(null, '', u.toString());
     } catch (e) {}
@@ -796,7 +758,6 @@
     showVideo();
     setStatus('Loading video…');
     loadShaka().then(function(){
-      if (typeof opts.gen === 'number' && opts.gen !== playGen) return; // user switched source while Shaka loaded
       if (!window.shaka || !window.shaka.Player || !shaka.Player.isBrowserSupported()) {
         setStatus('This browser cannot play this stream format.', 'err');
         if (opts.onFatal) opts.onFatal();
@@ -813,9 +774,8 @@
         if (opts.onFatal) { var f = opts.onFatal; opts.onFatal = null; f(); }
       });
       return player.load(url).then(function(){
-        if (typeof opts.gen === 'number' && opts.gen !== playGen) return;
         video.play().catch(function(){});
-        if (opts.watchdog) armWatchdog(opts.gen);
+        if (opts.watchdog) armWatchdog(currentIdx);
       }).catch(function(){
         if (opts.onFatal) { var f = opts.onFatal; opts.onFatal = null; f(); }
       });
@@ -840,7 +800,6 @@
     clearIframeTimer();
     destroyPlayers();
     playedYet = false; failGuard = false;
-    var myGen = ++playGen; // this attempt's generation — every async continuation below checks it
     var list = (rankedSources && rankedSources.length) ? rankedSources : [entry];
     activeList = list;
     var found = -1;
@@ -849,44 +808,42 @@
     currentEntry = entry;
     startIdx = currentIdx; // the retry entry point follows the server being played, not the load-time ?start=
     syncSourcesUrl(); // the address bar must follow the server actually playing — auto-advance (hls 403, slow-start drop, soon retry) never goes through the button handler that syncs it, so the URL used to name the wrong server while the next server's button sat disabled
-    // Stale responses from a previous attempt must not overwrite
-    // the current one. Compare the generation, not the index:
-    // tapping server 2 -> 1 -> 2 lands back on the same index,
-    // so an index check resurrects the first attempt's resolve.
-    function guardedFatal(){ if (myGen !== playGen) return; handleFatal(); }
+    var myIdx = currentIdx; // stale responses from a previous source must not overwrite the current one
+    function guardedFatal(){ if (currentIdx !== myIdx) return; handleFatal(); }
     // Slow start: a 1080p source that has not played a frame
     // within 12s is too heavy for this connection — drop to
     // 720p once. Not armed while the match has not kicked off
     // (the soon-gate, not the connection, is the wait then), and
     // never for an iframe: an iframe can never report that it
     // played, so arming there would yank the user off a working
-    // embed and cancel its "still black?" prompt. Resolvable
-    // kinds are armed only once they resolve to a native stream
-    // (below): arming at tap time yanked their iframe fallbacks
-    // at 12s for exactly that reason, since a fallback embed can
-    // never set playedYet either.
+    // embed and cancel its "still black?" prompt.
     clearSlowStart();
-    if (!RESOLVABLE_KINDS[entry.kind]) armSlowStart(entry, myGen);
+    if (!autoDropped && entry.kind !== 'iframe' && (entry.quality === '1080p' || entry.kind === 'tvapp')) {
+      slowStartTimer = setTimeout(function(){
+        slowStartTimer = null;
+        if (!playedYet && !matchNotStarted()) tryAutoDrop();
+      }, 12000);
+    }
     renderSourceButtons();
     setStatus('Getting the stream link…');
     if (entry.kind === 'iframe') {
       if (!opts.manual && matchNotStarted()) { showSoonAndRetry(opts.manual); return; }
-      showIframe(entry.ref, myGen);
+      showIframe(entry.ref, myIdx);
       return;
     }
-    if (entry.kind === 'hls') { showVideo(); playUrl(entry.ref, {onFatal: guardedFatal, watchdog: true, gen: myGen}); return; }
-    if (entry.kind === 'dash') { playDash(entry.ref, entry.key, {onFatal: guardedFatal, watchdog: true, gen: myGen}); return; }
+    if (entry.kind === 'hls') { showVideo(); playUrl(entry.ref, {onFatal: guardedFatal, watchdog: true}); return; }
+    if (entry.kind === 'dash') { playDash(entry.ref, entry.key, {onFatal: guardedFatal, watchdog: true}); return; }
     if (RESOLVABLE_KINDS[entry.kind]) {
       if (!opts.manual && matchNotStarted()) { showSoonAndRetry(opts.manual); return; }
       resolveSource(entry).then(function(r){
-        if (myGen !== playGen) return; // user switched source while resolving
+        if (currentIdx !== myIdx) return; // user switched source while resolving
         if (!r) {
-          if (entry.iframe) { showIframe(entry.iframe, myGen); return; }
+          if (entry.iframe) { showIframe(entry.iframe, myIdx); return; }
           handleSourceFailure();
           return;
         }
         if (r.kind === 'hls') {
-          var playOpts = {onFatal: guardedFatal, watchdog: true, gen: myGen};
+          var playOpts = {onFatal: guardedFatal, watchdog: true};
           if (r.zico) {
             var zc = r.zico;
             playOpts.xhrSetup = function(xhr, u){
@@ -897,10 +854,10 @@
               }
             };
           }
-          armSlowStart(entry, myGen); showVideo(); playUrl(r.url, playOpts); return;
+          showVideo(); playUrl(r.url, playOpts); return;
         }
-        if (r.kind === 'dash') { armSlowStart(entry, myGen); playDash(r.url, r.key, {onFatal: guardedFatal, watchdog: true, gen: myGen}); return; }
-        if (r.kind === 'iframe') { showIframe(r.url, myGen); return; }
+        if (r.kind === 'dash') { playDash(r.url, r.key, {onFatal: guardedFatal, watchdog: true}); return; }
+        if (r.kind === 'iframe') { showIframe(r.url, myIdx); return; }
         handleSourceFailure();
       });
       return;
@@ -918,8 +875,8 @@
       fetch(api),
       new Promise(function(res, rej){ setTimeout(function(){ rej(new Error('mint-timeout')); }, 8000); })
     ]).then(function(r){
-      if (myGen !== playGen) return; // user switched source while this fetch was in flight
-      if (r.ok) { playUrl(api, {strip: strip, onFatal: guardedFatal, gen: myGen}); return; }
+      if (currentIdx !== myIdx) return; // user switched source while this fetch was in flight
+      if (r.ok) { playUrl(api, {strip: strip, onFatal: guardedFatal}); return; }
       if (r.status === 503 && entry.kind === 'tvapp') {
         // "Stream starts soon": only wait and retry when there is
         // no other live source after this one — a live alternate
@@ -930,7 +887,7 @@
         // next one.
         if (!opts.manual && activeList && currentIdx + 1 < activeList.length) { playSource(activeList[currentIdx + 1], currentIdx + 1); return; }
         return r.json().catch(function(){ return {}; }).then(function(j){
-          if (myGen !== playGen) return;
+          if (currentIdx !== myIdx) return;
           var when = '';
           if (j && j.startsAt) {
             var t = new Date(j.startsAt > 1e12 ? j.startsAt : j.startsAt * 1000);
@@ -945,7 +902,7 @@
       }
       handleSourceFailure();
     }).catch(function(){
-      if (myGen !== playGen) return;
+      if (currentIdx !== myIdx) return;
       // Round 8: the Footybite minter sometimes takes >8s to mint
       // (cold upstream fetches — the 22:39 NPT check saw a re-select
       // sit on "Getting the stream link…" then auto-advance). One
@@ -1009,13 +966,13 @@
           setStatus('Stream error: ' + (data.details || data.type || 'unknown'), 'err');
         }
       });
-      if (opts.watchdog) armWatchdog(opts.gen);
+      if (opts.watchdog) armWatchdog(currentIdx);
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
       nativeActive = true;
       video.src = url;
       setStatus('Loading video…');
       video.play().catch(()=>{});
-      if (opts.watchdog) armWatchdog(opts.gen);
+      if (opts.watchdog) armWatchdog(currentIdx);
     } else {
       setStatus('HLS is not supported in this browser.', 'err');
     }
@@ -1042,7 +999,6 @@
     playSource({kind: 'footybite', ref: String(id), quality: '720p'}, 0);
   }
   async function mint(videoId){
-    var myGen = ++playGen; // a mint is a play attempt: a server tap while it is in flight must not be overwritten by its result
     setStatus('Getting the stream link…');
     const api = 'https://mret.balenshah.tech/cinema-api/stream-chrome?videoId=' + encodeURIComponent(videoId);
     let r, j;
@@ -1053,19 +1009,16 @@
       ]);
       j = await r.json().catch(()=>({}));
     } catch (e) {
-      if (myGen !== playGen) return;
       setStatus('Could not reach the stream service — check your connection and try again.', 'err');
       subEl.textContent = 'No stream is available for this match right now.';
       return;
     }
-    if (myGen !== playGen) return;
     if (!r.ok || !j.url) {
       const msg = (j && (j.detail || j.error)) ? (j.detail || j.error) : ('Could not get a stream link (HTTP ' + r.status + ').');
       setStatus(msg, 'err');
       subEl.textContent = 'No stream is available for this match right now.';
       return;
     }
-    showVideo();
     playUrl(j.url);
   }
   // Dispatch: a ranked ?sources= list plays best-first. Otherwise,

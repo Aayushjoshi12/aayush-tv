@@ -439,10 +439,6 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // not "no matches" — keep the old list until the board has
   // been empty for FRESH_MS.
   var lastGoodAt = 0, FRESH_MS = 60000;
-  // Per-leg fetch failure (HTTP error / error body / timeout): the
-  // board keeps its last good list and says the feed is down instead
-  // of presenting the failure as an empty "No live matches" board.
-  var legFailed = { npl: false, top: false };
   // One display clock per live game id, shared by the list and the
   // detail panel. It only ever moves forward: the feed's timer
   // can sit still (half-time) or jitter a second backwards, and
@@ -754,46 +750,30 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       clockHtml(g) +
     '</div>';
   }
-  // Stream URL for a game with a confirmed stream. Availability is
-  // tracked PER SOURCE (tvappAvailable / fbAvailable, each with its
-  // check time): TVApp is preferred only when the TVApp check itself
-  // passed, otherwise Footybite when its check passed — never a
-  // source that failed or was never checked. A confirmation goes
-  // stale after STREAM_FRESH_MS (the open panel re-checks every
-  // DETAIL_MS, so a live button stays fresh), and a finished match
-  // never gets a "Watch live" button. A soon match also gets a
-  // link: the player shows "Stream starts soon" and retries until
-  // it opens — but not to a source whose check just failed.
-  var STREAM_FRESH_MS = 90000;
-  function isFinished(g){
-    var st = String((g && g.status) || "").toLowerCase();
-    return st === "ft" || st === "finished" || st === "full-time" || st === "fulltime";
-  }
-  function streamFresh(at){ return !!at && (Date.now() - at) < STREAM_FRESH_MS; }
+  // Stream URL for a game with a confirmed stream. TVApp is
+  // preferred when both confirmed; Footybite is the fallback.
+  // Shared by the detail panel and the Live Streams cards.
+  // A soon match also gets a link: the player shows
+  // "Stream starts soon" and retries until it opens.
   function streamHref(g){
-    if (!g || isFinished(g)) return null;
+    if (!(g.streamAvailable || g.streamSoon) || !(g.tvappId || g.fbId)) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "") +
       "&name=" + encodeURIComponent(g.home + " vs " + g.away);
-    if (g.tvappId && g.tvappAvailable && streamFresh(g.tvappCheckedAt)) return "stream.html?tvapp=" + encodeURIComponent(g.tvappId) + q;
-    if (g.fbId && g.fbAvailable && streamFresh(g.fbCheckedAt)) return "stream.html?footybite=" + encodeURIComponent(g.fbId) + q;
-    if (g.streamSoon) {
-      if (g.tvappId && !(g.tvappAvailable === false && streamFresh(g.tvappCheckedAt))) return "stream.html?tvapp=" + encodeURIComponent(g.tvappId) + q;
-      if (g.fbId && !(g.fbAvailable === false && streamFresh(g.fbCheckedAt))) return "stream.html?footybite=" + encodeURIComponent(g.fbId) + q;
-    }
-    return null;
+    if (g.tvappId) return "stream.html?tvapp=" + encodeURIComponent(g.tvappId) + q;
+    return "stream.html?footybite=" + encodeURIComponent(g.fbId) + q;
   }
   function renderLists(){
     // Once both live legs have answered, the lists are live data,
     // not the cache — clear the flag first so the key and the hero
     // both flip to the live state.
-    if (nplLoaded && topLoaded && !legFailed.npl && !legFailed.top) cacheShown = false;
+    if (nplLoaded && topLoaded) cacheShown = false;
     // The key covers only what the list shows — the clock is
     // deliberately left out (it ticks from clockState), so the
     // list re-renders only on a real change: a goal, a status
     // change, a game added or finished.
     var key = JSON.stringify([npl, top].map(function(list){
       return list.map(function(g){ return [g.id, g.league, g.home, g.away, g.homeScore, g.awayScore, g.status, g.period, g._halfTime ? 1 : 0]; });
-    }).concat([nplLoaded, topLoaded, cacheShown ? 1 : 0, heroQuery, legFailed.npl ? 1 : 0, legFailed.top ? 1 : 0]));
+    }).concat([nplLoaded, topLoaded, cacheShown ? 1 : 0, heroQuery]));
     if (key === lastKey) return; // unchanged — clocks keep ticking
     lastKey = key;
     applyHeroFilter();
@@ -801,12 +781,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // matches first — the rest of the board comes back when it is cleared.
     var showNpl = heroQuery ? npl.filter(function(g){ return heroMatches(g, heroQuery); }).sort(heroSort) : npl;
     var showTop = heroQuery ? top.filter(function(g){ return heroMatches(g, heroQuery); }).sort(heroSort) : top;
-    var feedError = legFailed.npl || legFailed.top;
+    var noData = nplLoaded && topLoaded && !npl.length && !top.length;
     var err = $("err");
-    err.style.display = feedError ? "" : "none";
-    if (feedError) err.textContent = (npl.length || top.length)
-      ? "Scores feed is having trouble — showing the last known scores, retrying automatically…"
-      : "Could not reach the scores feed — retrying automatically…";
+    err.style.display = noData ? "" : "none";
+    if (noData) err.textContent = "Could not reach the scores feed — retrying…";
     // The lists are live-only by construction, so the hero counts
     // every card shown except a finished one — a half-time game
     // is still a live match (counting only status "live" said 11
@@ -816,7 +794,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // Until both legs have answered, the board is loading, not empty.
     // While the cache is showing, say so with its time.
     var cacheTime = cacheShown ? new Date(fetchedAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit" }) : "";
-    $("heroLine").textContent = (cacheShown && feedError) ? ("Last scores from " + cacheTime + " — feed unreachable, retrying…") : (cacheShown && (!nplLoaded || !topLoaded)) ? ("Last scores from " + cacheTime + " — updating…") : (!nplLoaded || !topLoaded) ? "Checking live matches…" : (liveCount ? (liveCount + " live match" + (liveCount === 1 ? "" : "es") + " right now — tap any match for details, stats and the stream.") : feedError ? "Could not reach the scores feed — retrying…" : "No live matches at the moment — the board updates itself.");
+    $("heroLine").textContent = (cacheShown && (!nplLoaded || !topLoaded)) ? ("Last scores from " + cacheTime + " — updating…") : (!nplLoaded || !topLoaded) ? "Checking live matches…" : (liveCount ? (liveCount + " live match" + (liveCount === 1 ? "" : "es") + " right now — tap any match for details, stats and the stream.") : "No live matches at the moment — the board updates itself.");
     if (showNpl.length) {
       $("nplSec").style.display = "";
       $("nplCount").textContent = showNpl.length;
@@ -833,16 +811,13 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       $("topSec").style.display = "none";
       $("topGames").innerHTML = "";
     }
-    // The empty state is only for a genuine empty board — never
-    // alongside a feed error.
-    $("emptyState").style.display = (nplLoaded && topLoaded && !feedError && !npl.length && !top.length) ? "" : "none";
-    $("updated").textContent = fetchedAt
-      ? "Updated " + new Date(fetchedAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " NPT · refreshes every few seconds"
-      : "Not updated yet — retrying…";
+    $("emptyState").style.display = (nplLoaded && topLoaded && !npl.length && !top.length) ? "" : "none";
+    var d = new Date(fetchedAt);
+    $("updated").textContent = "Updated " + d.toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " NPT · refreshes every few seconds";
     // Remember the last good board (live data only, never the cache
     // itself) so the next fresh load has something to show while
     // the feed is down.
-    if (nplLoaded && topLoaded && !feedError && (npl.length + top.length)) saveCache();
+    if (nplLoaded && topLoaded && (npl.length + top.length)) saveCache();
   }
 
   function saveCache(){
@@ -888,13 +863,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // ms caps it — 8s for the scores feed (healthy mirror
     // answers in ~1s), 20s default for the minters.
     return Promise.race([
-      fetch(url).then(function(r){
-        // An HTTP error (502 from a degraded mirror, etc.) is a
-        // failure, not data: its JSON body must never be read as an
-        // empty result. Callers already handle rejection.
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
-      }),
+      fetch(url).then(function(r){ return r.json(); }),
       new Promise(function(_, rej){ setTimeout(function(){ rej(new Error("fetch timeout")); }, ms || 20000); })
     ]);
   }
@@ -906,12 +875,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
   function fetchLeg(url, which){
     var t0 = Date.now();
-    return fetchJson(url, 8000).then(function(res){
-      // A 200 carrying an error body (or no games list) is a feed
-      // failure too, not an empty board.
-      if (!res || res.error || !Array.isArray(res.games)) throw new Error("bad scores response");
-      legFailed[which] = false;
-      var games = res.games;
+    return fetchJson(url, 8000).catch(function(){ return { games: [] }; }).then(function(res){
+      var games = (res && res.games) || [];
       fetchedAt = Date.now();
       // A slow empty answer is a degraded mirror, not "no matches":
       // the mirror takes 20s to return [] when it is struggling,
@@ -941,13 +906,6 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         if (detailData && detailData.id === g.id && (detailData.status === "HT" || detailData._halfTime)) g._halfTime = true;
       });
       pruneClocks();
-      renderLists();
-    }).catch(function(){
-      // Keep the last good list (and its fetchedAt) untouched; flag
-      // the leg so renderLists shows the feed-error state with its
-      // retry note instead of "No live matches". The 5s poll retries.
-      legFailed[which] = true;
-      if (which === "npl") nplLoaded = true; else topLoaded = true;
       renderLists();
     });
   }
@@ -1069,7 +1027,6 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         if (g.currentPeriodName != null) detailData.currentPeriodName = g.currentPeriodName;
         if (g.periodScoresStr != null) detailData.periodScoresStr = g.periodScoresStr;
         if (g.stats) detailData.stats = g.stats;
-        if (isFinished(detailData)) { detailData.tvappAvailable = false; detailData.fbAvailable = false; detailData.streamSoon = false; }
         syncClock(detailData, "detail");
         $("detail").innerHTML = detailHtml(detailData);
         $("dClose").addEventListener("click", closeDetail);
@@ -1077,43 +1034,34 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       }).catch(function(){ detailLiveFetching = false; });
     }, 1000);
   }
-  // Ask a minter whether its stream for this match is actually
-  // playable right now. The panel renders first without a Watch
-  // button; the button appears only for a source whose own check
-  // passed (8s cap), and a definitive "not available" clears that
-  // source again (the other source may still carry the button).
-  // A timeout/error answer changes nothing — the confirmation
-  // simply ages out via STREAM_FRESH_MS in streamHref.
-  function checkSource(id, d, source){
-    var streamId = d && (source === "tvapp" ? d.tvappId : d.fbId);
-    if (!d || !streamId || isFinished(d)) return;
-    var base = source === "tvapp" ? TVAPP : FB;
-    var checkP = fetchJson(base + "/stream-check?id=" + encodeURIComponent(streamId)).catch(function(){ return null; });
+  // Ask the minter whether the TVApp stream for this match is actually
+  // playable right now. The panel renders first without a Watch button;
+  // the button appears only if this check passes (8s cap). A failed or
+  // slow check means no button — never a dead one.
+  function checkStream(id, d){
+    if (!d || !d.tvappId) return;
+    var checkP = fetchJson(TVAPP + "/stream-check?id=" + encodeURIComponent(d.tvappId)).catch(function(){ return null; });
     var checkTimeout = new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); });
     Promise.race([checkP, checkTimeout]).then(function(c){
-      if (detailId !== id || !detailData || !c || typeof c.available !== "boolean") return;
-      if ((source === "tvapp" ? detailData.tvappId : detailData.fbId) !== streamId) return;
-      if (source === "tvapp") { detailData.tvappAvailable = c.available; detailData.tvappCheckedAt = Date.now(); }
-      else { detailData.fbAvailable = c.available; detailData.fbCheckedAt = Date.now(); }
-      if (isFinished(detailData)) { detailData.tvappAvailable = false; detailData.fbAvailable = false; detailData.streamSoon = false; }
+      if (detailId !== id || !c || !c.available || !detailData) return;
+      detailData.streamAvailable = true;
       $("detail").innerHTML = detailHtml(detailData);
       $("dClose").addEventListener("click", closeDetail);
     });
   }
-  function checkStream(id, d){ checkSource(id, d, "tvapp"); }
-  function checkFootybite(id, d){ checkSource(id, d, "fb"); }
-  // Carry stream ids + per-source availability across a detail
-  // refresh (the fresh detail object has none of them). A finished
-  // match carries no availability at all.
-  function carryStreamState(from, to){
-    if (!from || !to) return to;
-    if (from.tvappId) to.tvappId = from.tvappId;
-    if (from.fbId) to.fbId = from.fbId;
-    if (isFinished(to)) { to.tvappAvailable = false; to.fbAvailable = false; to.streamSoon = false; return to; }
-    if (typeof from.tvappAvailable === "boolean") { to.tvappAvailable = from.tvappAvailable; to.tvappCheckedAt = from.tvappCheckedAt; }
-    if (typeof from.fbAvailable === "boolean") { to.fbAvailable = from.fbAvailable; to.fbCheckedAt = from.fbCheckedAt; }
-    if (from.streamSoon) to.streamSoon = true;
-    return to;
+  // Same probe for the Footybite minter, used when the TVApp lookup
+  // found nothing for this fixture (or its stream check failed). The
+  // button appears only if the check passes (8s cap).
+  function checkFootybite(id, d){
+    if (!d || !d.fbId) return;
+    var checkP = fetchJson(FB + "/stream-check?id=" + encodeURIComponent(d.fbId)).catch(function(){ return null; });
+    var checkTimeout = new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); });
+    Promise.race([checkP, checkTimeout]).then(function(c){
+      if (detailId !== id || !c || !c.available || !detailData) return;
+      detailData.streamAvailable = true;
+      $("detail").innerHTML = detailHtml(detailData);
+      $("dClose").addEventListener("click", closeDetail);
+    });
   }
   function openDetail(id, prefill){
     detailId = id;
@@ -1148,14 +1096,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     startDetailLive(id);
     detailTimer = setInterval(function(){
       if (detailId !== id) return;
-      // Re-confirm both sources so availability stays fresh while
-      // the panel is open (and drops if a source dies or the match
-      // has finished — checkSource/streamHref enforce both).
-      if (detailData) { checkStream(id, detailData); checkFootybite(id, detailData); }
       searchFetch(id).then(function(r2){
         if (detailId !== id) return;
         var d2 = (r2 && r2.detail) || null;
-        if (d2) { carryStreamState(detailData, d2); detailData = d2; syncClock(d2, "detail"); $("detail").innerHTML = detailHtml(d2); $("dClose").addEventListener("click", closeDetail); tick(); }
+        if (d2) { if (detailData && detailData.tvappId) d2.tvappId = detailData.tvappId; if (detailData && detailData.fbId) d2.fbId = detailData.fbId; if (detailData && detailData.streamAvailable) d2.streamAvailable = true; detailData = d2; syncClock(d2, "detail"); $("detail").innerHTML = detailHtml(d2); $("dClose").addEventListener("click", closeDetail); tick(); }
       }).catch(function(){});
     }, DETAIL_MS);
     var findP = listCopy
@@ -1183,8 +1127,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       var r = res[0], f = res[1], fb = res[2];
       var d = (r && r.detail) || null;
       if (d) {
-        // Fresh detail: keep the stream ids/availability found so far.
-        carryStreamState(detailData, d);
+        // Fresh detail: keep the stream ids found so far.
+        if (detailData && detailData.tvappId) d.tvappId = detailData.tvappId;
+        if (detailData && detailData.fbId) d.fbId = detailData.fbId;
+        if (detailData && detailData.streamAvailable) d.streamAvailable = true;
         if (f && f.id) d.tvappId = f.id;
         if (fb && fb.id) d.fbId = fb.id;
         detailData = d;
