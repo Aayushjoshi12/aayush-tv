@@ -205,8 +205,36 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 }
 @media (hover:hover){ .rail-fab { display:none !important; } }
 </style>
+<link rel="preconnect" href="https://aayush-tv-minter.vercel.app" crossorigin>
+<link rel="preconnect" href="https://mret.balenshah.tech" crossorigin>
+
+<!-- AUDIT-FIX 2026-12-05 (BUG-14): canonical/OG/description. NOTE: after the domain fix (BUG-02), change balenshah.tech to aayushlife.live in these tags. -->
+<meta name="description" content="Watch 500+ live TV channels online — Nepali, Indian, sports and premium channels, free on Aayush TV.">
+<link rel="canonical" href="https://balenshah.tech/channels.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Aayush TV">
+<meta property="og:title" content="Aayush TV">
+<meta property="og:description" content="Watch 500+ live TV channels online — Nepali, Indian, sports and premium channels, free on Aayush TV.">
+<meta property="og:url" content="https://balenshah.tech/channels.html">
+<meta name="twitter:card" content="summary">
 </head>
 <body>
+<h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Aayush TV</h1>
+<script>
+/* AUDIT-FIX 2026-12-05 (BUG-04/07): global 15s fetch timeout - no request may hang this page forever. Respects caller-provided AbortSignals. */
+(function () {
+  var origFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    init = init || {};
+    if (init.signal) return origFetch(input, init);
+    var ctl = new AbortController();
+    var t = setTimeout(function () { ctl.abort(); }, 15000);
+    init.signal = ctl.signal;
+    return origFetch(input, init).finally(function () { clearTimeout(t); });
+  };
+})();
+</script>
+
 <button type="button" class="rail-fab" aria-label="Open menu" aria-expanded="false" title="Menu"><span class="rail-dots" aria-hidden="true">&#8942;</span></button>
 <aside class="side-rail" aria-label="Sections">
   <a class="rail-logo" href="index.html" title="Aayush TV"><span class="rail-brand">&#9654;</span><span class="rail-label rail-brand-text">Aayush TV</span></a>
@@ -248,6 +276,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <div id="cats"></div>
 
 <div id="player-wrap">
+  <button id="player-close" aria-label="Close player" style="float:right;padding:6px 14px;border-radius:8px;border:1px solid #232838;background:#12151d;color:#e8eaf0;cursor:pointer;font-size:13px">✕ Close</button>
   <div id="now-playing"></div>
   <video id="player" controls autoplay playsinline></video>
   <iframe id="frame-player" title="Premium player" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
@@ -617,13 +646,24 @@ function warmPremiumTop() {
   });
 }
 
+// AUDIT-FIX 2026-12-05: escape helper (same as scoreboard/streams) + fetch timeout.
+function esc(t) { return String(t == null ? "" : t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+async function fetchT(url, ms) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms || 12000);
+  try { return await fetch(url, { signal: ctl.signal }); }
+  finally { clearTimeout(t); }
+}
 function renderGrid() {
   const q = $("search").value.toLowerCase().trim();
   const list = allChannels.filter(ch =>
     (activeCat === CATS[0] || ch.category === activeCat) &&
     (!q || ch.name.toLowerCase().includes(q)));
   $("status").textContent = list.length ? `${list.length} channels` : "No channels match.";
-  $("grid").innerHTML = list.map(ch => {
+  const _sig = activeCat + "|" + q;
+  if (_sig !== window._chSig) { window._chSig = _sig; window._chShowAll = false; }
+  const _view = window._chShowAll ? list : list.slice(0, 80); // AUDIT-FIX BUG-12 render cap
+  $("grid").innerHTML = _view.map(ch => {
     const srcInfo = ch.altUrl ? ["2 sources", "src-multi"] : (ch.source === "indie" ? ["independent", "src-indie"] : (ch.source === "premium" ? ["Premium", "src-premium"] : (ch.source === "free" ? ["Free • direct", "src-free"] : null)));
     // Channels without a logo (or whose logo fails to load) get a
     // big initial-letter tile instead of an empty box, so every
@@ -631,11 +671,13 @@ function renderGrid() {
     const words = ch.name.replace(/[^A-Za-z0-9 ]/g, " ").split(" ").filter(Boolean);
     const initials = !words.length ? "?" : (words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[1][0]).toUpperCase();
     return `<div class="card" tabindex="0" data-id="${ch.id}" data-name="${ch.name.replace(/"/g, "&quot;")}">
-      <div class="logo-box"><div class="logo-fallback">${initials}</div>${ch.logo ? `<img src="${ch.logo}" alt="" loading="lazy" onerror="this.style.display='none'">` : ""}</div>
-      <div class="name">${ch.name}</div>
+      <div class="logo-box"><div class="logo-fallback">${initials}</div>${ch.logo ? `<img src="${esc(ch.logo)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ""}</div>
+      <div class="name">${esc(ch.name)}</div>
       ${srcInfo ? `<div class="src ${srcInfo[1]}">${srcInfo[0]}</div>` : ""}
     </div>`;
-  }).join("");
+  }).join("") + (list.length > _view.length ? `<button id="ch-show-all" style="grid-column:1/-1;margin:14px auto;padding:10px 22px;border-radius:10px;border:1px solid #232838;background:#12151d;color:#e8eaf0;cursor:pointer;font-size:14px">Show all ${list.length} channels</button>` : "");
+  const _sa = document.getElementById("ch-show-all");
+  if (_sa) _sa.addEventListener("click", () => { window._chShowAll = true; renderGrid(); });
   document.querySelectorAll(".card").forEach(card => {
     card.addEventListener("click", () => playChannel(card.dataset.id, card.dataset.name));
     // Warm the link cache while the user is still deciding: a hover
@@ -826,6 +868,16 @@ function updateSourceSwitch(name) {
   });
 }
 
+// AUDIT-FIX 2026-12-05 (BUG-12): player close button
+$("player-close").addEventListener("click", () => {
+  playToken++;
+  const wrap = $("player-wrap"), video = $("player"), fr = $("frame-player");
+  if (hls) { hls.destroy(); hls = null; }
+  try { video.pause(); } catch (e) {}
+  video.removeAttribute("src"); try { video.load(); } catch (e) {}
+  fr.removeAttribute("src");
+  wrap.classList.remove("open");
+});
 async function playChannel(id, name) {
   const myPlay = ++playToken;
   const wrap = $("player-wrap"), video = $("player");
@@ -925,7 +977,7 @@ async function playChannel(id, name) {
         url = altUrl;
         altUrl = null;
       } else if (!NEPAL_PROXY_URL) {
-        $("now-playing").innerHTML = `This stream is plain http, which browsers block on https pages. Play it at <a href="http://balenshah.tech" style="color:#ff5252">http://balenshah.tech</a> over plain http — switch off 'Automatic HTTPS' in your browser settings first, and never open the https version of that address. (abe dalle, yo site http ma khol, https ma chaldaina)`;
+        $("now-playing").innerHTML = "This channel's stream is only available over plain http, which your browser blocks on this secure page. Please try another channel."; // AUDIT-FIX 2026-12-05: removed instruction telling users to disable Automatic HTTPS / use the http site. Real fix: set NEPAL_PROXY_URL to an https proxy.
         return;
       }
       // With NEPAL_PROXY_URL set, fall through: the candidate loop
@@ -1155,7 +1207,9 @@ function cleanName(name) {
     .replace(/Indegenous/g, "Indigenous")
     .replace(/Sahara Shamay/g, "Sahara Samaya");
 }
-    allChannels = merged.map(ch => ({ ...ch, name: cleanName(ch.name), category: ch.category || classify(ch.name) }));
+    allChannels = merged.map(ch => ({ ...ch, name: cleanName(ch.name), category: ch.category || classify(ch.name) }))
+      .filter(ch => !/^test\d*$/i.test((ch.name || "").trim())); // AUDIT-FIX 2026-12-05 (BUG-12): drop test entries
+    { const _seen = new Set(); allChannels = allChannels.filter(ch => { const k = (ch.name || "").toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(hd|sd|fhd|uhd)$/, ""); if (_seen.has(k)) return false; _seen.add(k); return true; }); } // AUDIT-FIX BUG-12 dedupe
     renderGrid();
   };
   // GitHub Pages has no server, so both lists come without one:
@@ -1166,7 +1220,7 @@ function cleanName(name) {
   // headers) and parsed here with the same rules the old server
   // function used.
   const fetchTechList = async () => {
-    const r = await fetch("channels-cache.json");
+    const r = await fetchT("channels-cache.json", 12000);
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
     return d.channels;
@@ -1199,7 +1253,7 @@ function cleanName(name) {
     return channels;
   };
   const fetchIndieList = async () => {
-    const r = await fetch("https://iptv-org.github.io/iptv/countries/np.m3u");
+    const r = await fetchT("https://iptv-org.github.io/iptv/countries/np.m3u", 12000);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const channels = parsePlaylist(await r.text());
     if (!channels.length) throw new Error("Playlist parsed to zero channels");

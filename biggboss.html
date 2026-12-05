@@ -218,8 +218,40 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 }
 @media (hover:hover){ .rail-fab { display:none !important; } }
 </style>
+<link rel="preconnect" href="https://aayush-tv-minter.vercel.app" crossorigin>
+<link rel="preconnect" href="https://mret.balenshah.tech" crossorigin>
+
+<!-- AUDIT-FIX 2026-12-05 (BUG-14): canonical/OG/description. NOTE: after the domain fix (BUG-02), change balenshah.tech to aayushlife.live in these tags. -->
+<meta name="description" content="Bigg Boss live 24x7 feeds in Hindi, Telugu, Tamil, Malayalam, Kannada and more — Aayush TV.">
+<link rel="canonical" href="https://balenshah.tech/biggboss.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Aayush TV">
+<meta property="og:title" content="Bigg Boss — Aayush TV">
+<meta property="og:description" content="Bigg Boss live 24x7 feeds in Hindi, Telugu, Tamil, Malayalam, Kannada and more — Aayush TV.">
+<meta property="og:url" content="https://balenshah.tech/biggboss.html">
+<meta name="twitter:card" content="summary">
+<style>
+/* AUDIT-FIX 2026-12-05 (BUG-17): long language names (MALAYALAM) must wrap inside the tile, not clip */
+.bb-card .big { font-size: clamp(14px, 4vw, 22px); white-space: normal; word-break: break-word; line-height: 1.15; }
+</style>
 </head>
 <body>
+<h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Bigg Boss — Aayush TV</h1>
+<script>
+/* AUDIT-FIX 2026-12-05 (BUG-04/07): global 15s fetch timeout - no request may hang this page forever. Respects caller-provided AbortSignals. */
+(function () {
+  var origFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    init = init || {};
+    if (init.signal) return origFetch(input, init);
+    var ctl = new AbortController();
+    var t = setTimeout(function () { ctl.abort(); }, 15000);
+    init.signal = ctl.signal;
+    return origFetch(input, init).finally(function () { clearTimeout(t); });
+  };
+})();
+</script>
+
 <button type="button" class="rail-fab" aria-label="Open menu" aria-expanded="false" title="Menu"><span class="rail-dots" aria-hidden="true">&#8942;</span></button>
 <aside class="side-rail" aria-label="Sections">
   <a class="rail-logo" href="index.html" title="Aayush TV"><span class="rail-brand">&#9654;</span><span class="rail-label rail-brand-text">Aayush TV</span></a>
@@ -372,7 +404,7 @@ var hls = null;         // active hls.js instance (Kick native)
 var currentKey = null;  // which feed is open
 
 function $(id) { return document.getElementById(id); }
-function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); } // AUDIT-FIX 2026-12-05 (BUG-07): full escaping
 
 /* ---- tiles ---- */
 function renderTiles() {
@@ -644,7 +676,8 @@ function playKickNative(f) {
     .catch(function () {
       destroyHls();
       $("bb-screen").innerHTML = '<div class="offline-box"><div class="big">Could not check if ' + esc(label) + ' is live</div>' +
-        '<p>Try again.</p></div>';
+        '<p><button id="bb-retry" style="margin-top:10px;padding:8px 18px;border-radius:8px;border:0;background:#e50914;color:#fff;font-size:14px;cursor:pointer">Try again</button></p></div>';
+      var rb = $("bb-retry"); if (rb) rb.addEventListener("click", function () { playKickNative(f); }); // AUDIT-FIX 2026-12-05 (BUG-07): real retry button
       $("bb-note").innerHTML = "";
     });
 }

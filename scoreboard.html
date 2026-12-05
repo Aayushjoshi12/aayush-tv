@@ -256,8 +256,20 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 }
 @media (hover:hover){ .rail-fab { display:none !important; } }
 </style>
+<link rel="preconnect" href="https://aayush-tv-minter.vercel.app" crossorigin>
+<link rel="preconnect" href="https://mret.balenshah.tech" crossorigin>
+
+<!-- AUDIT-FIX 2026-12-05 (BUG-14): canonical/OG/description. NOTE: after the domain fix (BUG-02), change balenshah.tech to aayushlife.live in these tags. -->
+<link rel="canonical" href="https://balenshah.tech/scoreboard.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Aayush TV">
+<meta property="og:title" content="Live Sports — Aayush TV">
+<meta property="og:description" content="Live scores — Nepal Premier League and top matches from around the world, updated every few seconds.">
+<meta property="og:url" content="https://balenshah.tech/scoreboard.html">
+<meta name="twitter:card" content="summary">
 </head>
 <body>
+<h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Live Sports — Aayush TV</h1>
 <button type="button" class="rail-fab" aria-label="Open menu" aria-expanded="false" title="Menu"><span class="rail-dots" aria-hidden="true">&#8942;</span></button>
 <aside class="side-rail" aria-label="Sections">
   <a class="rail-logo" href="index.html" title="Aayush TV"><span class="rail-brand">&#9654;</span><span class="rail-label rail-brand-text">Aayush TV</span></a>
@@ -855,13 +867,15 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       new Promise(function(_, rej){ setTimeout(function(){ rej(new Error("fetch timeout")); }, ms || 20000); })
     ]);
   }
+  var _rlBusy = false; // AUDIT-FIX 2026-12-05 (BUG-11): in-flight guard + hidden-tab pause
   function refreshLists(){
-    fetchLeg(API, "npl");
-    fetchLeg(API + "?mode=featured", "top");
+    if (document.hidden || _rlBusy) return;
+    _rlBusy = true;
+    Promise.all([fetchLeg(API, "npl"), fetchLeg(API + "?mode=featured", "top")]).then(function(){ _rlBusy = false; });
   }
   function fetchLeg(url, which){
     var t0 = Date.now();
-    fetchJson(url, 8000).catch(function(){ return { games: [] }; }).then(function(res){
+    return fetchJson(url, 8000).catch(function(){ return { games: [] }; }).then(function(res){
       var games = (res && res.games) || [];
       fetchedAt = Date.now();
       // A slow empty answer is a degraded mirror, not "no matches":

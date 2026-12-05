@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>📺 Live Streams — Aayush TV</title>
-<meta name="description" content="Live scores — Nepal Premier League and top matches from around the world, updated every few seconds.">
+<meta name="description" content="Live sports streams happening right now — Aayush TV.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -253,8 +253,20 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 }
 @media (hover:hover){ .rail-fab { display:none !important; } }
 </style>
+<link rel="preconnect" href="https://aayush-tv-minter.vercel.app" crossorigin>
+<link rel="preconnect" href="https://mret.balenshah.tech" crossorigin>
+
+<!-- AUDIT-FIX 2026-12-05 (BUG-14): canonical/OG/description. NOTE: after the domain fix (BUG-02), change balenshah.tech to aayushlife.live in these tags. -->
+<link rel="canonical" href="https://balenshah.tech/streams.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Aayush TV">
+<meta property="og:title" content="📺 Live Streams — Aayush TV">
+<meta property="og:description" content="Live sports streams happening right now — Aayush TV.">
+<meta property="og:url" content="https://balenshah.tech/streams.html">
+<meta name="twitter:card" content="summary">
 </head>
 <body>
+<h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">📺 Live Streams — Aayush TV</h1>
 <button type="button" class="rail-fab" aria-label="Open menu" aria-expanded="false" title="Menu"><span class="rail-dots" aria-hidden="true">&#8942;</span></button>
 <aside class="side-rail" aria-label="Sections">
   <a class="rail-logo" href="index.html" title="Aayush TV"><span class="rail-brand">&#9654;</span><span class="rail-label rail-brand-text">Aayush TV</span></a>
@@ -1326,7 +1338,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // featured feed is the fast leg (the NPL leg is the slow one
   // when the mirror is degraded) and it carries the top games
   // the live leg matches against.
+  var _rfBusy = false; // AUDIT-FIX 2026-12-05 (BUG-11): in-flight guard + hidden-tab pause
   function refreshFeed(){
+    if (document.hidden || _rfBusy) return Promise.resolve();
+    _rfBusy = true;
     return fetchJson(API + "?mode=featured", 8000).catch(function(){ return { games: [] }; }).then(function(res){
       var t = (res && res.games) || [];
       fetchedAt = Date.now();
@@ -1336,7 +1351,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       renderStreams();
       var d = new Date(fetchedAt);
       $("updated").textContent = "Updated " + d.toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " NPT · refreshes every few seconds";
-    });
+    }).then(function(){ _rfBusy = false; });
   }
 
   function tick(){

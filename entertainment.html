@@ -283,8 +283,36 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 }
 @media (hover:hover){ .rail-fab { display:none !important; } }
 </style>
+<link rel="preconnect" href="https://aayush-tv-minter.vercel.app" crossorigin>
+<link rel="preconnect" href="https://mret.balenshah.tech" crossorigin>
+
+<!-- AUDIT-FIX 2026-12-05 (BUG-14): canonical/OG/description. NOTE: after the domain fix (BUG-02), change balenshah.tech to aayushlife.live in these tags. -->
+<meta name="description" content="Daily Hindi TV serials and reality shows — latest episodes updated every day on Aayush TV.">
+<link rel="canonical" href="https://balenshah.tech/entertainment.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Aayush TV">
+<meta property="og:title" content="TV Serials — Aayush TV">
+<meta property="og:description" content="Daily Hindi TV serials and reality shows — latest episodes updated every day on Aayush TV.">
+<meta property="og:url" content="https://balenshah.tech/entertainment.html">
+<meta name="twitter:card" content="summary">
 </head>
 <body>
+<h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">TV Serials — Aayush TV</h1>
+<script>
+/* AUDIT-FIX 2026-12-05 (BUG-04/07): global 15s fetch timeout - no request may hang this page forever. Respects caller-provided AbortSignals. */
+(function () {
+  var origFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    init = init || {};
+    if (init.signal) return origFetch(input, init);
+    var ctl = new AbortController();
+    var t = setTimeout(function () { ctl.abort(); }, 15000);
+    init.signal = ctl.signal;
+    return origFetch(input, init).finally(function () { clearTimeout(t); });
+  };
+})();
+</script>
+
 <button type="button" class="rail-fab" aria-label="Open menu" aria-expanded="false" title="Menu"><span class="rail-dots" aria-hidden="true">&#8942;</span></button>
 <aside class="side-rail" aria-label="Sections">
   <a class="rail-logo" href="index.html" title="Aayush TV"><span class="rail-brand">&#9654;</span><span class="rail-label rail-brand-text">Aayush TV</span></a>
@@ -625,7 +653,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       }
       document.getElementById("empty").hidden = grid.querySelectorAll(".card").length > 0;
     });
-    var stamp = SNAPSHOT.generated_at ? new Date(SNAPSHOT.generated_at) : null;
+    var stamp = null;
+    // AUDIT-FIX 2026-12-05 (BUG-13): label from newest episode actually shown, not snapshot build time
+    try { var _eps = (typeof EPISODES !== "undefined" && EPISODES && EPISODES.length) ? EPISODES : (SNAPSHOT.episodes || []); _eps.forEach(function (ep) { var d = ep && ep.date ? new Date(ep.date) : null; if (d && !isNaN(d) && (!stamp || d > stamp)) stamp = d; }); } catch (err) {}
+    if (!stamp && SNAPSHOT.generated_at) stamp = new Date(SNAPSHOT.generated_at);
     document.getElementById("updated").textContent = stamp
       ? "Listings updated " + stamp.toLocaleString() + " · source: Desi Tashan RSS feed (50 latest episodes)."
       : "Source: Desi Tashan RSS feed.";
