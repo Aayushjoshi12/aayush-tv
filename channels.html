@@ -319,7 +319,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 // the "play on http" notice. Leave empty until that proxy is live:
 // with it empty, techjail channels cannot play (no link minter),
 // but indie channels still play direct.
-const NEPAL_PROXY_URL = "";
+const NEPAL_PROXY_URL = "https://aayush-stream-proxy.aayushjoshi592.workers.dev"; // AUDIT-FIX 2026-12-05 (BUG-01): Cloudflare Worker HTTPS proxy for plain-http streams (page calls it as <base>/raw?url=...)
 
 // MINTER_URL: a standalone link minter (Azure Function or Vercel)
 // serving GET /api/stream?id=<id> -> {"url": "..."}. When set it is
