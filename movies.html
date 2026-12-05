@@ -4,8 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Movies — Aayush TV</title>
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mp4box@0.5.3/dist/mp4box.all.min.js"></script>
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=1"><link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyklEQVR4nM2XSw6DMAxE7agLKrHjMNyjB+09OBFLunIEaaR8PHYyyxAxj8GxHF7WjTK6cosAcbrwcjJO3x9BgqN5DiQCeJo/IEJpl7UCjfl60TVFAkWdn30sgEBYgDT/AjREVw0g01AVIQIEcgo0ELBj2JsGvA+0gpg1oloI005Yk0Y6D0D1/h7FPSYANcYmAC3GUIAeY5G6CDXmRIoEtMbdACjjZgC0sYiXdRs5E84xFf9dlxzFUyRANCYFvgN4Q0Sv9BjKA7fr+Q+z6y+ezHZymQAAAABJRU5ErkJggg==">
+<meta name="theme-color" content="#090c12">
+<script defer src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/mp4box@0.5.3/dist/mp4box.all.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -21,23 +23,7 @@
   nav.main-nav a:hover { background: #1c2338; color: #fff; transform: translateY(-1px); }
   nav.main-nav a.active { background: linear-gradient(135deg, #ff3b3b, #ff5c5c); color: #fff; box-shadow: 0 4px 16px rgba(255,59,59,.45); }
 
-  /* ---- mobile side-panel nav (drawer reuses nav.main-nav) ---- */
-  .menu-btn { display: none; margin-left: auto; background: #1c2338; color: #fff; border: 1px solid #2a3040; border-radius: 10px; width: 42px; height: 42px; font-size: 20px; line-height: 1; cursor: pointer; flex-shrink: 0; }
-  .menu-btn:hover { background: #232c44; }
-  .nav-close { display: none; }
-  .nav-overlay { display: none; }
-  @media (max-width: 760px) {
-    .head-inner { flex-wrap: nowrap; }
-    .menu-btn { display: inline-flex; align-items: center; justify-content: center; }
-    nav.main-nav { position: fixed; top: 0; left: 0; height: 100vh; height: 100dvh; width: 280px; max-width: 85vw; flex-direction: column; flex-wrap: nowrap; gap: 6px; margin-left: 0; padding: 16px 14px 24px; background: #0d111c; border-right: 1px solid #232838; box-shadow: 0 0 40px rgba(0,0,0,.6); transform: translateX(-105%); transition: transform .25s ease; z-index: 60; overflow-y: auto; }
-    nav.main-nav.open { transform: translateX(0); }
-    nav.main-nav a { padding: 12px 14px; font-size: 16px; border-radius: 10px; }
-    .nav-close { display: block; align-self: flex-end; background: none; border: none; color: #cfd3dd; font-size: 22px; line-height: 1; cursor: pointer; padding: 6px 10px; margin-bottom: 6px; }
-    .nav-close:hover { color: #fff; }
-    .nav-overlay { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 5; /* below sticky header (z 10): drawer lives inside header, stays on top */ }
-    .nav-overlay.show { opacity: 1; pointer-events: auto; }
-    body.nav-open { overflow: hidden; }
-  }
+  /* Mobile menu is the rail-fab drawer (see rail-menu styles below); the old header drawer was dead (head-inner is hidden) and is removed. */
   .search-row { max-width: 1440px; margin: 0 auto; padding: 0 20px 12px; }
   h1 { font-size: 30px; font-weight: 900; letter-spacing: -.6px; margin-bottom: 10px; background: linear-gradient(90deg, #fff, #ffb3b3 55%, #ff3b3b); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
   h1 span { -webkit-text-fill-color: #ff3b3b; }
@@ -64,8 +50,7 @@
   #watch-btn:hover:not(:disabled) { filter: brightness(1.08); }
   #watch-wrap { display: none; margin-top: 14px; }
   #watch-wrap.show { display: block; }
-  #watch-wrap iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; background: #000; }
-  #watch-wrap video { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; background: #000; }
+  #watch-wrap iframe, #watch-wrap video { display: block; margin-inline: auto; width: min(100%, calc((100dvh - 120px) * 16 / 9)); max-height: calc(100dvh - 120px); aspect-ratio: 16 / 9; border: 0; border-radius: 12px; background: #000; }
   #watch-wrap .watch-note { font-size: 12px; color: #9aa1b2; margin-top: 8px; }
   /* Parallel race status list (21 Nov 2026): the "Fetching Media /
      Trying streaming servers..." panel all 8 servers race
@@ -130,7 +115,7 @@
   .tabs .tab.active { border-color: #ff3b3b; background: #ff3b3b; color: #fff; }
   .hero .hero-text { flex: 1 1 0; min-width: 260px; }
   .hero-photo { flex: 0 0 auto; width: 120px; height: 120px; border-radius: 50%; border: 3px solid #ff3b3b; box-shadow: 0 8px 24px rgba(255,59,59,.35); }
-  .aayush-photo { background-image: url("aayush-photo.webp"); background-size: cover; background-position: center; }
+  .aayush-photo { background-image: url("aayush-photo.webp?v=1"); background-size: cover; background-position: center; }
   @media (max-width: 560px) { .hero-photo { width: 84px; height: 84px; } }
   .hero h2 { font-size: 30px; font-weight: 800; line-height: 1.2; letter-spacing: -.3px; }
   .hero h2 em { font-style: normal; color: #ff3b3b; }
@@ -160,6 +145,7 @@
   #trending-row-wrap .row-sub { color: #9aa3b8; font-size: 13px; margin: -6px 0 4px; }
   #new-row-wrap .card:hover .poster, #browse-grid-wrap .card:hover .poster { transform: translateY(-4px) scale(1.05); border-color: rgba(255,59,59,.85); box-shadow: 0 18px 38px rgba(0,0,0,.6), 0 0 0 1px rgba(255,59,59,.45), 0 0 24px rgba(255,59,59,.25); }
   .card { flex: 0 0 auto; width: 150px; cursor: pointer; }
+  .card:focus-visible { outline: 2px solid #7c5cff; outline-offset: 3px; border-radius: 16px; }
   .card .poster { position: relative; width: 150px; aspect-ratio: 2 / 3; border-radius: 16px; overflow: hidden; background: radial-gradient(120px 90px at 50% 40%, #232a42, #161b2c); border: 1px solid #262d42; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
   .card:hover .poster { transform: translateY(-4px); border-color: rgba(255,59,59,.7); box-shadow: 0 16px 34px rgba(0,0,0,.55), 0 0 0 1px rgba(255,59,59,.3); }
   .card .poster img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s ease; }
@@ -420,12 +406,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <meta property="og:title" content="Movies — Aayush TV">
 <meta property="og:description" content="Watch and download movies and web series — trending, top rated and new releases on Aayush TV.">
 <meta property="og:url" content="https://balenshah.tech/movies.html">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://balenshah.tech/aayush-photo.webp">
+<meta property="og:image:alt" content="Aayush TV">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Movies — Aayush TV">
+<meta name="twitter:description" content="Watch and download movies and web series — trending, top rated and new releases on Aayush TV.">
+<meta name="twitter:image" content="https://balenshah.tech/aayush-photo.webp">
 <style>
 /* AUDIT-FIX 2026-12-05 (BUG-17): hero text must clear the prev/next arrows; first trending poster must not clip */
 #hero .hero-content { padding-left: 58px; padding-right: 58px; }
 #trending-row-wrap .grid-row { padding-left: 10px; padding-right: 10px; scroll-padding-left: 10px; }
 </style>
+<link rel="stylesheet" href="upgrade.css?v=1">
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Movies — Aayush TV</h1>
@@ -454,15 +446,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   <a class="rail-item" href="biggboss.html"  title="Bigg Boss"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/></svg><span class="rail-label">Bigg Boss</span></a>
   <a class="rail-item" href="india.html"  title="India's Got Latent"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span class="rail-label">India's Got Latent</span></a>
   <div class="rail-spacer"></div>
+  <a class="rail-item" href="streams.html"  title="Live Streams"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 12h16M4 19h10"/><path d="m17 16 5 3-5 3z"/></svg><span class="rail-label">Live Streams</span></a>
   <a class="rail-item" href="scoreboard.html"  title="Live Sports"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7l3 2.2-1.1 3.6h-3.8L9 9.2zM12 3v4M20.5 9.5 17 9.2M17.5 19.5l-2.4-2.9M6.5 19.5 8.9 16.6M3.5 9.5 7 9.2"/></svg><span class="rail-label">Live Sports</span></a>
 </aside>
 
 <header>
   <div class="head-inner">
     <a class="brand" href="index.html"><span>▶</span> Aayush TV</a>
-    <button class="menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobileNav">☰</button>
     <nav class="main-nav" id="mobileNav">
-      <button class="nav-close" type="button" aria-label="Close menu">✕</button>
 
       <a href="index.html">Home</a>
       <a href="channels.html">Channels</a>
@@ -470,6 +461,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       <a href="entertainment.html">TV Serials</a>
       <a href="biggboss.html">Bigg Boss</a>
       <a href="india.html">India's Got Latent</a>
+      <a href="streams.html">Live Streams</a>
       <a href="scoreboard.html">Live Sports</a>
     </nav>
   </div>
@@ -477,15 +469,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     <input id="search" type="text" placeholder="Search 31,000+ movies &amp; series... or paste an IMDb code like tt1160419" autocomplete="off">
   </div>
 </header>
-  <div class="nav-overlay" id="navOverlay"></div>
 
 
 <div id="detail-wrap">
   <div id="detail-panel"></div>
   <button id="dl-btn" type="button">⬇ Download</button>
   <button id="watch-btn" type="button">▶ Watch</button>
-  <div id="dl-note"></div>
-  <div id="watch-wrap"></div>
+  <div id="dl-note" aria-live="polite"></div>
+  <div id="watch-wrap" aria-live="polite"></div>
 </div>
 
 <main id="main">
@@ -522,10 +513,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     </div>
     <div id="trending-row-wrap"></div>
     <div id="featured-row-wrap"></div>
-    <div id="new-row-wrap"><div class="row-title" id="new-loading">New on Aayush TV — loading…</div></div>
+    <div id="new-row-wrap"><div class="row-title" id="new-loading" role="status" aria-live="polite">New on Aayush TV — loading…</div></div>
     <div id="topshows-row-wrap"></div>
     <div id="browse-wrap">
-      <div class="row-title" id="browse-loading">Trending Now — loading…</div>
+      <div class="row-title" id="browse-loading" role="status" aria-live="polite">Trending Now — loading…</div>
       <div class="tabs" id="browse-tabs" role="tablist">
         <button type="button" class="tab active" data-tab="movies">Movies</button>
         <button type="button" class="tab" data-tab="series">TV Shows</button>
@@ -536,11 +527,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     </div>
   </div>
 </main>
-<div id="status"></div>
+<div id="status" role="status" aria-live="polite"></div>
 <footer>
   <div class="foot-inner">
     <div><b>▶ Aayush TV</b> — free live TV, sports &amp; movies.</div>
-    <nav><a href="channels.html">Channels</a><a href="movies.html">Movies</a><a href="entertainment.html">TV Serials</a><a href="biggboss.html">Bigg Boss</a><a href="india.html">India's Got Latent</a><a href="scoreboard.html">Live Sports</a></nav>
+    <nav><a href="channels.html">Channels</a><a href="movies.html">Movies</a><a href="entertainment.html">TV Serials</a><a href="biggboss.html">Bigg Boss</a><a href="india.html">India's Got Latent</a><a href="streams.html">Live Streams</a><a href="scoreboard.html">Live Sports</a></nav>
     <div class="made-by"><div class="mini-photo aayush-photo" role="img" aria-label="Aayush Joshi"></div><span>Made by <b>Aayush Joshi</b></span></div>
     <div>© 2026 Aayush TV</div>
   </div>
@@ -709,6 +700,9 @@ function armPosterWatchdog(img, isSettled, onFail) {
 
 function makeCard(item, onTap) {
   const card = el("div", "card");
+  card.tabIndex = 0;
+  card.setAttribute("role", "button");
+  card.setAttribute("aria-label", (item.title || "Title") + (item.year ? " (" + item.year + ")" : ""));
   const poster = el("div", "poster");
   // Modlist results carry a poster URL from the site's sitemap —
   // but that host can be blocked or the file gone (MoviesMod's
@@ -778,6 +772,9 @@ function makeCard(item, onTap) {
     card.appendChild(pill);
   }
   card.addEventListener("click", () => onTap(item, card));
+  card.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") { e.preventDefault(); onTap(item, card); }
+  });
   return card;
 }
 
@@ -1070,12 +1067,15 @@ function prefetchDownload() {
     downloadPrefetch = { key, promise: Promise.resolve(cached) };
     return;
   }
-  downloadPrefetch = {
-    key,
-    promise: resolveDownload(currentTitle, currentYear, currentSite, currentSlug, currentIsSeries)
-      .then((res) => { if (res) dlCacheSet(key, res); return res; })
-      .catch(() => null),
-  };
+  const pf = { key, promise: null };
+  pf.promise = resolveDownload(currentTitle, currentYear, currentSite, currentSlug, currentIsSeries)
+    .then((res) => {
+      if (res) dlCacheSet(key, res);
+      else if (downloadPrefetch === pf) downloadPrefetch = null; // null is not cached: next tap retries
+      return res;
+    })
+    .catch(() => null);
+  downloadPrefetch = pf;
 }
 
 function openMoviesMod(item) {
@@ -1425,43 +1425,67 @@ let watchNativePrefetch = null; // {key, skyflix/nova/cinesrc/filix: Promise<tex
 // instead of waiting ~1-2s for the Cinemeta round-trips. The
 // NetMirror id lookup starts at the same time, for the same
 // reason — NetMirror is the first source now.
+let watchPrefetchGen = 0; // bumped per title: a stale title's async prefetch must never overwrite the new title's
+const NATIVE_PREFETCH_TTL_MS = 90000; // signed native manifests go stale: reuse only under 90s (same rule Server 7 already had)
+function nativePrefetchFresh(tmdb) {
+  return !!(watchNativePrefetch && watchNativePrefetch.key === watchProbeKey(tmdb) &&
+    Date.now() - ((watchNativePrefetch.at || watchNativePrefetch.filixAt) || 0) < NATIVE_PREFETCH_TTL_MS);
+}
+// hls.js is deferred now: Watch waits (bounded) for it instead of
+// racing without it. Native-HLS browsers never wait; a blocked CDN
+// times out and the embed fallback behaves as before.
+async function waitForHls(ms) {
+  if (window.Hls) return true;
+  try {
+    const v = document.createElement("video");
+    if (v.canPlayType && v.canPlayType("application/vnd.apple.mpegurl")) return true;
+  } catch { /* keep waiting below */ }
+  const deadline = Date.now() + (ms || 6000);
+  while (!window.Hls && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return !!window.Hls;
+}
 function prefetchWatch() {
-  const key = watchCacheKey(currentTitle, currentYear);
+  // Snapshot everything the async steps need: reading the live
+  // globals after an await let a slow title A overwrite title B's
+  // probes/prefetch (and fetch A's manifest with B's season).
+  const gen = ++watchPrefetchGen;
+  const title = currentTitle, year = currentYear, isSeries = currentIsSeries;
+  const season = currentWatchSeason, episode = currentWatchEpisode;
+  const key = watchCacheKey(title, year);
   const cached = watchCacheGet(key);
-  if (cached) {
-    watchPrefetch = { key, promise: Promise.resolve(cached) };
-  } else {
-    watchPrefetch = {
-      key,
-      promise: resolveTmdbId(currentTitle, currentYear).catch(() => null),
-    };
-  }
-  const nmKey = nmCacheKey(baseTitle(currentTitle), currentYear, currentIsSeries);
+  const pf = { key, promise: cached ? Promise.resolve(cached)
+    : resolveTmdbId(title, year, isSeries).catch(() => null) };
+  watchPrefetch = pf;
+  const nmKey = nmCacheKey(baseTitle(title), year, isSeries);
   const nmCached = nmCacheGet(nmKey);
-  if (nmCached) {
-    watchNmPrefetch = { key: nmKey, promise: Promise.resolve(nmCached) };
-  } else {
-    watchNmPrefetch = {
-      key: nmKey,
-      promise: resolveNetMirrorId(currentTitle, currentYear, currentIsSeries).catch(() => null),
-    };
-  }
+  const nmPf = { key: nmKey, promise: nmCached ? Promise.resolve(nmCached)
+    : resolveNetMirrorId(title, year, isSeries).catch(() => null) };
+  watchNmPrefetch = nmPf;
+  nmPf.promise.then((id) => {
+    if (!id && watchNmPrefetch === nmPf) watchNmPrefetch = null; // null is not cached: next lookup retries
+  }).catch(() => {});
   // Race prefetch (24 Nov 2026): once the TMDB id is known, start
   // the probes AND fetch the native manifests (Nexus + Astra +
   // CineSrc, 25 Nov 2026) while the user reads the detail panel.
   // Watch then opens on a winner that is already resolved instead
   // of starting from zero. Keyed by season/episode, so a picker
   // change after the detail opens simply ignores the stale prefetch.
-  watchPrefetch.promise.then((tmdb) => {
-    if (!tmdb) return;
+  pf.promise.then((tmdb) => {
+    if (!tmdb) {
+      if (watchPrefetch === pf) watchPrefetch = null; // null is not cached: next Watch retries fresh
+      return;
+    }
+    if (gen !== watchPrefetchGen || title !== currentTitle) return; // a newer title owns the prefetches now
     startWatchProbes(tmdb);
-    const key = watchProbeKey(tmdb);
-    const type = currentIsSeries ? "tv" : "movie";
+    const type = isSeries ? "tv" : "movie";
     watchNativePrefetch = {
-      key,
+      key: watchProbeKey(tmdb),
+      at: Date.now(), // every native prefetch expires after 90s (see nativePrefetchFresh)
       skyflix: (async () => {
         try {
-          const r = await fetch(NEXUS_RESOLVER + "/nexus?tmdb=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode);
+          const r = await fetch(NEXUS_RESOLVER + "/nexus?tmdb=" + tmdb + "&type=" + type + "&se=" + season + "&ep=" + episode);
           return await r.text();
         } catch { return ""; }
       })(),
@@ -1476,15 +1500,14 @@ function prefetchWatch() {
       filixAt: Date.now(),
       filix: (async () => {
         try {
-          const r = await fetch(FILIX_RESOLVER + "/filix?tmdb=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode);
+          const r = await fetch(FILIX_RESOLVER + "/filix?tmdb=" + tmdb + "&type=" + type + "&se=" + season + "&ep=" + episode);
           return await r.text();
         } catch { return ""; }
       })(),
     };
   }).catch(() => {});
 }
-
-async function resolveTmdbId(title, year) {
+async function resolveTmdbId(title, year, isSeries) {
   // Dhindora (21 Nov 2026): Cinemeta's moviedb_id for it is stale —
   // it says 135670, which does not exist on TMDB (their /tv/135670
   // 404s), so every embed built from it 404d on every server. The
@@ -1495,8 +1518,8 @@ async function resolveTmdbId(title, year) {
   const key = watchCacheKey(title, year);
   const hit = watchCacheGet(key);
   if (hit) return hit;
-  const meta = await cinemetaMetaCached(title, year, currentIsSeries);
-  if (meta) { currentWatchMeta = meta; currentWatchMetaTitle = title; }
+  const meta = await cinemetaMetaCached(title, year, isSeries === undefined ? currentIsSeries : isSeries);
+  if (meta && title === currentTitle) { currentWatchMeta = meta; currentWatchMetaTitle = title; }
   const tmdb = meta && meta.moviedb_id;
   // AUDIT-FIX 2026-12-05 (BUG-03): never trust a resolved meta whose name/year
   // disagrees with the card the user clicked - a wrong id here is exactly how
@@ -1700,6 +1723,7 @@ async function watchTitle() {
     const key = watchCacheKey(title, currentYear);
     if (watchPrefetch && watchPrefetch.key === key) {
       tmdb = await watchPrefetch.promise;
+      if (!tmdb) tmdb = await resolveTmdbId(title, currentYear); // a null prefetch is cleared, never re-awaited forever
     } else {
       tmdb = await resolveTmdbId(title, currentYear);
     }
@@ -1732,6 +1756,8 @@ async function watchTitle() {
     const m = await cinemetaMeta(title, currentYear, true).catch(() => null);
     if (m) { currentWatchMeta = m; currentWatchMetaTitle = title; }
   }
+  await waitForHls(6000); // deferred hls.js: never race without it (bounded; embeds still work if it never lands)
+  if (title !== currentTitle) { btn.disabled = false; btn.textContent = "▶ Watch"; return; } // user moved to another title while waiting
   currentWatchSource = "direct";
   watchTriedSources = new Set(); // a new Watch open retries every source
   renderWatchPlayer();
@@ -2188,13 +2214,20 @@ async function raceResolve(id, tmdb, gen) {
   }
   if (id === "skyflix") {
     let text = "";
-    if (watchNativePrefetch && watchNativePrefetch.key === watchProbeKey(tmdb)) {
-      text = await watchNativePrefetch.skyflix; // prefetched with the detail panel
-    } else {
+    const fetchSkyflix = async () => {
       try {
         const r = await fetch(NEXUS_RESOLVER + "/nexus?tmdb=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode);
-        text = await r.text();
-      } catch { text = ""; }
+        return await r.text();
+      } catch { return ""; }
+    };
+    if (nativePrefetchFresh(tmdb)) {
+      text = (await watchNativePrefetch.skyflix) || ""; // prefetched with the detail panel, under 90s old
+    }
+    // Retry: a stale/failed/empty prefetch must not poison the race — fetch fresh.
+    if (!text.startsWith("#EXTM3U")) {
+      let mp4 = false;
+      try { const d = JSON.parse(text); mp4 = !!(d && d.kind === "mp4" && d.url); } catch { /* not JSON */ }
+      if (!mp4) text = await fetchSkyflix();
     }
     if (stale()) return null;
     if (text.startsWith("#EXTM3U")) return { kind: "hls", text };
@@ -2206,13 +2239,20 @@ async function raceResolve(id, tmdb, gen) {
   }
   if (id === "filix") {
     let text = "";
-    if (watchNativePrefetch && watchNativePrefetch.key === watchProbeKey(tmdb) && watchNativePrefetch.filix && Date.now() - (watchNativePrefetch.filixAt || 0) < 90000) {
-      text = await watchNativePrefetch.filix; // prefetched with the detail panel
-    } else {
+    const fetchFilix = async () => {
       try {
         const r = await fetch(FILIX_RESOLVER + "/filix?tmdb=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode);
-        text = await r.text();
-      } catch { text = ""; }
+        return await r.text();
+      } catch { return ""; }
+    };
+    if (nativePrefetchFresh(tmdb) && watchNativePrefetch.filix) {
+      text = (await watchNativePrefetch.filix) || ""; // prefetched with the detail panel, under 90s old
+    }
+    // Retry: a stale/failed/empty prefetch must not poison the race — fetch fresh.
+    if (!text.startsWith("#EXTM3U")) {
+      let mp4 = false;
+      try { const d = JSON.parse(text); mp4 = !!(d && d.kind === "mp4" && d.url); } catch { /* not JSON */ }
+      if (!mp4) text = await fetchFilix();
     }
     if (stale()) return null;
     if (text.startsWith("#EXTM3U")) return { kind: "hls", text };
@@ -2224,20 +2264,20 @@ async function raceResolve(id, tmdb, gen) {
   }
   if (id === "nova") {
     let text = "";
-    if (watchNativePrefetch && watchNativePrefetch.key === watchProbeKey(tmdb)) {
-      text = await watchNativePrefetch.nova; // prefetched with the detail panel
-    } else {
-      text = await fetchAstraManifest(tmdb);
+    if (nativePrefetchFresh(tmdb)) {
+      text = (await watchNativePrefetch.nova) || ""; // prefetched with the detail panel, under 90s old
     }
+    // Retry: a stale/failed/empty prefetch must not poison the race — fetch fresh.
+    if (!text.startsWith("#EXTM3U")) text = await fetchAstraManifest(tmdb);
     if (stale()) return null;
     return text.startsWith("#EXTM3U") ? { kind: "hls", text } : null;
   }
   if (id === "cinesrc") {
     let text = "";
-    if (watchNativePrefetch && watchNativePrefetch.key === watchProbeKey(tmdb)) {
-      text = (await watchNativePrefetch.cinesrc) || ""; // prefetched with the detail panel
+    if (nativePrefetchFresh(tmdb)) {
+      text = (await watchNativePrefetch.cinesrc) || ""; // prefetched with the detail panel, under 90s old
     }
-    // Retry: a failed/empty prefetch must not poison the race — fetch fresh.
+    // Retry: a stale/failed/empty prefetch must not poison the race — fetch fresh.
     if (!text.startsWith("#EXTM3U")) text = await fetchCinesrcManifest(tmdb);
     if (stale()) return null;
     return text.startsWith("#EXTM3U") ? { kind: "hls", text } : null;
@@ -2302,7 +2342,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // A server races if it is a native, or an embed whose probe
     // has not already said it has no copy. A known-dead embed
     // (probe 404) never joins the race — its row is ✕ at once.
-    const dead = !!s.base && watchEmbedAlive[s.id] === false;
+    const dead = !!s.dead || (!!s.base && watchEmbedAlive[s.id] === false);
     const isRacer = !dead && (RACE_SOURCES.includes(s.id) || !!s.base);
     const st = el("span", "race-st " + (dead ? "race-fail" : isRacer ? "race-trying" : "race-wait"), dead ? "✕" : isRacer ? "" : "…");
     row.appendChild(st);
@@ -2322,7 +2362,7 @@ async function raceNativePlayers(wrap, tmdb) {
   const destroyRacer = (r) => {
     try { if (r.nxLoader) r.nxLoader.destroy(); } catch { /* already gone */ }
     try { if (r.hls) r.hls.destroy(); } catch { /* already gone */ }
-    try { if (r.video) r.video.pause(); } catch { /* already gone */ }
+    try { if (r.video) { r.video.pause(); r.video.removeAttribute("src"); r.video.load(); } } catch { /* already gone */ } // pause + unload: a loser must not keep buffering
     if (r.blobUrl) URL.revokeObjectURL(r.blobUrl);
     if (r.video && r.video.parentNode) r.video.parentNode.removeChild(r.video);
     if (r.iframe && r.iframe.parentNode) r.iframe.parentNode.removeChild(r.iframe);
@@ -2345,7 +2385,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // its embed takes 20-60s to start (sequential source fallback
     // inside the player) while the native resolver answers in
     // ~5-7s. Its embed stays as the fallback (see renderFilixPlayer).
-    if (!s.base || s.id === "cinesrc" || s.id === "filix" || watchEmbedAlive[s.id] === false) return;
+    if (!s.base || s.dead || s.id === "cinesrc" || s.id === "filix" || watchEmbedAlive[s.id] === false) return; // known-dead host never joins, probe or no probe
     embedRaceIds.push(s.id);
     const f = document.createElement("iframe");
     const directUrl = watchSourceUrl(s.id, tmdb);
@@ -2403,21 +2443,30 @@ async function raceNativePlayers(wrap, tmdb) {
     if (!alive() || winner) return;
     raceCleanupFn = null;
     racers.forEach(destroyRacer);
-    // Every racer failed: mark them tried and let the normal
-    // fallback move to the next untried source (an embed the race
-    // skipped, or the browser no-cors fallback for an unknown one).
-    racers.forEach((r) => watchTriedSources.add(r.id));
+    // Every racer failed or stalled: mark ALL of them tried — the
+    // native racers are created asynchronously, so on the 20s clock
+    // some have no racer object yet; marking only racers[] let the
+    // fallback retry a source that had just failed. Known-dead
+    // sources are tried too, so they are never picked here either.
+    RACE_SOURCES.forEach((id) => watchTriedSources.add(id));
+    embedRaceIds.forEach((id) => watchTriedSources.add(id));
+    WATCH_SOURCES.forEach((s) => { if (s.dead || watchEmbedAlive[s.id] === false) watchTriedSources.add(s.id); });
     const idx = WATCH_SOURCES.findIndex((x) => x.id === currentWatchSource);
     for (let i = 1; i <= WATCH_SOURCES.length; i++) {
       const next = WATCH_SOURCES[(idx + i) % WATCH_SOURCES.length];
-      if (next && !watchTriedSources.has(next.id)) {
+      if (next && !next.dead && !watchTriedSources.has(next.id)) {
         currentWatchSource = next.id;
-        break;
+        renderWatchPlayer();
+        return;
       }
     }
-    renderWatchPlayer();
+    // Nothing untried is left: stop here with a visible way back
+    // (a server tap resets the tried set) instead of re-rendering
+    // a failed source and looping.
+    if (list.parentNode) list.parentNode.removeChild(list);
+    wrap.appendChild(el("div", "watch-note",
+      "No server could play this title right now — tap a server above to try again, or tap Download for the file instead."));
   };
-
   const win = (racer) => {
     if (!alive() || winner) return;
     winner = racer;
@@ -2433,10 +2482,25 @@ async function raceNativePlayers(wrap, tmdb) {
       currentWatchSource = racer.id;
       racer.iframe.style.display = "";
       if (list.parentNode) list.parentNode.removeChild(list);
-      wrap.appendChild(racer.iframe);
+      // The winner stays exactly where it loaded: moving an iframe
+      // in the DOM reloads it, so the embed that just won used to
+      // restart from zero. Losers are already destroyed above.
       wrap.querySelectorAll(".wsrc").forEach((b) => {
         b.classList.toggle("active", b.textContent === raceLabel(racer.id));
       });
+      // Embed watchdog: a cross-origin iframe cannot report whether
+      // its video is actually playing, so after 20s offer the next
+      // server visibly instead of leaving a silent black box — but
+      // never yank a player that may be playing fine.
+      setTimeout(() => {
+        if (!alive() || currentWatchSource !== racer.id || !racer.iframe.isConnected) return;
+        const note = el("div", "watch-note", "Still not playing? ");
+        const nextBtn = el("button", "wsrc", "Try next server");
+        nextBtn.type = "button";
+        nextBtn.addEventListener("click", () => { if (alive()) watchFallback(); });
+        note.appendChild(nextBtn);
+        wrap.appendChild(note);
+      }, 20000);
       return;
     }
     // Adopt the winner as the page's player, so a later
@@ -2449,7 +2513,13 @@ async function raceNativePlayers(wrap, tmdb) {
     // away, the video shows, its button goes active.
     racer.video.style.display = "";
     if (list.parentNode) list.parentNode.removeChild(list);
-    wrap.appendChild(racer.video);
+    // Winner stays in place (no DOM move); its race-sized buffer
+    // cap is lifted back to the normal single-player size.
+    if (racer.hls && racer.hls.config) {
+      racer.hls.config.maxBufferLength = 60;
+      racer.hls.config.maxMaxBufferLength = Infinity;
+      racer.hls.config.maxBufferSize = 60 * 1000 * 1000;
+    }
     loadWatchSubtitles(racer.video);
     attachSkipButtons(racer.video);
     wrap.querySelectorAll(".wsrc").forEach((b) => {
@@ -2554,7 +2624,9 @@ async function raceNativePlayers(wrap, tmdb) {
       );
       racer.manifestText = ans.text;
       if (window.Hls && Hls.isSupported()) {
-        const hls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 60 });
+        // Hidden racers buffer only a little: six of them at 60s
+        // starved the winner. The winner's cap is lifted in win().
+        const hls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 12, maxMaxBufferLength: 20, maxBufferSize: 20 * 1000 * 1000 });
         racer.hls = hls;
         hls.loadSource(racer.blobUrl);
         hls.attachMedia(video);
@@ -2813,7 +2885,12 @@ async function renderAstraPlayer(wrap, tmdb) {
   const myGen = watchRenderGen;
   const loading = el("div", "watch-note", "Loading Server 6…");
   wrap.appendChild(loading);
-  const text = await fetchAstraManifest(tmdb);
+  // A manual tap reuses the detail-panel prefetch while it is
+  // fresh (under 90s); a stale/empty one is retried fresh.
+  let text = "";
+  if (nativePrefetchFresh(tmdb)) text = (await watchNativePrefetch.nova) || "";
+  if (myGen !== watchRenderGen) return; // a newer render took over: never append
+  if (!text.startsWith("#EXTM3U")) text = await fetchAstraManifest(tmdb);
   if (myGen !== watchRenderGen) return; // a newer render took over: never append
   if (!text.startsWith("#EXTM3U")) { watchFallback(); return; }
   if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
@@ -3017,6 +3094,7 @@ function nxRebuildMenu() {
   if (nxMenuRow) nxMenuRow.style.display = nxMenuSel.options.length > 2 ? "" : "none";
 }
 function nxAttachQualityMenu(wrap, video, sources) {
+  if (nxMenuRow && nxMenuRow.isConnected) nxMenuRow.remove(); // re-attach replaces, never stacks
   nxSources = sources || [];
   const row = el("div", "watch-quality");
   row.style.display = "none";
@@ -3856,20 +3934,43 @@ async function renderNexusPlayer(wrap, tmdb) {
   const loading = el("div", "watch-note", "Loading Server 2…");
   wrap.appendChild(loading);
   const url = NEXUS_RESOLVER + "/nexus?tmdb=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode + "&list=1";
-  let text = "";
-  try {
-    const r = await fetch(url);
-    text = await r.text();
-  } catch { text = ""; }
+  // A manual tap reuses the detail-panel prefetch while it is
+  // fresh (under 90s) and valid, so playback starts at once; the
+  // full quality list then fills the menu in the background (the
+  // same path a race winner uses). A stale/empty/invalid prefetch
+  // is retried with the normal list fetch.
   let sources = [];
-  if (text.startsWith("#EXTM3U")) {
-    sources = [{ quality: nxManifestTop(text), kind: "m3u8", provider: "", label: "", manifest: text }];
-  } else {
+  let usedPrefetch = false;
+  if (nativePrefetchFresh(tmdb)) {
+    const pre = (await watchNativePrefetch.skyflix) || "";
+    if (pre.startsWith("#EXTM3U")) {
+      sources = [{ quality: nxManifestTop(pre), kind: "m3u8", provider: "", label: "", manifest: pre }];
+      usedPrefetch = true;
+    } else {
+      try {
+        const d = JSON.parse(pre);
+        if (d && d.kind === "mp4" && d.url) {
+          sources = [{ quality: nxLabelQuality(d.label || ""), kind: "mp4", provider: d.provider || "", label: d.label || "", url: d.url }];
+          usedPrefetch = true;
+        }
+      } catch { /* invalid prefetch: list fetch below */ }
+    }
+  }
+  if (!sources.length) {
+    let text = "";
     try {
-      const d = JSON.parse(text);
-      if (d && Array.isArray(d.sources)) sources = d.sources;
-      else if (d && d.kind === "mp4" && d.url) sources = [{ quality: 720, kind: "mp4", provider: d.provider || "", label: d.label || "", url: d.url }];
-    } catch { /* not JSON: fall through to the fallback below */ }
+      const r = await fetch(url);
+      text = await r.text();
+    } catch { text = ""; }
+    if (text.startsWith("#EXTM3U")) {
+      sources = [{ quality: nxManifestTop(text), kind: "m3u8", provider: "", label: "", manifest: text }];
+    } else {
+      try {
+        const d = JSON.parse(text);
+        if (d && Array.isArray(d.sources)) sources = d.sources;
+        else if (d && d.kind === "mp4" && d.url) sources = [{ quality: 720, kind: "mp4", provider: d.provider || "", label: d.label || "", url: d.url }];
+      } catch { /* not JSON: fall through to the fallback below */ }
+    }
   }
   if (myGen !== watchRenderGen) return; // a newer render took over: never append
   if (!sources.length) { watchFallback(); return; }
@@ -3896,6 +3997,14 @@ async function renderNexusPlayer(wrap, tmdb) {
   nxLoadSource(sources[0], video, 0, false, (ok) => { if (!ok && video.isConnected) watchFallback(); });
   nxArmStallRecovery(video);
   nxAttachQualityMenu(wrap, video, sources);
+  if (usedPrefetch) {
+    // Fill the quality menu from the full list without restarting
+    // the copy that is already playing.
+    nxAttachRaceMenu(wrap, video, {
+      manifestText: sources[0].manifest || null,
+      mp4Url: sources[0].url || null,
+    }, tmdb);
+  }
 }
 
 // Filix player (4 Dec 2026): play Server 7 natively like Server 2 —
@@ -3917,14 +4026,22 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
   // Reuse the detail-panel prefetch when it is fresh (under 90s —
   // Filix tokens expire in minutes); otherwise resolve fresh.
   let text = "";
-  if (watchNativePrefetch && watchNativePrefetch.key === watchProbeKey(tmdb) && watchNativePrefetch.filix && Date.now() - (watchNativePrefetch.filixAt || 0) < 90000) {
-    text = await watchNativePrefetch.filix;
-  } else {
+  const fetchFilix = async () => {
     const url = FILIX_RESOLVER + "/filix?tmdb=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode;
     try {
       const r = await fetch(url);
-      text = await r.text();
-    } catch { text = ""; }
+      return await r.text();
+    } catch { return ""; }
+  };
+  if (nativePrefetchFresh(tmdb) && watchNativePrefetch.filix) {
+    text = (await watchNativePrefetch.filix) || "";
+  }
+  // Retry: a stale/failed/empty prefetch must not drop straight to
+  // the slow embed — resolve fresh once first.
+  if (!text.startsWith("#EXTM3U")) {
+    let mp4 = false;
+    try { const d = JSON.parse(text); mp4 = !!(d && d.kind === "mp4" && d.url); } catch { /* not JSON */ }
+    if (!mp4) text = await fetchFilix();
   }
   let mp4Url = "";
   if (!text.startsWith("#EXTM3U")) {
@@ -4009,10 +4126,10 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
   const loading = el("div", "watch-note", "Loading Server 3…");
   wrap.appendChild(loading);
   let text = "";
-  if (watchNativePrefetch && watchNativePrefetch.key === watchProbeKey(tmdb)) {
-    text = (await watchNativePrefetch.cinesrc) || ""; // prefetched with the detail panel
+  if (nativePrefetchFresh(tmdb)) {
+    text = (await watchNativePrefetch.cinesrc) || ""; // prefetched with the detail panel, under 90s old
   }
-  // Retry: a failed/empty prefetch must not fall back to the embed — fetch fresh.
+  // Retry: a stale/failed/empty prefetch must not fall back to the embed — fetch fresh.
   if (!text.startsWith("#EXTM3U")) text = await fetchCinesrcManifest(tmdb);
   if (myGen !== watchRenderGen) return; // a newer render took over: never append
   if (!text.startsWith("#EXTM3U")) {
@@ -4295,12 +4412,15 @@ function prefetchSeasonEpisodes(seasonNum, title) {
     episodePrefetch = { key, promise: Promise.resolve(cached) };
     return;
   }
-  episodePrefetch = {
-    key,
-    promise: fetchSeasonEpisodes(seasonNum, title)
-      .then((d) => { if (d) epCacheSet(key, d); return d; })
-      .catch(() => null),
-  };
+  const pf = { key, promise: null };
+  pf.promise = fetchSeasonEpisodes(seasonNum, title)
+    .then((d) => {
+      if (d) epCacheSet(key, d);
+      else if (episodePrefetch === pf) episodePrefetch = null; // null is not cached: next tap retries
+      return d;
+    })
+    .catch(() => null);
+  episodePrefetch = pf;
 }
 
 function pickSeason(seasonNum, btn, title) {
@@ -4668,8 +4788,13 @@ async function loadTrending() {
   if (cached && cached.length) { renderTrendingRow(cached); return; }
   if (wrap) wrap.innerHTML = '<div class="row-title">🔥 Trending — loading…</div>';
   const cands = trendingCandidates();
-  if (!cands.length) { if (wrap) wrap.style.display = "none"; return; }
+  if (!cands.length) {
+    trendingStarted = false; // no candidates yet: a later feed/retry may still build the row
+    if (wrap) wrap.style.display = "none";
+    return;
+  }
   // Western candidates and Hindi discovery run at the same time.
+  const deadline = Date.now() + 25000; // hard deadline: rank whatever landed, never spin forever
   const hindiPromise = loadHindiTrending().catch(() => []);
   // Resolve + rank 6 at a time (48 calls one-by-one would take a
   // minute); a title with no article or no views drops out.
@@ -4677,6 +4802,7 @@ async function loadTrending() {
   let i = 0;
   const workers = Array.from({ length: Math.min(6, cands.length) }, async () => {
     while (i < cands.length) {
+      if (Date.now() > deadline) return;
       const it = cands[i++];
       try {
         const art = await wikiArticleFor(baseTitle(it.title), isSeries(it));
@@ -4686,9 +4812,11 @@ async function loadTrending() {
       } catch {}
     }
   });
-  await Promise.all(workers);
+  await Promise.race([Promise.all(workers),
+    new Promise((r) => setTimeout(r, Math.max(0, deadline - Date.now())))]);
   scored.sort((a, b) => b.views - a.views);
-  const hindi = await hindiPromise;
+  const hindi = await Promise.race([hindiPromise,
+    new Promise((r) => setTimeout(() => r([]), Math.max(0, deadline - Date.now())))]);
   // Final row: top 7 Western + top 3 Hindi, no title twice; if
   // fewer than 3 Hindi resolve, Western titles fill the row.
   const ranked = [];
@@ -4703,8 +4831,26 @@ async function loadTrending() {
   scored.slice(0, 7).forEach((s) => push(s.item));
   hindi.slice(0, 3).forEach((s) => push(s.item));
   if (ranked.length < 10) scored.slice(7).forEach((s) => { if (ranked.length < 10) push(s.item); });
-  if (ranked.length) trendCacheSet(ranked);
-  renderTrendingRow(ranked);
+  if (ranked.length) {
+    trendCacheSet(ranked);
+    renderTrendingRow(ranked);
+    return;
+  }
+  // Nothing ranked (offline / deadline / empty feeds): reset the
+  // flag and show a retry instead of wedging on "loading…" or
+  // hiding the row for the rest of the page load.
+  trendingStarted = false;
+  if (wrap) {
+    wrap.style.display = "";
+    wrap.innerHTML = "";
+    wrap.appendChild(el("div", "row-title", "🔥 Trending — couldn't load"));
+    const retry = el("button", "more-btn", "Retry");
+    retry.type = "button";
+    retry.addEventListener("click", () => {
+      loadTrending().catch(() => { trendingStarted = false; });
+    });
+    wrap.appendChild(retry);
+  }
 }
 // Fill a missing ★ rating on a rendered card from Cinemeta's full
 // meta (cached per title+year, so repeats are free). Same source
@@ -4782,6 +4928,17 @@ function heroMetaLine(slide, m) {
   if (m && m.runtime) bits.push(m.runtime);
   return bits.join(" • ");
 }
+// Poster/background URLs come from feeds: only http(s) may reach
+// the CSS, and quotes/backslashes/control chars are percent-escaped
+// so a crafted URL cannot break out of url("...").
+function heroBgUrl(u) {
+  try {
+    const url = new URL(String(u || ""), location.href);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return "";
+    return 'url("' + url.href.replace(/["\\\u0000-\u001f\u007f]/g,
+      (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")) + '")';
+  } catch { return ""; }
+}
 function renderHeroSlide(i, animate) {
   const hero = $("hero");
   if (!hero || !heroSlides.length) return;
@@ -4800,12 +4957,12 @@ function renderHeroSlide(i, animate) {
     // Catalog rating/year first, so the line is never the stale
     // static fallback; the full meta then upgrades it.
     if (metaEl) metaEl.textContent = heroMetaLine(slide, null);
-    if (bg && slide.item.poster) bg.style.backgroundImage = "url(\"" + slide.item.poster + "\")";
+    if (bg && slide.item.poster) bg.style.backgroundImage = heroBgUrl(slide.item.poster);
     if (descEl) descEl.textContent = "";
     hero.querySelectorAll(".hero-dot").forEach((d, di) => d.classList.toggle("on", di === heroIndex));
     cinemetaMetaCached(slide.item.title, slide.item.year, !!slide.item.series).then((m) => {
       if (token !== heroToken) return;
-      if (bg && m && m.background) bg.style.backgroundImage = "url(\"" + m.background + "\")";
+      if (bg && m && m.background) bg.style.backgroundImage = heroBgUrl(m.background);
       if (metaEl) metaEl.textContent = heroMetaLine(slide, m);
       if (descEl) descEl.textContent = (m && m.description) || HERO_DESC_FALLBACK;
     }).catch(() => {
@@ -4858,6 +5015,12 @@ function buildHeroSlides() {
     it.year = String(m.releaseInfo || m.year || "").slice(0, 4);
     slides.push(heroSlideFor(it, m.name, "Top Rated • " + (it.series ? "TV Show" : "Movie")));
   });
+  // Trending starts once both feeds are in — even if the hero
+  // itself stays on Dhindora alone. (This gate used to sit below
+  // the <2 return, so empty catalogs wedged Trending forever.)
+  if (heroBrowseDone && heroNewsDone) {
+    loadTrending().catch(() => { trendingStarted = false; });
+  }
   if (slides.length < 2) return; // catalogs failed — Dhindora only
   heroSlides = slides;
   // The opening slide rotates daily (same all day), but only once the
@@ -4871,9 +5034,6 @@ function buildHeroSlides() {
     const dayOfYear = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000);
     heroIndex = dayOfYear % slides.length;
   }
-  // Trending needs the same two feeds (top-rated catalogs + the New
-  // feed) — start it once both are in, cached daily after that.
-  if (heroBrowseDone && heroNewsDone) loadTrending();
   const hero = $("hero");
   if (hero) hero.classList.add("has-slides");
   const dots = $("hero-dots");
@@ -4928,6 +5088,15 @@ function populateHero() {
   });
 }
 populateHero();
+// Gate deadline: if a feed hangs, force both gates done after 15s
+// so the daily hero slide and Trending still start on whatever
+// arrived. A late feed still rebuilds the hero when it lands.
+setTimeout(() => {
+  if (heroBrowseDone && heroNewsDone) return;
+  heroBrowseDone = true;
+  heroNewsDone = true;
+  buildHeroSlides();
+}, 15000);
 
 /* ---------- 🆕 New on the sites (home row) ---------- */
 // The newest titles across the whole modlist network, rebuilt
@@ -4943,7 +5112,11 @@ async function loadNewRow() {
   try {
     const items = await getJSON(NEW_FEED_URL);
     wrap.innerHTML = "";
-    if (!Array.isArray(items) || !items.length) return;
+    if (!Array.isArray(items) || !items.length) {
+      heroNewsDone = true; // an empty feed still completes the gate
+      buildHeroSlides();
+      return;
+    }
     // IMDb ratings (25 Nov 2026): the feed carries none, so enrich
     // from Cinemeta the same way search does — full meta per title,
     // in parallel, one wave (24 titles max). The rating is only
@@ -5029,6 +5202,7 @@ function browseItem(meta) {
 }
 
 let browseTab = "movies"; // "movies" | "series" | "top" — one grid at a time (25 Nov 2026 redesign)
+let browseLoading = false;
 
 function renderBrowseRows() {
   const wrap = $("browse-grid-wrap");
@@ -5091,9 +5265,27 @@ function renderBrowseGenres() {
   });
 }
 
+// Browse failure state: keep the section (tabs/genres/grid) and
+// offer a retry — the old code blanked the whole wrap, with no way
+// back short of reloading the page.
+function browseFailed() {
+  const loading = $("browse-loading");
+  if (loading) loading.textContent = "Trending Now — couldn't load";
+  const grid = $("browse-grid-wrap");
+  if (!grid) return;
+  grid.innerHTML = "";
+  grid.appendChild(el("div", "row-title", "Couldn't load titles. Check your connection and try again."));
+  const retry = el("button", "more-btn", "Retry");
+  retry.type = "button";
+  retry.addEventListener("click", () => loadBrowse());
+  grid.appendChild(retry);
+}
 async function loadBrowse() {
   const wrap = $("browse-wrap");
-  if (!wrap) return;
+  if (!wrap || browseLoading) return;
+  browseLoading = true;
+  const loadingEl = $("browse-loading");
+  if (loadingEl) loadingEl.textContent = "Trending Now — loading…";
   // Skeleton cards while the catalog loads (24 Nov 2026).
   const skelRow = () => {
     const r = el("div", "grid-row");
@@ -5107,7 +5299,7 @@ async function loadBrowse() {
     return r;
   };
   const mw = $("browse-grid-wrap");
-  if (mw) mw.appendChild(skelRow());
+  if (mw) { mw.innerHTML = ""; mw.appendChild(skelRow()); } // retry must not stack skeletons
   try {
     const [moviesRes, seriesRes, topRes] = await Promise.all([
       getJSON(BROWSE_MOVIES_URL).catch(() => null),
@@ -5117,7 +5309,12 @@ async function loadBrowse() {
     const movies = moviesRes && Array.isArray(moviesRes.metas) ? moviesRes.metas : [];
     const series = seriesRes && Array.isArray(seriesRes.metas) ? seriesRes.metas : [];
     const top = topRes && Array.isArray(topRes.metas) ? topRes.metas : [];
-    if (!movies.length && !series.length && !top.length) { wrap.innerHTML = ""; return; }
+    if (!movies.length && !series.length && !top.length) {
+      heroBrowseDone = true; // an empty catalog still completes the gate
+      buildHeroSlides();
+      browseFailed();
+      return;
+    }
     browseMovies = movies;
     browseSeries = series;
     browseTop = top;
@@ -5153,29 +5350,14 @@ async function loadBrowse() {
   } catch {
     heroBrowseDone = true;
     buildHeroSlides(); // catalogs failed — hero still gets its daily slide + new arrivals
-    wrap.innerHTML = "";
+    browseFailed();
+  } finally {
+    browseLoading = false;
   }
 }
 loadBrowse();
 </script>
 
-<script>
-(function(){
-  var btn=document.querySelector('.menu-btn'), nav=document.querySelector('nav.main-nav'), overlay=document.getElementById('navOverlay'), closeBtn=document.querySelector('.nav-close');
-  if(!btn||!nav) return;
-  function setOpen(open){
-    nav.classList.toggle('open',open);
-    if(overlay) overlay.classList.toggle('show',open);
-    document.body.classList.toggle('nav-open',open);
-    btn.setAttribute('aria-expanded', open?'true':'false');
-  }
-  btn.addEventListener('click',function(){ setOpen(!nav.classList.contains('open')); });
-  if(closeBtn) closeBtn.addEventListener('click',function(){ setOpen(false); });
-  if(overlay) overlay.addEventListener('click',function(){ setOpen(false); });
-  document.addEventListener('keydown',function(e){ if(e.key==='Escape') setOpen(false); });
-  nav.querySelectorAll('a').forEach(function(a){ a.addEventListener('click',function(){ setOpen(false); }); });
-})();
-</script>
 
 <script id="movies-redesign-js">
 (function(){
@@ -5215,5 +5397,6 @@ loadBrowse();
 /* Rail 3-dot menu (2 Dec 2026): tap to expand the side panel with labels. */
 (function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function set(open){rail.classList.toggle('expanded',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});})();
 </script>
+<script src="upgrade.js?v=1" defer></script>
 </body>
 </html>

@@ -4,8 +4,9 @@
 <meta charset="UTF-8"><meta name="google-site-verification" content="Fl9y20jEYewwJ5K_o-S1b-05ZLuFgdTXqJFYUsViC-s">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Aayush TV — Live TV, Movies & Shows</title>
-<meta name="description" content="Aayush TV — free live TV channels, movies, series and shows. Switch between Channels, Movies, TV Serials, Bigg Boss and India's Got Latent.">
-<link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyklEQVR4nM2XSw6DMAxE7agLKrHjMNyjB+09OBFLunIEaaR8PHYyyxAxj8GxHF7WjTK6cosAcbrwcjJO3x9BgqN5DiQCeJo/IEJpl7UCjfl60TVFAkWdn30sgEBYgDT/AjREVw0g01AVIQIEcgo0ELBj2JsGvA+0gpg1oloI005Yk0Y6D0D1/h7FPSYANcYmAC3GUIAeY5G6CDXmRIoEtMbdACjjZgC0sYiXdRs5E84xFf9dlxzFUyRANCYFvgN4Q0Sv9BjKA7fr+Q+z6y+ezHZymQAAAABJRU5ErkJggg==">
+<meta name="description" content="Aayush TV — free live TV channels, movies, series and shows. Switch between Channels, Movies, TV Serials, Bigg Boss, India's Got Latent, Live Streams and Live Sports.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
+<meta name="theme-color" content="#090c12"><link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyklEQVR4nM2XSw6DMAxE7agLKrHjMNyjB+09OBFLunIEaaR8PHYyyxAxj8GxHF7WjTK6cosAcbrwcjJO3x9BgqN5DiQCeJo/IEJpl7UCjfl60TVFAkWdn30sgEBYgDT/AjREVw0g01AVIQIEcgo0ELBj2JsGvA+0gpg1oloI005Yk0Y6D0D1/h7FPSYANcYmAC3GUIAeY5G6CDXmRIoEtMbdACjjZgC0sYiXdRs5E84xFf9dlxzFUyRANCYFvgN4Q0Sv9BjKA7fr+Q+z6y+ezHZymQAAAABJRU5ErkJggg==">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -23,23 +24,7 @@
   nav.main-nav a:hover { background: #1c2338; color: #fff; transform: translateY(-1px); }
   nav.main-nav a.active { background: linear-gradient(135deg, #ff3b3b, #ff5c5c); color: #fff; box-shadow: 0 4px 16px rgba(255,59,59,.45); }
 
-  /* ---- mobile side-panel nav (drawer reuses nav.main-nav) ---- */
-  .menu-btn { display: none; margin-left: auto; background: #1c2338; color: #fff; border: 1px solid #2a3040; border-radius: 10px; width: 42px; height: 42px; font-size: 20px; line-height: 1; cursor: pointer; flex-shrink: 0; }
-  .menu-btn:hover { background: #232c44; }
-  .nav-close { display: none; }
-  .nav-overlay { display: none; }
-  @media (max-width: 760px) {
-    .head-inner { flex-wrap: nowrap; }
-    .menu-btn { display: inline-flex; align-items: center; justify-content: center; }
-    nav.main-nav { position: fixed; top: 0; left: 0; height: 100vh; height: 100dvh; width: 280px; max-width: 85vw; flex-direction: column; flex-wrap: nowrap; gap: 6px; margin-left: 0; padding: 16px 14px 24px; background: #0d111c; border-right: 1px solid #232838; box-shadow: 0 0 40px rgba(0,0,0,.6); transform: translateX(-105%); transition: transform .25s ease; z-index: 60; overflow-y: auto; }
-    nav.main-nav.open { transform: translateX(0); }
-    nav.main-nav a { padding: 12px 14px; font-size: 16px; border-radius: 10px; }
-    .nav-close { display: block; align-self: flex-end; background: none; border: none; color: #cfd3dd; font-size: 22px; line-height: 1; cursor: pointer; padding: 6px 10px; margin-bottom: 6px; }
-    .nav-close:hover { color: #fff; }
-    .nav-overlay { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 5; /* below sticky header (z 10): drawer lives inside header, stays on top */ }
-    .nav-overlay.show { opacity: 1; pointer-events: auto; }
-    body.nav-open { overflow: hidden; }
-  }
+  /* Mobile menu is the rail-fab drawer (see rail-menu styles below); the old header drawer was dead (head-inner is hidden) and is removed. */
   /* ---- page ---- */
   main { max-width: 1200px; margin: 0 auto; padding: 20px 20px 44px; }
   .hero { padding: 30px 0 6px; text-align: center; }
@@ -71,6 +56,7 @@
   .tile.t-bb       { background: linear-gradient(150deg, #2e2110, #241a10 60%, #0d1220); }
   .tile.t-igl      { background: linear-gradient(150deg, #122b1c, #10241a 60%, #0d1220); }
   .tile.t-score    { background: linear-gradient(150deg, #2e1414, #241010 60%, #0d1220); }
+  .tile.t-streams  { background: linear-gradient(150deg, #14261a, #101f16 60%, #0d1220); grid-column: 1 / -1; }
   .tile.t-tv       { background: linear-gradient(150deg, #102a33, #0f2029 60%, #0d1220); }
   /* ---- footer ---- */
   footer { border-top: 1px solid #232838; margin-top: 20px; }
@@ -208,7 +194,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <meta property="og:title" content="Aayush TV — Live TV, Movies & Shows">
 <meta property="og:description" content="Aayush TV — free live TV channels, movies, series and shows.">
 <meta property="og:url" content="https://balenshah.tech/">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://balenshah.tech/aayush-photo.webp">
+<meta property="og:image:alt" content="Aayush TV">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Aayush TV — Live TV, Movies & Shows">
+<meta name="twitter:description" content="Aayush TV — free live TV channels, movies, series and shows.">
+<meta name="twitter:image" content="https://balenshah.tech/aayush-photo.webp">
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Aayush TV — Live TV, Movies & Shows</h1>
@@ -222,15 +213,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   <a class="rail-item" href="biggboss.html"  title="Bigg Boss"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/></svg><span class="rail-label">Bigg Boss</span></a>
   <a class="rail-item" href="india.html"  title="India's Got Latent"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span class="rail-label">India's Got Latent</span></a>
   <div class="rail-spacer"></div>
+  <a class="rail-item" href="streams.html"  title="Live Streams"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 12h16M4 19h10"/><path d="m17 16 5 3-5 3z"/></svg><span class="rail-label">Live Streams</span></a>
   <a class="rail-item" href="scoreboard.html"  title="Live Sports"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7l3 2.2-1.1 3.6h-3.8L9 9.2zM12 3v4M20.5 9.5 17 9.2M17.5 19.5l-2.4-2.9M6.5 19.5 8.9 16.6M3.5 9.5 7 9.2"/></svg><span class="rail-label">Live Sports</span></a>
 </aside>
 
 <header>
   <div class="head-inner">
     <a class="brand" href="index.html"><span>▶</span> Aayush TV</a>
-    <button class="menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobileNav">☰</button>
     <nav class="main-nav" id="mobileNav">
-      <button class="nav-close" type="button" aria-label="Close menu">✕</button>
 
       <a href="index.html" class="active">🏠 Home</a>
       <a href="channels.html">📺 Channels</a>
@@ -238,11 +228,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       <a href="entertainment.html">📺 TV Serials</a>
       <a href="biggboss.html">🏠 Bigg Boss</a>
       <a href="india.html">🇮🇳 India's Got Latent</a>
+      <a href="streams.html">📺 Live Streams</a>
       <a href="scoreboard.html">🏏 Live Sports</a>
     </nav>
   </div>
 </header>
-  <div class="nav-overlay" id="navOverlay"></div>
 
 
 <main>
@@ -257,6 +247,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     <a href="entertainment.html">📺 TV Serials</a>
     <a href="biggboss.html">🏠 Bigg Boss</a>
     <a href="india.html">🇮🇳 India's Got Latent</a>
+    <a href="streams.html">📺 Live Streams</a>
     <a href="scoreboard.html">🏏 Live Sports</a>
   </div>
 
@@ -297,6 +288,13 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       <span class="open">Open Episodes →</span>
     </a>
 
+    <a class="tile t-streams" href="streams.html">
+      <div class="icon">📺</div>
+      <h3>Live Streams</h3>
+      <p>Live sports streams happening right now — tap a match and watch it play in this page.</p>
+      <span class="open">Open Live Streams →</span>
+    </a>
+
     <a class="tile t-score" href="scoreboard.html">
       <div class="icon">🏏</div>
       <h3>Live Sports</h3>
@@ -310,29 +308,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <footer>
   <div class="foot-inner">
     <div><b>▶ Aayush TV</b> — free live TV, sports &amp; movies.</div>
-    <nav><a href="channels.html">Channels</a><a href="movies.html">Movies</a><a href="entertainment.html">TV Serials</a><a href="biggboss.html">Bigg Boss</a><a href="india.html">India's Got Latent</a><a href="scoreboard.html">Live Sports</a></nav>
+    <nav><a href="channels.html">Channels</a><a href="movies.html">Movies</a><a href="entertainment.html">TV Serials</a><a href="biggboss.html">Bigg Boss</a><a href="india.html">India's Got Latent</a><a href="streams.html">Live Streams</a><a href="scoreboard.html">Live Sports</a></nav>
     <div>© 2026 Aayush TV</div>
   </div>
 </footer>
 <script src="upgrade.js?v=1" defer></script>
 
-<script>
-(function(){
-  var btn=document.querySelector('.menu-btn'), nav=document.querySelector('nav.main-nav'), overlay=document.getElementById('navOverlay'), closeBtn=document.querySelector('.nav-close');
-  if(!btn||!nav) return;
-  function setOpen(open){
-    nav.classList.toggle('open',open);
-    if(overlay) overlay.classList.toggle('show',open);
-    document.body.classList.toggle('nav-open',open);
-    btn.setAttribute('aria-expanded', open?'true':'false');
-  }
-  btn.addEventListener('click',function(){ setOpen(!nav.classList.contains('open')); });
-  if(closeBtn) closeBtn.addEventListener('click',function(){ setOpen(false); });
-  if(overlay) overlay.addEventListener('click',function(){ setOpen(false); });
-  document.addEventListener('keydown',function(e){ if(e.key==='Escape') setOpen(false); });
-  nav.querySelectorAll('a').forEach(function(a){ a.addEventListener('click',function(){ setOpen(false); }); });
-})();
-</script>
 
 <script id="site-redesign-js">
 (function(){

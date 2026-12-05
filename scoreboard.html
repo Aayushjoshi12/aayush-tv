@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Live Sports — Aayush TV</title>
 <meta name="description" content="Live scores — Nepal Premier League and top matches from around the world, updated every few seconds.">
-<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261206">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -51,7 +51,7 @@
   .hero-search { flex: 0 0 300px; display: flex; gap: 8px; align-items: center; position: relative; }
   /* Instant results under the hero search: the match appears right
      under the box as you type — no Find press, no results section. */
-  .hero-drop { position: absolute; top: calc(100% + 8px); left: 0; right: 0; z-index: 40; background: #12162a; border: 1px solid #2a3040; border-radius: 14px; overflow: hidden; box-shadow: 0 12px 32px rgba(0,0,0,.5); }
+  .hero-drop { position: absolute; top: calc(100% + 8px); left: 0; right: 0; z-index: 40; max-height: min(70dvh, 520px); overflow-y: auto; background: #12162a; border: 1px solid #2a3040; border-radius: 14px; overflow-x: hidden; box-shadow: 0 12px 32px rgba(0,0,0,.5); }
   .hero-drop .hd-row { display: block; width: 100%; text-align: left; padding: 11px 14px; background: none; border: none; border-bottom: 1px solid #232838; color: #e8eaf0; font-size: 14px; font-family: inherit; cursor: pointer; }
   .hero-drop .hd-row:last-child { border-bottom: none; }
   .hero-drop .hd-row:hover { background: #1c2338; }
@@ -81,6 +81,7 @@
   .games { display: flex; flex-direction: column; gap: 10px; }
   .game { background: #12162a; border: 1px solid #262d42; border-radius: 14px; padding: 14px 16px; cursor: pointer; transition: border-color .15s, transform .15s; content-visibility: auto; contain-intrinsic-size: auto 100px; }
   .game:hover { border-color: rgba(255,59,59,.7); transform: translateY(-1px); }
+  .game:focus-visible, .hero-drop .hd-row:focus-visible, .detail .close:focus-visible, .watch:focus-visible { outline: 2px solid #ff8a5c; outline-offset: 2px; }
   .g-league { font-size: 12px; color: #9aa1b2; font-weight: 600; display: flex; justify-content: space-between; gap: 8px; }
   .badge { font-size: 11px; font-weight: 800; letter-spacing: .5px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
   .badge.live { color: #fff; background: #ff3b3b; }
@@ -102,7 +103,7 @@
   /* ---- detail overlay ---- */
   .overlay { position: fixed; inset: 0; background: rgba(4,6,10,.78); backdrop-filter: blur(4px); z-index: 50; display: none; overflow-y: auto; padding: 24px 14px; }
   .overlay.open { display: block; }
-  .detail { max-width: 640px; margin: 0 auto; background: #12162a; border: 1px solid #2a3040; border-radius: 20px; padding: 22px 22px 26px; }
+  .detail { max-width: 640px; max-height: calc(100dvh - 48px); overflow-y: auto; margin: 0 auto; background: #12162a; border: 1px solid #2a3040; border-radius: 20px; padding: 22px 22px 26px; }
   .detail .d-league { font-size: 13px; color: #9aa1b2; font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .detail .close { background: #1c2338; color: #e8eaf0; border: none; border-radius: 50%; width: 30px; height: 30px; font-size: 16px; cursor: pointer; flex-shrink: 0; }
   .detail .close:hover { background: #2a3040; }
@@ -266,7 +267,13 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <meta property="og:title" content="Live Sports — Aayush TV">
 <meta property="og:description" content="Live scores — Nepal Premier League and top matches from around the world, updated every few seconds.">
 <meta property="og:url" content="https://balenshah.tech/scoreboard.html">
+<meta property="og:image" content="https://balenshah.tech/favicon.svg">
+<meta property="og:image:alt" content="Aayush TV">
 <meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Live Sports — Aayush TV">
+<meta name="twitter:description" content="Live scores — Nepal Premier League and top matches from around the world, updated every few seconds.">
+<meta name="twitter:image" content="https://balenshah.tech/favicon.svg">
+<meta name="theme-color" content="#000000">
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Live Sports — Aayush TV</h1>
@@ -307,7 +314,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   <div class="hero">
     <div class="hero-text">
       <h2>Live <em>Sports</em></h2>
-      <p><span class="live-dot"></span><span id="heroLine">Checking live matches…</span></p>
+      <p><span class="live-dot" aria-hidden="true"></span><span id="heroLine" aria-live="polite" aria-atomic="true">Checking live matches…</span></p>
     </div>
     <div class="hero-search">
       <input id="hq" type="text" placeholder="Search a team, league or game ID" autocomplete="off">
@@ -318,7 +325,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   </div>
   <p class="hero-filter-note" id="heroFilterNote"></p>
 
-  <p class="err" id="err"></p>
+  <p class="err" id="err" role="status" aria-live="polite" aria-atomic="true"></p>
 
   <section id="searchSec" style="display:none">
     <h3>Search results</h3>
@@ -345,7 +352,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   <p class="updated" id="updated"></p>
 </main>
 
-<div class="overlay" id="overlay">
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-label="Match details">
   <div class="detail" id="detail"></div>
 </div>
 
@@ -392,6 +399,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // visit has them even before the background load lands.
   var VM_UPCOMING = "https://mret.balenshah.tech/onexbet-api/upcoming";
   var upcomingIndex = [];
+  var UPCOMING_MS = 10 * 60 * 1000, upcomingFetchedAt = 0, upcomingFetching = false, upcomingTimer = null;
   function loadUpcomingCache(){
     try {
       var raw = localStorage.getItem("sb-upcoming");
@@ -404,16 +412,28 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     try { localStorage.setItem("sb-upcoming", JSON.stringify({ at: Date.now(), games: upcomingIndex })); } catch (e) {}
   }
   function fetchUpcoming(){
+    if (upcomingFetching) return;
+    upcomingFetching = true;
     fetchJson(VM_UPCOMING, 8000).then(function(r){
+      upcomingFetching = false;
+      // A well-formed answer (even an empty one) counts as fresh
+      // for the periodic timer; an empty list never wipes the
+      // last good index.
+      if (r && Array.isArray(r.games)) upcomingFetchedAt = Date.now();
       if (r && r.games && r.games.length) {
         upcomingIndex = r.games;
         saveUpcomingCache();
+        if (heroQuery) applyHeroFilter();
         // The bar may already have text: re-run the dropdown so
         // the fresh fixtures show at once.
         var v = $("hq") ? $("hq").value : "";
         if (v && v.trim().length >= 2) heroDropLocal(v.trim());
       }
-    }).catch(function(){});
+    }).catch(function(){ upcomingFetching = false; });
+  }
+  function refreshUpcomingIfStale(){
+    if (document.hidden) return; // paused while hidden; visibilitychange catches up
+    if (Date.now() - upcomingFetchedAt >= UPCOMING_MS) fetchUpcoming();
   }
   loadUpcomingCache();
   var TVAPP = "https://mret.balenshah.tech/tvapp-api";
@@ -439,6 +459,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // not "no matches" — keep the old list until the board has
   // been empty for FRESH_MS.
   var lastGoodAt = 0, FRESH_MS = 60000;
+  // Per-leg fetch failure (HTTP error / error body / timeout): the
+  // board keeps its last good list and says the feed is down instead
+  // of presenting the failure as an empty "No live matches" board.
+  var legFailed = { npl: false, top: false };
   // One display clock per live game id, shared by the list and the
   // detail panel. It only ever moves forward: the feed's timer
   // can sit still (half-time) or jitter a second backwards, and
@@ -447,6 +471,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   var clockState = {};
   var detailId = null, detailData = null, detailTimer = null;
   var detailLiveTimer = null, detailLiveFetching = false;
+  var mainSearchToken = 0; // tokenises doSearch/doAiAsk (dropdown has its own)
+  var lastDetailKey = null, detailTrigger = null;
   // Normalise a team/title string the same way the minters do
   // (lowercase, strip accents, non-alphanumerics to spaces).
   function norm(s){
@@ -658,21 +684,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (g.status === "HT") return '<span class="badge ht">HALF-TIME</span>';
     return '<span class="badge up">' + esc(kickoff(g.startTs) || "UPCOMING") + '</span>';
   }
-  // Monotonic display clock: syncClock() folds each fresh feed
-  // value into clockState (never backwards), the 1s ticker
-  // advances it, and the span just shows the shared value — so
-  // the list and the detail panel always agree, and a refresh
-  // never snaps the clock back.
-  // Frozen-feed detection is tracked PER SOURCE (halfState):
-  // the list (topGamesByStat) and the detail (games1x2) report
-  // the same match's timer a couple of seconds apart, so a
-  // single shared "last feed value" bounced between the two and
-  // the frozen counter never reached 3 — the detail said
-  // "Half-time" (its feed reports status HT) while the list kept
-  // ticking to the 45:10 cap. Each source now counts its own
-  // frozen polls, and the list also inherits the open detail's
-  // half-time state for the same game id (see refreshLists).
-  var halfState = {};
+  // Anchored display clock: clockState[id] = { sec, feed, feedAt,
+  // period }. sec is what shows; feed/feedAt are the last server
+  // timer and when it arrived. tick() derives sec from elapsed
+  // wall time since feedAt (capped at feed+10), so calling tick()
+  // twice in a second — the 1s ticker plus the detail poll —
+  // cannot run the clock at 2x. A frozen timer is NOT half-time:
+  // only an actual HT status shows "Half-time" (a cached/frozen
+  // timer during play used to trip a false HT at 45:00).
   // Only some sports have a ticking seconds clock (football,
   // basketball, ice hockey, rugby, handball, American football,
   // futsal). Cricket runs on overs, volleyball/tennis on sets,
@@ -687,22 +706,33 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
   function syncClock(g, src){
     if (!g || g.status !== "live" || g.cricket || typeof g.timerSec !== "number" || g.timerSec <= 0 || !isClockSport(g)) return;
+    g._halfTime = false; // live is live; HT comes only from an HT status
     var s = clockState[g.id];
-    var hk = g.id + ":" + (src || "list");
-    var hs = halfState[hk] || { lastFeed: null, frozen: 0 };
-    // Frozen feed: the timer has not moved (within 1s) since
-    // this source's last poll. A 2nd-half match whose timer sits
-    // at 45:00 for 15s is in the half-time break, not playing —
-    // show "Half-time" instead of a frozen 45:10.
-    var moved = hs.lastFeed == null ? 99 : Math.abs(g.timerSec - hs.lastFeed);
-    var frozen = (moved <= 1) ? hs.frozen + 1 : 0;
-    halfState[hk] = { lastFeed: g.timerSec, frozen: frozen };
-    var sec = Math.max(s ? s.sec : 0, g.timerSec);
-    clockState[g.id] = { sec: sec, feed: Math.max(s ? s.feed : 0, g.timerSec) };
-    // Half-time frozen detection is football-only: a basketball
-    // Q2 or a volleyball 2nd set sits at a different timer and
-    // must never be called half-time.
-    g._halfTime = ((g.sportId == null || g.sportId === 1) && g.period === "2H" && g.timerSec >= 2695 && g.timerSec <= 2715 && frozen >= 3);
+    var now = Date.now();
+    if (!s) {
+      clockState[g.id] = { sec: g.timerSec, feed: g.timerSec, feedAt: now, period: g.period || null };
+      return;
+    }
+    // Re-base on a new server clock instead of pinning the old
+    // cap forever: a period change (e.g. restart after the break,
+    // timer back near 45:00 while the display had run to the cap)
+    // or a large backward correction (>10s, beyond jitter) resets
+    // the display to the server value.
+    var periodChanged = !!(g.period && s.period && g.period !== s.period);
+    if ((periodChanged && g.timerSec < s.sec) || g.timerSec < s.feed - 10) {
+      clockState[g.id] = { sec: g.timerSec, feed: g.timerSec, feedAt: now, period: g.period || s.period };
+      return;
+    }
+    // Server ahead of the display: catch up at once. Server at or
+    // behind the display (jitter, a slower source, or the display
+    // having interpolated ahead): keep sec, but re-anchor feed/
+    // feedAt to this server value — tick() then holds sec until
+    // the anchored target catches up, instead of racing to a new
+    // feed+10 cap from an already-ahead display.
+    s.feed = g.timerSec;
+    s.feedAt = now;
+    if (g.period) s.period = g.period;
+    if (g.timerSec > s.sec) s.sec = g.timerSec;
   }
   function pruneClocks(){
     var keep = {};
@@ -711,7 +741,6 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     });
     if (detailData && detailData.status === "live" && !detailData.cricket && typeof detailData.timerSec === "number" && detailData.timerSec > 0 && isClockSport(detailData)) keep[detailData.id] = true;
     Object.keys(clockState).forEach(function(id){ if (!keep[id]) delete clockState[id]; });
-    Object.keys(halfState).forEach(function(k){ if (!keep[k.split(":")[0]]) delete halfState[k]; });
   }
   function clockHtml(g){
     if (g.status === "FT") return '<span class="g-clock">Full-time</span>';
@@ -744,36 +773,67 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     return '<span class="g-score">' + esc(hs == null ? "–" : hs) + " – " + esc(as == null ? "–" : as) + "</span>";
   }
   function gameHtml(g){
-    return '<div class="game" data-id="' + esc(g.id) + '">' +
+    return '<div class="game" data-id="' + esc(g.id) + '" tabindex="0" role="button" aria-label="' + esc((g.home || "") + " vs " + (g.away || "") + (g.league ? ", " + g.league : "") + " — match details") + '">' +
       '<div class="g-league"><span>' + esc(g.league || "") + '</span>' + badge(g) + '</div>' +
       '<div class="g-main"><span class="g-team">' + esc(g.home) + '</span>' + scoreHtml(g) + '<span class="g-team away">' + esc(g.away) + '</span></div>' +
       clockHtml(g) +
     '</div>';
   }
-  // Stream URL for a game with a confirmed stream. TVApp is
-  // preferred when both confirmed; Footybite is the fallback.
-  // Shared by the detail panel and the Live Streams cards.
-  // A soon match also gets a link: the player shows
-  // "Stream starts soon" and retries until it opens.
+  // Stream URL for a game with a confirmed stream. Availability is
+  // tracked PER SOURCE (tvappAvailable / fbAvailable, each with its
+  // check time): TVApp is preferred only when the TVApp check itself
+  // passed, otherwise Footybite when its check passed — never a
+  // source that failed or was never checked. A confirmation goes
+  // stale after STREAM_FRESH_MS (the open panel re-checks every
+  // DETAIL_MS, so a live button stays fresh), and a finished match
+  // never gets a "Watch live" button. A soon match also gets a
+  // link: the player shows "Stream starts soon" and retries until
+  // it opens — but not to a source whose check just failed.
+  var STREAM_FRESH_MS = 90000;
+  function isFinished(g){
+    var st = String((g && g.status) || "").toLowerCase();
+    return st === "ft" || st === "finished" || st === "full-time" || st === "fulltime";
+  }
+  function streamFresh(at){ return !!at && (Date.now() - at) < STREAM_FRESH_MS; }
   function streamHref(g){
-    if (!(g.streamAvailable || g.streamSoon) || !(g.tvappId || g.fbId)) return null;
+    if (!g || isFinished(g)) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "") +
       "&name=" + encodeURIComponent(g.home + " vs " + g.away);
-    if (g.tvappId) return "stream.html?tvapp=" + encodeURIComponent(g.tvappId) + q;
-    return "stream.html?footybite=" + encodeURIComponent(g.fbId) + q;
+    if (g.tvappId && g.tvappAvailable && streamFresh(g.tvappCheckedAt)) return "stream.html?tvapp=" + encodeURIComponent(g.tvappId) + q;
+    if (g.fbId && g.fbAvailable && streamFresh(g.fbCheckedAt)) return "stream.html?footybite=" + encodeURIComponent(g.fbId) + q;
+    if (g.streamSoon) {
+      if (g.tvappId && !(g.tvappAvailable === false && streamFresh(g.tvappCheckedAt))) return "stream.html?tvapp=" + encodeURIComponent(g.tvappId) + q;
+      if (g.fbId && !(g.fbAvailable === false && streamFresh(g.fbCheckedAt))) return "stream.html?footybite=" + encodeURIComponent(g.fbId) + q;
+    }
+    return null;
+  }
+  function updateUpdated(){
+    var el = $("updated");
+    if (!el) return;
+    el.textContent = fetchedAt
+      ? "Updated " + new Date(fetchedAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " NPT · refreshes every few seconds"
+      : "Not updated yet — retrying…";
   }
   function renderLists(){
     // Once both live legs have answered, the lists are live data,
     // not the cache — clear the flag first so the key and the hero
     // both flip to the live state.
-    if (nplLoaded && topLoaded) cacheShown = false;
-    // The key covers only what the list shows — the clock is
-    // deliberately left out (it ticks from clockState), so the
-    // list re-renders only on a real change: a goal, a status
-    // change, a game added or finished.
+    if (nplLoaded && topLoaded && !legFailed.npl && !legFailed.top) cacheShown = false;
+    // The key covers what the list shows except the ticking
+    // seconds clock (that paints from clockState) — but it DOES
+    // cover the non-ticking clock text: cricket overs/run-rate/
+    // break, period names and kickoff, which used to freeze when
+    // only they changed. The Updated timestamp is refreshed
+    // separately below so it never freezes behind an unchanged key.
     var key = JSON.stringify([npl, top].map(function(list){
-      return list.map(function(g){ return [g.id, g.league, g.home, g.away, g.homeScore, g.awayScore, g.status, g.period, g._halfTime ? 1 : 0]; });
-    }).concat([nplLoaded, topLoaded, cacheShown ? 1 : 0, heroQuery]));
+      return list.map(function(g){
+        var c = g.cricket || {};
+        return [g.id, g.league, g.home, g.away, g.homeScore, g.awayScore, g.status, g.period, g._halfTime ? 1 : 0,
+          g.clock || "", g.currentPeriodName || "", g.startTs || 0, g.sportId == null ? "" : g.sportId,
+          c.overStr || "", c.runRate || "", c.isBreak ? 1 : 0];
+      });
+    }).concat([nplLoaded, topLoaded, cacheShown ? 1 : 0, heroQuery, legFailed.npl ? 1 : 0, legFailed.top ? 1 : 0]));
+    updateUpdated();
     if (key === lastKey) return; // unchanged — clocks keep ticking
     lastKey = key;
     applyHeroFilter();
@@ -781,10 +841,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // matches first — the rest of the board comes back when it is cleared.
     var showNpl = heroQuery ? npl.filter(function(g){ return heroMatches(g, heroQuery); }).sort(heroSort) : npl;
     var showTop = heroQuery ? top.filter(function(g){ return heroMatches(g, heroQuery); }).sort(heroSort) : top;
-    var noData = nplLoaded && topLoaded && !npl.length && !top.length;
+    var feedError = legFailed.npl || legFailed.top;
     var err = $("err");
-    err.style.display = noData ? "" : "none";
-    if (noData) err.textContent = "Could not reach the scores feed — retrying…";
+    err.style.display = feedError ? "" : "none";
+    if (feedError) err.textContent = (npl.length || top.length)
+      ? "Scores feed is having trouble — showing the last known scores, retrying automatically…"
+      : "Could not reach the scores feed — retrying automatically…";
     // The lists are live-only by construction, so the hero counts
     // every card shown except a finished one — a half-time game
     // is still a live match (counting only status "live" said 11
@@ -794,7 +856,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // Until both legs have answered, the board is loading, not empty.
     // While the cache is showing, say so with its time.
     var cacheTime = cacheShown ? new Date(fetchedAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit" }) : "";
-    $("heroLine").textContent = (cacheShown && (!nplLoaded || !topLoaded)) ? ("Last scores from " + cacheTime + " — updating…") : (!nplLoaded || !topLoaded) ? "Checking live matches…" : (liveCount ? (liveCount + " live match" + (liveCount === 1 ? "" : "es") + " right now — tap any match for details, stats and the stream.") : "No live matches at the moment — the board updates itself.");
+    $("heroLine").textContent = (cacheShown && feedError) ? ("Last scores from " + cacheTime + " — feed unreachable, retrying…") : (cacheShown && (!nplLoaded || !topLoaded)) ? ("Last scores from " + cacheTime + " — updating…") : (!nplLoaded || !topLoaded) ? "Checking live matches…" : (liveCount ? (liveCount + " live match" + (liveCount === 1 ? "" : "es") + " right now — tap any match for details, stats and the stream.") : feedError ? "Could not reach the scores feed — retrying…" : "No live matches at the moment — the board updates itself.");
     if (showNpl.length) {
       $("nplSec").style.display = "";
       $("nplCount").textContent = showNpl.length;
@@ -811,13 +873,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       $("topSec").style.display = "none";
       $("topGames").innerHTML = "";
     }
-    $("emptyState").style.display = (nplLoaded && topLoaded && !npl.length && !top.length) ? "" : "none";
-    var d = new Date(fetchedAt);
-    $("updated").textContent = "Updated " + d.toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " NPT · refreshes every few seconds";
+    // The empty state is only for a genuine empty board — never
+    // alongside a feed error.
+    $("emptyState").style.display = (nplLoaded && topLoaded && !feedError && !npl.length && !top.length) ? "" : "none";
+    updateUpdated();
     // Remember the last good board (live data only, never the cache
     // itself) so the next fresh load has something to show while
     // the feed is down.
-    if (nplLoaded && topLoaded && (npl.length + top.length)) saveCache();
+    if (nplLoaded && topLoaded && !feedError && (npl.length + top.length)) saveCache();
   }
 
   function saveCache(){
@@ -843,29 +906,54 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
 
   function tick(){
-    // Advance each display clock by one second, but never more
-    // than 10s past the feed's last value — if the feed's timer
-    // is frozen (half-time), the display holds instead of
-    // running away from reality.
+    // Derive each display clock from wall time since its server
+    // anchor, capped at feed+10 (a frozen feed holds instead of
+    // running away). Derivation — not "+1 per call" — is what
+    // makes duplicate callers harmless: the single 1s ticker and
+    // the detail panel's 1s poll both calling tick() show the
+    // same value, never 2x. A display already ahead of the
+    // anchored target holds until the server catches up.
+    var now = Date.now();
     Object.keys(clockState).forEach(function(id){
       var st = clockState[id];
-      if (st.sec < st.feed + 10) st.sec += 1;
+      var elapsed = Math.max(0, Math.floor((now - (st.feedAt || now)) / 1000));
+      var target = Math.min(st.feed + 10, st.feed + elapsed);
+      if (target > st.sec) st.sec = target;
     });
     document.querySelectorAll(".js-clock").forEach(function(el){
       var st = clockState[el.getAttribute("data-clock-id")];
       if (st) el.textContent = mmss(st.sec);
     });
   }
+  function startTicker(){
+    if (tickTimer) return; // single ticker, however often detail opens
+    tickTimer = setInterval(tick, 1000);
+  }
 
   function fetchJson(url, ms){
     // A hung fetch must never stall the page: the scores feed
-    // waits on a slow 1xBet mirror (20s+ when it is degraded).
-    // ms caps it — 8s for the scores feed (healthy mirror
-    // answers in ~1s), 20s default for the minters.
+    // waits on a slow mirror (20s+ when it is degraded). The
+    // timeout covers the body read as well as the headers — an
+    // AbortController cancels the whole request, so a response
+    // whose headers arrive but whose body then stalls still
+    // times out instead of hanging the caller forever.
+    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var timer = setTimeout(function(){ if (ctrl) ctrl.abort(); }, ms || 20000);
+    var req = fetch(url, ctrl ? { signal: ctrl.signal } : undefined).then(function(r){
+      // An HTTP error (502 from a degraded mirror, etc.) is a
+      // failure, not data: its JSON body must never be read as an
+      // empty result. Callers already handle rejection.
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    });
+    // Race as well as abort: abort settles fetch, the race bounds
+    // the caller even where AbortController is unavailable.
+    var raceTimer = null;
     return Promise.race([
-      fetch(url).then(function(r){ return r.json(); }),
-      new Promise(function(_, rej){ setTimeout(function(){ rej(new Error("fetch timeout")); }, ms || 20000); })
-    ]);
+      req,
+      new Promise(function(_, rej){ raceTimer = setTimeout(function(){ rej(new Error("fetch timeout")); }, ms || 20000); })
+    ]).then(function(v){ clearTimeout(timer); clearTimeout(raceTimer); return v; },
+            function(e){ clearTimeout(timer); clearTimeout(raceTimer); throw e; });
   }
   var _rlBusy = false; // AUDIT-FIX 2026-12-05 (BUG-11): in-flight guard + hidden-tab pause
   function refreshLists(){
@@ -875,8 +963,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
   function fetchLeg(url, which){
     var t0 = Date.now();
-    return fetchJson(url, 8000).catch(function(){ return { games: [] }; }).then(function(res){
-      var games = (res && res.games) || [];
+    return fetchJson(url, 8000).then(function(res){
+      // A 200 carrying an error body (or no games list) is a feed
+      // failure too, not an empty board.
+      if (!res || res.error || !Array.isArray(res.games)) throw new Error("bad scores response");
+      legFailed[which] = false;
+      var games = res.games;
       fetchedAt = Date.now();
       // A slow empty answer is a degraded mirror, not "no matches":
       // the mirror takes 20s to return [] when it is struggling,
@@ -903,9 +995,16 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         // half-time (its feed reports status HT): say so here too
         // instead of ticking until this source's frozen counter
         // catches up on its own.
-        if (detailData && detailData.id === g.id && (detailData.status === "HT" || detailData._halfTime)) g._halfTime = true;
+        if (detailData && detailData.id === g.id && detailData.status === "HT") g._halfTime = true;
       });
       pruneClocks();
+      renderLists();
+    }).catch(function(){
+      // Keep the last good list (and its fetchedAt) untouched; flag
+      // the leg so renderLists shows the feed-error state with its
+      // retry note instead of "No live matches". The 5s poll retries.
+      legFailed[which] = true;
+      if (which === "npl") nplLoaded = true; else topLoaded = true;
       renderLists();
     });
   }
@@ -981,20 +1080,47 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     }
     return h;
   }
+  // Render the detail panel without destroying scroll/focus
+  // every second: if nothing but the ticking clock text changed,
+  // skip the innerHTML write entirely (tick() paints the clock
+  // span in place); on a real change, restore the overlay/detail
+  // scroll positions and focus (close button / watch link).
+  function renderDetail(d){
+    var html = detailHtml(d);
+    var key = html.replace(/<b class="js-clock"[^>]*>[^<]*<\/b>/g, '<b class="js-clock"></b>');
+    if (key === lastDetailKey && $("dClose")) { tick(); return; }
+    lastDetailKey = key;
+    var overlay = $("overlay"), detail = $("detail");
+    var oScroll = overlay.scrollTop, dScroll = detail.scrollTop;
+    var ae = document.activeElement;
+    var focusId = (ae && detail.contains(ae) && ae.id) ? ae.id : null;
+    var focusWatch = !!(ae && detail.contains(ae) && ae.classList && ae.classList.contains("watch"));
+    detail.innerHTML = html;
+    var closeBtn = $("dClose");
+    if (closeBtn) closeBtn.addEventListener("click", closeDetail);
+    overlay.scrollTop = oScroll;
+    detail.scrollTop = dScroll;
+    if (focusId && $(focusId)) $(focusId).focus({ preventScroll: true });
+    else if (focusWatch) { var w = detail.querySelector(".watch"); if (w) w.focus({ preventScroll: true }); }
+    tick();
+  }
   function showDetail(d){
     detailData = d;
     syncClock(d, "detail");
-    $("detail").innerHTML = detailHtml(d);
     $("overlay").classList.add("open");
-    $("dClose").addEventListener("click", closeDetail);
-    tick();
+    renderDetail(d);
   }
   function closeDetail(){
+    var wasOpen = $("overlay").classList.contains("open");
+    var closedId = detailId;
     $("overlay").classList.remove("open");
-    detailId = null; detailData = null;
+    detailId = null; detailData = null; lastDetailKey = null;
     if (detailTimer) { clearInterval(detailTimer); detailTimer = null; }
     if (detailLiveTimer) { clearInterval(detailLiveTimer); detailLiveTimer = null; }
     detailLiveFetching = false;
+    if (wasOpen && detailTrigger && document.contains(detailTrigger)) detailTrigger.focus({ preventScroll: true });
+    else if (wasOpen && closedId) { var card = document.querySelector('.game[data-id="' + closedId + '"]'); if (card) card.focus({ preventScroll: true }); }
+    detailTrigger = null;
   }
   // 1s live-score poll for the open detail panel. While a live
   // match is open, the score and clock come from /live-score
@@ -1007,7 +1133,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // (404, feed down, endpoint not deployed) is silent — the
   // 15s search refresh keeps the panel alive.
   function startDetailLive(id){
-    if (detailLiveTimer) clearInterval(detailLiveTimer);
+    if (detailLiveTimer) { clearInterval(detailLiveTimer); detailLiveTimer = null; }
     detailLiveTimer = setInterval(function(){
       if (detailId !== id || !detailData) return;
       var st = String(detailData.status || "").toLowerCase();
@@ -1027,43 +1153,53 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         if (g.currentPeriodName != null) detailData.currentPeriodName = g.currentPeriodName;
         if (g.periodScoresStr != null) detailData.periodScoresStr = g.periodScoresStr;
         if (g.stats) detailData.stats = g.stats;
+        if (isFinished(detailData)) { detailData.tvappAvailable = false; detailData.fbAvailable = false; detailData.streamSoon = false; }
         syncClock(detailData, "detail");
-        $("detail").innerHTML = detailHtml(detailData);
-        $("dClose").addEventListener("click", closeDetail);
-        tick();
+        renderDetail(detailData);
       }).catch(function(){ detailLiveFetching = false; });
     }, 1000);
   }
-  // Ask the minter whether the TVApp stream for this match is actually
-  // playable right now. The panel renders first without a Watch button;
-  // the button appears only if this check passes (8s cap). A failed or
-  // slow check means no button — never a dead one.
-  function checkStream(id, d){
-    if (!d || !d.tvappId) return;
-    var checkP = fetchJson(TVAPP + "/stream-check?id=" + encodeURIComponent(d.tvappId)).catch(function(){ return null; });
+  // Ask a minter whether its stream for this match is actually
+  // playable right now. The panel renders first without a Watch
+  // button; the button appears only for a source whose own check
+  // passed (8s cap), and a definitive "not available" clears that
+  // source again (the other source may still carry the button).
+  // A timeout/error answer changes nothing — the confirmation
+  // simply ages out via STREAM_FRESH_MS in streamHref.
+  function checkSource(id, d, source){
+    var streamId = d && (source === "tvapp" ? d.tvappId : d.fbId);
+    if (!d || !streamId || isFinished(d)) return;
+    var base = source === "tvapp" ? TVAPP : FB;
+    var checkP = fetchJson(base + "/stream-check?id=" + encodeURIComponent(streamId)).catch(function(){ return null; });
     var checkTimeout = new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); });
     Promise.race([checkP, checkTimeout]).then(function(c){
-      if (detailId !== id || !c || !c.available || !detailData) return;
-      detailData.streamAvailable = true;
-      $("detail").innerHTML = detailHtml(detailData);
-      $("dClose").addEventListener("click", closeDetail);
+      if (detailId !== id || !detailData || !c || typeof c.available !== "boolean") return;
+      if ((source === "tvapp" ? detailData.tvappId : detailData.fbId) !== streamId) return;
+      if (source === "tvapp") { detailData.tvappAvailable = c.available; detailData.tvappCheckedAt = Date.now(); }
+      else { detailData.fbAvailable = c.available; detailData.fbCheckedAt = Date.now(); }
+      if (isFinished(detailData)) { detailData.tvappAvailable = false; detailData.fbAvailable = false; detailData.streamSoon = false; }
+      renderDetail(detailData);
     });
   }
-  // Same probe for the Footybite minter, used when the TVApp lookup
-  // found nothing for this fixture (or its stream check failed). The
-  // button appears only if the check passes (8s cap).
-  function checkFootybite(id, d){
-    if (!d || !d.fbId) return;
-    var checkP = fetchJson(FB + "/stream-check?id=" + encodeURIComponent(d.fbId)).catch(function(){ return null; });
-    var checkTimeout = new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); });
-    Promise.race([checkP, checkTimeout]).then(function(c){
-      if (detailId !== id || !c || !c.available || !detailData) return;
-      detailData.streamAvailable = true;
-      $("detail").innerHTML = detailHtml(detailData);
-      $("dClose").addEventListener("click", closeDetail);
-    });
+  function checkStream(id, d){ checkSource(id, d, "tvapp"); }
+  function checkFootybite(id, d){ checkSource(id, d, "fb"); }
+  // Carry stream ids + per-source availability across a detail
+  // refresh (the fresh detail object has none of them). A finished
+  // match carries no availability at all.
+  function carryStreamState(from, to){
+    if (!from || !to) return to;
+    if (from.tvappId) to.tvappId = from.tvappId;
+    if (from.fbId) to.fbId = from.fbId;
+    if (isFinished(to)) { to.tvappAvailable = false; to.fbAvailable = false; to.streamSoon = false; return to; }
+    if (typeof from.tvappAvailable === "boolean") { to.tvappAvailable = from.tvappAvailable; to.tvappCheckedAt = from.tvappCheckedAt; }
+    if (typeof from.fbAvailable === "boolean") { to.fbAvailable = from.fbAvailable; to.fbCheckedAt = from.fbCheckedAt; }
+    if (from.streamSoon) to.streamSoon = true;
+    return to;
   }
   function openDetail(id, prefill){
+    mainSearchToken++; // opening a match supersedes any pending main search/AI result
+    var ae = document.activeElement;
+    if (ae && ae.classList && (ae.classList.contains("game") || ae.classList.contains("hd-row"))) detailTrigger = ae;
     detailId = id;
     // prefill is a game object already in hand (e.g. a row tapped in
     // the hero search dropdown), and the list copy is the same
@@ -1086,20 +1222,27 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       // at once with a loading state so the tap still answers
       // instantly, then fill it in below.
       detailData = null;
+      lastDetailKey = null;
       $("detail").innerHTML = '<div class="d-league"><span>Loading match…</span><button class="close" id="dClose" type="button">✕</button></div><div class="d-teams"><span class="g-team">Loading match…</span></div>';
       $("overlay").classList.add("open");
       $("dClose").addEventListener("click", closeDetail);
     }
-    if (detailTimer) clearInterval(detailTimer);
+    if (detailTimer) { clearInterval(detailTimer); detailTimer = null; }
     if (detailLiveTimer) { clearInterval(detailLiveTimer); detailLiveTimer = null; }
     detailLiveFetching = false;
     startDetailLive(id);
+    var closeBtn0 = $("dClose");
+    if (closeBtn0) closeBtn0.focus({ preventScroll: true });
     detailTimer = setInterval(function(){
       if (detailId !== id) return;
+      // Re-confirm both sources so availability stays fresh while
+      // the panel is open (and drops if a source dies or the match
+      // has finished — checkSource/streamHref enforce both).
+      if (detailData) { checkStream(id, detailData); checkFootybite(id, detailData); }
       searchFetch(id).then(function(r2){
         if (detailId !== id) return;
         var d2 = (r2 && r2.detail) || null;
-        if (d2) { if (detailData && detailData.tvappId) d2.tvappId = detailData.tvappId; if (detailData && detailData.fbId) d2.fbId = detailData.fbId; if (detailData && detailData.streamAvailable) d2.streamAvailable = true; detailData = d2; syncClock(d2, "detail"); $("detail").innerHTML = detailHtml(d2); $("dClose").addEventListener("click", closeDetail); tick(); }
+        if (d2) { carryStreamState(detailData, d2); detailData = d2; syncClock(d2, "detail"); renderDetail(d2); }
       }).catch(function(){});
     }, DETAIL_MS);
     var findP = listCopy
@@ -1127,17 +1270,13 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       var r = res[0], f = res[1], fb = res[2];
       var d = (r && r.detail) || null;
       if (d) {
-        // Fresh detail: keep the stream ids found so far.
-        if (detailData && detailData.tvappId) d.tvappId = detailData.tvappId;
-        if (detailData && detailData.fbId) d.fbId = detailData.fbId;
-        if (detailData && detailData.streamAvailable) d.streamAvailable = true;
+        // Fresh detail: keep the stream ids/availability found so far.
+        carryStreamState(detailData, d);
         if (f && f.id) d.tvappId = f.id;
         if (fb && fb.id) d.fbId = fb.id;
         detailData = d;
         syncClock(d, "detail");
-        $("detail").innerHTML = detailHtml(d);
-        $("dClose").addEventListener("click", closeDetail);
-        tick();
+        renderDetail(d);
       } else if ((f && f.id) || (fb && fb.id)) {
         // No fresh detail, but a minter found the stream: attach
         // the ids to the shown copy and re-render so the Watch
@@ -1145,8 +1284,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         if (detailData) {
           if (f && f.id) detailData.tvappId = f.id;
           if (fb && fb.id) detailData.fbId = fb.id;
-          $("detail").innerHTML = detailHtml(detailData);
-          $("dClose").addEventListener("click", closeDetail);
+          renderDetail(detailData);
         }
       } else if (!shown) {
         // Nothing in hand and the feed did not answer: close the
@@ -1163,8 +1301,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         fetchJson(TVAPP + "/find?home=" + encodeURIComponent(detailData.home || "") + "&away=" + encodeURIComponent(detailData.away || "")).then(function(f2){
           if (detailId !== id || !f2 || !f2.id || !detailData) return;
           detailData.tvappId = f2.id;
-          $("detail").innerHTML = detailHtml(detailData);
-          $("dClose").addEventListener("click", closeDetail);
+          renderDetail(detailData);
           checkStream(id, detailData);
         }).catch(function(){});
       }
@@ -1172,8 +1309,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         fetchJson(FB + "/find?home=" + encodeURIComponent(detailData.home || "") + "&away=" + encodeURIComponent(detailData.away || "")).then(function(f3){
           if (detailId !== id || !f3 || !f3.id || !detailData) return;
           detailData.fbId = f3.id;
-          $("detail").innerHTML = detailHtml(detailData);
-          $("dClose").addEventListener("click", closeDetail);
+          renderDetail(detailData);
           checkFootybite(id, detailData);
         }).catch(function(){});
       }
@@ -1183,10 +1319,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function doSearch(q){
     q = String(q || "").trim();
     if (!q) return;
+    var token = ++mainSearchToken;
     $("searchSec").style.display = "";
     $("searchGames").innerHTML = '<div class="empty" style="padding:18px">Searching…</div>';
     $("searchSub").textContent = 'Results for "' + q + '"';
     searchFetch(q).then(function(r){
+      if (token !== mainSearchToken) return; // a newer search/AI/open won
       if (r && r.detail) {
         $("searchSec").style.display = "none";
         openDetail(r.detail.id);
@@ -1200,6 +1338,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       $("searchGames").innerHTML = games.map(gameHtml).join("");
       document.getElementById("searchSec").scrollIntoView({ behavior: "smooth", block: "start" });
     }).catch(function(){
+      if (token !== mainSearchToken) return;
       $("searchGames").innerHTML = '<div class="empty" style="padding:18px">Scores feed is not answering right now — try again in a bit.</div>';
     });
   }
@@ -1207,22 +1346,25 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function doAiAsk(q){
     q = String(q || "").trim();
     if (!q) return;
+    var token = ++mainSearchToken;
     $("heroFilterNote").textContent = "";
     $("searchSec").style.display = "";
     $("searchSub").textContent = 'AI — "' + q + '"';
     $("searchGames").innerHTML = '<div class="empty" style="padding:18px">Thinking…</div>';
     document.getElementById("searchSec").scrollIntoView({ behavior: "smooth", block: "start" });
-    // Parse the words into teams, then search the 1xBet feed — the
-    // Live Sports shows 1xBet matches only. The parsed teams open the
-    // 1xBet detail panel (which shows the 1xBet game ID); the TVApp
+    // Parse the words into teams, then search the scores feed —
+    // Live Sports shows that feed's matches only. The parsed teams
+    // open the detail panel (which shows the game ID); the stream
     // list is never shown here.
     fetchJson(TVAPP + "/ai-parse?q=" + encodeURIComponent(q)).then(function(p){
+      if (token !== mainSearchToken) return null;
       var home = (p && p.home) || "", away = (p && p.away) || "";
       var query = (home + " " + away).trim() || q;
       return searchFetch(query).then(function(r){
         return { parsed: p, result: r };
       });
     }).then(function(out){
+      if (!out || token !== mainSearchToken) return; // stale AI answer discarded
       var r = out.result, p = out.parsed;
       if (r && r.detail) {
         var understood = (p && p.home && p.away) ? ("Found: " + p.home + " vs " + p.away) : ("Found: " + (r.detail.home || "") + " vs " + (r.detail.away || ""));
@@ -1233,7 +1375,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       }
       var games = (r && r.games) || [];
       if (games.length === 1) {
-        // One match only — open its 1xBet detail straight away instead
+        // One match only — open its detail straight away instead
         // of making the person tap the card.
         var understood = (p && p.home && p.away) ? ("Found: " + p.home + " vs " + p.away) : ("Found: " + (games[0].home || "") + " vs " + (games[0].away || ""));
         $("heroFilterNote").textContent = understood;
@@ -1246,13 +1388,22 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         $("searchGames").innerHTML = games.map(gameHtml).join("");
         return;
       }
-      // Nothing in the 1xBet feed for the parsed teams — try the raw words.
+      // Nothing in the feed for the parsed teams — try the raw words.
       doSearch(q);
     }).catch(function(){
+      if (token !== mainSearchToken) return; // stale: do not fall back over a newer search
       doSearch(q);
     });
   }
 
+  document.addEventListener("keydown", function(e){
+    if (e.key !== "Enter" && e.key !== " ") return;
+    var g = e.target.closest ? e.target.closest(".game") : null;
+    if (g && g.getAttribute("data-id") && !g.getAttribute("data-soon") && !g.getAttribute("data-direct")) {
+      e.preventDefault();
+      openDetail(g.getAttribute("data-id"));
+    }
+  });
   document.addEventListener("click", function(e){
     var g = e.target.closest ? e.target.closest(".game") : null;
     // A soon card has no detail panel — its Watch button is the
@@ -1260,7 +1411,16 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (g && g.getAttribute("data-id") && !g.getAttribute("data-soon") && !g.getAttribute("data-direct")) openDetail(g.getAttribute("data-id"));
   });
   $("overlay").addEventListener("click", function(e){ if (e.target === $("overlay")) closeDetail(); });
-  document.addEventListener("keydown", function(e){ if (e.key === "Escape") closeDetail(); });
+  document.addEventListener("keydown", function(e){
+    if (e.key === "Escape") { closeDetail(); return; }
+    if (e.key !== "Tab" || !$("overlay").classList.contains("open")) return;
+    var f = $("detail").querySelectorAll("button, a[href]");
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    else if (!$("detail").contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  });
   // The single search bar: local matches show AT ONCE on every
   // keystroke (the dropdown filters from memory), the board filter
   // follows on a short debounce, and the server search runs in
@@ -1317,6 +1477,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   loadCache();
   refreshLists();
   fetchUpcoming();
+  if (!upcomingTimer) upcomingTimer = setInterval(refreshUpcomingIfStale, UPCOMING_MS);
   // Deep link: ?game=<id> (from the streams page's Live Scores)
   // opens that match's detail panel once the board has loaded.
   // The id is only a hint — openDetail renders at once from the
@@ -1335,8 +1496,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     }, 500);
   }
   pollTimer = setInterval(function(){ refreshLists(); }, POLL_MS);
-  tickTimer = setInterval(tick, 1000);
-  document.addEventListener("visibilitychange", function(){ if (!document.hidden) { refreshLists(); } });
+  startTicker();
+  document.addEventListener("visibilitychange", function(){ if (!document.hidden) { refreshLists(); refreshUpcomingIfStale(); } });
 })();
 </script>
 

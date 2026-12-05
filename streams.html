@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>📺 Live Streams — Aayush TV</title>
 <meta name="description" content="Live sports streams happening right now — Aayush TV.">
-<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261206"><link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyklEQVR4nM2XSw6DMAxE7agLKrHjMNyjB+09OBFLunIEaaR8PHYyyxAxj8GxHF7WjTK6cosAcbrwcjJO3x9BgqN5DiQCeJo/IEJpl7UCjfl60TVFAkWdn30sgEBYgDT/AjREVw0g01AVIQIEcgo0ELBj2JsGvA+0gpg1oloI005Yk0Y6D0D1/h7FPSYANcYmAC3GUIAeY5G6CDXmRIoEtMbdACjjZgC0sYiXdRs5E84xFf9dlxzFUyRANCYFvgN4Q0Sv9BjKA7fr+Q+z6y+ezHZymQAAAABJRU5ErkJggg==">
+<meta name="theme-color" content="#000000">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -116,6 +117,7 @@
   /* Extra sources for a card: small Server buttons under the main Watch link. */
   .watch-extra { display: inline-block; margin: 6px 6px 0 0; padding: 7px 12px; border-radius: 999px; background: #1d2735; border: 1px solid #2b3a4d; color: #e8eaf0; font-size: 13px; font-weight: 700; text-decoration: none; }
   .watch-extra:hover { background: #263449; }
+  a:focus-visible, button:focus-visible, input:focus-visible, .game:focus-visible { outline: 2px solid #7db8ff; outline-offset: 2px; }
   .watch-note { text-align: center; color: #9aa1b2; font-size: 13px; margin-top: 14px; }
   .detail h4 { font-size: 16px; font-weight: 800; margin: 22px 0 10px; }
   table.stats { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -264,6 +266,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <meta property="og:description" content="Live sports streams happening right now — Aayush TV.">
 <meta property="og:url" content="https://balenshah.tech/streams.html">
 <meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="📺 Live Streams — Aayush TV">
+<meta name="twitter:description" content="Live sports streams happening right now — Aayush TV.">
+<meta name="twitter:image" content="https://balenshah.tech/favicon.svg">
+<meta property="og:image" content="https://balenshah.tech/favicon.svg">
+<meta property="og:image:type" content="image/svg+xml">
+<meta property="og:locale" content="en_US">
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">📺 Live Streams — Aayush TV</h1>
@@ -304,25 +312,25 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <main>
   <div class="hero">
     <h2>📺 Live <em>Streams</em></h2>
-    <p><span class="live-dot"></span><span id="heroLine">Checking for streams…</span></p>
+    <p><span class="live-dot"></span><span id="heroLine" role="status" aria-live="polite">Checking for streams…</span></p>
   </div>
 
-  <p class="err" id="err"></p>
+  <p class="err" id="err" role="alert" aria-live="assertive"></p>
 
   <section id="streamsSec">
     <h3>📺 Live Streams <span class="count" id="streamsCount"></span></h3>
     <div class="sub">Matches with a stream — live now, or opening soon. Tap Watch to play in a new tab. The list updates itself every 2 minutes.</div>
     <div class="stream-search" id="streamSearchWrap">
       <span class="ss-icon">🔍</span>
-      <input id="streamSearch" type="search" placeholder="Search teams, leagues…" autocomplete="off" aria-label="Search streams">
+      <input id="streamSearch" type="search" placeholder="Search teams, leagues…" autocomplete="off" aria-label="Search streams" aria-controls="streamDrop" aria-expanded="false" aria-haspopup="listbox">
       <button id="streamSearchClear" class="ss-clear" type="button" aria-label="Clear search" style="display:none">×</button>
-      <div class="sr-drop" id="streamDrop" style="display:none"></div>
+      <div class="sr-drop" id="streamDrop" style="display:none" role="listbox" aria-live="polite" aria-label="Search results"></div>
     </div>
-    <div class="none" id="streamsNone">Checking for streams…</div>
+    <div class="none" id="streamsNone" role="status" aria-live="polite">Checking for streams…</div>
     <div class="games" id="streamsGames"></div>
   </section>
 
-  <p class="updated" id="updated"></p>
+  <p class="updated" id="updated" aria-live="off"></p>
 </main>
 
 <footer>
@@ -353,8 +361,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // pit / fly / bintv / livetv / cdnlivetv (resolved to a direct
   // link at click time, iframe as fallback), iframe (embed only,
   // incl. ZicoTV), hls / dash (already-resolved direct links).
-  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1 };
-  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, iframe: 1, hls: 1, dash: 1 };
+  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1 };
+  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, iframe: 1, hls: 1, dash: 1 }; // taifood was missing here, so every taifood entry was dropped from the handoff list
   function normaliseAggSource(e){
     if (!e || typeof e !== "object") return null;
     var kind = String(e.kind || "").toLowerCase();
@@ -363,6 +371,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!ref) return null;
     var out = {kind: kind, ref: ref, quality: String(e.quality || "").trim()};
     if (typeof e.iframe === "string" && e.iframe.trim()) out.iframe = e.iframe.trim();
+    // DASH ClearKey pair: stream.html's normaliseSource/playDash
+    // consume entry.key, but it was dropped here, so a handed-off
+    // DASH source arrived keyless and could not decrypt.
+    if (e.key && Array.isArray(e.key) && e.key.length === 2) out.key = [String(e.key[0]), String(e.key[1])];
     return out;
   }
   // Rank of one source entry — mirrors the aggregator's order so
@@ -379,6 +391,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       case "footybite": return 2;
       case "bintv": return 3;
       case "livetv": return 4;
+      case "taifood": return 4.5; // matches RANK in api/sources.js
       case "cdnlivetv": return 5;
       case "pit": return (e.quality === "UHD") ? 6 : 7;
       case "ppv": return 8;
@@ -417,13 +430,57 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     return ranked;
   }
   function dedupeSources(list){
-    var seen = {};
-    return (list || []).filter(function(e){
+    // Duplicate kind+ref variants are unreachable as separate
+    // servers in the player (identity is kind+ref alone): keep
+    // the first, merge in any iframe/key/quality only a later
+    // variant carried.
+    var seen = {}, out = [];
+    (list || []).forEach(function(e){
       var k = e.kind + ":" + e.ref;
-      if (seen[k]) return false;
-      seen[k] = true;
-      return true;
+      var kept = seen[k];
+      if (!kept) { seen[k] = e; out.push(e); return; }
+      if (!kept.iframe && e.iframe) kept.iframe = e.iframe;
+      if (!kept.key && e.key) kept.key = e.key;
+      if (!kept.quality && e.quality) kept.quality = e.quality;
     });
+    return out;
+  }
+  // Fixture identity ignoring home/away order: the same match
+  // listed reversed ("B vs A") by another catalog is the same
+  // card, not a second one.
+  function pairKey(g){
+    if (!g || !g.home || !g.away) return "id:" + String(g && g.id);
+    var a = norm(g.home), b = norm(g.away);
+    return a < b ? a + "|" + b : b + "|" + a;
+  }
+  function dedupeCards(list){
+    var seenId = {}, seenPair = {}, out = [];
+    (list || []).forEach(function(g){
+      if (!g) return;
+      var idk = String(g.id), pk = pairKey(g);
+      if (seenId[idk] || seenPair[pk]) return;
+      seenId[idk] = true; seenPair[pk] = true;
+      out.push(g);
+    });
+    return out;
+  }
+  // Live-card retention: a card missing from ONE probe (a
+  // stream-check timeout, a catalog hiccup) is kept; only two
+  // consecutive misses remove it. Without this, live cards
+  // flickered out and back on every other probe.
+  var liveCardMisses = {}, aggCardMisses = {};
+  function retainLiveCards(prev, next, misses){
+    var nextKeys = {};
+    (next || []).forEach(function(g){ nextKeys[pairKey(g)] = true; nextKeys["id:" + String(g.id)] = true; });
+    var kept = [];
+    (prev || []).forEach(function(g){
+      if (!g || g.status !== "live" || !g.streamAvailable) return;
+      var k = pairKey(g);
+      if (nextKeys[k] || nextKeys["id:" + String(g.id)]) { misses[k] = 0; return; }
+      misses[k] = (misses[k] || 0) + 1;
+      if (misses[k] < 2) kept.push(g); else delete misses[k];
+    });
+    return dedupeCards((next || []).concat(kept));
   }
   // Attach an additive ranked g.sources array to each card, in the
   // aggregator's canonical order (see canonicalSources). Cards
@@ -472,8 +529,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     return card;
   }
   function rebuildAggCards(){
-    aggCards = [];
-    (aggMatches || []).forEach(function(m){ var c = aggMatchToCard(m); if (c) aggCards.push(c); });
+    var next = [];
+    (aggMatches || []).forEach(function(m){ var c = aggMatchToCard(m); if (c) next.push(c); });
+    aggCards = retainLiveCards(aggCards, dedupeCards(next), aggCardMisses);
   }
   // Merge the minter-derived cards with the aggregator-only ones:
   // a match already shown by a minter card keeps that card (it
@@ -483,7 +541,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function mergeCards(minter, agg){
     var out = (minter || []).slice();
     (agg || []).forEach(function(a){
-      var dup = out.some(function(g){ return teamNamesMatch(g.home, a.home) && teamNamesMatch(g.away, a.away); });
+      var dup = out.some(function(g){
+        return pairKey(g) === pairKey(a) ||
+          (teamNamesMatch(g.home, a.home) && teamNamesMatch(g.away, a.away)) ||
+          (teamNamesMatch(g.home, a.away) && teamNamesMatch(g.away, a.home)); // reversed fixture
+      });
       if (!dup) out.push(a);
     });
     out.sort(function(x, y){
@@ -511,15 +573,23 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // with the same sources must not rewrite storage — every
   // render used to do ~860 synchronous storage writes.
   var lastStoredPayload = {};
-  function storeSources(g){
+  var lastStoredAt = {};
+  // force=true (a Watch tap) always rewrites with a fresh ts.
+  // Otherwise an unchanged payload is still rewritten once it is
+  // 60s old: skipping unchanged writes forever meant the stored
+  // ts aged past the player's 3-minute TTL while the card sat on
+  // screen, so Watch after 3 minutes handed over an expired list
+  // (and the click-time storeSources skipped too, same payload).
+  function storeSources(g, force){
     try {
       if (!g || !g.home || !g.away || !g.sources || !g.sources.length) return;
       var key = "aayush-srcs:" + norm(g.home) + "|" + norm(g.away);
       var body = JSON.stringify({ sources: g.sources,
         startTs: (typeof g.startTs === "number" && g.startTs > 0) ? g.startTs : null,
         status: g.status || "" });
-      if (lastStoredPayload[key] === body) return; // unchanged — skip both writes
+      if (!force && lastStoredPayload[key] === body && Date.now() - (lastStoredAt[key] || 0) < 60000) return; // unchanged + fresh — skip both writes
       lastStoredPayload[key] = body;
+      lastStoredAt[key] = Date.now();
       var payload = JSON.stringify({ ts: Date.now(), sources: g.sources,
         startTs: (typeof g.startTs === "number" && g.startTs > 0) ? g.startTs : null,
         status: g.status || "" });
@@ -540,6 +610,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   var probeSoon = []; // soon list from the latest probe (phase 1)
   var streamProbeAt = 0, streamProbing = false;
   var streamProbed = false; // first probe finished (else "Checking…", not "No streams")
+  var streamProbeFailed = false; // first probe failed / is taking too long — show that, not "Checking…" forever
+  var probeGen = 0;
   var fetchedAt = 0;
   var clockState = {};
   var halfState = {};
@@ -664,7 +736,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         return '<a class="watch-extra" target="_blank" rel="noopener" href="' + esc(extraSourceHref(g, i + 1)) + '">' + esc(lab) + '</a>';
       }).join("");
     }
-    return '<div class="game" data-id="' + esc(g.id) + '"' + (g.streamSoon ? ' data-soon="1"' : "") + (direct ? ' data-direct="1"' : "") + '>' +
+    return '<div class="game" data-id="' + esc(g.id) + '"' + (g.streamSoon ? ' data-soon="1"' : "") + (direct ? ' data-direct="1"' : "") +
+      (href ? ' tabindex="0" role="group" aria-label="' + esc(g.home + " vs " + g.away) + ' — press Enter to watch"' : "") + '>' +
       '<div class="g-league"><span>' + esc(g.league || "") + '</span>' + badge(g) + '</div>' +
       '<div class="g-main"><span class="g-team">' + esc(g.home) + '</span>' + scoreHtml(g) + '<span class="g-team away">' + esc(g.away) + '</span></div>' +
       clockHtml(g) +
@@ -762,12 +835,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (cur) { cur.tvappId = g.tvappId; cur.fbId = g.fbId; cur.streamAvailable = g.streamAvailable; if (g.sources) cur.sources = g.sources; return cur; }
       return g;
     });
-    var seenCardIds = {};
-    cards = cards.filter(function(g){ var k = String(g.id); if (seenCardIds[k]) return false; seenCardIds[k] = true; return true; });
+    cards = dedupeCards(cards); // by id AND unordered team pair (reversed fixture = same card)
     // Union with the aggregator-only matches (every source's
     // matches, not just the minters'): a match the minters never
     // listed still gets a card here, with its ranked sources.
-    cards = mergeCards(cards, aggCards);
+    cards = dedupeCards(mergeCards(cards, aggCards));
     cards.forEach(function(g){ storeSources(g); });
     lastCards = cards; // current merged list, for the search dropdown
     // Aggregator-only cards never went through the feed mapping
@@ -792,7 +864,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // 49 cards' innerHTML while the user scrolls is what made
     // the page stutter. Skip the rebuild when nothing shown
     // actually changed.
-    var skey = JSON.stringify(cards.map(function(g){ return [g.id, g.homeScore, g.awayScore, g.status, g.streamAvailable, g.streamSoon, g.openAt, JSON.stringify(g.sources || [])]; }));
+    // Probe state is part of the key: otherwise the unchanged-list
+    // early return below would also skip the "Checking…" -> error
+    // text update when the first probe fails with the same (empty) list.
+    var skey = JSON.stringify([streamProbed, streamProbeFailed, cards.map(function(g){ return [g.id, g.homeScore, g.awayScore, g.status, g.streamAvailable, g.streamSoon, g.openAt, JSON.stringify(g.sources || [])]; })]);
     if (skey === lastStreamsKey) return;
     lastStreamsKey = skey;
     var count = $("streamsCount"), games = $("streamsGames"), none = $("streamsNone");
@@ -806,11 +881,16 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       none.style.display = "";
       // Until the first probe finishes, say so — "No streams"
       // would be a lie in the ~15s the probe takes to run.
-      none.textContent = streamProbed ? "No streams right now — check back soon." : "Checking for streams…";
+      none.textContent = streamProbed ? "No streams right now — check back soon."
+        : streamProbeFailed ? "Couldn't check for streams yet — still trying, check back in a moment."
+        : "Checking for streams…";
     }
     var liveCount = 0;
     cards.forEach(function(g){ if (g.status === "live" && g.streamAvailable) liveCount++; });
-    $("heroLine").textContent = liveCount ? (liveCount + " live stream" + (liveCount === 1 ? "" : "s") + " right now — tap Watch to play.") : (streamProbed ? "No live streams right now — matches opening soon are listed below." : "Checking for streams…");
+    $("heroLine").textContent = liveCount ? (liveCount + " live stream" + (liveCount === 1 ? "" : "s") + " right now — tap Watch to play.")
+      : streamProbed ? "No live streams right now — matches opening soon are listed below."
+      : streamProbeFailed ? "Stream check is slow — still trying…"
+      : "Checking for streams…";
   }
   // Search bar (1xBet-style): type a team or league, get a
   // dropdown of matches like 1xBet's own search — league, teams,
@@ -820,6 +900,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // when the match has a stream, otherwise its Live Sports detail.
   var lastCards = [];
   var ssQuery = "", ssToken = 0, ssRows = [], ssTimer = null, ssCache = {};
+  var ssInFlight = false, ssQueued = null; // at most one feed search at a time; only the latest queued query runs next
   function ssFeedId(g){
     var id = String((g && g.id) || "");
     if (!id || id.indexOf("tv-") === 0 || id.indexOf("agg-") === 0) return null;
@@ -874,31 +955,38 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function ssRowHtml(r, i){
     var g = r.g;
     var tag = r.stream ? '<span class="sr-watch">▶ Watch</span>' : '<span class="sr-detail">Scoreboard ›</span>';
-    return '<a class="sr-row" data-i="' + i + '" href="' + esc(r.href) + '" target="_blank" rel="noopener">' +
+    return '<a class="sr-row" role="option" aria-selected="false" data-i="' + i + '" href="' + esc(r.href) + '" target="_blank" rel="noopener">' +
       '<div class="g-league"><span>' + esc(g.league || "") + '</span><span>' + badge(g) + ' ' + tag + '</span></div>' +
       '<div class="g-main"><span class="g-team">' + esc(g.home) + '</span>' + scoreHtml(g) + '<span class="g-team away">' + esc(g.away) + '</span></div>' +
       clockHtml(g) +
     '</a>';
   }
+  function ssSetExpanded(open){
+    var input = $("streamSearch");
+    if (input) input.setAttribute("aria-expanded", open ? "true" : "false");
+  }
   function ssRender(rows){
     ssRows = rows || [];
     var drop = $("streamDrop");
-    if (!ssRows.length) { drop.innerHTML = ""; drop.style.display = "none"; return; }
+    if (!ssRows.length) { drop.innerHTML = ""; drop.style.display = "none"; ssSetExpanded(false); return; }
     drop.innerHTML = ssRows.map(ssRowHtml).join("");
     drop.style.display = "";
+    ssSetExpanded(true);
   }
   function ssShowNote(html){
     var drop = $("streamDrop");
     drop.innerHTML = '<div class="sr-none">' + html + '</div>';
     drop.style.display = "";
+    ssSetExpanded(true);
   }
   function ssMergeServerRows(localRows, serverRows){
     var merged = localRows.slice();
     (serverRows || []).forEach(function(g){
       if (!g || !g.home || !g.away) return;
       var dup = merged.some(function(r){
-        return String(r.g.id) === String(g.id) ||
-          (teamNamesMatch(r.g.home, g.home) && teamNamesMatch(r.g.away, g.away));
+        return String(r.g.id) === String(g.id) || pairKey(r.g) === pairKey(g) ||
+          (teamNamesMatch(r.g.home, g.home) && teamNamesMatch(r.g.away, g.away)) ||
+          (teamNamesMatch(r.g.home, g.away) && teamNamesMatch(r.g.away, g.home));
       });
       if (dup) return;
       var r = ssRowFor(g);
@@ -919,6 +1007,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     return !!note && /Searching|Still searching/.test(note.textContent);
   }
   function ssServerSearch(q, token, slowTimer){
+    if (ssInFlight) { // cap parallel feed searches at one; keep only the latest
+      if (ssQueued && ssQueued.slowTimer) clearTimeout(ssQueued.slowTimer);
+      ssQueued = { q: q, token: token, slowTimer: slowTimer };
+      return;
+    }
+    ssInFlight = true;
     searchFetch(q).then(function(r){
       if (slowTimer) clearTimeout(slowTimer);
       if (token !== ssToken) return;
@@ -942,12 +1036,17 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (slowTimer) clearTimeout(slowTimer);
       if (token !== ssToken) return;
       if (!ssRows.length && ssNoteIsSearching()) ssShowNote("Scores feed is not answering right now — try again in a bit.");
+    }).then(function(){
+      ssInFlight = false;
+      var nxt = ssQueued; ssQueued = null;
+      if (nxt && nxt.token === ssToken) ssServerSearch(nxt.q, nxt.token, nxt.slowTimer);
+      else if (nxt && nxt.slowTimer) clearTimeout(nxt.slowTimer);
     });
   }
   function ssSearch(q){
     var token = ++ssToken;
     var drop = $("streamDrop");
-    if (!q || q.length < 2) { drop.innerHTML = ""; drop.style.display = "none"; return; }
+    if (!q || q.length < 2) { drop.innerHTML = ""; drop.style.display = "none"; ssSetExpanded(false); return; }
     var localRows = ssLocalRows(q);
     if (localRows.length) { ssRender(localRows); ssServerSearch(q, token, null); return; }
     var key = norm(q);
@@ -990,7 +1089,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     }, 2000);
     ssServerSearch(q, token, slowTimer);
   }
-  function ssHideDrop(){ var drop = $("streamDrop"); drop.innerHTML = ""; drop.style.display = "none"; }
+  function ssHideDrop(){ var drop = $("streamDrop"); drop.innerHTML = ""; drop.style.display = "none"; ssSetExpanded(false); }
   function ssInitSearch(){
     var input = $("streamSearch"), clearBtn = $("streamSearchClear"), wrap = $("streamSearchWrap");
     if (!input) return;
@@ -1005,7 +1104,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (ev.key === "Enter") {
         ev.preventDefault();
         if (ssRows.length) {
-          if (ssRows[0].stream) storeSources(ssRows[0].g);
+          if (ssRows[0].stream) storeSources(ssRows[0].g, true);
           window.open(ssRows[0].href, "_blank");
         }
       } else if (ev.key === "Escape") {
@@ -1021,7 +1120,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       var row = ev.target && ev.target.closest ? ev.target.closest(".sr-row") : null;
       if (!row) return;
       var r = ssRows[parseInt(row.getAttribute("data-i"), 10)];
-      if (r && r.stream) storeSources(r.g);
+      if (r && r.stream) storeSources(r.g, true);
       ssHideDrop();
     });
     document.addEventListener("click", function(ev){
@@ -1058,7 +1157,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var c = checkCache[k];
     if (c && c.ok && Date.now() - c.at < 120000) return Promise.resolve({ available: true });
     return Promise.race([
-      fetchJson(url).catch(function(){ return null; }),
+      fetchJson(url, 8000).catch(function(){ return null; }),
       new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
     ]).then(function(r){
       if (r && r.available) checkCache[k] = { ok: true, at: Date.now() };
@@ -1067,8 +1166,16 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
   function probeStreams(){
     var now = Date.now();
+    if (document.hidden) return; // hidden tab must not mint stream-checks; visibilitychange resumes (probeAt untouched, so resume is immediate)
     if (streamProbing || now - streamProbeAt < 120000) return;
     streamProbing = true; streamProbeAt = now;
+    var myProbe = ++probeGen;
+    // "Checking…" must not stick forever: if the first probe has
+    // not landed in 45s, say it is slow/still trying. A later
+    // success clears the flag.
+    setTimeout(function(){
+      if (myProbe === probeGen && streamProbing && !streamProbed) { streamProbeFailed = true; renderStreams(); }
+    }, 45000);
     // Each catalog fetch races a timeout: if one minter hangs
     // (Footybite's /matches fetches its homepage upstream), the
     // probe still runs with the other catalog instead of stalling.
@@ -1077,7 +1184,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // genuinely empty" and keep the previous list on failure.
     function cat(url, ms){
       return Promise.race([
-        fetchJson(url).catch(function(){ return null; }),
+        fetchJson(url, ms).catch(function(){ return null; }),
         new Promise(function(res){ setTimeout(function(){ res(null); }, ms); })
       ]);
     }
@@ -1125,8 +1232,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       });
       probeSoon = soonList;
       attachSourcesToCards(soonList, aggMatches);
-      streams = soonList.slice();
-      streamProbed = true;
+      // Keep last-known live cards during the probe: replacing the
+      // list with soon-only here made every live card flicker out
+      // until Phase 2 landed (and vanish for good if it failed).
+      var prevLive = streams.filter(function(g){ return g && g.status === "live" && g.streamAvailable; });
+      streams = dedupeCards(prevLive.concat(soonList));
+      streamProbed = true; streamProbeFailed = false;
       renderStreams();
     });
     // Phase 2: live games need /stream-check (session probe).
@@ -1140,6 +1251,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         // and retry soon instead of waiting out the full 2 minutes.
         streamProbing = false;
         streamProbeAt = Date.now() - 110000;
+        if (!streamProbed) { streamProbeFailed = true; renderStreams(); }
+        return;
+      }
+      if (document.hidden) {
+        // Tab hidden mid-probe: do not mint stream-checks from a
+        // hidden tab. Keep the current list; resume on visible.
+        streamProbing = false;
+        streamProbeAt = Date.now() - 120000;
         return;
       }
       // Live games come from the scores feed, read fresh here
@@ -1216,7 +1335,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         // that is not in the feed must never be invented. A feed
         // row already shown by the live leg is dropped, not
         // duplicated.
-        var dlChecks = directLive.map(function(e){
+        if (document.hidden) { streamProbing = false; streamProbeAt = Date.now() - 120000; return; }
+        // Batched at 3 like the stream-checks: mapping every entry
+        // to a search at once fired dozens of parallel feed
+        // searches per probe.
+        var dlCheckFns = directLive.map(function(e){ return function(){
           return Promise.race([
             searchFetch(e.home + " vs " + e.away).catch(function(){ return null; }),
             new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
@@ -1228,7 +1351,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
             g.tvappId = e.tvappId; g.streamAvailable = true;
             return g;
           });
-        });
+        }; });
         // Footybite entries the live leg missed: the live leg
         // only sees the top 12 feed games, but the feed carries
         // 50 live ones — a Footybite stream can exist for a game
@@ -1252,7 +1375,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           if (!home || !away) return;
           fbExtra.push({ id: m.id, home: home, away: away });
         });
-        var fbChecks = fbExtra.map(function(e){
+        var fbCheckFns = fbExtra.map(function(e){ return function(){
           return Promise.race([
             searchFetch(e.home + " vs " + e.away).catch(function(){ return null; }),
             new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
@@ -1273,26 +1396,28 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
               return null;
             });
           });
-        });
-        return Promise.all([Promise.all(fbChecks), Promise.all(dlChecks)]).then(function(all){
+        }; });
+        return Promise.all([runBatched(fbCheckFns, 3), runBatched(dlCheckFns, 3)]).then(function(all){
           var fbFound = all[0];
           directLive = all[1].filter(function(g){ return !!g; });
           var fbLive = fbFound.filter(function(g){ return !!g; });
           fbLive.forEach(function(g){ if (g.fbId) seenIds[g.fbId] = true; });
           var soonKept = (probeSoon || []).filter(function(g){ return !seenIds[g.tvappId] && g.startTs > now / 1000 - 1800; });
-          streams = liveFound.concat(fbLive).concat(directLive).concat(soonKept);
+          var assembled = liveFound.concat(fbLive).concat(directLive).concat(soonKept);
+          // Keep a live card through one missed probe; remove only
+          // after two consecutive misses (see retainLiveCards).
+          streams = retainLiveCards(streams, assembled, liveCardMisses);
           // Same fixture can arrive twice (feed row + catalog
-          // entry): keep the first, which is the feed row with
-          // the score.
-          var seenStreamIds = {};
-          streams = streams.filter(function(g){ var k = String(g.id); if (seenStreamIds[k]) return false; seenStreamIds[k] = true; return true; });
+          // entry, either way round): keep the first, which is the
+          // feed row with the score.
+          streams = dedupeCards(streams);
           streams.sort(function(a, b){
             var av = function(g){ return g.streamAvailable ? 0 : 1; };
             if (av(a) !== av(b)) return av(a) - av(b);
             return (a.startTs || 0) - (b.startTs || 0);
           });
           attachSourcesToCards(streams, aggMatches);
-          streamProbed = true;
+          streamProbed = true; streamProbeFailed = false;
           streamProbing = false;
           // The TVApp catalog didn't answer and the list is
           // still empty: retry in ~10s instead of a full 2 minutes,
@@ -1306,6 +1431,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       // soon; "No streams" would be a guess, not a fact.
       streamProbing = false;
       streamProbeAt = Date.now() - 110000;
+      if (!streamProbed) streamProbeFailed = true;
       renderStreams();
     });
   }
@@ -1314,10 +1440,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // A hung fetch must never stall the page: the scores feed
     // waits on a slow 1xBet mirror (20s+ when it is degraded).
     // 20s is a loose safety net; the probe's own races are tighter.
+    // AbortController deadline covers headers AND the r.json()
+    // body read — a race alone left the underlying request (and
+    // its connection) hanging past the timeout.
+    var limit = ms || 20000;
+    var ctl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function(){ try { ctl.abort(); } catch (e) {} }, limit) : null;
+    var p = fetch(url, ctl ? { signal: ctl.signal } : undefined).then(function(r){ return r.json(); });
     return Promise.race([
-      fetch(url).then(function(r){ return r.json(); }),
-      new Promise(function(_, rej){ setTimeout(function(){ rej(new Error("fetch timeout")); }, ms || 20000); })
-    ]);
+      p,
+      new Promise(function(_, rej){ setTimeout(function(){ rej(new Error("fetch timeout")); }, limit); })
+    ]).then(function(v){ if (timer) clearTimeout(timer); return v; },
+            function(e){ if (timer) clearTimeout(timer); throw e; });
   }
   // Search runs on the VM first: Vercel's egress IPs are
   // intermittently blocked by the 1xBet mirror, while the VM's
@@ -1342,8 +1476,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function refreshFeed(){
     if (document.hidden || _rfBusy) return Promise.resolve();
     _rfBusy = true;
-    return fetchJson(API + "?mode=featured", 8000).catch(function(){ return { games: [] }; }).then(function(res){
-      var t = (res && res.games) || [];
+    return fetchJson(API + "?mode=featured", 8000).catch(function(){ return null; }).then(function(res){
+      if (!res || res.error || !Array.isArray(res.games)) {
+        // Failure: keep last-known scores and do NOT advance the
+        // Updated timestamp — it used to tick forward on every
+        // failed refresh, claiming freshness it did not have.
+        var errEl = $("err");
+        if (errEl) { errEl.textContent = "Scores feed is not answering — showing the last update."; errEl.style.display = "block"; }
+        return;
+      }
+      var errOk = $("err");
+      if (errOk) { errOk.textContent = ""; errOk.style.display = "none"; }
+      var t = res.games;
       fetchedAt = Date.now();
       top = t;
       top.forEach(function(g){ syncClock(g, "list"); });
@@ -1355,6 +1499,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
 
   function tick(){
+    if (document.hidden) return; // clocks re-sync from the feed on visible
     // Advance each display clock by one second, but never more
     // than 10s past the feed's last value — if the feed's timer
     // is frozen (half-time), the display holds instead of
@@ -1388,7 +1533,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var g = null;
     streams.forEach(function(x){ if (String(x.id) === String(id)) g = x; });
     if (!g) aggCards.forEach(function(x){ if (String(x.id) === String(id)) g = x; });
-    if (g) storeSources(g);
+    if (g) storeSources(g, true); // fresh TTL at tap time, however long the card sat there
+  });
+  // Keyboard: Enter/Space on a focused card opens its Watch link
+  // (the links inside stay separately focusable as before).
+  document.addEventListener("keydown", function(ev){
+    if (ev.key !== "Enter" && ev.key !== " ") return;
+    var card = ev.target && ev.target.closest ? ev.target.closest(".game") : null;
+    if (!card || ev.target !== card) return;
+    var a = card.querySelector("a.watch-inline");
+    if (!a) return;
+    ev.preventDefault();
+    a.click();
   });
 })();
 

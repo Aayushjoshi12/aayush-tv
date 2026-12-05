@@ -4,7 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live Stream — Aayush TV</title>
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
+<meta name="description" content="Watch live sports streams on Aayush TV — football and more, free in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Aayush TV">
+<meta property="og:title" content="Live Stream — Aayush TV">
+<meta property="og:description" content="Watch live sports streams on Aayush TV — football and more, free in your browser.">
+<meta property="og:url" content="https://balenshah.tech/stream.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Live Stream — Aayush TV">
+<meta name="twitter:description" content="Watch live sports streams on Aayush TV — football and more, free in your browser.">
+<meta name="twitter:image" content="https://balenshah.tech/favicon.svg">
+<meta property="og:image" content="https://balenshah.tech/favicon.svg">
+<meta property="og:image:type" content="image/svg+xml">
+<meta property="og:locale" content="en_US">
+<link rel="canonical" href="https://balenshah.tech/stream.html">
+<meta name="theme-color" content="#0b0e14">
+<!-- hls.js is loaded asynchronously by loadHls() below (preloaded
+     in parallel with the source lookup, awaited only by the HLS
+     path) instead of blocking first paint. No SRI hash: none is
+     on file for this exact build and a guessed hash would break
+     playback outright — add integrity= only with a verified hash. -->
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -15,7 +35,7 @@
   .brand span{background:linear-gradient(135deg,#ff3b3b,#ff8a5c);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
   h1{font-size:20px;margin:8px 0 4px}
   .sub{color:#9aa7b8;font-size:14px;margin:0 0 12px}
-  video{width:100%;aspect-ratio:16/9;background:#000;border-radius:10px}
+  video{width:100%;aspect-ratio:16/9;max-height:max(240px,calc(100dvh - 170px));object-fit:contain;background:#000;border-radius:10px}
   .status{margin-top:10px;font-size:14px;color:#9aa7b8}
   .status.err{color:#ff7a7a}
   .status.ok{color:#7be495}
@@ -26,19 +46,21 @@
   .scorebar .sb-league{color:#9aa7b8;font-size:13px;font-weight:400}
   #altSrc button, #iframeHelp button{background:#1d2735;color:#e8ecf1;border:1px solid #2b3a4d;border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer;margin-top:4px}
   a{color:#7db8ff}
+  .wrap iframe{max-height:max(240px,calc(100dvh - 170px))}
+  a:focus-visible,button:focus-visible,video:focus-visible{outline:2px solid #7db8ff;outline-offset:2px}
 </style>
-<link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyklEQVR4nM2XSw6DMAxE7agLKrHjMNyjB+09OBFLunIEaaR8PHYyyxAxj8GxHF7WjTK6cosAcbrwcjJO3x9BgqN5DiQCeJo/IEJpl7UCjfl60TVFAkWdn30sgEBYgDT/AjREVw0g01AVIQIEcgo0ELBj2JsGvA+0gpg1oloI005Yk0Y6D0D1/h7FPSYANcYmAC3GUIAeY5G6CDXmRIoEtMbdACjjZgC0sYiXdRs5E84xFf9dlxzFUyRANCYFvgN4Q0Sv9BjKA7fr+Q+z6y+ezHZymQAAAABJRU5ErkJggg==">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261206"><link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyklEQVR4nM2XSw6DMAxE7agLKrHjMNyjB+09OBFLunIEaaR8PHYyyxAxj8GxHF7WjTK6cosAcbrwcjJO3x9BgqN5DiQCeJo/IEJpl7UCjfl60TVFAkWdn30sgEBYgDT/AjREVw0g01AVIQIEcgo0ELBj2JsGvA+0gpg1oloI005Yk0Y6D0D1/h7FPSYANcYmAC3GUIAeY5G6CDXmRIoEtMbdACjjZgC0sYiXdRs5E84xFf9dlxzFUyRANCYFvgN4Q0Sv9BjKA7fr+Q+z6y+ezHZymQAAAABJRU5ErkJggg==">
 </head>
 <body>
 <div class="wrap">
   <a class="brand" href="index.html"><span>▶</span> Aayush TV</a>
   <h1 id="title">Live Stream</h1>
   <p class="sub" id="sub">Loading…</p>
-  <div id="scoreBar" class="scorebar" style="display:none"></div>
-  <video id="v" controls autoplay muted playsinline></video>
-  <p class="status" id="status">Finding the best stream…</p>
-  <p class="sub" id="altSrc"></p>
-  <p class="sub" id="iframeHelp"></p>
+  <div id="scoreBar" class="scorebar" style="display:none" aria-live="off"></div>
+  <video id="v" controls autoplay muted playsinline aria-label="Live stream player"></video>
+  <p class="status" id="status" role="status" aria-live="polite">Finding the best stream…</p>
+  <p class="sub" id="altSrc" aria-live="polite"></p>
+  <p class="sub" id="iframeHelp" aria-live="polite"></p>
   <p class="sub"><a href="index.html">← Back to Aayush TV</a></p>
 </div>
 <script>
@@ -85,6 +107,25 @@
   // the TVApp/Footybite minters do). On resolve failure the
   // entry's `iframe` fallback plays instead, if it has one.
   var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1 };
+  // Fetch with a hard deadline that also bounds the BODY read:
+  // the abort timer is deliberately NOT cleared when the headers
+  // arrive, because callers read r.json() afterwards — clearing
+  // it there was the old header-only timeout, and a body that
+  // trickled forever hung the UI past every Promise.race. The
+  // timer fires once at the deadline; aborting a request whose
+  // body was already consumed is a no-op. (Only used for short
+  // JSON/probe fetches, never for media.)
+  function fetchTimed(url, opts, ms){
+    var o = Object.assign({}, opts || {});
+    if (!ms || typeof AbortController === 'undefined') return fetch(url, o);
+    var ctl = new AbortController();
+    o.signal = ctl.signal;
+    setTimeout(function(){ try { ctl.abort(); } catch (e) {} }, ms);
+    return fetch(url, o);
+  }
+  // Validation probes only need the status line — cancel the
+  // unread body so the connection is freed at once.
+  function discardBody(r){ try { if (r && r.body && r.body.cancel) r.body.cancel(); } catch (e) {} return r; }
   function normaliseSource(e){
     if (!e || typeof e !== 'object') return null;
     var kind = String(e.kind || '').toLowerCase();
@@ -96,6 +137,25 @@
     if (e.key && Array.isArray(e.key) && e.key.length === 2) out.key = [String(e.key[0]), String(e.key[1])];
     return out;
   }
+  // Duplicate kind+ref entries are unreachable as separate
+  // servers: the button highlight, playSource's index lookup and
+  // the background re-canonicalisation all identify an entry by
+  // kind+ref alone, so a second variant could never be picked
+  // (and auto-advance would retry the identical source). Keep
+  // the first (highest-ranked) and merge in any iframe/key/
+  // quality only a later variant carried, so nothing is lost.
+  function dedupeSources(list){
+    var seen = {}, out = [];
+    (list || []).forEach(function(e){
+      var k = e.kind + ':' + e.ref;
+      var kept = seen[k];
+      if (!kept) { seen[k] = e; out.push(e); return; }
+      if (!kept.iframe && e.iframe) kept.iframe = e.iframe;
+      if (!kept.key && e.key) kept.key = e.key;
+      if (!kept.quality && e.quality) kept.quality = e.quality;
+    });
+    return out;
+  }
   function parseSourcesParam(){
     try {
       var raw = q.get('sources');
@@ -104,7 +164,7 @@
       if (!Array.isArray(arr) || !arr.length) return null;
       var list = [];
       arr.forEach(function(e){ var s = normaliseSource(e); if (s) list.push(s); });
-      return list.length ? list : null;
+      return list.length ? dedupeSources(list) : null;
     } catch (e) { return null; }
   }
   var rankedSources = parseSourcesParam();
@@ -146,25 +206,32 @@
       var list = [];
       j.sources.forEach(function(e){ var s = normaliseSource(e); if (s) list.push(s); });
       if (!list.length) return null;
-      return { sources: list,
+      return { sources: dedupeSources(list),
         startTs: (typeof j.startTs === 'number' && j.startTs > 0) ? j.startTs : null,
         status: String(j.status || '') };
     } catch (e) { return null; }
   }
+  // What the aggregator said about this match (start time +
+  // live/upcoming), used by the soon-gate so an iframe for a
+  // match that has not kicked off yet is never auto-played empty.
+  // Declared BEFORE the stored copy is read below: the
+  // initializer used to sit after that assignment and reset
+  // aggStartTs/aggStatus to null/'', so the soon-gate never saw
+  // the stored values and upcoming matches auto-played an
+  // empty iframe.
+  var aggStartTs = null, aggStatus = '';
   var stored = (!rankedSources) ? readStoredSources() : null;
   if (stored) { rankedSources = stored.sources; aggStartTs = stored.startTs; aggStatus = stored.status; }
   var activeList = null; // list currently being played through (rankedSources, or a single-entry list for the legacy dispatch)
   var currentIdx = -1;
+  var playGen = 0; // generation of the current play attempt, incremented on every playSource/mint — async continuations compare against this, not the server index (a 2->1->2 tap sequence lands back on the same index, and a list re-order moves it)
+  var iframeShown = false; // an embed is on screen — it can never report playback, so slow-start/auto-drop must never yank it
   var currentEntry = null; // the entry actually playing, by
   // kind+ref — the button highlight follows this, not the index,
   // because the ranked list can re-order between fetches and an
   // index then greys out the wrong server.
   var soonTimer = null;
   function clearSoonTimer(){ if (soonTimer) { clearTimeout(soonTimer); soonTimer = null; } }
-  // What the aggregator said about this match (start time +
-  // live/upcoming), used by the soon-gate so an iframe for a
-  // match that has not kicked off yet is never auto-played empty.
-  var aggStartTs = null, aggStatus = '';
   // True once the scores feed has shown this match live — a
   // second liveness signal that clears the soon-gate.
   var feedSaysLive = false;
@@ -175,7 +242,7 @@
   var watchdogTimer = null, failGuard = false;
   var iframeTimer = null; // "still black?" prompt timer for iframe sources (no watchdog can watch an iframe)
   function clearIframeTimer(){ if (iframeTimer) { clearTimeout(iframeTimer); iframeTimer = null; } if (iframeHelpEl) iframeHelpEl.innerHTML = ''; }
-  var currentHls = null, currentShaka = null, shakaLoading = null;
+  var currentHls = null, currentShaka = null, shakaLoading = null, hlsLoading = null;
   // Auto quality drop: once per page load, a 1080p source that
   // cannot get going (or keeps rebuffering) drops to the 720p
   // Footybite source in the ranked list instead of making the
@@ -183,8 +250,17 @@
   // away from a source that is already playing well.
   var autoDropped = false, slowStartTimer = null, stallCount = 0, firstStallAt = 0;
   function clearSlowStart(){ if (slowStartTimer) { clearTimeout(slowStartTimer); slowStartTimer = null; } }
+  function armSlowStart(entry, myGen){
+    clearSlowStart();
+    if (autoDropped || !entry || entry.kind === 'iframe' || (entry.quality !== '1080p' && entry.kind !== 'tvapp')) return;
+    slowStartTimer = setTimeout(function(){
+      slowStartTimer = null;
+      if (myGen !== playGen || iframeShown) return;
+      if (!playedYet && !matchNotStarted()) tryAutoDrop();
+    }, 12000);
+  }
   function tryAutoDrop(){
-    if (autoDropped || !activeList || currentIdx < 0) return false;
+    if (autoDropped || iframeShown || !activeList || currentIdx < 0) return false;
     var cur = activeList[currentIdx];
     if (!cur || cur.kind === 'iframe' || (cur.quality !== '1080p' && cur.kind !== 'tvapp')) return false;
     var ti = -1;
@@ -212,11 +288,12 @@
     failGuard = true;
     handleFatal();
   }
-  function armWatchdog(myIdx){
+  function armWatchdog(myGen){
+    if (typeof myGen !== 'number') myGen = playGen;
     clearWatchdog();
     watchdogTimer = setTimeout(function(){
       watchdogTimer = null;
-      if (currentIdx !== myIdx || !hlsActive || playedYet) return;
+      if (myGen !== playGen || (!hlsActive && !nativeActive) || playedYet) return;
       setStatus('Source failed — trying next server…', 'err');
       failCurrentSource();
     }, 30000);
@@ -229,9 +306,16 @@
   function StripLoader(){
     Hls.DefaultConfig.loader.apply(this, arguments);
   }
-  StripLoader.prototype = Object.create(Hls.DefaultConfig.loader.prototype);
-  StripLoader.prototype.constructor = StripLoader;
-  StripLoader.prototype.load = function(context, config, callbacks){
+  // hls.js now loads async, so the prototype chain can only be
+  // wired once it has arrived — initStripLoader() is called by
+  // playUrl (which has already awaited loadHls) before first use.
+  var stripLoaderReady = false;
+  function initStripLoader(){
+    if (stripLoaderReady) return true;
+    if (!window.Hls || !Hls.DefaultConfig || !Hls.DefaultConfig.loader) return false;
+    StripLoader.prototype = Object.create(Hls.DefaultConfig.loader.prototype);
+    StripLoader.prototype.constructor = StripLoader;
+    StripLoader.prototype.load = function(context, config, callbacks){
     var onSuccess = callbacks.onSuccess;
     callbacks.onSuccess = function(response, stats, context, networkDetails){
       try {
@@ -247,7 +331,10 @@
       onSuccess(response, stats, context, networkDetails);
     };
     Hls.DefaultConfig.loader.prototype.load.call(this, context, config, callbacks);
-  };
+    };
+    stripLoaderReady = true;
+    return true;
+  }
   const video = document.getElementById('v');
   const statusEl = document.getElementById('status');
   const titleEl = document.getElementById('title');
@@ -261,7 +348,7 @@
   // parse or iframe load, so an empty 0-second player or an
   // error frame can no longer claim to be playing.
   video.addEventListener('playing', function(){
-    if (!hlsActive) return;
+    if (!hlsActive && !nativeActive) return;
     if (video.currentTime > 0) { playedYet = true; clearWatchdog(); clearSlowStart(); setStatus('Playing.', 'ok'); }
   });
   video.addEventListener('waiting', function(){
@@ -326,7 +413,7 @@
     // A hung scores feed must never stall the bar (or its Vercel
     // fallback): give up after a few seconds and move on.
     return Promise.race([
-      fetch(url).then(function(r){ return r.ok ? r.json() : null; }),
+      fetchTimed(url, null, ms).then(function(r){ return r.ok ? r.json() : null; }),
       new Promise(function(res){ setTimeout(function(){ res(null); }, ms); })
     ]).catch(function(){ return null; });
   }
@@ -365,9 +452,10 @@
     refreshScore();
     setInterval(refreshScore, 1000);
     setInterval(tickScoreClock, 1000);
+    document.addEventListener('visibilitychange', function(){ if (!document.hidden) refreshScore(); });
   }
   function refreshScore(){
-    if (!name || scoreFetching) return;
+    if (!name || scoreFetching || document.hidden) return; // hidden tab: no 1s polling; visibilitychange resumes
     var m = name.split(/\s+vs\.?\s+/i);
     if (m.length !== 2) return;
     scoreFetching = true;
@@ -425,7 +513,7 @@
     var base = kind === 'fb' ? FB_API : TVAPP_API;
     var param = kind === 'fb' ? 'footybite' : 'tvapp';
     var label = kind === 'fb' ? 'Buffering? Switch to smoother stream (720p)' : 'Switch to full HD (1080p)';
-    fetch(base + '/find?home=' + encodeURIComponent(m[0]) + '&away=' + encodeURIComponent(m[1]))
+    fetchTimed(base + '/find?home=' + encodeURIComponent(m[0]) + '&away=' + encodeURIComponent(m[1]), null, 8000)
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(j){
         if (!j || !j.id) return;
@@ -441,7 +529,9 @@
   var iframeEl = null;
   var frameWrap = null;
   var clickShieldEl = null;
-  function showIframe(url, myIdx){
+  function showIframe(url, myGen){
+    iframeShown = true;
+    clearSlowStart(); // a working embed can never set playedYet — the 12s slow-start timer must not yank it
     destroyPlayers();
     try { video.pause(); } catch (e) {}
     video.style.display = 'none';
@@ -519,7 +609,7 @@
     clearIframeTimer();
     iframeTimer = setTimeout(function(){
       iframeTimer = null;
-      if (typeof myIdx !== 'number' || currentIdx !== myIdx) return;
+      if (typeof myGen !== 'number' || myGen !== playGen) return;
       if (!iframeHelpEl) return;
       iframeHelpEl.innerHTML = '';
       var b = document.createElement('button');
@@ -529,6 +619,7 @@
     }, 15000);
   }
   function showVideo(){
+    iframeShown = false;
     if (iframeEl) { iframeEl.style.display = 'none'; try { iframeEl.src = 'about:blank'; } catch (e) {} }
     if (frameWrap) { frameWrap.style.display = 'none'; }
     video.style.display = '';
@@ -551,7 +642,7 @@
       // re-order between fetches, and an index then greys out the
       // wrong server (seen live: Server 4 greyed out while Server
       // 2/3 played).
-      if (currentEntry && entry.kind === currentEntry.kind && String(entry.ref) === String(currentEntry.ref)) { b.disabled = true; b.style.opacity = '0.6'; b.style.cursor = 'default'; }
+      if (currentEntry && entry.kind === currentEntry.kind && String(entry.ref) === String(currentEntry.ref)) { b.disabled = true; b.setAttribute('aria-current', 'true'); b.style.opacity = '0.6'; b.style.cursor = 'default'; }
       b.style.marginRight = '6px';
       b.onclick = function(){ playSource(entry, i, {manual: true}); syncSourcesUrl(); };
       altEl.appendChild(b);
@@ -561,19 +652,30 @@
     // The address bar shows only the opaque match token and the
     // server index — never the source list, a provider domain or
     // a stream URL. Legacy params (?sources=, ?tvapp=,
-    // ?footybite=, ?url=, ?name=) are dropped once the ranked
-    // list is known; the in-memory values still back the legacy
-    // fallback if the aggregator never answers.
+    // ?footybite=, ?url=, ?name=) are dropped only once the match
+    // name is known, because the ?m= token set then is what lets
+    // a refresh re-resolve the match. Wiping a bare
+    // ?tvapp=/?footybite= link before the name lookup landed (or
+    // when it never lands — footybite has no name lookup at all)
+    // left a refresh, or an early copy of the URL, with nothing
+    // to play ("No match given"). Until the name is known the
+    // identifying params stay in the URL (also when the name is
+    // not in "X vs Y" form, which the aggregator cannot look
+    // up) so a refresh re-runs the same dispatch; the in-memory
+    // values still back the legacy fallback if the aggregator
+    // never answers.
     try {
       if (!window.history || !history.replaceState) return;
       var u = new URL(location.href);
-      u.searchParams.delete('sources');
-      u.searchParams.delete('tvapp');
-      u.searchParams.delete('footybite');
-      u.searchParams.delete('url');
-      u.searchParams.delete('name');
-      u.searchParams.delete('title');
-      if (name) u.searchParams.set('m', b64urlEncode(name));
+      if (name && /\s+vs\.?\s+/i.test(name)) {
+        u.searchParams.delete('sources');
+        u.searchParams.delete('tvapp');
+        u.searchParams.delete('footybite');
+        u.searchParams.delete('url');
+        u.searchParams.delete('name');
+        u.searchParams.delete('title');
+        u.searchParams.set('m', b64urlEncode(name));
+      }
       if (rankedSources && rankedSources.length && currentIdx >= 0) u.searchParams.set('start', String(currentIdx));
       history.replaceState(null, '', u.toString());
     } catch (e) {}
@@ -639,7 +741,7 @@
   function resolveSource(entry){
     var url = SOURCES_API + '?resolve=1&kind=' + encodeURIComponent(entry.kind) + '&ref=' + encodeURIComponent(entry.ref);
     return Promise.race([
-      fetch(url).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
+      fetchTimed(url, null, 12000).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
       new Promise(function(res){ setTimeout(function(){ res(null); }, 12000); }) // round 7: the LiveTV resolve is a multi-hop chain that legitimately takes ~5s; the old 6s cap discarded successful resolves (player sat on "Getting the stream link…" while the resolver answered) — 12s still fails fast, well under the 30s watchdog
     ]).then(function(j){
       if (!j || typeof j !== 'object') return null;
@@ -660,11 +762,11 @@
       if (j.kind === 'pit' && typeof j.watchId === 'string' && j.watchId) {
         var pitIframe = (typeof j.iframe === 'string' && j.iframe) ? j.iframe : null;
         var pitFallback = function(){ return pitIframe ? {kind: 'iframe', url: pitIframe} : null; };
-        return fetch('https://api.embdlol.st/watch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({watchId: j.watchId})})
+        return fetchTimed('https://api.embdlol.st/watch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({watchId: j.watchId})}, 6000) // timed: an untimed watch POST hung the player on "Getting the stream link…" forever
           .then(function(r){ return r.ok ? r.json() : null; })
           .then(function(w){
             if (!w || typeof w.url !== 'string' || !w.url) return pitFallback();
-            return fetch(w.url).then(function(r){ return r.ok ? {kind: 'hls', url: w.url} : pitFallback(); }).catch(function(){ return pitFallback(); });
+            return fetchTimed(w.url, null, 6000).then(function(r){ discardBody(r); return r.ok ? {kind: 'hls', url: w.url} : pitFallback(); }).catch(function(){ return pitFallback(); });
           })
           .catch(function(){ return pitFallback(); });
       }
@@ -694,7 +796,7 @@
           st.refresh = function(){
             if (st.refreshing) return;
             st.refreshing = true;
-            fetch(SOURCES_API + '?resolve=1&kind=zico&ref=' + encodeURIComponent(entry.ref))
+            fetchTimed(SOURCES_API + '?resolve=1&kind=zico&ref=' + encodeURIComponent(entry.ref), null, 8000) // timed: a hung refresh left st.refreshing=true and no token refresh ever ran again
               .then(function(r){ return r.ok ? r.json() : null; })
               .then(function(nj){
                 var nu = (nj && typeof nj.url === 'string') ? nj.url : null;
@@ -717,7 +819,7 @@
         var zHeaders = {'Content-Type': 'application/json', 'Accept': 'application/json'};
         var zBody = {native: zNative};
         if (j.view) { zBody.view = true; zBody.ref = location.href; }
-        return fetch(j.renew, {method: 'POST', headers: zHeaders, body: JSON.stringify(zBody)})
+        return fetchTimed(j.renew, {method: 'POST', headers: zHeaders, body: JSON.stringify(zBody)}, 6000) // timed: untimed renew POST hung the UI like the pit chain
           .then(function(r){ return r.ok ? r.json() : null; })
           .then(function(d){
             var url = null;
@@ -728,7 +830,7 @@
               }
             }
             if (!url) return zicoFallback();
-            return fetch(url).then(function(r){ return r.ok ? {kind: 'hls', url: url, zico: zMakeState(url, (d && typeof d.ttl === 'number' && d.ttl > 0) ? d.ttl : 1200)} : zicoFallback(); }).catch(function(){ return zicoFallback(); });
+            return fetchTimed(url, null, 6000).then(function(r){ discardBody(r); return r.ok ? {kind: 'hls', url: url, zico: zMakeState(url, (d && typeof d.ttl === 'number' && d.ttl > 0) ? d.ttl : 1200)} : zicoFallback(); }).catch(function(){ return zicoFallback(); });
           })
           .catch(function(){ return zicoFallback(); });
       }
@@ -742,12 +844,59 @@
     if (shakaLoading) return shakaLoading;
     shakaLoading = new Promise(function(resolve, reject){
       var s = document.createElement('script');
+      var settled = false;
+      var timer = setTimeout(function(){ fail(new Error('shaka load timed out')); }, 15000);
+      function fail(e){
+        if (settled) return; settled = true;
+        clearTimeout(timer);
+        // Never cache a failure: the rejected promise used to be
+        // returned forever, so one CDN hiccup killed every DASH
+        // source until a full page reload. Clear it (and the dead
+        // script tag) so the next DASH tap retries the load.
+        shakaLoading = null;
+        try { s.remove(); } catch (err) {}
+        reject(e);
+      }
       s.src = 'https://cdn.jsdelivr.net/npm/shaka-player@5.3.5/dist/shaka-player.compiled.js';
-      s.onload = function(){ resolve(); };
-      s.onerror = function(){ reject(new Error('shaka load failed')); };
+      s.onload = function(){
+        if (settled) return;
+        if (window.shaka && window.shaka.Player) { settled = true; clearTimeout(timer); resolve(); }
+        else fail(new Error('shaka load failed'));
+      };
+      s.onerror = function(){ fail(new Error('shaka load failed')); };
       document.head.appendChild(s);
     });
     return shakaLoading;
+  }
+  // hls.js, loaded async (it used to be a render-blocking head
+  // script): preloaded in parallel at dispatch, awaited only by
+  // playUrl. Same retry rule as Shaka — a failed load is never
+  // cached, the next play attempt tries again.
+  function loadHls(){
+    if (window.Hls) return Promise.resolve();
+    if (hlsLoading) return hlsLoading;
+    hlsLoading = new Promise(function(resolve, reject){
+      var s = document.createElement('script');
+      var settled = false;
+      var timer = setTimeout(function(){ fail(new Error('hls load timed out')); }, 15000);
+      function fail(e){
+        if (settled) return; settled = true;
+        clearTimeout(timer);
+        hlsLoading = null;
+        try { s.remove(); } catch (err) {}
+        reject(e);
+      }
+      s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js';
+      s.async = true;
+      s.onload = function(){
+        if (settled) return;
+        if (window.Hls) { settled = true; clearTimeout(timer); resolve(); }
+        else fail(new Error('hls load failed'));
+      };
+      s.onerror = function(){ fail(new Error('hls load failed')); };
+      document.head.appendChild(s);
+    });
+    return hlsLoading;
   }
   // Play a DASH manifest (with optional ClearKey DRM) in the
   // same <video> element, with the same status honesty and
@@ -758,6 +907,7 @@
     showVideo();
     setStatus('Loading video…');
     loadShaka().then(function(){
+      if (typeof opts.gen === 'number' && opts.gen !== playGen) return; // user switched source while Shaka loaded
       if (!window.shaka || !window.shaka.Player || !shaka.Player.isBrowserSupported()) {
         setStatus('This browser cannot play this stream format.', 'err');
         if (opts.onFatal) opts.onFatal();
@@ -774,8 +924,9 @@
         if (opts.onFatal) { var f = opts.onFatal; opts.onFatal = null; f(); }
       });
       return player.load(url).then(function(){
+        if (typeof opts.gen === 'number' && opts.gen !== playGen) return;
         video.play().catch(function(){});
-        if (opts.watchdog) armWatchdog(currentIdx);
+        if (opts.watchdog) armWatchdog(opts.gen);
       }).catch(function(){
         if (opts.onFatal) { var f = opts.onFatal; opts.onFatal = null; f(); }
       });
@@ -800,6 +951,7 @@
     clearIframeTimer();
     destroyPlayers();
     playedYet = false; failGuard = false;
+    var myGen = ++playGen; // this attempt's generation — every async continuation below checks it
     var list = (rankedSources && rankedSources.length) ? rankedSources : [entry];
     activeList = list;
     var found = -1;
@@ -808,42 +960,44 @@
     currentEntry = entry;
     startIdx = currentIdx; // the retry entry point follows the server being played, not the load-time ?start=
     syncSourcesUrl(); // the address bar must follow the server actually playing — auto-advance (hls 403, slow-start drop, soon retry) never goes through the button handler that syncs it, so the URL used to name the wrong server while the next server's button sat disabled
-    var myIdx = currentIdx; // stale responses from a previous source must not overwrite the current one
-    function guardedFatal(){ if (currentIdx !== myIdx) return; handleFatal(); }
+    // Stale responses from a previous attempt must not overwrite
+    // the current one. Compare the generation, not the index:
+    // tapping server 2 -> 1 -> 2 lands back on the same index,
+    // so an index check resurrects the first attempt's resolve.
+    function guardedFatal(){ if (myGen !== playGen) return; handleFatal(); }
     // Slow start: a 1080p source that has not played a frame
     // within 12s is too heavy for this connection — drop to
     // 720p once. Not armed while the match has not kicked off
     // (the soon-gate, not the connection, is the wait then), and
     // never for an iframe: an iframe can never report that it
     // played, so arming there would yank the user off a working
-    // embed and cancel its "still black?" prompt.
+    // embed and cancel its "still black?" prompt. Resolvable
+    // kinds are armed only once they resolve to a native stream
+    // (below): arming at tap time yanked their iframe fallbacks
+    // at 12s for exactly that reason, since a fallback embed can
+    // never set playedYet either.
     clearSlowStart();
-    if (!autoDropped && entry.kind !== 'iframe' && (entry.quality === '1080p' || entry.kind === 'tvapp')) {
-      slowStartTimer = setTimeout(function(){
-        slowStartTimer = null;
-        if (!playedYet && !matchNotStarted()) tryAutoDrop();
-      }, 12000);
-    }
+    if (!RESOLVABLE_KINDS[entry.kind]) armSlowStart(entry, myGen);
     renderSourceButtons();
     setStatus('Getting the stream link…');
     if (entry.kind === 'iframe') {
       if (!opts.manual && matchNotStarted()) { showSoonAndRetry(opts.manual); return; }
-      showIframe(entry.ref, myIdx);
+      showIframe(entry.ref, myGen);
       return;
     }
-    if (entry.kind === 'hls') { showVideo(); playUrl(entry.ref, {onFatal: guardedFatal, watchdog: true}); return; }
-    if (entry.kind === 'dash') { playDash(entry.ref, entry.key, {onFatal: guardedFatal, watchdog: true}); return; }
+    if (entry.kind === 'hls') { showVideo(); playUrl(entry.ref, {onFatal: guardedFatal, watchdog: true, gen: myGen}); return; }
+    if (entry.kind === 'dash') { playDash(entry.ref, entry.key, {onFatal: guardedFatal, watchdog: true, gen: myGen}); return; }
     if (RESOLVABLE_KINDS[entry.kind]) {
       if (!opts.manual && matchNotStarted()) { showSoonAndRetry(opts.manual); return; }
       resolveSource(entry).then(function(r){
-        if (currentIdx !== myIdx) return; // user switched source while resolving
+        if (myGen !== playGen) return; // user switched source while resolving
         if (!r) {
-          if (entry.iframe) { showIframe(entry.iframe, myIdx); return; }
+          if (entry.iframe) { showIframe(entry.iframe, myGen); return; }
           handleSourceFailure();
           return;
         }
         if (r.kind === 'hls') {
-          var playOpts = {onFatal: guardedFatal, watchdog: true};
+          var playOpts = {onFatal: guardedFatal, watchdog: true, gen: myGen};
           if (r.zico) {
             var zc = r.zico;
             playOpts.xhrSetup = function(xhr, u){
@@ -854,10 +1008,10 @@
               }
             };
           }
-          showVideo(); playUrl(r.url, playOpts); return;
+          armSlowStart(entry, myGen); showVideo(); playUrl(r.url, playOpts); return;
         }
-        if (r.kind === 'dash') { playDash(r.url, r.key, {onFatal: guardedFatal, watchdog: true}); return; }
-        if (r.kind === 'iframe') { showIframe(r.url, myIdx); return; }
+        if (r.kind === 'dash') { armSlowStart(entry, myGen); playDash(r.url, r.key, {onFatal: guardedFatal, watchdog: true, gen: myGen}); return; }
+        if (r.kind === 'iframe') { showIframe(r.url, myGen); return; }
         handleSourceFailure();
       });
       return;
@@ -872,11 +1026,11 @@
     // stream link…" forever. A timeout lands in the .catch
     // below and advances to the next server.
     Promise.race([
-      fetch(api),
+      fetchTimed(api, null, 8000), // abort deadline also bounds the 503 body read below
       new Promise(function(res, rej){ setTimeout(function(){ rej(new Error('mint-timeout')); }, 8000); })
     ]).then(function(r){
-      if (currentIdx !== myIdx) return; // user switched source while this fetch was in flight
-      if (r.ok) { playUrl(api, {strip: strip, onFatal: guardedFatal}); return; }
+      if (myGen !== playGen) return; // user switched source while this fetch was in flight
+      if (r.ok) { discardBody(r); playUrl(api, {strip: strip, onFatal: guardedFatal, gen: myGen}); return; }
       if (r.status === 503 && entry.kind === 'tvapp') {
         // "Stream starts soon": only wait and retry when there is
         // no other live source after this one — a live alternate
@@ -887,7 +1041,7 @@
         // next one.
         if (!opts.manual && activeList && currentIdx + 1 < activeList.length) { playSource(activeList[currentIdx + 1], currentIdx + 1); return; }
         return r.json().catch(function(){ return {}; }).then(function(j){
-          if (currentIdx !== myIdx) return;
+          if (myGen !== playGen) return;
           var when = '';
           if (j && j.startsAt) {
             var t = new Date(j.startsAt > 1e12 ? j.startsAt : j.startsAt * 1000);
@@ -902,7 +1056,7 @@
       }
       handleSourceFailure();
     }).catch(function(){
-      if (currentIdx !== myIdx) return;
+      if (myGen !== playGen) return;
       // Round 8: the Footybite minter sometimes takes >8s to mint
       // (cold upstream fetches — the 22:39 NPT check saw a re-select
       // sit on "Getting the stream link…" then auto-advance). One
@@ -927,14 +1081,14 @@
     if (m.length !== 2) return Promise.resolve(null);
     var url = SOURCES_API + '?home=' + encodeURIComponent(m[0].trim()) + '&away=' + encodeURIComponent(m[1].trim());
     return Promise.race([
-      fetch(url).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
+      fetchTimed(url, null, 8000).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
       new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
     ]).then(function(j){
       if (!j || !Array.isArray(j.sources) || !j.sources.length) return null;
       var list = [];
       j.sources.forEach(function(e){ var s = normaliseSource(e); if (s) list.push(s); });
       if (!list.length) return null;
-      return { sources: list,
+      return { sources: dedupeSources(list),
         startTs: (typeof j.startTs === 'number' && j.startTs > 0) ? j.startTs : null,
         status: String(j.status || '') };
     }).catch(function(){ return null; });
@@ -942,6 +1096,23 @@
   function playUrl(url, opts){
     opts = opts || {};
     subEl.textContent = videoId ? ('Video: ' + videoId) : 'Direct stream';
+    // hls.js loads async now: if it has not arrived yet, wait for
+    // it (once) instead of falling into the native branch, which
+    // Chrome reports as 'maybe' but cannot actually play. A failed
+    // load falls through to native/unsupported below, and the next
+    // play attempt retries the load (failures are never cached).
+    if (!window.Hls && !opts._hlsTried) {
+      setStatus('Loading video…');
+      var retryOpts = Object.assign({}, opts, {_hlsTried: true});
+      loadHls().then(function(){
+        if (typeof opts.gen === 'number' && opts.gen !== playGen) return;
+        playUrl(url, retryOpts);
+      }).catch(function(){
+        if (typeof opts.gen === 'number' && opts.gen !== playGen) return;
+        playUrl(url, retryOpts);
+      });
+      return;
+    }
     // Prefer hls.js when it is available: Chrome on Windows reports
     // canPlayType('application/vnd.apple.mpegurl') === 'maybe' but
     // cannot actually play HLS natively, so the native branch would
@@ -952,7 +1123,7 @@
       // of 3, and hold up to 60s, so a slow segment download stalls the
       // picture less often. The 1080p stream needs ~6 Mbps steady.
       var cfg = {maxBufferLength: 60, maxMaxBufferLength: 600, liveSyncDurationCount: 5, manifestLoadingMaxRetry: 4, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 1000};
-      if (opts.strip) cfg.fLoader = StripLoader;
+      if (opts.strip && initStripLoader()) cfg.fLoader = StripLoader;
       if (opts.xhrSetup) cfg.xhrSetup = opts.xhrSetup;
       var hls = new Hls(cfg);
       currentHls = hls;
@@ -966,15 +1137,16 @@
           setStatus('Stream error: ' + (data.details || data.type || 'unknown'), 'err');
         }
       });
-      if (opts.watchdog) armWatchdog(currentIdx);
+      if (opts.watchdog) armWatchdog(opts.gen);
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
       nativeActive = true;
       video.src = url;
       setStatus('Loading video…');
       video.play().catch(()=>{});
-      if (opts.watchdog) armWatchdog(currentIdx);
+      if (opts.watchdog) armWatchdog(opts.gen);
     } else {
       setStatus('HLS is not supported in this browser.', 'err');
+      if (opts.onFatal) { var f2 = opts.onFatal; opts.onFatal = null; f2(); }
     }
     // No per-call video listeners here: they are registered once
     // at load. "Playing." is only set when the video element
@@ -999,26 +1171,30 @@
     playSource({kind: 'footybite', ref: String(id), quality: '720p'}, 0);
   }
   async function mint(videoId){
+    var myGen = ++playGen; // a mint is a play attempt: a server tap while it is in flight must not be overwritten by its result
     setStatus('Getting the stream link…');
     const api = 'https://mret.balenshah.tech/cinema-api/stream-chrome?videoId=' + encodeURIComponent(videoId);
     let r, j;
     try {
       r = await Promise.race([
-        fetch(api),
+        fetchTimed(api, null, 8000), // deadline covers the r.json() below too
         new Promise(function(res, rej){ setTimeout(function(){ rej(new Error('mint-timeout')); }, 8000); })
       ]);
       j = await r.json().catch(()=>({}));
     } catch (e) {
+      if (myGen !== playGen) return;
       setStatus('Could not reach the stream service — check your connection and try again.', 'err');
       subEl.textContent = 'No stream is available for this match right now.';
       return;
     }
+    if (myGen !== playGen) return;
     if (!r.ok || !j.url) {
       const msg = (j && (j.detail || j.error)) ? (j.detail || j.error) : ('Could not get a stream link (HTTP ' + r.status + ').');
       setStatus(msg, 'err');
       subEl.textContent = 'No stream is available for this match right now.';
       return;
     }
+    showVideo();
     playUrl(j.url);
   }
   // Dispatch: a ranked ?sources= list plays best-first. Otherwise,
@@ -1034,7 +1210,7 @@
   // once via the legacy dispatch.
   function fetchNameForTvapp(id){
     if (name) return;
-    fetch(TVAPP_API + '/matches').then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }).then(function(j){
+    fetchTimed(TVAPP_API + '/matches', null, 10000).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }).then(function(j){
       if (name) return;
       var arr = Array.isArray(j) ? j : (j && j.matches) || [];
       var found = null;
@@ -1135,6 +1311,7 @@
       syncSourcesUrl();
     });
   }
+  loadHls().catch(function(){}); // preload in parallel; playUrl awaits it only if needed
   if (rankedSources && rankedSources.length) {
     // ?sources= (old links) or the sessionStorage copy from the
     // list page: play at once, then re-canonicalise in the

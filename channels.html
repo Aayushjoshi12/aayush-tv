@@ -3,8 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Aayush TV</title>
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
+<title>Channels — Aayush TV</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=1"><link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyklEQVR4nM2XSw6DMAxE7agLKrHjMNyjB+09OBFLunIEaaR8PHYyyxAxj8GxHF7WjTK6cosAcbrwcjJO3x9BgqN5DiQCeJo/IEJpl7UCjfl60TVFAkWdn30sgEBYgDT/AjREVw0g01AVIQIEcgo0ELBj2JsGvA+0gpg1oloI005Yk0Y6D0D1/h7FPSYANcYmAC3GUIAeY5G6CDXmRIoEtMbdACjjZgC0sYiXdRs5E84xFf9dlxzFUyRANCYFvgN4Q0Sv9BjKA7fr+Q+z6y+ezHZymQAAAABJRU5ErkJggg==">
+<!-- defer: inline Hls use is guarded (window.Hls + wait-for-load in startHls). No SRI: hash must be computed from the real CDN file, never guessed. -->
+<script defer src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -60,9 +62,9 @@
   #player-wrap.open { display: block; }
   #now-playing { font-size: 16px; margin-bottom: 10px; }
   #now-playing b { color: #ff5252; }
-  video { width: 100%; max-height: 62vh; background: #000; border-radius: 16px; border: 1px solid #232838; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+  video { width: 100%; max-height: 62vh; max-height: 62dvh; background: #000; border-radius: 16px; border: 1px solid #232838; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
   /* Premium in-site player: watch pages embed here, in place of <video>. */
-  #frame-player { width: 100%; height: 62vh; min-height: 360px; background: #000; border: 1px solid #232838; border-radius: 16px; box-shadow: 0 12px 40px rgba(0,0,0,.5); display: none; }
+  #frame-player { width: 100%; height: 62vh; height: 62dvh; max-height: 78vh; max-height: 78dvh; min-height: min(360px, 62vh); min-height: min(360px, 62dvh); background: #000; border: 1px solid #232838; border-radius: 16px; box-shadow: 0 12px 40px rgba(0,0,0,.5); display: none; }
   #frame-player.open { display: block; }
   #offline-note { background: #1c1620; border: 1px solid #4a2b2b; border-radius: 14px; }
   #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; padding: 18px 20px 36px; max-width: 1440px; margin: 0 auto; }
@@ -213,10 +215,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <link rel="canonical" href="https://balenshah.tech/channels.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Aayush TV">
-<meta property="og:title" content="Aayush TV">
+<meta property="og:title" content="Channels — Aayush TV">
 <meta property="og:description" content="Watch 500+ live TV channels online — Nepali, Indian, sports and premium channels, free on Aayush TV.">
 <meta property="og:url" content="https://balenshah.tech/channels.html">
+<meta property="og:image" content="https://balenshah.tech/favicon.svg">
+<meta property="og:image:alt" content="Aayush TV">
 <meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Channels — Aayush TV">
+<meta name="twitter:description" content="Watch 500+ live TV channels online — Nepali, Indian, sports and premium channels, free on Aayush TV.">
+<meta name="twitter:image" content="https://balenshah.tech/favicon.svg">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="upgrade.css?v=1">
+<script src="upgrade.js?v=1" defer></script>
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Aayush TV</h1>
@@ -230,7 +240,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var ctl = new AbortController();
     var t = setTimeout(function () { ctl.abort(); }, 15000);
     init.signal = ctl.signal;
-    return origFetch(input, init).finally(function () { clearTimeout(t); });
+    /* fetch() resolves when headers arrive, so clearing the timer
+       there left body reads (r.json()/r.text()) unbounded — a
+       stalled body hung forever. Keep the abort armed until the
+       body is consumed; if it never is, the timer aborts it. */
+    return origFetch(input, init).then(function (res) {
+      ["json", "text", "arrayBuffer", "blob", "formData"].forEach(function (m) {
+        if (typeof res[m] !== "function") return;
+        var orig = res[m].bind(res);
+        try { res[m] = function () { return orig().finally(function () { clearTimeout(t); }); }; } catch (e) {}
+      });
+      return res;
+    }, function (err) { clearTimeout(t); throw err; });
   };
 })();
 </script>
@@ -266,7 +287,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     <button id="premium-top" type="button" style="margin-left:auto">⭐ Premium</button>
   </div>
   <div class="search-row">
-    <input id="search" type="text" placeholder="Search channels...">
+    <input id="search" type="text" placeholder="Search channels..." aria-label="Search channels">
   </div>
 </header>
   <div class="nav-overlay" id="navOverlay"></div>
@@ -277,15 +298,16 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 
 <div id="player-wrap">
   <button id="player-close" aria-label="Close player" style="float:right;padding:6px 14px;border-radius:8px;border:1px solid #232838;background:#12151d;color:#e8eaf0;cursor:pointer;font-size:13px">✕ Close</button>
-  <div id="now-playing"></div>
+  <div id="now-playing" role="status" aria-live="polite"></div>
   <video id="player" controls autoplay playsinline></video>
-  <iframe id="frame-player" title="Premium player" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
+  <!-- sandbox: VidRift-style tokens (movies.html) + allow-presentation so fullscreen still works; blocks popup/top-navigation. Risk: some embeds refuse sandboxed iframes ("remove sandboxing") — tap-test premium embeds; allow-scripts+allow-same-origin is only safe because embeds are cross-origin. -->
+  <iframe id="frame-player" title="Premium player" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
   <div id="source-switch" style="display:none;margin-top:8px;font-size:13px;color:#9aa1b2"></div>
-  <div id="offline-note" style="display:none;padding:28px 18px;text-align:center;color:#9aa1b2;font-size:15px;line-height:1.6"></div>
+  <div id="offline-note" role="status" aria-live="polite" style="display:none;padding:28px 18px;text-align:center;color:#9aa1b2;font-size:15px;line-height:1.6"></div>
 </div>
 
 <div id="grid"></div>
-<div id="status">Loading channels...</div>
+<div id="status" role="status" aria-live="polite">Loading channels...</div>
 
 <footer>
   <div class="foot-inner">
@@ -651,8 +673,17 @@ function esc(t) { return String(t == null ? "" : t).replace(/&/g, "&amp;").repla
 async function fetchT(url, ms) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), ms || 12000);
-  try { return await fetch(url, { signal: ctl.signal }); }
-  finally { clearTimeout(t); }
+  try {
+    const res = await fetch(url, { signal: ctl.signal });
+    // fetch() resolves at headers: keep the abort armed until the
+    // body read finishes, else a stalled body hangs forever.
+    ["json", "text", "arrayBuffer", "blob", "formData"].forEach((m) => {
+      if (typeof res[m] !== "function") return;
+      const orig = res[m].bind(res);
+      try { res[m] = () => orig().finally(() => clearTimeout(t)); } catch (e) {}
+    });
+    return res;
+  } catch (e) { clearTimeout(t); throw e; }
 }
 function renderGrid() {
   const q = $("search").value.toLowerCase().trim();
@@ -670,7 +701,7 @@ function renderGrid() {
     // card looks finished.
     const words = ch.name.replace(/[^A-Za-z0-9 ]/g, " ").split(" ").filter(Boolean);
     const initials = !words.length ? "?" : (words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[1][0]).toUpperCase();
-    return `<div class="card" tabindex="0" data-id="${ch.id}" data-name="${ch.name.replace(/"/g, "&quot;")}">
+    return `<div class="card" tabindex="0" role="button" aria-label="Play ${esc(ch.name)}" data-id="${esc(ch.id)}" data-name="${esc(ch.name)}">
       <div class="logo-box"><div class="logo-fallback">${initials}</div>${ch.logo ? `<img src="${esc(ch.logo)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ""}</div>
       <div class="name">${esc(ch.name)}</div>
       ${srcInfo ? `<div class="src ${srcInfo[1]}">${srcInfo[0]}</div>` : ""}
@@ -680,6 +711,9 @@ function renderGrid() {
   if (_sa) _sa.addEventListener("click", () => { window._chShowAll = true; renderGrid(); });
   document.querySelectorAll(".card").forEach(card => {
     card.addEventListener("click", () => playChannel(card.dataset.id, card.dataset.name));
+    card.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); playChannel(card.dataset.id, card.dataset.name); }
+    });
     // Warm the link cache while the user is still deciding: a hover
     // on desktop (or the touch before a tap on mobile) starts the
     // resolver round trip early, so the click often finds the link
@@ -825,7 +859,8 @@ function showPremiumEmbed(url, name) {
   video.style.display = "none";
   frame.classList.add("open");
   frame.src = url;
-  $("now-playing").innerHTML = `Now playing: <b>${name}</b> <span style="color:#ff5252">● LIVE</span>`;
+  // Cross-origin embed cannot report playback, so do not claim LIVE.
+  $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#9aa1b2">● EMBED</span>`;
   const idx = premiumEmbeds.findIndex(e => e.url === url);
   if (premiumEmbeds.length > 1 && idx >= 0) {
     premiumEmbedIndex = idx;
@@ -846,7 +881,7 @@ function showPremiumOffline(name) {
   $("frame-player").classList.remove("open");
   $("frame-player").src = "about:blank";
   $("source-switch").style.display = "none";
-  $("now-playing").innerHTML = `Now playing: <b>${name}</b> <span style="color:#ff5252">● OFFLINE</span>`;
+  $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#ff5252">● OFFLINE</span>`;
   const note = $("offline-note");
   note.textContent = `${name} is offline right now — its source is down and no backup is playing. It will play here when the source returns.`;
   note.style.display = "block";
@@ -870,7 +905,9 @@ function updateSourceSwitch(name) {
 
 // AUDIT-FIX 2026-12-05 (BUG-12): player close button
 $("player-close").addEventListener("click", () => {
-  playToken++;
+  playToken++; // invalidate any in-flight playChannel await (checked after each await below)
+  premiumEmbeds = [];
+  premiumWatchUrl = "";
   const wrap = $("player-wrap"), video = $("player"), fr = $("frame-player");
   if (hls) { hls.destroy(); hls = null; }
   try { video.pause(); } catch (e) {}
@@ -896,7 +933,7 @@ async function playChannel(id, name) {
   if (hls) { hls.destroy(); hls = null; }
   try { video.pause(); } catch (e) {}
   wrap.classList.add("open");
-  $("now-playing").innerHTML = `Now playing: <b>${name}</b> — fetching stream...`;
+  $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> — fetching stream...`;
   wrap.scrollIntoView({ behavior: "smooth", block: "start" });
   try {
     let url;
@@ -917,6 +954,7 @@ async function playChannel(id, name) {
         const resp = await resolvePremium(id);
         sources = resp && resp.sources ? resp.sources : null;
       } catch (e) { sources = null; }
+      if (myPlay !== playToken) return; // closed or a newer channel won while resolving
       if (!sources) {
         showPremiumEmbed(entry.watch, name);
         return;
@@ -952,7 +990,9 @@ async function playChannel(id, name) {
       // second identical resolver call.
       try {
         url = await resolveStream(id);
+        if (myPlay !== playToken) return; // closed or a newer channel won while resolving
       } catch (e) {
+        if (myPlay !== playToken) return;
         // No minter (or minting failed): fall back to the independent
         // copy when this channel has one, instead of failing outright.
         // Techjail-only channels still fail with the original error.
@@ -970,6 +1010,7 @@ async function playChannel(id, name) {
     // (GitHub Pages "Enforce HTTPS" stays OFF, so http serves
     // normally) — but only with "Automatic HTTPS" switched off, or
     // the browser upgrades it to https on its own.
+    if (myPlay !== playToken) return;
     if (url.startsWith("http:") && location.protocol === "https:") {
       if (altUrl && altUrl.startsWith("https:")) {
         // The independent copy of this channel is https, so it plays
@@ -984,7 +1025,7 @@ async function playChannel(id, name) {
       // below sends this http: link through the Nepal proxy, since
       // direct is blocked as mixed content on an https page.
     }
-    $("now-playing").innerHTML = `Now playing: <b>${name}</b> <span style="color:#ff5252">● LIVE</span>`;
+    $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> — loading stream...`;
     if (hls) { hls.destroy(); hls = null; }
     video.onerror = null;
     // A hard time limit per attempt. Without it, a stalled route
@@ -995,18 +1036,26 @@ async function playChannel(id, name) {
     let watchdog = null;
     let liveAttempt = 0;
     const clearWatchdog = () => { if (watchdog) { clearTimeout(watchdog); watchdog = null; } };
-    const showError = (msg) => { clearWatchdog(); $("now-playing").textContent = msg; };
-    const onPlaying = () => {
+    const showError = (msg) => { if (myPlay !== playToken) return; clearWatchdog(); $("now-playing").textContent = msg; };
+    // LIVE only once playback actually advances. A parsed manifest
+    // is not playback: the watchdog stays armed until the 'playing'
+    // event with currentTime > 0, so a stream that loads a playlist
+    // but never plays still fails over instead of sitting on LIVE.
+    const onPlaying = (attempt) => {
       if (myPlay !== playToken) return;
+      if (attempt !== undefined && attempt !== liveAttempt) return;
+      if (!(video.currentTime > 0)) {
+        video.addEventListener("timeupdate", () => onPlaying(attempt), { once: true });
+        return;
+      }
       clearWatchdog();
-      $("now-playing").innerHTML = `Now playing: <b>${name}</b> <span style="color:#ff5252">● LIVE</span>`;
-      video.play().catch(() => {});
+      $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#ff5252">● LIVE</span>`;
     };
     if (!url.includes(".m3u8")) {
       // On an https page an http: link cannot play directly, so send
       // it through the Nepal proxy when one is configured.
       video.src = (location.protocol === "https:" && url.startsWith("http:") && NEPAL_PROXY_URL) ? proxiedFor(url) : url;
-      video.addEventListener("playing", onPlaying, { once: true });
+      video.addEventListener("playing", () => onPlaying(), { once: true });
       video.onerror = () => { if (myPlay === playToken) showError(`Could not play ${name}: stream did not respond.`); };
       watchdog = setTimeout(() => {
         if (myPlay === playToken) showError(`Could not play ${name}: stream did not respond.`);
@@ -1042,6 +1091,7 @@ async function playChannel(id, name) {
     let attemptCount = 0;
     const failAttempt = () => {
       if (myPlay !== playToken) return;
+      liveAttempt++; // invalidate this attempt's playing/load listeners
       clearWatchdog();
       if (hls) { hls.destroy(); hls = null; }
       advance();
@@ -1096,7 +1146,7 @@ async function playChannel(id, name) {
       attemptCount++;
       if (attemptCount > 1) {
         const label = candMode === "proxy" ? "proxy stream" : "alternate source";
-        $("now-playing").innerHTML = `First attempt failed for <b>${name}</b>, trying ${label}...`;
+        $("now-playing").innerHTML = `First attempt failed for <b>${esc(name)}</b>, trying ${label}...`;
       }
       const cand = candidates[candIndex];
       startHls(candMode === "proxy" ? proxiedFor(cand.url) : cand.url);
@@ -1105,30 +1155,49 @@ async function playChannel(id, name) {
       const myAttempt = ++liveAttempt;
       clearWatchdog();
       watchdog = setTimeout(() => { if (myAttempt === liveAttempt) failAttempt(); }, ATTEMPT_TIMEOUT_MS);
-      if (Hls.isSupported()) {
-        video.onerror = null;
-        // One quick retry only; the watchdog is the real bound.
-        // Larger forward buffer: brief bandwidth dips stall less.
-        hls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 60 });
-        hls.loadSource(src);
-        hls.attachMedia(video);
-        hls.on(Hls.Events.MANIFEST_PARSED, onPlaying);
-        hls.on(Hls.Events.ERROR, (_, data) => {
-          if (!data.fatal || myAttempt !== liveAttempt) return;
-          failAttempt();
-        });
-      } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-        video.src = src;
-        video.addEventListener("playing", onPlaying, { once: true });
-        video.onerror = () => { if (myAttempt === liveAttempt) failAttempt(); };
-        video.play().catch(() => {});
+      const begin = () => {
+        if (myAttempt !== liveAttempt || myPlay !== playToken) return;
+        if (window.Hls && Hls.isSupported()) {
+          video.onerror = null;
+          // One quick retry only; the watchdog is the real bound.
+          // Larger forward buffer: brief bandwidth dips stall less.
+          const myHls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 60 });
+          hls = myHls;
+          myHls.loadSource(src);
+          myHls.attachMedia(video);
+          video.addEventListener("playing", () => onPlaying(myAttempt), { once: true });
+          // Manifest parsed only means the playlist arrived: start
+          // playback, but keep the watchdog armed and the label on
+          // "loading" until onPlaying confirms real playback.
+          myHls.on(Hls.Events.MANIFEST_PARSED, () => {
+            if (myAttempt !== liveAttempt || myPlay !== playToken) return;
+            video.play().catch(() => {});
+          });
+          myHls.on(Hls.Events.ERROR, (_, data) => {
+            if (!data.fatal || myAttempt !== liveAttempt) return;
+            failAttempt();
+          });
+        } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+          video.src = src;
+          video.addEventListener("playing", () => onPlaying(myAttempt), { once: true });
+          video.onerror = () => { if (myAttempt === liveAttempt) failAttempt(); };
+          video.play().catch(() => {});
+        } else {
+          showError("This browser cannot play HLS streams.");
+        }
+      };
+      // hls.js is deferred: a tap before it executes waits for load
+      // (watchdog above still bounds the attempt) instead of falsely
+      // reporting no HLS support. Native-HLS browsers need not wait.
+      if (!window.Hls && document.readyState !== "complete" && !video.canPlayType("application/vnd.apple.mpegurl")) {
+        window.addEventListener("load", begin, { once: true });
       } else {
-        showError("This browser cannot play HLS streams.");
+        begin();
       }
     };
     advance();
   } catch (e) {
-    $("now-playing").textContent = `Could not load ${name}: ${e.message}`;
+    if (myPlay === playToken) $("now-playing").textContent = `Could not load ${name}: ${e.message}`;
   }
 }
 
@@ -1209,7 +1278,26 @@ function cleanName(name) {
 }
     allChannels = merged.map(ch => ({ ...ch, name: cleanName(ch.name), category: ch.category || classify(ch.name) }))
       .filter(ch => !/^test\d*$/i.test((ch.name || "").trim())); // AUDIT-FIX 2026-12-05 (BUG-12): drop test entries
-    { const _seen = new Set(); allChannels = allChannels.filter(ch => { const k = (ch.name || "").toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(hd|sd|fhd|uhd)$/, ""); if (_seen.has(k)) return false; _seen.add(k); return true; }); } // AUDIT-FIX BUG-12 dedupe
+    // Dedupe exact duplicates only (first wins): same id, same direct
+    // url, or same full name within the same category. The name key
+    // keeps numbers and suffixes ("beIN Sports 2" != "beIN Sports 3",
+    // "Star Sports 1" != "Star Sports 1 HD", "Sky Sports+" !=
+    // "Sky Sports"), and scoping by category keeps a Premium tile
+    // whose name also exists in the techjail/indie lists — the old
+    // name-only key dropped 6 Premium tiles (163 -> 157).
+    {
+      const _seenIds = new Set(), _seenUrls = new Set(), _seenNames = new Set();
+      allChannels = allChannels.filter(ch => {
+        const nameKey = (ch.category || "") + "|" + String(ch.name || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9+]/g, "");
+        if (ch.id && _seenIds.has(String(ch.id))) return false;
+        if (ch.url && _seenUrls.has(ch.url)) return false;
+        if (_seenNames.has(nameKey)) return false;
+        if (ch.id) _seenIds.add(String(ch.id));
+        if (ch.url) _seenUrls.add(ch.url);
+        _seenNames.add(nameKey);
+        return true;
+      });
+    }
     renderGrid();
   };
   // GitHub Pages has no server, so both lists come without one:
@@ -1220,7 +1308,7 @@ function cleanName(name) {
   // headers) and parsed here with the same rules the old server
   // function used.
   const fetchTechList = async () => {
-    const r = await fetchT("channels-cache.json", 12000);
+    const r = await fetchT("channels-cache.json?v=1", 12000); // bump ?v= when the snapshot is refreshed
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
     return d.channels;
@@ -1237,7 +1325,8 @@ function cleanName(name) {
       for (let j = i + 1; j < lines.length; j++) {
         const next = lines[j].trim();
         if (!next) continue;
-        if (next.startsWith("#")) continue;
+        if (next.startsWith("#EXTINF:")) break; // next entry: this one has no URL — never steal the next channel's
+        if (next.startsWith("#")) continue; // entry directives (#EXTVLCOPT etc.) before the URL
         url = next;
         break;
       }

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TV Serials — Aayush TV</title>
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -115,7 +115,8 @@
   #playerTitle { font-weight: 800; font-size: 1.05rem; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #playerClose { background: #1c2338; border: 1px solid #2a3448; color: #e8eaf0; border-radius: 999px; padding: 6px 12px; cursor: pointer; font-family: inherit; font-weight: 700; }
   #playerClose:hover { border-color: #ff5a5a; }
-  #player { width: 100%; aspect-ratio: 16/9; background: #000; display: block; }
+  #player { width: 100%; aspect-ratio: 16/9; max-height: 80vh; max-height: 80dvh; object-fit: contain; margin: 0 auto; background: #000; display: block; }
+  .card:focus-visible, .showcard:focus-visible, .chip:focus-visible, .watch:focus-visible, .ep-watch:focus-visible, #loadMore:focus-visible, .hero-btn:focus-visible { outline: 3px solid #7cc4ff; outline-offset: 2px; }
   #playerBar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; }
   .partBtn { background: #182134; border: 1px solid #2a3448; border-radius: 999px; padding: 7px 14px; cursor: pointer; font-size: .9rem; font-weight: 700; color: #dbe4f2; font-family: inherit; }
   .partBtn:hover { border-color: #7cc4ff; }
@@ -163,6 +164,7 @@
     .ep-watch { padding: 8px 14px; }
   }
 </style>
+<link rel="stylesheet" href="upgrade.css?v=1">
 
 <style id="site-redesign-2026">
 /* ===== Whole-site redesign (30 Nov 2026): black page, left icon rail
@@ -294,7 +296,13 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <meta property="og:title" content="TV Serials — Aayush TV">
 <meta property="og:description" content="Daily Hindi TV serials and reality shows — latest episodes updated every day on Aayush TV.">
 <meta property="og:url" content="https://balenshah.tech/entertainment.html">
+<meta property="og:image" content="https://balenshah.tech/favicon.svg?v=1">
+<meta property="og:image:alt" content="Aayush TV">
 <meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="TV Serials — Aayush TV">
+<meta name="twitter:description" content="Daily Hindi TV serials and reality shows — latest episodes updated every day on Aayush TV.">
+<meta name="twitter:image" content="https://balenshah.tech/favicon.svg?v=1">
+<meta name="theme-color" content="#090c12">
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">TV Serials — Aayush TV</h1>
@@ -308,7 +316,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var ctl = new AbortController();
     var t = setTimeout(function () { ctl.abort(); }, 15000);
     init.signal = ctl.signal;
-    return origFetch(input, init).finally(function () { clearTimeout(t); });
+    /* Timeout covers the BODY read too, not just headers: fetch()
+       resolves at headers, so clearing the timer there let a stalled
+       r.json() hang forever. Keep it armed until a body reader
+       settles (or it aborts at 15s if the body is never read). */
+    return origFetch(input, init).then(function (res) {
+      ["json", "text", "arrayBuffer", "blob", "formData"].forEach(function (m) {
+        if (typeof res[m] !== "function") return;
+        var orig = res[m].bind(res);
+        try { res[m] = function () { return orig().finally(function () { clearTimeout(t); }); }; } catch (e) { /* timer still aborts at 15s */ }
+      });
+      return res;
+    }, function (err) { clearTimeout(t); throw err; });
   };
 })();
 </script>
@@ -352,7 +371,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     <div class="hero-inner">
       <div class="hero-kicker">▶ Latest episode</div>
       <h2 class="hero-title" id="heroTitle">TV Serials</h2>
-      <p class="hero-meta" id="heroMeta">Fresh episodes every day</p>
+      <p class="hero-meta" id="heroMeta" role="status" aria-live="polite">Fresh episodes every day</p>
       <div class="hero-actions">
         <button id="heroPlay" type="button" class="hero-btn hero-play">▶ Play</button>
         <button id="heroInfo" type="button" class="hero-btn hero-info">ⓘ More Info</button>
@@ -367,7 +386,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     </div>
     <video id="player" controls autoplay playsinline preload="metadata" referrerpolicy="no-referrer"></video>
     <div id="playerBar">
-      <span id="playerStatus">Loading…</span>
+      <span id="playerStatus" role="status" aria-live="polite">Loading…</span>
       <span id="partBtns"></span>
     </div>
   </section>
@@ -377,18 +396,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   <h2>Latest episodes</h2>
   <div id="channels" class="channels"></div>
   <div id="grid" class="grid row"></div>
-  <p id="empty" class="empty" hidden>No episodes match that search.</p>
+  <p id="empty" class="empty" role="status" aria-live="polite" hidden>No episodes match that search.</p>
 
   <h2>All shows</h2>
   <p class="sub" style="margin-bottom:12px">Every channel and show on Desi Tashan — pick one to see its episodes.</p>
   <div id="showChannels" class="channels" style="margin-bottom:14px"></div>
   <div id="showGrid" class="showgrid"></div>
-  <p id="showEmpty" class="empty" hidden>No shows match that search.</p>
+  <p id="showEmpty" class="empty" role="status" aria-live="polite" hidden>No shows match that search.</p>
 
   <section id="showView" aria-label="Show episodes">
     <button id="showBack" type="button">← All shows</button>
     <div id="showHeader">
-      <img id="showPoster" alt="" loading="lazy">
+      <img id="showPoster" alt="" loading="lazy" onerror="this.style.display='none'">
       <div class="show-info">
         <h2 id="showViewTitle">Show</h2>
         <div id="showMeta" class="show-meta"></div>
@@ -401,11 +420,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     </div>
     <h3 class="ep-heading">Episodes</h3>
     <div id="showGrid2" class="eplist"></div>
-    <p id="showStatus" class="empty"></p>
+    <p id="showStatus" class="empty" role="status" aria-live="polite"></p>
     <button id="loadMore" type="button">Load more episodes</button>
   </section>
 
-  <p id="updated" class="updated"></p>
+  <p id="updated" class="updated" role="status" aria-live="polite"></p>
 
   <div class="note">
     <strong>About this section:</strong> episode listings come from Desi Tashan's public RSS feed
@@ -423,6 +442,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     <nav><a href="channels.html">Channels</a><a href="movies.html">Movies</a><a href="entertainment.html">TV Serials</a><a href="biggboss.html">Bigg Boss</a><a href="india.html">India's Got Latent</a><a href="scoreboard.html">Live Sports</a></nav>
   </div>
 </footer>
+<script src="upgrade.js?v=1" defer></script>
 <script>
   // Snapshot embedded at build time from feed.xml; refreshed by refresh-episodes.py.
   // The page also tries episodes.json next to it for a fresher copy, and falls back
@@ -600,11 +620,15 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 
   function renderChannels(){
     var counts = {};
-    EPISODES.forEach(function(e){ counts[e.channel] = (counts[e.channel]||0)+1; });
+    var listed = 0;
+    EPISODES.forEach(function(e){
+      if (typeof PLAYABLE === "object" && PLAYABLE && PLAYABLE[e.guid] === false) return; // verified unplayable (incl. kept hero)
+      counts[e.channel] = (counts[e.channel]||0)+1; listed++;
+    });
     var wrap = document.getElementById("channels");
-    var html = '<button class="chip'+(activeChannel==="All"?" on":"")+'" data-ch="All">All channels <small>'+EPISODES.length+'</small></button>';
+    var html = '<button class="chip'+(activeChannel==="All"?" on":"")+'" data-ch="All" aria-pressed="'+(activeChannel==="All")+'">All channels <small>'+listed+'</small></button>';
     Object.keys(counts).sort().forEach(function(ch){
-      html += '<button class="chip'+(activeChannel===ch?" on":"")+'" data-ch="'+esc(ch)+'">'+esc(ch)+' <small>'+counts[ch]+'</small></button>';
+      html += '<button class="chip'+(activeChannel===ch?" on":"")+'" data-ch="'+esc(ch)+'" aria-pressed="'+(activeChannel===ch)+'">'+esc(ch)+' <small>'+counts[ch]+'</small></button>';
     });
     wrap.innerHTML = html;
     wrap.querySelectorAll(".chip").forEach(function(b){
@@ -628,7 +652,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         ? '<img src="'+esc(e.poster)+'" alt="'+esc(e.show)+' poster" loading="lazy" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>📺</div>\'">'
         : '<div class="noimg">📺</div>';
       var ep = e.episode ? " · Episode " + e.episode : "";
-      return '<article class="card" tabindex="0" data-guid="'+esc(e.guid)+'">' + img +
+      return '<article class="card" tabindex="0" data-guid="'+esc(e.guid)+'" aria-label="Open '+esc(e.show)+' episodes">' + img +
         '<div class="body"><div class="show">'+esc(e.show)+'</div>' +
         '<div class="meta">'+esc(e.channel)+ep+'</div>' +
         '<div class="meta">'+esc(e.date)+'</div>' +
@@ -687,20 +711,43 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // slug from the episode link — so feed-only shows get a show page.
   function openShowForEpisode(guid){
     var ep = EP_MAP[guid];
-    if (!ep) return;
+    if (!ep) { playEpisode(guid, 1); return; } // surfaces the unavailable note instead of a silent no-op
     var match = null;
     allShows().forEach(function(r){ if (r.name.toLowerCase() === String(ep.show).toLowerCase()) match = r; });
     if (match) openShow(match.slug, match.name, match.channel);
     else openShow(channelSlugFor(ep.channel) + "/" + heroShowSlug(ep), ep.show, ep.channel);
   }
+  function markHeroUnavailable(){
+    var hm = document.getElementById("heroMeta");
+    if (hm && hm.textContent.indexOf("Not posted on any source yet") === -1) {
+      hm.textContent += " · Not posted on any source yet — use More Info for other episodes";
+    }
+    var hb = document.getElementById("heroPlay");
+    if (hb) { hb.disabled = true; hb.textContent = "▶ Not available yet"; hb.setAttribute("aria-disabled", "true"); }
+  }
   function renderHero(){
     var ep = (EPISODES && EPISODES.length) ? EPISODES[0] : null;
     if (!ep) return;
-    if (heroEp && heroEp.guid === ep.guid) return;
+    if (heroEp && heroEp.guid === ep.guid) {
+      if (typeof PLAYABLE === "object" && PLAYABLE && PLAYABLE[ep.guid] === false) markHeroUnavailable();
+      return;
+    }
     heroEp = ep;
-    if (ep.poster) document.getElementById("heroBg").style.backgroundImage = 'url("' + ep.poster + '")';
+    var heroBtn = document.getElementById("heroPlay");
+    if (heroBtn) { heroBtn.disabled = false; heroBtn.textContent = "▶ Play"; heroBtn.removeAttribute("aria-disabled"); }
+    // Only allow http(s) posters, and let the URL parser percent-encode
+    // quotes/backslashes/newlines so feed data cannot break out of url("...").
+    var posterHref = "";
+    try {
+      var pu = new URL(String(ep.poster || ""));
+      if (pu.protocol === "http:" || pu.protocol === "https:") posterHref = pu.href;
+    } catch (e) { posterHref = ""; }
+    document.getElementById("heroBg").style.backgroundImage = posterHref
+      ? 'url("' + posterHref.replace(/"/g, "%22") + '")'
+      : "";
     document.getElementById("heroTitle").textContent = ep.show;
     document.getElementById("heroMeta").textContent = ep.channel + (ep.episode ? " · Episode " + ep.episode : "") + " · " + ep.date;
+    if (typeof PLAYABLE === "object" && PLAYABLE && PLAYABLE[ep.guid] === false) markHeroUnavailable();
     // IMDb ★ for the featured show (25 Nov 2026); the guid guard
     // keeps a slow lookup from labelling a newer hero episode.
     var heroGuid = ep.guid;
@@ -710,7 +757,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (hm && hm.textContent.indexOf("★") === -1) hm.textContent += " · ★ " + r;
     });
   }
-  document.getElementById("heroPlay").addEventListener("click", function(){ if (heroEp) playEpisode(heroEp.guid, 1); });
+  document.getElementById("heroPlay").addEventListener("click", function(){
+    if (!heroEp) return;
+    if (typeof PLAYABLE === "object" && PLAYABLE && PLAYABLE[heroEp.guid] === false) { markHeroUnavailable(); return; }
+    playEpisode(heroEp.guid, 1);
+  });
   document.getElementById("heroInfo").addEventListener("click", function(){
     if (!heroEp) return;
     openShowForEpisode(heroEp.guid);
@@ -750,34 +801,63 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // playable episode. Results are cached per guid for the session,
   // so re-renders (channel/search filter) don't re-check.
   var PLAYABLE = {}; // guid -> true | false (false = verified unplayable)
+  var VERIFY_INFLIGHT = {}; // guid -> Promise<true|false|null>: overlapping renders share ONE check per episode
+  function verifyOne(it) {
+    if (VERIFY_INFLIGHT[it.guid]) return VERIFY_INFLIGHT[it.guid];
+    var p = fetch(RESOLVER + "?check=1&url=" + encodeURIComponent(it.link), { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (d && d.playable === false) {
+          PLAYABLE[it.guid] = false;
+          if (heroEp && heroEp.guid === it.guid) {
+            // Keep the hero episode (and its EP_MAP entry, so More Info
+            // still works): deleting it left hero Play a silent no-op.
+            // Show the unavailable note / More Info fallback instead.
+            markHeroUnavailable();
+          } else {
+            // Drop it from the master list so counts stay right.
+            for (var i = 0; i < EPISODES.length; i++) {
+              if (EPISODES[i].guid === it.guid) { EPISODES.splice(i, 1); break; }
+            }
+            delete EP_MAP[it.guid];
+          }
+          return false;
+        }
+        if (d && d.playable === true) { PLAYABLE[it.guid] = true; return true; }
+        // A null/error result leaves PLAYABLE unset (keep the card;
+        // it will be re-checked on the next render).
+        return null;
+      })
+      .catch(function () { return null; /* keep the card on a failed check */ });
+    VERIFY_INFLIGHT[it.guid] = p;
+    p.then(function () { if (VERIFY_INFLIGHT[it.guid] === p) delete VERIFY_INFLIGHT[it.guid]; });
+    return p;
+  }
   function verifyEpisodes(items, onDone) {
     // items: [{ guid, link, el }] — el is the card/row to remove.
     var todo = items.filter(function (it) { return PLAYABLE[it.guid] === undefined; });
+    // Same element passed twice (overlapping renders) counts/removes once;
+    // same guid on different elements shares the fetch via verifyOne.
+    var seenEl = [];
+    todo = todo.filter(function (it) {
+      if (!it.el) return true;
+      if (seenEl.indexOf(it.el) !== -1) return false;
+      seenEl.push(it.el);
+      return true;
+    });
     if (!todo.length) { if (onDone) onDone(0); return; }
     var removed = 0, done = 0;
     var CONC = 6, idx = 0;
     function next() {
       if (idx >= todo.length) return;
       var it = todo[idx++];
-      fetch(RESOLVER + "?check=1&url=" + encodeURIComponent(it.link), { cache: "no-store" })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (d) {
-          if (d && d.playable === false) {
-            PLAYABLE[it.guid] = false;
+      verifyOne(it)
+        .then(function (playable) {
+          if (playable === false) {
             removed++;
             if (it.el && it.el.parentNode) it.el.parentNode.removeChild(it.el);
-            // Drop it from the master list so counts/hero stay right.
-            for (var i = 0; i < EPISODES.length; i++) {
-              if (EPISODES[i].guid === it.guid) { EPISODES.splice(i, 1); break; }
-            }
-            delete EP_MAP[it.guid];
-          } else if (d && d.playable === true) {
-            PLAYABLE[it.guid] = true;
           }
-          // A null/error result leaves PLAYABLE unset (keep the card;
-          // it will be re-checked on the next render).
         })
-        .catch(function () { /* keep the card on a failed check */ })
         .finally(function () {
           done++;
           if (done === todo.length) { if (onDone) onDone(removed); }
@@ -832,14 +912,16 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     return rows;
   }
   var showChannel = "All";
+  var showMetaObserver = null; // disconnected when replaced (re-render/search) or when every card was seen
   function renderShowBrowse(){
+    if (showMetaObserver) { showMetaObserver.disconnect(); showMetaObserver = null; }
     var rows = allShows();
     var q = query.trim().toLowerCase();
     // Channel chips for the show browser.
     var chs = ["All"].concat(CATALOG.channels.map(function(c){ return c.name; }));
     var wrap = document.getElementById("showChannels");
     wrap.innerHTML = chs.map(function(c){
-      return '<button class="chip'+(showChannel===c?" on":"")+'" data-sc="'+esc(c)+'">'+esc(c)+'</button>';
+      return '<button class="chip'+(showChannel===c?" on":"")+'" data-sc="'+esc(c)+'" aria-pressed="'+(showChannel===c)+'">'+esc(c)+'</button>';
     }).join("");
     wrap.querySelectorAll(".chip").forEach(function(b){
       b.addEventListener("click", function(){ showChannel = b.getAttribute("data-sc"); renderShowBrowse(); });
@@ -901,16 +983,23 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       });
     }
     var scards = document.getElementById("showGrid").querySelectorAll(".showcard");
-    if (("IntersectionObserver" in window)) {
-      var showMetaObserver = new IntersectionObserver(function(entries){
+    if (("IntersectionObserver" in window) && scards.length) {
+      var remaining = scards.length;
+      var obs = new IntersectionObserver(function(entries){
         entries.forEach(function(en){
-          if (!en.isIntersecting) return;
-          showMetaObserver.unobserve(en.target);
+          if (!en.isIntersecting || en.target._metaSeen) return;
+          en.target._metaSeen = true;
+          obs.unobserve(en.target);
           lookupShowCard(en.target);
+          if (--remaining <= 0) {
+            obs.disconnect();
+            if (showMetaObserver === obs) showMetaObserver = null;
+          }
         });
       }, { rootMargin: "200px" });
-      scards.forEach(function(b){ showMetaObserver.observe(b); });
-    } else {
+      showMetaObserver = obs;
+      scards.forEach(function(b){ obs.observe(b); });
+    } else if (!("IntersectionObserver" in window)) {
       // Very old browser: look up the first 40 only.
       var scap = 0;
       scards.forEach(function(b){
@@ -941,7 +1030,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     else { posterEl.removeAttribute("src"); posterEl.style.display = "none"; }
     document.getElementById("showGrid2").innerHTML = "";
     document.getElementById("showStatus").textContent = "Loading episodes…";
-    document.getElementById("loadMore").classList.remove("show");
+    var lmReset = document.getElementById("loadMore");
+    lmReset.classList.remove("show"); lmReset.disabled = false; lmReset.textContent = "Load more episodes";
     document.body.classList.add("show-open");
     document.getElementById("showView").classList.add("open");
     document.getElementById("showView").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -961,11 +1051,16 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     loadShowPage();
   }
   function loadShowPage(){
-    if (!showState) return;
+    if (!showState || showState.loading) return; // in-flight guard: a double-tap must not skip a page
     var st = showState;
-    fetch(RESOLVER + "?show=" + encodeURIComponent(st.slug) + "&page=" + st.page, { cache: "no-store" })
+    var requestedPage = st.page;
+    st.loading = true;
+    var lmBtn = document.getElementById("loadMore");
+    lmBtn.disabled = true; lmBtn.textContent = "Loading…";
+    fetch(RESOLVER + "?show=" + encodeURIComponent(st.slug) + "&page=" + requestedPage, { cache: "no-store" })
       .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
       .then(function(res){
+        if (showState !== st) return; // a newer show replaced this one while loading
         if (!res.ok || !res.d.episodes) throw new Error((res.d && res.d.error) || "no episodes found");
         var eps = res.d.episodes;
         indexEpisodes(eps.map(function(e){
@@ -1001,6 +1096,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           return ep ? { guid: g, link: ep.link, el: el } : null;
         }).filter(Boolean);
         verifyEpisodes(items, function (removed) {
+          if (showState !== st) return;
           if (removed > 0) {
             var remaining = grid.querySelectorAll(".ep-row[data-guid]");
             if (remaining.length) {
@@ -1023,13 +1119,26 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         }
       })
       .catch(function(err){
+        if (showState !== st) return;
+        if (requestedPage > 1 && st.page === requestedPage) st.page = requestedPage - 1; // retry must re-ask for the failed page, not skip it
         document.getElementById("showStatus").textContent = "Could not load episodes (" + err.message + ").";
+      })
+      .finally(function(){
+        st.loading = false;
+        if (showState === st) {
+          lmBtn.disabled = false; lmBtn.textContent = "Load more episodes";
+          lmBtn.classList.toggle("show", !!st.hasMore);
+        }
       });
   }
   document.getElementById("loadMore").addEventListener("click", function(){
-    if (showState && showState.hasMore) { showState.page += 1; loadShowPage(); }
+    if (!showState || !showState.hasMore || showState.loading) return; // guard BEFORE page advances
+    showState.page += 1;
+    loadShowPage();
   });
   document.getElementById("showBack").addEventListener("click", function(){
+    var lmBack = document.getElementById("loadMore");
+    lmBack.classList.remove("show"); lmBack.disabled = false; lmBack.textContent = "Load more episodes";
     document.getElementById("showView").classList.remove("open");
     document.body.classList.remove("show-open");
     showState = null;
@@ -1044,6 +1153,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // header. Stream URLs are signed and expire (~1h), so resolve fresh at
   // every tap and never store them.
   var currentEp = null;
+  var playGen = 0; // generation token: bumped on every play/close, so a late resolve cannot hijack a newer selection or autoplay into a closed player
   var currentPart = 1;
   var currentParts = [1];
   var errTimer = null;
@@ -1063,7 +1173,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // after the error, and clear the message as soon as playback starts.
   document.getElementById("player").addEventListener("error", function(){
     if (errTimer) clearTimeout(errTimer);
+    var genAtError = playGen;
     errTimer = setTimeout(function(){
+      if (genAtError !== playGen) return; // closed/switched since the error
       var v = document.getElementById("player");
       if (v.paused && !v.ended && v.readyState < 2) {
         setStatus("Could not play this part. Try tapping it again, or open the episode page ↗.", true);
@@ -1084,6 +1196,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
 
   function closePlayer(){
+    playGen++; // invalidate any in-flight resolve / pending autoplay
+    if (errTimer) { clearTimeout(errTimer); errTimer = null; }
     var v = document.getElementById("player");
     v.pause();
     v.removeAttribute("src");
@@ -1097,7 +1211,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function renderParts(parts, active){
     var wrap = document.getElementById("partBtns");
     wrap.innerHTML = (parts || []).map(function(p){
-      return '<button type="button" class="partBtn'+(p===active?" on":"")+'" data-part="'+p+'">Part '+p+'</button>';
+      return '<button type="button" class="partBtn'+(p===active?" on":"")+'" data-part="'+p+'" aria-pressed="'+(p===active)+'">Part '+p+'</button>';
     }).join("");
     wrap.querySelectorAll(".partBtn").forEach(function(b){
       b.addEventListener("click", function(){
@@ -1109,8 +1223,17 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function playEpisode(guid, part){
     if (!guid) return;
     var ep = EP_MAP[guid] || null;
-    if (!ep) return;
+    if (!ep) {
+      playGen++; // invalidate any in-flight resolve
+      document.getElementById("playerTitle").textContent = "Episode unavailable";
+      var uw = document.getElementById("playerWrap");
+      uw.classList.add("open");
+      setStatus("This episode is not posted on any source yet. Try another episode.", true);
+      uw.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
     currentEp = ep;
+    var gen = ++playGen;
     currentPart = part || 1;
     var wrap = document.getElementById("playerWrap");
     var v = document.getElementById("player");
@@ -1126,8 +1249,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     document.getElementById("partBtns").innerHTML = "";
     setStatus("Loading Part " + currentPart + "…", false);
     fetch(RESOLVER + "?url=" + encodeURIComponent(ep.link) + "&part=" + currentPart, { cache: "no-store" })
-      .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
+      .then(function(r){ if (gen !== playGen) return null; return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
       .then(function(res){
+        if (gen !== playGen || !res) return; // closed or superseded while resolving: do not set src / autoplay
         if (!res.ok || !res.d.video) throw new Error((res.d && res.d.error) || "no stream found");
         var d = res.d;
         currentParts = d.parts || [1];
@@ -1165,7 +1289,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         // chunk is still loading. Fall back to playing after 10s.
         var started = false;
         var doPlay = function(){
-          if (started) return;
+          if (started || gen !== playGen) return; // canplay/10s fallback must not autoplay after close/switch
           started = true;
           var p = v.play();
           if (p && p.catch) p.catch(function(){ /* autoplay blocked; user taps play */ });
@@ -1174,6 +1298,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         setTimeout(doPlay, 10000);
       })
       .catch(function(err){
+        if (gen !== playGen) return; // stale failure must not overwrite a newer selection / closed player
         renderParts([], 0);
         setStatus("Could not play this episode (" + err.message + "). ", true);
         var s = document.getElementById("playerStatus");
@@ -1186,10 +1311,24 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       });
   }
 
-  // Try a fresher episodes.json first; fall back to the embedded snapshot.
-  fetch("episodes.json", { cache: "no-store" }).then(function(r){ return r.ok ? r.json() : null; })
-    .then(function(data){ if (data && data.episodes && data.episodes.length) { SNAPSHOT = data; EPISODES = data.episodes; } indexEpisodes(EPISODES); render(); renderShowBrowse(); refreshLatest(); })
-    .catch(function(){ indexEpisodes(EPISODES); render(); renderShowBrowse(); refreshLatest(); });
+  // Render the embedded snapshot/catalog immediately — first paint must
+  // not wait on episodes.json. Then swap in the fresher copy if it
+  // arrives (4s timeout, covering the body read) and actually differs.
+  indexEpisodes(EPISODES); render(); renderShowBrowse();
+  var epsCtl = ("AbortController" in window) ? new AbortController() : null;
+  var epsTimer = epsCtl ? setTimeout(function(){ epsCtl.abort(); }, 4000) : null;
+  fetch("episodes.json?v=1", { cache: "no-store", signal: epsCtl ? epsCtl.signal : undefined })
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(data){
+      if (!data || !data.episodes || !data.episodes.length) return;
+      if (document.getElementById("playerWrap").classList.contains("open")) return; // never swap under playback
+      var sig = function(list){ return list.length + ":" + (list[0] && list[0].guid) + ":" + (list[list.length - 1] && list[list.length - 1].guid); };
+      if (sig(data.episodes) === sig(EPISODES)) return; // same listings already on screen
+      SNAPSHOT = data; EPISODES = data.episodes;
+      indexEpisodes(EPISODES); render(); renderShowBrowse();
+    })
+    .catch(function(){ /* snapshot already rendered */ })
+    .finally(function(){ if (epsTimer) clearTimeout(epsTimer); refreshLatest(); });
 
   // Auto-update: after the first (fast, cached) render, ask the resolver
   // for the live RSS feed (?latest=). If it has episodes the cached list
@@ -1204,20 +1343,23 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         var have = {};
         EPISODES.forEach(function(e){ have[e.guid] = true; });
         var fresh = data.episodes.filter(function(e){ return !have[e.guid]; });
+        var applied = false;
         if (fresh.length && !document.getElementById("playerWrap").classList.contains("open")) {
           EPISODES = data.episodes;
           indexEpisodes(EPISODES);
           render();
           renderShowBrowse();
+          applied = true;
         }
-        // The live feed answered, so the listings are current as
-        // of now. Set the stamp AFTER render(): render() resets
-        // it to the episodes.json build time (27 Nov 2026: that
-        // overwrote the first attempt at this fix, so the footer
-        // kept showing 26 Nov even though the feed had today's
-        // episodes).
-        var u = document.getElementById("updated");
-        if (u) u.textContent = "Listings updated " + new Date().toLocaleString() + " · source: Desi Tashan RSS feed (50 latest episodes).";
+        // Stamp "updated now" ONLY when the fresh data was applied.
+        // If it was discarded (player open) or had nothing new, the
+        // on-screen listings are not from now, so keep render()'s
+        // episode-date stamp instead of claiming otherwise. Set it
+        // AFTER render(), which resets the stamp (27 Nov 2026).
+        if (applied) {
+          var u = document.getElementById("updated");
+          if (u) u.textContent = "Listings updated " + new Date().toLocaleString() + " · source: Desi Tashan RSS feed (50 latest episodes).";
+        }
       })
       .catch(function(){ /* keep the cached list */ });
   }
