@@ -1595,8 +1595,18 @@
   var RACE_MAX = 6;            // Movies-style: proven top servers only, not every duplicate
   var RACE_EMBED_MAX = 3;      // cap parallel hidden iframes (bandwidth)
   var RACE_DEADLINE_MS = 12000;
-  var EMBED_DWELL_DIRECT_MS = 0;    // Movies: embed wins on load, no dwell
-  var EMBED_DWELL_WRAPPER_MS = 800; // short ad-countdown guard only
+  var EMBED_DWELL_DIRECT_MS = 0;    // known-good direct player only
+  var EMBED_DWELL_WRAPPER_MS = 800; // known-good dembed id60 only
+  // Embed load != playing (Yas pit embed loaded "Not allowed
+  // to stream" and won in 2.2s). Only natives (playing+time>0)
+  // and known-good embeds can win the race. Other wrapper
+  // embeds are fallback only, tried after natives fail/deadline
+  // with 8s auto try-next.
+  function knownGoodEmbed(url){
+    return /youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(url||'') ||
+      /dembed\.[^/]+\/premiumtv\/daddy\.php\?id=60(&|$)/.test(url||'') ||
+      /stream-60(\D|$)/.test(url||'');
+  }
   // Proven tier: 0 = proven native/direct, 1 = event resolvable,
   // 2 = known-good/direct embed, 3 = unproven embed/channel.
   // Quality preference is by selection + spawn order below --
@@ -1661,10 +1671,13 @@
       return resolveSource(entry).then(function(r){
         if (r && r.kind === 'hls') return { url: r.url, zico: r.zico || null };
         if (r && r.kind === 'dash') return { dash: r.url, key: r.key || null };
-        if (r && r.kind === 'iframe' && r.url) return { iframe: r.url };
-        if (entry.iframe) return { iframe: entry.iframe };
+        if (r && r.kind === 'iframe' && r.url) {
+          if (entry.kind === 'pit' && !knownGoodEmbed(r.url)) return null; // pit embeds proven "Not allowed"
+          return { iframe: r.url };
+        }
+        if (entry.iframe && !(entry.kind === 'pit' && !knownGoodEmbed(entry.iframe))) return { iframe: entry.iframe };
         return null;
-      }).catch(function(){ return entry.iframe ? { iframe: entry.iframe } : null; });
+      }).catch(function(){ return (entry.iframe && !(entry.kind === 'pit' && !knownGoodEmbed(entry.iframe))) ? { iframe: entry.iframe } : null; });
     }
     return Promise.resolve(entry.iframe ? { iframe: entry.iframe } : null);
   }
@@ -1745,7 +1758,20 @@
       if (left.length === 1) { var li = list.indexOf(left[0]); playSource(left[0], li, { fromRace: true }); return; }
       if (!advanceOrMint()) showTerminal();
     }
-    var deadline = setTimeout(finishNoWinner, RACE_DEADLINE_MS);
+    function promoteFallbackEmbed(){
+      var cands = racers.filter(function(x){ return x.type === 'embed' && !x.failed && !knownGoodEmbed(x.embedUrl); })
+        .sort(function(a,b){ return (b.loaded?1:0)-(a.loaded?1:0) || a.idx-b.idx; });
+      if (!cands.length) return false;
+      var r = cands[0];
+      // Remaining racers are dead weight once fallback starts.
+      racers.forEach(function(x){ if (x !== r && !x.failed) { x.failed = true; destroyRacer(x); } });
+      promote(r);
+      return true;
+    }
+    var deadline = setTimeout(function(){
+      if (gen !== raceGen || winner) return;
+      if (!promoteFallbackEmbed()) finishNoWinner();
+    }, RACE_DEADLINE_MS);
     function promote(r){
       if (gen !== raceGen || winner) return;
       // No mid-play swap: deep-link incumbent already playing
@@ -1775,7 +1801,24 @@
         subEl.textContent = 'Direct stream';
         var dwellEntry = r.entry;
         setTimeout(function(){ if (currentEntry === dwellEntry && iframeShown) rememberServer(dwellEntry); }, 20000);
-        if (hasNextServer()) {
+        if (!knownGoodEmbed(r.embedUrl)) {
+          // Unproven embed: cannot verify picture cross-origin.
+          // Auto try-next in 8s unless user interacts (play tap
+          // = iframe focus/blur or shield click), then keep it.
+          setStatus('Server ' + (r.idx + 1) + ' opened — if no picture, trying next server in 8s…');
+          var interacted = false;
+          var onInteract = function(){ interacted = true; clearIframeTimer(); };
+          window.addEventListener('blur', onInteract, { once: true });
+          if (frameWrap) frameWrap.addEventListener('pointerdown', onInteract, { once: true });
+          iframeTimer = setTimeout(function(){
+            iframeTimer = null;
+            window.removeEventListener('blur', onInteract);
+            if (interacted || myGen !== playGen) return;
+            deadServers[r.idx] = 1;
+            if (hasNextServer()) { setStatus('Server ' + (r.idx + 1) + ' no picture — trying next server…', 'err'); handleFatal(); }
+            else showTerminal();
+          }, 8000);
+        } else if (hasNextServer()) {
           iframeTimer = setTimeout(function(){
             iframeTimer = null;
             if (myGen !== playGen || !iframeHelpEl || !hasNextServer()) return;
@@ -1822,7 +1865,7 @@
         if (r.failed || gen !== raceGen || winner) return;
         // Native failed but has an embed form: convert this
         // server to its embed racer instead of dropping it.
-        if (r.type === 'native' && r.embedUrl && embedCount < RACE_EMBED_MAX) {
+        if (r.type === 'native' && r.embedUrl && embedCount < RACE_EMBED_MAX && !(r.entry.kind === 'pit' && !knownGoodEmbed(r.embedUrl))) {
           destroyRacer(r); r.hls = null; r.video = null;
           spawnEmbed(r, r.embedUrl);
           return;
@@ -1830,7 +1873,7 @@
         r.failed = true; pending--;
         destroyRacer(r);
         setRaceRow(r.idx, 'race-fail', '✕');
-        if (pending <= 0) finishNoWinner();
+        if (pending <= 0 && !promoteFallbackEmbed()) finishNoWinner();
       };
       return r;
     }
@@ -1849,21 +1892,30 @@
         // about:blank initial load has no src yet — only count
         // the load after src assignment below.
         if (!f.dataset.srcSet) return;
-        loaded = true;
-        var dwell = isSafeEmbedHost(embedHost(url)) ? EMBED_DWELL_DIRECT_MS : EMBED_DWELL_WRAPPER_MS;
-        r.dwellTimer = setTimeout(function(){ onReady(r); }, dwell);
+        loaded = true; r.loaded = true;
+        if (knownGoodEmbed(url)) {
+          var dwell = isSafeEmbedHost(embedHost(url)) ? EMBED_DWELL_DIRECT_MS : EMBED_DWELL_WRAPPER_MS;
+          r.dwellTimer = setTimeout(function(){ onReady(r); }, dwell);
+        } else {
+          // Fallback only: settled for race accounting, never a
+          // winner on load. Promoted only when natives all fail
+          // or deadline hits (promoteFallbackEmbed).
+          if (!r.settled) { r.settled = true; pending--; }
+          setRaceRow(r.idx, 'race-trying', '…');
+          if (pending <= 0 && !winner) { if (!promoteFallbackEmbed()) finishNoWinner(); }
+        }
       });
       f.dataset.srcSet = '1';
       f.src = embedUrlWithAutoplay(url);
       // Load event can be missed/refused silently: cap embed
       // readiness wait so a dead embed fails by deadline path.
       r.dwellTimer = setTimeout(function(){
-        if (!loaded) r.fail();
+        if (!loaded && !r.settled) r.fail();
       }, 12000);
     }
     function spawnNative(r, ans){
       r.type = ans.dash ? 'dash' : 'native';
-      if (r.entry.iframe) r.embedUrl = r.entry.iframe;
+      if (r.entry.iframe && !(r.entry.kind === 'pit' && !knownGoodEmbed(r.entry.iframe))) r.embedUrl = r.entry.iframe;
       var v = document.createElement('video');
       v.muted = true; v.autoplay = true; v.playsInline = true;
       v.style.display = 'none';
