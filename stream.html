@@ -390,15 +390,21 @@
   function clearStallWatch(){ if (stallTimer) { clearInterval(stallTimer); stallTimer = null; } }
   function armStallWatch(myGen){
     clearStallWatch();
-    var lastT = -1, lastAdvance = Date.now();
+    var lastT = -1, lastAdvance = Date.now(), nudged = false;
     stallTimer = setInterval(function(){
       if (myGen !== playGen || iframeShown || (!hlsActive && !nativeActive)) { clearStallWatch(); return; }
       var ct = video.currentTime || 0;
-      if (ct > lastT + 0.1) { lastT = ct; lastAdvance = Date.now(); return; }
+      if (ct > lastT + 0.1) { lastT = ct; lastAdvance = Date.now(); nudged = false; return; }
       if (playedYet && video.paused) { lastAdvance = Date.now(); return; }
-      if (Date.now() - lastAdvance >= 15000) {
+      var stuckMs = Date.now() - lastAdvance;
+      if (playedYet && stuckMs >= 8000 && !nudged) {
+        // Early nudge: restart fragment loading on the same
+        // server before it counts as a stall at all.
+        nudged = true; softRecover();
+        setStatus('Reconnecting Server ' + (currentIdx + 1) + '…');
+      }
+      if (stuckMs >= 25000) {
         clearStallWatch();
-        setStatus('Stream stalled — trying next server…', 'err');
         failGuard = false;
         failCurrentSource();
       }
@@ -468,7 +474,7 @@
     var now = Date.now();
     if (!stallCount || now - firstStallAt > 45000) { stallCount = 1; firstStallAt = now; }
     else { stallCount++; }
-    if (stallCount >= 3) { stallCount = 0; tryAutoDrop(); }
+    if (stallCount >= 3) { stallCount = 0; if (!tryReconnect('stall')) tryAutoDrop(); }
   });
   el.addEventListener('error', function(){
     // Native (Safari) playback only — hls.js / Shaka failures
@@ -994,7 +1000,63 @@
   function handleSourceFailure(){
     if (!advanceOrMint()) showTerminal();
   }
-  function handleFatal(){
+  // Same-server reconnect (6 Dec 2026, Fulham 53s drop): a
+  // server that WAS playing gets reconnected first — in-place
+  // hls.js recovery, then a full reload of the same server
+  // (fresh resolve/mint, live edge) — up to 2 attempts inside
+  // ~20s before any swap to another server. Manual back-tap
+  // to Server 1 played instantly, so the server was fine; the
+  // swap to dead Server 2/3 was the bug. Codec-dead and
+  // never-played sources skip reconnect (fail over fast).
+  var reconnectAttempts = 0, reconnectWindowAt = 0, reconnectTimer = null, reconnecting = false;
+  function clearReconnectTimer(){ if (reconnectTimer) { clearInterval(reconnectTimer); reconnectTimer = null; } }
+  function resetReconnect(){ reconnectAttempts = 0; reconnectWindowAt = 0; reconnecting = false; clearReconnectTimer(); }
+  function softRecover(){
+    try { if (currentHls) { currentHls.startLoad(-1); } } catch (e) {}
+    try { if (currentShaka && currentShaka.retryStreaming) currentShaka.retryStreaming(); } catch (e) {}
+    try { video.play().catch(function(){}); } catch (e) {}
+  }
+  function tryReconnect(reason){
+    if (reason === 'codec' || iframeShown || !playedYet || currentIdx < 0 || !currentEntry) return false;
+    if (currentEntry.kind === 'iframe') return false;
+    var now = Date.now();
+    if (!reconnectWindowAt || now - reconnectWindowAt > 60000) { reconnectWindowAt = now; reconnectAttempts = 0; }
+    if (reconnectAttempts >= 2) return false;
+    reconnectAttempts++;
+    reconnecting = true;
+    var attempt = reconnectAttempts, idx = currentIdx, entry = currentEntry;
+    setStatus('Reconnecting Server ' + (idx + 1) + '…');
+    var startT = video.currentTime || 0, startedAt = Date.now(), genAt = playGen;
+    if (attempt === 1) {
+      // In-place first: media/frag errors recover without
+      // losing buffer or position.
+      try { if (currentHls && currentHls.recoverMediaError) currentHls.recoverMediaError(); } catch (e) {}
+      softRecover();
+    } else {
+      // Full reload of the SAME server: fresh playlist/mint.
+      playSource(entry, idx, { reconnect: true });
+      genAt = playGen;
+    }
+    clearReconnectTimer();
+    reconnectTimer = setInterval(function(){
+      if (currentIdx !== idx || iframeShown) { clearReconnectTimer(); reconnecting = false; return; }
+      var ct = video.currentTime || 0;
+      if (ct > startT + 1 || (attempt === 2 && playedYet && ct > 0 && !video.paused && video.readyState >= 3)) {
+        clearReconnectTimer(); reconnecting = false; failGuard = false;
+        setStatus('Playing.', 'ok');
+        armStallWatch(playGen);
+        return;
+      }
+      if (Date.now() - startedAt >= (attempt === 1 ? 8000 : 10000)) {
+        clearReconnectTimer(); reconnecting = false; failGuard = false;
+        if (!tryReconnect(reason)) handleFatal('reconnect-exhausted');
+      }
+    }, 1000);
+    return true;
+  }
+  function handleFatal(reason){
+    if (reason !== 'reconnect-exhausted' && tryReconnect(reason)) return;
+    resetReconnect();
     // Winner died (fatal/stall/codec): re-race ALL remaining
     // servers in parallel, never one-by-one (6 Dec 2026).
     if (rankedSources && rankedSources.length > 1 && currentIdx >= 0) {
@@ -1247,7 +1309,7 @@
   function playSource(entry, idx, opts){
     if (!entry) return;
     opts = opts || {};
-    if (!opts.fromRace) { abortRace(); if (opts.manual) { pendingEmbeds = []; deadServers = {}; } } // manual tap overrides any race + queued embeds
+    if (!opts.fromRace) { abortRace(); if (opts.manual) { pendingEmbeds = []; deadServers = {}; resetReconnect(); } } // manual tap overrides any race + queued embeds
     clearSoonTimer();
     clearWatchdog();
     clearIframeTimer();
@@ -1266,7 +1328,7 @@
     // the current one. Compare the generation, not the index:
     // tapping server 2 -> 1 -> 2 lands back on the same index,
     // so an index check resurrects the first attempt's resolve.
-    function guardedFatal(){ if (myGen !== playGen) return; handleFatal(); }
+    function guardedFatal(reason){ if (myGen !== playGen) return; handleFatal(reason); }
     // Slow start: a 1080p source that has not played a frame
     // within 12s is too heavy for this connection — drop to
     // 720p once. Not armed while the match has not kicked off
@@ -1279,7 +1341,7 @@
     // at 12s for exactly that reason, since a fallback embed can
     // never set playedYet either.
     clearSlowStart();
-    if (!RESOLVABLE_KINDS[entry.kind]) armSlowStart(entry, myGen);
+    if (!opts.reconnect && !RESOLVABLE_KINDS[entry.kind]) armSlowStart(entry, myGen);
     // Attempt deadline (all native kinds): resolve + mint +
     // first frame must land within 20s, else fail over. The
     // old chain (12s resolve, then a fresh 15s watchdog) let
@@ -1289,12 +1351,13 @@
     // not a failure.
     setTimeout(function(){
       if (myGen !== playGen || playedYet || iframeShown || matchNotStarted()) return;
+      if (opts.reconnect) return; // reconnect timer owns failover timing
       setStatus('Server ' + (currentIdx + 1) + ' did not start — trying next server…', 'err');
       failGuard = false;
       failCurrentSource();
     }, 20000);
     renderSourceButtons();
-    setStatus('Getting the stream link…');
+    setStatus(opts.reconnect ? ('Reconnecting Server ' + (currentIdx + 1) + '…') : 'Getting the stream link…');
     if (entry.kind === 'iframe') {
       if (!opts.manual && matchNotStarted()) { showSoonAndRetry(opts.manual); return; }
       // Dead-embed probe (6 Dec 2026): aggregator fetches the
@@ -1332,9 +1395,9 @@
               }
             };
           }
-          armSlowStart(entry, myGen); showVideo(); playUrl(r.url, playOpts); return;
+          if (!opts.reconnect) armSlowStart(entry, myGen); showVideo(); playUrl(r.url, playOpts); return;
         }
-        if (r.kind === 'dash') { armSlowStart(entry, myGen); playDash(r.url, r.key, {onFatal: guardedFatal, watchdog: true, gen: myGen}); return; }
+        if (r.kind === 'dash') { if (!opts.reconnect) armSlowStart(entry, myGen); playDash(r.url, r.key, {onFatal: guardedFatal, watchdog: true, gen: myGen}); return; }
         if (r.kind === 'iframe') { showIframe(r.url, myGen); return; }
         handleSourceFailure();
       });
@@ -1471,9 +1534,14 @@
           opts._loadErrs = (opts._loadErrs || 0) + 1;
           if (opts._loadErrs >= 3) data = Object.assign({}, data, { fatal: true });
         }
+        if (!data.fatal && !codecBad && playedYet && window.Hls) {
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) { try { hls.startLoad(-1); } catch (e) {} }
+          else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) { try { hls.recoverMediaError(); } catch (e) {} }
+        }
         if (codecBad || data.fatal) {
           if (opts.onFatal) { var f = opts.onFatal; opts.onFatal = null;
-            setStatus('Server ' + (currentIdx + 1) + " can't play in this browser — trying next server…", 'err'); f(); return; }
+            if (codecBad) setStatus('Server ' + (currentIdx + 1) + " can't play in this browser — trying next server…", 'err');
+            f(codecBad ? 'codec' : undefined); return; }
           setStatus("This stream can't play in this browser.", 'err');
         }
       });
@@ -1841,7 +1909,7 @@
       currentHls = r.hls || null; currentShaka = r.shaka || null;
       hlsActive = true; nativeActive = !!r.nativeHls;
       playedYet = true; playedAt = Date.now(); failGuard = false; stallCount = 0;
-      try { if (r.hls) { r.hls.config.maxBufferLength = 60; r.hls.config.liveSyncDurationCount = 5; } } catch (e) {}
+      try { if (r.hls) { r.hls.config.maxBufferLength = 60; r.hls.config.maxMaxBufferLength = 600; r.hls.config.liveSyncDurationCount = 5; r.hls.config.fragLoadingMaxRetry = 6; r.hls.config.fragLoadingRetryDelay = 1000; r.hls.config.manifestLoadingMaxRetry = 4; r.hls.config.levelLoadingMaxRetry = 4; } } catch (e) {}
       r.video.play().catch(function(){});
       tryUnmute(); armStallWatch(playGen);
       renderSourceButtons(); syncSourcesUrl();
@@ -1970,8 +2038,14 @@
               r.loadErrs++;
               if (r.loadErrs >= 2) { if (r.promoted) handleFatal(); else r.fail(); return; }
             }
-            if (!data.fatal && !codecBad) return;
-            if (r.promoted) { setStatus('Server ' + (r.idx + 1) + " can't play in this browser — trying next server…", 'err'); handleFatal(); return; }
+            if (!data.fatal && !codecBad) {
+              if (r.promoted && window.Hls) {
+                if (data.type === Hls.ErrorTypes.NETWORK_ERROR) { try { hls.startLoad(-1); } catch (e) {} }
+                else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) { try { hls.recoverMediaError(); } catch (e) {} }
+              }
+              return;
+            }
+            if (r.promoted) { if (codecBad) setStatus('Server ' + (r.idx + 1) + " can't play in this browser — trying next server…", 'err'); handleFatal(codecBad ? 'codec' : undefined); return; }
             r.fail();
           });
         } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
