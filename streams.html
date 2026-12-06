@@ -392,13 +392,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // channel-slug embeds show wrong matches; aggregator drops
     // them, this also filters retained/handoff lists from
     // before the gate. Daddy event embeds + direct players stay.
-    if (kind === "livetv" || kind === "cdnlivetv" || kind === "zico" || kind === "bintv" || kind === "fly") {
-      // Motorsport Sky F1 exception arrives as dembed iframe /
-      // cdnlivetv from the aggregator single-match response only
-      // when the player fetched it fresh; handoff copies of the
-      // channel kinds are not programme proof.
-      if (!(kind === "cdnlivetv" && /Sky Sports F1/.test(String(e.ref || "")))) return null;
-    }
+    // Channel-feed natives are KEPT but ranked/labelled last
+    // (sourceRank below): a channel can show a replay / next
+    // programme (Tottenham Server 1 replay, 6 Dec 2026), so it
+    // never outranks an event source and never proves LIVE.
     if (kind === "ppv" || kind === "taifood") {
       var slug = String(e.ref || "").replace(/^https?:\/\/[^/]+\/embed\//, "");
       if (!(/\d{4}-\d{2}-\d{2}/.test(slug) || /^f1\/\d{4}\//.test(slug))) return null;
@@ -425,24 +422,37 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // DASH, direct HLS, native 720p (CDN), direct HD/UHD, HD
   // iframe, unknown iframe, gated last-resort iframe. Must match
   // the RANK table in api/sources.js.
+  function isChannelSource(e){
+    if (!e) return true;
+    if (e.kind === "iframe")
+      return !/youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(String(e.ref || ""));
+    return !(e.kind === "tvapp" || e.kind === "footybite" || e.kind === "sf" ||
+      e.kind === "pit" || e.kind === "taifood" || e.kind === "ppv" ||
+      e.kind === "hls" || e.kind === "dash");
+  }
+  // Canonical server order (6 Dec 2026, Tottenham replay):
+  // event sources first -- tvapp, footybite, sf, pit, then
+  // taifood/ppv/hls/dash/direct-player embeds -- channel feeds
+  // LAST. Mirrors orderSources() in stream.html so Server N
+  // means the same source on both pages.
   function sourceRank(e){
-    if (!e) return 10;
+    if (!e) return 30;
     switch (e.kind) {
       case "tvapp": return 0;
-      case "sf": return 1;
-      case "footybite": return 2;
-      case "bintv": return 3;
-      case "livetv": return 9; // channel-feed risk, mirror sources.js
-      case "taifood": return 4.5; // matches RANK in api/sources.js
-      case "cdnlivetv": return 5;
-      case "pit": return (e.quality === "UHD") ? 6 : 7;
-      case "ppv": return 8;
-      case "fly": return 9;
-      case "zico": return 10;
-      case "iframe": return (String(e.ref || "").indexOf("thedaddy.li/stream/stream-60") >= 0) ? 6.5 : 10; // motorsport Sky F1 channel: natives are EAC3/codec-dead in Chrome, embed ranks ahead of pit (matches api/sources.js)
-      case "hls": return 2;
-      case "dash": return 3;
-      default: return 10;
+      case "footybite": return 1;
+      case "sf": return 2;
+      case "pit": return 3;
+      case "taifood": return 4;
+      case "ppv": return 5;
+      case "hls": return 6;
+      case "dash": return 7;
+      case "iframe": return isChannelSource(e) ? 20 : 8;
+      case "livetv": return 21;
+      case "cdnlivetv": return 22;
+      case "zico": return 23;
+      case "bintv": return 24;
+      case "fly": return 25;
+      default: return 30;
     }
   }
   // Opaque match token for player links: base64url of
@@ -468,8 +478,6 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (g.fbId && !ranked.some(function(e){ return e.kind === "footybite" && String(e.ref) === String(g.fbId); }))
       ranked.push({kind: "footybite", ref: String(g.fbId), quality: "720p"});
     ranked = dedupeSources(ranked);
-    var hasEvent = ranked.some(function(e){ return e.kind !== "iframe" || /youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(e.ref); });
-    if (hasEvent) ranked = ranked.filter(function(e){ return !(/dembed\.st\/premiumtv\/|thedaddy\.li\/stream\//.test(e.ref) && !/daddy\.php\?id=60\b|stream-60/.test(e.ref)); });
     ranked.sort(function(a, b){ return sourceRank(a) - sourceRank(b); });
     return ranked;
   }
@@ -610,8 +618,6 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var ranked = [];
     m.sources.forEach(function(e){ var s = normaliseAggSource(e); if (s) ranked.push(s); });
     ranked = dedupeSources(ranked);
-    var hasEvent2 = ranked.some(function(e){ return e.kind !== "iframe" || /youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(e.ref); });
-    if (hasEvent2) ranked = ranked.filter(function(e){ return !(/dembed\.st\/premiumtv\/|thedaddy\.li\/stream\//.test(e.ref) && !/daddy\.php\?id=60\b|stream-60/.test(e.ref)); });
     ranked.sort(function(a, b){ return sourceRank(a) - sourceRank(b); });
     if (!ranked.length || m.status === "finished" || m.status === "FT") return null;
     var nowSec = Math.floor(Date.now() / 1000);
@@ -633,8 +639,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       // "Stream starting soon" while listed LIVE) — aggregator
       // probes the sf sources API; mirror here for stale lists.
       var proven = ranked.some(function(s){
-        return (s.kind !== "iframe" && s.kind !== "sf") || /dembed\.st\/premiumtv\/daddy\.php\?id=60\b/.test(s.ref) ||
-          /youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(s.ref);
+        // Channel feeds never prove LIVE (replay/next programme
+        // risk); sf alone is not proven either (Preston). The
+        // known-good Sky F1 dembed id=60 is the one exception.
+        return (!isChannelSource(s) && s.kind !== "sf") ||
+          /dembed\.st\/premiumtv\/daddy\.php\?id=60\b/.test(s.ref);
       });
       if (!proven) return null;
       card.streamAvailable = true; card.streamSoon = false;
@@ -941,7 +950,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206v&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261206w&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -954,7 +963,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206v&m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261206w&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
@@ -966,7 +975,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (href && g.sources && g.sources.length > 1) {
       extra = g.sources.slice(1).map(function(s, i){
         var n = i + 2;
-        var lab = "Server " + n + (s.quality ? " · " + s.quality : "");
+        var lab = "Server " + n + (s.quality ? " · " + s.quality : "") + (isChannelSource(s) ? " · Channel" : "");
         return '<a class="watch-extra" target="_blank" rel="noopener" href="' + esc(extraSourceHref(g, i + 1)) + '">' + esc(lab) + '</a>';
       }).join("");
     }
@@ -1610,6 +1619,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         j.sources.forEach(function(e){ var x = normaliseAggSource(e); if (x) ranked.push(x); });
         if (!ranked.length) return;
         g.sources = dedupeSources(ranked);
+        g.sources.sort(function(a, b){ return sourceRank(a) - sourceRank(b); });
         // Prefetch never changes list status (authoritative
         // snapshot only) — it just hands the player sources.
         storeSources(g, true);
