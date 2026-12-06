@@ -888,16 +888,32 @@
     if (videoId) { mint(videoId); return true; }
     return false;
   }
-  function handleSourceFailure(){
-    if (!advanceOrMint()) {
-      setStatus('No stream is available for this match right now.', 'err');
-      subEl.textContent = 'No stream is available for this match right now.';
+  // Terminal state: every server tried, none played. Plain
+  // message + one-tap retry — never an endless grey spinner
+  // (Yas Marina F2, 6 Dec: 60s+ spinner, no message at all).
+  function showTerminal(){
+    clearWatchdog(); clearStallWatch(); clearSlowStart();
+    destroyPlayers();
+    setStatus('No server could play this match right now. Tap Retry, or pick a server below.', 'err');
+    subEl.textContent = 'No server could play this match right now.';
+    if (iframeHelpEl) {
+      iframeHelpEl.innerHTML = '';
+      var b = document.createElement('button');
+      b.textContent = '↻ Retry all servers';
+      b.onclick = function(){
+        clearIframeTimer();
+        startIdx = 0;
+        if (rankedSources && rankedSources.length && startRace(rankedSources)) return;
+        startPlayback();
+      };
+      iframeHelpEl.appendChild(b);
     }
   }
+  function handleSourceFailure(){
+    if (!advanceOrMint()) showTerminal();
+  }
   function handleFatal(){
-    if (!advanceOrMint()) {
-      setStatus('No server could play this match in this browser right now.', 'err');
-    }
+    if (!advanceOrMint()) showTerminal();
   }
   // Has this match kicked off yet, as far as the aggregator
   // knows? While it has not (and the scores feed has not shown
@@ -1175,6 +1191,19 @@
     // never set playedYet either.
     clearSlowStart();
     if (!RESOLVABLE_KINDS[entry.kind]) armSlowStart(entry, myGen);
+    // Attempt deadline (all native kinds): resolve + mint +
+    // first frame must land within 20s, else fail over. The
+    // old chain (12s resolve, then a fresh 15s watchdog) let
+    // four dead servers spin for over a minute with no
+    // terminal message. Iframes/soon-gate are exempt — an
+    // embed cannot report playback and pre-kickoff is a wait,
+    // not a failure.
+    setTimeout(function(){
+      if (myGen !== playGen || playedYet || iframeShown || matchNotStarted()) return;
+      setStatus('Server ' + (currentIdx + 1) + ' did not start — trying next server…', 'err');
+      failGuard = false;
+      failCurrentSource();
+    }, 20000);
     renderSourceButtons();
     setStatus('Getting the stream link…');
     if (entry.kind === 'iframe') {
@@ -1493,8 +1522,14 @@
     if (RESOLVABLE_KINDS[entry.kind]) {
       return resolveSource(entry).then(function(r){
         if (r && r.kind === 'hls') return { url: r.url, zico: r.zico || null };
+        // Embed fallback (pit iframe etc.): the native mint is
+        // codec/IP-dead here, but the embed's own player can
+        // still play it — keep it for the no-winner fallback
+        // instead of re-minting the same dead native serially.
+        if (r && r.kind === 'iframe' && r.url) return { iframe: r.url };
+        if (entry.iframe) return { iframe: entry.iframe };
         return null;
-      }).catch(function(){ return null; });
+      }).catch(function(){ return entry.iframe ? { iframe: entry.iframe } : null; });
     }
     return Promise.resolve(null);
   }
@@ -1558,11 +1593,28 @@
     raceCleanup = function(){ racers.forEach(destroyRacer); if (graceTimer) clearTimeout(graceTimer); };
     function finishNoWinner(){
       if (gen !== raceGen || winner) return;
+      var embeds = racers.filter(function(x){ return x.embedUrl; });
+      var racedIdx = {};
+      racers.forEach(function(x){ racedIdx[x.idx] = 1; });
       abortRace();
       if (opts.incumbent) return; // incumbent keeps its existing watchdog/fallback
-      // No native proved playback: existing sequential path from
-      // the top (embeds included), exactly as before the race.
-      playSource(list[Math.min(startIdx, list.length - 1)], Math.min(startIdx, list.length - 1), { fromRace: true });
+      // Servers that just failed the race are NOT retried
+      // serially (that was 60s of grey spinner on Yas Marina).
+      // Try only entries that did not race (embeds/DASH/other
+      // natives beyond the cap), then a race loser's embed
+      // fallback, then the terminal message + Retry.
+      for (var i = 0; i < list.length; i++) {
+        if (!racedIdx[i]) { playSource(list[i], i, { fromRace: true }); return; }
+      }
+      if (embeds.length) {
+        var e0 = embeds[0];
+        currentIdx = e0.idx; currentEntry = e0.entry; startIdx = e0.idx;
+        activeList = list;
+        renderSourceButtons(); syncSourcesUrl();
+        showIframe(e0.embedUrl, ++playGen);
+        return;
+      }
+      showTerminal();
     }
     var deadline = setTimeout(finishNoWinner, RACE_DEADLINE_MS);
     function promote(r){
@@ -1625,6 +1677,10 @@
         if (r.failed || gen !== raceGen || winner) return;
         r.failed = true; pending--;
         destroyRacer(r);
+        if (!bestReady) {
+          var failedN = racers.filter(function(x){ return x.failed; }).length;
+          setStatus('Trying servers — first one ready plays… (' + failedN + ' of ' + racers.length + ' could not play)');
+        }
         if (bestReady && !racers.some(function(x){ return !x.failed && !x.ready && x.q > bestReady.q; })) { promote(bestReady); return; }
         if (pending <= 0) finishNoWinner();
       }
@@ -1632,6 +1688,7 @@
       raceResolveUrl(item.entry).then(function(ans){
         if (gen !== raceGen || winner || r.failed) return;
         if (!ans) { fail(); return; }
+        if (ans.iframe) { r.embedUrl = ans.iframe; fail(); return; }
         // Small racer buffers: prove playback without starving
         // the other racers or the eventual winner.
         var cfg = { maxBufferLength: 10, maxMaxBufferLength: 30, liveSyncDurationCount: 3,
