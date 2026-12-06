@@ -896,7 +896,7 @@
   }
   function handleFatal(){
     if (!advanceOrMint()) {
-      setStatus('Stream error: the stream may have ended or the link expired.', 'err');
+      setStatus('No server could play this match in this browser right now.', 'err');
     }
   }
   // Has this match kicked off yet, as far as the aggregator
@@ -1329,9 +1329,16 @@
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, function(){ setStatus('Loading video…'); video.play().then(function(){ showUnmuteIfMuted(); }).catch(()=>{}); });
       hls.on(Hls.Events.ERROR, function(ev, data){
-        if (data && data.fatal) {
-          if (opts.onFatal) { var f = opts.onFatal; opts.onFatal = null; f(); return; }
-          setStatus('Stream error: ' + (data.details || data.type || 'unknown'), 'err');
+        if (!data) return;
+        // bufferIncompatibleCodecsError is NON-fatal in hls.js but
+        // unrecoverable for this source (manifest codec this
+        // browser cannot decode): fail over at once, never sit on
+        // a grey spinner with raw error text (Yas Marina, 6 Dec).
+        var codecBad = data.details === 'bufferIncompatibleCodecsError' || data.details === 'bufferAddCodecError';
+        if (codecBad || data.fatal) {
+          if (opts.onFatal) { var f = opts.onFatal; opts.onFatal = null;
+            setStatus('Server ' + (currentIdx + 1) + " can't play in this browser — trying next server…", 'err'); f(); return; }
+          setStatus("This stream can't play in this browser.", 'err');
         }
       });
       if (opts.watchdog) armWatchdog(opts.gen);
@@ -1460,7 +1467,7 @@
   // Kinds that can end up as native HLS in this page. sf/ppv/pit/
   // fly resolve to embeds (IP-bound direct links) and dash needs
   // Shaka — all of those stay sequential-fallback only.
-  var RACE_KINDS = { tvapp: 1, footybite: 1, hls: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1 };
+  var RACE_KINDS = { tvapp: 1, footybite: 1, hls: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, pit: 1 }; // pit browser-mints to native HLS via resolveSource — Yas Marina had ONLY pit sources and never raced (6 Dec)
   function abortRace(){
     raceGen++;
     if (raceCleanup) { var f = raceCleanup; raceCleanup = null; try { f(); } catch (e) {} }
@@ -1646,9 +1653,11 @@
         hls.attachMedia(v);
         hls.on(Hls.Events.MANIFEST_PARSED, function(){ v.play().catch(function(){}); });
         hls.on(Hls.Events.ERROR, function(ev, data){
-          if (!data || !data.fatal) return;
-          if (r.promoted) { handleFatal(); return; } // winner died: sequential failover
-          fail();
+          if (!data) return;
+          var codecBad = data.details === 'bufferIncompatibleCodecsError' || data.details === 'bufferAddCodecError';
+          if (!data.fatal && !codecBad) return;
+          if (r.promoted) { setStatus('Server ' + (r.idx + 1) + " can't play in this browser — trying next server…", 'err'); handleFatal(); return; }
+          fail(); // codec-dead racer out; others keep racing
         });
         v.addEventListener('playing', function(){
           if (v.currentTime > 0 && !r.ready) { r.ready = true; onReady(r); }

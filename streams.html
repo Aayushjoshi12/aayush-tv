@@ -1529,7 +1529,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         // Updated timestamp — it used to tick forward on every
         // failed refresh, claiming freshness it did not have.
         var errEl = $("err");
-        if (errEl) { errEl.textContent = "Scores feed is not answering — showing the last update."; errEl.style.display = "block"; }
+        // Scores are optional decoration on stream cards: don't
+        // shout while still checking, and keep it small/honest after.
+        if (errEl && streamProbed) { errEl.textContent = "Live scores unavailable right now — streams still work."; errEl.style.display = "block"; }
         return;
       }
       var errOk = $("err");
