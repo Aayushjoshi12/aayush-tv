@@ -655,6 +655,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (typeof PLAYABLE === "object" && PLAYABLE && playableState(e.guid, e.link) === false) return; // verified unplayable (incl. kept hero)
       counts[e.channel] = (counts[e.channel]||0)+1; listed++;
     });
+    if (activeChannel !== "All" && !counts[activeChannel]) activeChannel = "All";
     var wrap = document.getElementById("channels");
     var html = '<button class="chip'+(activeChannel==="All"?" on":"")+'" data-ch="All" aria-pressed="'+(activeChannel==="All")+'">All channels <small>'+listed+'</small></button>';
     Object.keys(counts).sort().forEach(function(ch){
@@ -714,7 +715,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         renderChannels();
         renderHero();
         var u = document.getElementById("updated");
-        if (u) u.textContent = removed + " episode" + (removed === 1 ? "" : "s") + " hidden — not posted on any source yet. " + u.textContent;
+        if (u && u.textContent.indexOf("hidden — not posted") === -1) {
+          var hiddenTotal = EPISODES.filter(function(e){ return playableState(e.guid, e.link) === false; }).length;
+          u.textContent = hiddenTotal + " episode" + (hiddenTotal === 1 ? "" : "s") + " hidden — not posted on any source yet. " + u.textContent;
+        }
       }
       document.getElementById("empty").hidden = grid.querySelectorAll(".card").length > 0;
     });
@@ -904,14 +908,13 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (VERIFY_INFLIGHT[it.guid]) return VERIFY_INFLIGHT[it.guid];
     function settleFalse() {
       setPlayable(it.guid, it.link, false);
-      if (heroEp && heroEp.guid === it.guid) {
-        renderHero();
-      } else {
-        for (var i = 0; i < EPISODES.length; i++) {
-          if (EPISODES[i].guid === it.guid) { EPISODES.splice(i, 1); break; }
-        }
-        delete EP_MAP[it.guid];
-      }
+      // Keep the episode in EPISODES/EP_MAP (6 Dec 2026): splicing
+      // it out lost its channel, so a hidden show's browse card
+      // fell back to "Other" (BB Telugu vs Star Maa) and counts
+      // could not be recomputed. Every list/hero/count already
+      // filters playableState===false, so keeping it hides it
+      // everywhere it should be hidden.
+      if (heroEp && heroEp.guid === it.guid) renderHero();
       return false;
     }
     function attempt() {
@@ -1005,6 +1008,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     });
     if (heroEp && heroEp.guid === guid) updateHeroButton();
     if (showState) updatePlayLatest(showState);
+    // Badge/channel counts must match visible cards at settle,
+    // not only when a whole verify batch finishes (6 Dec 2026:
+    // "All channels 42" stayed while 5 cards hid -> 37 visible).
+    if (playable === false && typeof renderChannels === "function") renderChannels();
   }
   var CHECK_DEADLINE_MS = 25000;
   setInterval(function () {
@@ -1020,6 +1027,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         setPlayable(g, EP_MAP[g] && EP_MAP[g].link, false);
         if (el.parentNode) el.parentNode.removeChild(el);
         if (showState) updatePlayLatest(showState);
+        if (typeof renderChannels === "function") renderChannels();
       }
     });
   }, 2000);
@@ -1263,10 +1271,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     document.querySelectorAll('[data-guid="' + guid + '"]').forEach(function (el) {
       if (el.parentNode) el.parentNode.removeChild(el);
     });
-    for (var i = 0; i < EPISODES.length; i++) {
-      if (EPISODES[i].guid === guid) { EPISODES.splice(i, 1); break; }
-    }
-    delete EP_MAP[guid];
+    // Keep in EPISODES/EP_MAP like settleFalse: channel/count
+    // info must survive hiding (6 Dec 2026).
+    if (typeof renderChannels === "function") renderChannels();
     if (heroEp && heroEp.guid === guid) renderHero();
     if (showState) updatePlayLatest(showState);
   }
