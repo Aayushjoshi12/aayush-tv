@@ -620,6 +620,31 @@
   var scoreFetching = false; // one feed request at a time — a slow
   // answer must not pile up behind the 1s timer
   function normStr(s){ return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  // Pitsport channels rotate: pitsport's own listing can title
+  // a program "Tottenham vs Arsenal" while the channel behind
+  // it still carries an earlier match (proven 6 Dec 2026:
+  // program 104021's channel was Everton vs Fulham, and its
+  // stream was dead by the time the later match played). The
+  // watch API names the channel it actually serves — when
+  // that name is itself a fixture ("X vs Y") naming NEITHER
+  // of this match's teams, the server is carrying another
+  // match: fail it, never play the wrong game under this
+  // match's name. Non-fixture channel names get no verdict.
+  var PIT_CH_ALIASES = { spurs: 'tottenham', barca: 'barcelona', utd: 'united', atleti: 'atletico', juve: 'juventus', psg: 'paris', bvb: 'dortmund', wolves: 'wolverhampton' };
+  function pitChannelWrong(chName){
+    if (!chName || !name) return false;
+    var chn = normStr(chName);
+    if (!/^(.+?)\s+(?:vs|v)\s+(.+)$/.test(chn)) return false;
+    var parts = name.split(/\s+vs\.?\s+/i);
+    if (parts.length !== 2) return false;
+    var ch = ' ' + chn.split(' ').map(function(w){ return PIT_CH_ALIASES[w] || w; }).join(' ') + ' ';
+    function teamHit(team){
+      return normStr(team).split(' ').some(function(w){
+        return w.length >= 3 && w !== 'fc' && w !== 'afc' && ch.indexOf(' ' + w + ' ') !== -1;
+      });
+    }
+    return !teamHit(parts[0]) && !teamHit(parts[1]);
+  }
   function teamNamesMatch(a, b){
     var aw = normStr(a).split(' ').filter(function(w){ return w.length > 2; });
     var bw = normStr(b).split(' ').filter(function(w){ return w.length > 2; });
@@ -1282,6 +1307,7 @@
           .then(function(r){ return r.ok ? r.json() : null; })
           .then(function(w){
             if (!w || typeof w.url !== 'string' || !w.url) return pitFallback();
+            if (pitChannelWrong(w.channel && w.channel.channelname)) return null; // rotated channel: another match is on it — fail this server instead of playing the wrong game
             return fetchTimed(w.url, null, 6000).then(function(r){ discardBody(r); return r.ok ? {kind: 'hls', url: w.url} : pitFallback(); }).catch(function(){ return pitFallback(); });
           })
           .catch(function(){ return pitFallback(); });
