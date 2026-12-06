@@ -557,8 +557,17 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (s.kind === "tvapp" && !card.tvappId) card.tvappId = s.ref;
       if (s.kind === "footybite" && !card.fbId) card.fbId = s.ref;
     });
-    if (m.status === "live") {
+    if (m.status === "live" && !(startTs && startTs > nowSec)) {
       if (liveExpired(startTs, m.sport || m.league)) return null; // stale list: match already finished
+      // Daddy-only gate (6 Dec 2026): dembed-only matches served
+      // "Not allowed to stream" on every sampled lowercase row;
+      // not LIVE unless a proven kind or known-good dembed id=60
+      // is present. Past-kickoff daddy-only = hidden from live.
+      var proven = ranked.some(function(s){
+        return s.kind !== "iframe" || /dembed\.st\/premiumtv\/daddy\.php\?id=60\b/.test(s.ref) ||
+          /youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(s.ref);
+      });
+      if (!proven) return null;
       card.streamAvailable = true; card.streamSoon = false;
       return card;
     }
@@ -887,6 +896,17 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // matches, not just the minters'): a match the minters never
     // listed still gets a card here, with its ranked sources.
     cards = dedupeCards(mergeCards(cards, aggCards));
+    // Soon-gate (6 Dec 2026): kickoff in the future is never LIVE,
+    // whatever leg labelled it (Preston/San Jose showed LIVE while
+    // the player said starting soon). Show opens-time instead.
+    var nowSec2 = Math.floor(Date.now() / 1000);
+    cards = cards.map(function(g){
+      if (!g || g.status !== "live" || !(g.startTs > nowSec2 + 60)) return g;
+      var c = {}; for (var k in g) c[k] = g[k];
+      c.status = "upcoming"; c.streamAvailable = false; c.streamSoon = true;
+      c.openAt = g.startTs - 900;
+      return c;
+    });
     cards.forEach(function(g){ storeSources(g); });
     lastCards = cards; // current merged list, for the search dropdown
     // Aggregator-only cards never went through the feed mapping
