@@ -717,6 +717,17 @@
         setStatus(hasNextServer() ? 'Tap play again to start.' : 'Tap play again to start. This is the only server for this match.');
       });
       frameWrap.appendChild(clickShieldEl);
+      // Click-through into the embed blurs this window (iframe
+      // takes focus): clear the stale "Tap play again" status so
+      // it does not sit over a playing match (6 Dec 2026).
+      window.addEventListener('blur', function(){
+        if (!iframeShown || shieldArmed) return;
+        var st = statusEl ? (statusEl.textContent || '') : '';
+        if (/tap play/i.test(st)) {
+          setStatus(hasNextServer() ? 'Stream opened — if the picture stays black, tap another server below.'
+            : 'Stream opened. This is the only server for this match.');
+        }
+      });
       // No shield re-arm (6 Dec 2026): re-arming on iframe focus
       // put the shield back over the play button after every
       // landed click, alternating blocked/re-armed and needing
@@ -748,7 +759,7 @@
     // protects it instead. DaddyLive family stays sandboxed.
     var shielded = /thedaddy\.li|dlhd\.|dembed\./i.test(url);
     if (shielded) {
-      iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+      iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation'); // no allow-popups/top-navigation: ad tabs blocked
       disarmShield();
     } else if (isSafeEmbedHost(embedHost(url))) {
       iframeEl.removeAttribute('sandbox');
