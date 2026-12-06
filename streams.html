@@ -356,6 +356,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // when it has not answered yet / is down. Kept across probes so
   // a card can be re-attached to it as soon as the probe rebuilds.
   var aggMatches = null;
+  var aggSnapshotAt = 0; // newest aggregator snapshot accepted
   // Normalise one aggregator source entry to {kind, ref, quality}
   // (plus an optional `iframe` fallback URL for entries whose
   // direct form is resolved at click time). The aggregator's kinds:
@@ -557,7 +558,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (/american[- ]football|nfl|ncaa football/i.test(h)) return 3.75 * 3600;
     if (/hockey|nhl/i.test(h)) return 3 * 3600;
     if (/cricket|tennis|golf|baseball|mlb/i.test(h)) return null; // long sports uncapped
-    if (/football|soccer|laliga|premier|serie|bundesliga|ligue/i.test(h)) return 2.5 * 3600;
+    if (/football|soccer|laliga|premier|serie|bundesliga|ligue|fa cup|eerste|eredivisie|championship|league one|league two|champions league|europa|conference league|primeira|super lig|ekstraklasa|allsvenskan|eliteserien|a-league|mls|liga mx|brasileir|copa/i.test(h)) return 2.5 * 3600;
     return 3 * 3600; // unknown: padded slot length, no longer
   }
   function liveExpired(startTs, hint){
@@ -641,9 +642,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     return card;
   }
   function rebuildAggCards(){
+    // One consistent snapshot (6 Dec 2026 stale-flip fix): the
+    // new aggregator list REPLACES the old one. Retaining live
+    // cards through a missed probe merged old+new datasets, so
+    // finished matches (Everton/Newcastle/Troyes) reappeared and
+    // the live count flipped between polls.
     var next = [];
     (aggMatches || []).forEach(function(m){ var c = aggMatchToCard(m); if (c) next.push(c); });
-    aggCards = retainLiveCards(aggCards, dedupeCards(next), aggCardMisses);
+    aggCards = dedupeCards(next);
   }
   // Merge the minter-derived cards with the aggregator-only ones:
   // a match already shown by a minter card keeps that card (it
@@ -803,6 +809,15 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     Object.keys(clockState).forEach(function(id){ if (!keep[id]) delete clockState[id]; });
     Object.keys(halfState).forEach(function(k){ if (!keep[k.split(":")[0]]) delete halfState[k]; });
   }
+  // Match clock from kickoff when the feed timer is frozen or
+  // absent: elapsed, minus a 15-min half-time break once past
+  // the hour. Null before kickoff / past a plausible match.
+  function kickoffClockSec(startTs){
+    if (!startTs) return null;
+    var elapsed = Math.floor(Date.now() / 1000) - startTs;
+    if (elapsed < 0 || elapsed > 3 * 3600) return null;
+    return elapsed > 3600 ? elapsed - 900 : elapsed;
+  }
   function clockHtml(g){
     if (g.status === "FT") return '<span class="g-clock">Full-time</span>';
     if (g.status === "HT") return '<span class="g-clock"><b>Half-time</b></span>';
@@ -817,9 +832,21 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     }
     if (g._halfTime) return '<span class="g-clock"><b>Half-time</b></span>';
     if (g.status === "live" && typeof g.timerSec === "number") {
-      var st = clockState[g.id];
+      var cid = g._clockId || g.id;
+      var st = clockState[cid];
       var sec = st ? st.sec : g.timerSec;
-      return '<span class="g-clock"><b class="js-clock" data-clock-id="' + esc(g.id) + '">' + mmss(sec) + '</b>' + (g.period ? ' · <span class="period">' + esc(g.period) + '</span>' : "") + '</span>';
+      // Feed timer frozen/missing but kickoff known: derive from
+      // kickoff (minus half-time break past the hour) so the
+      // clock never sits frozen while the match plays.
+      if (g.startTs && (!st || Date.now() - (st.feedAt || 0) > 45000)) {
+        var derived = kickoffClockSec(g.startTs);
+        if (derived != null && derived > sec) sec = derived;
+      }
+      return '<span class="g-clock"><b class="js-clock" data-clock-id="' + esc(cid) + '"' + (g.startTs ? ' data-kickoff="' + g.startTs + '"' : "") + '>' + mmss(sec) + '</b>' + (g.period ? ' · <span class="period">' + esc(g.period) + '</span>' : "") + '</span>';
+    }
+    if (g.status === "live" && g.startTs) {
+      var dsec = kickoffClockSec(g.startTs);
+      if (dsec != null) return '<span class="g-clock"><b class="js-clock" data-kickoff="' + g.startTs + '">' + mmss(dsec) + '</b></span>';
     }
     if (g.status === "live") return '<span class="g-clock"><b>' + esc(g.clock || "Live") + '</b></span>';
     return '<span class="g-clock">' + esc(kickoff(g.startTs)) + '</span>';
@@ -842,7 +869,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206n&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261206o&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -855,7 +882,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206n&m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261206o&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
@@ -1023,6 +1050,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (!feed) return;
       g.homeScore = feed.homeScore; g.awayScore = feed.awayScore;
       g.period = feed.period; g.clock = feed.clock; g.timerSec = feed.timerSec;
+      g._clockId = feed.id; // clockState is keyed by feed id; agg-/tv- card ids froze the clock (Troyes 82:07)
       g.cricket = feed.cricket; g.sportId = feed.sportId;
       if (!g.league && feed.league) g.league = feed.league;
       if (feed._halfTime) g._halfTime = true;
@@ -1363,10 +1391,20 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // either phase: when it lands it is attached to the current
     // cards and re-rendered, and the final Phase 2 assembly
     // attaches it too if it already landed.
-    var bulkP = fetchJson(SOURCES_API + "?list=1&_=" + Math.floor(Date.now() / 60000), 15000).catch(function(){ return null; });
+    // Stable URL (no minute bucket): one CDN snapshot for every
+    // poll; the bucket minted a new cache key each minute and
+    // different edges answered with different-aged lists.
+    var bulkP = fetchJson(SOURCES_API + "?list=1", 15000).catch(function(){ return null; });
     bulkP.then(function(j){
       probeBulkDone = true;
       if (j && Array.isArray(j.matches)) {
+        // Never go backwards: an older snapshot (stale edge) must
+        // not replace a newer one already on screen.
+        var snapAt = Date.parse(j.snapshotAt || j.fetchedAt || "");
+        if (!isNaN(snapAt) && aggSnapshotAt && snapAt < aggSnapshotAt - 5000) {
+          renderStreams(); maybeProbeComplete(); return;
+        }
+        if (!isNaN(snapAt)) aggSnapshotAt = snapAt;
         aggMatches = j.matches;
         rebuildAggCards();
         attachSourcesToCards(streams, aggMatches);
@@ -1403,11 +1441,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       });
       probeSoon = soonList;
       attachSourcesToCards(soonList, aggMatches);
-      // Keep last-known live cards during the probe: replacing the
-      // list with soon-only here made every live card flicker out
-      // until Phase 2 landed (and vanish for good if it failed).
-      var prevLive = streams.filter(function(g){ return g && g.status === "live" && g.streamAvailable; });
-      streams = dedupeCards(prevLive.concat(soonList));
+      // No old+new merge (6 Dec 2026): Phase 1 is a partial
+      // dataset (soon only). First load shows it; later probes
+      // keep the current authoritative list untouched until
+      // Phase 2 replaces it whole — merging prevLive into the
+      // new soon list resurrected finished matches.
+      if (!streamProbed) streams = dedupeCards(soonList);
       // Do NOT mark probed here: Phase 1 is soon-only, so hero
       // would declare "No live streams" on first load before
       // Phase 2 / aggregator live cards land (6 Dec 2026).
@@ -1586,9 +1625,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           fbLive.forEach(function(g){ if (g.fbId) seenIds[g.fbId] = true; });
           var soonKept = (probeSoon || []).filter(function(g){ return !seenIds[g.tvappId] && g.startTs > now / 1000 - 1800; });
           var assembled = liveFound.concat(fbLive).concat(directLive).concat(soonKept);
-          // Keep a live card through one missed probe; remove only
-          // after two consecutive misses (see retainLiveCards).
-          streams = retainLiveCards(streams, assembled, liveCardMisses);
+          // Authoritative replace (6 Dec 2026): both catalogs
+          // answered, so this probe's list is the list. Retaining
+          // cards through missed probes merged old+new datasets
+          // and finished matches reappeared as LIVE.
+          streams = assembled;
           // Same fixture can arrive twice (feed row + catalog
           // entry, either way round): keep the first, which is the
           // feed row with the score.
@@ -1702,8 +1743,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       }
       var errOk = $("err");
       if (errOk) { errOk.textContent = ""; errOk.style.display = "none"; }
-      top = res.games;
       var ft = Date.parse(res.fetchedAt || "");
+      // A stale mirror answering after a fresh one must not flip
+      // scores/clocks backwards (stale 67-393s list, 6 Dec 2026).
+      if (!isNaN(ft) && fetchedAt && ft < fetchedAt - 5000 && top.length) {
+        stampUpdated();
+        return;
+      }
+      top = res.games;
       fetchedAt = isNaN(ft) ? Date.now() : ft;
       scoresStale = !!res.stale;
       // Clock freshness: a response whose fetchedAt did not
@@ -1733,7 +1780,13 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     stampUpdated();
     document.querySelectorAll(".js-clock").forEach(function(el){
       var st = clockState[el.getAttribute("data-clock-id")];
-      if (st) el.textContent = mmss(st.sec);
+      var ko = parseInt(el.getAttribute("data-kickoff") || "0", 10);
+      var derived = ko ? kickoffClockSec(ko) : null;
+      if (st && derived != null && Date.now() - (st.feedAt || 0) > 45000 && derived > st.sec) {
+        el.textContent = mmss(derived); return;
+      }
+      if (st) { el.textContent = mmss(st.sec); return; }
+      if (derived != null) el.textContent = mmss(derived);
     });
   }
 
