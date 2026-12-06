@@ -300,7 +300,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   <button id="player-close" aria-label="Close player" style="float:right;padding:6px 14px;border-radius:8px;border:1px solid #232838;background:#12151d;color:#e8eaf0;cursor:pointer;font-size:13px">✕ Close</button>
   <div id="now-playing" role="status" aria-live="polite"></div>
   <video id="player" controls autoplay playsinline></video>
-  <!-- sandbox: VidRift-style tokens (movies.html) + allow-presentation so fullscreen still works; blocks popup/top-navigation. Exception: matchora.st player refuses any sandbox ("does not play inside a sandboxed iframe", tap-tested 2026-12-06), so setFrameSrc() removes the sandbox attribute for matchora.st URLs only and restores it for every other embed host. allow-scripts+allow-same-origin is only safe because embeds are cross-origin. -->
+  <!-- sandbox: VidRift-style tokens (movies.html) + allow-presentation so fullscreen still works; blocks popup/top-navigation. Exceptions: matchora.st player refuses any sandbox ("does not play inside a sandboxed iframe", tap-tested 2026-12-06) and cdnlivetv.tv player stays solid black under sandbox (sandbox detection, tap-tested 2026-12-06), so setFrameSrc() removes the sandbox attribute for matchora.st and cdnlivetv.tv URLs only and restores it for every other embed host. allow-scripts+allow-same-origin is only safe because embeds are cross-origin. -->
   <iframe id="frame-player" title="Premium player" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
   <div id="source-switch" style="display:none;margin-top:8px;font-size:13px;color:#9aa1b2"></div>
   <div id="offline-note" role="status" aria-live="polite" style="display:none;padding:28px 18px;text-align:center;color:#9aa1b2;font-size:15px;line-height:1.6"></div>
@@ -855,14 +855,16 @@ let premiumEmbedIndex = 0;
 let premiumWatchUrl = "";
 // Set the embed iframe src with the right sandbox policy for the
 // host. Default: sandboxed (blocks popup/top-navigation ads).
-// matchora.st refuses to play inside any sandboxed iframe, so its
-// URLs load unsandboxed; every other host gets the sandbox back.
+// matchora.st refuses to play inside any sandboxed iframe and
+// cdnlivetv.tv stays solid black under sandbox (sandbox detection,
+// tap-tested 2026-12-06), so their URLs load unsandboxed; every
+// other host gets the sandbox back.
 // The attribute must change BEFORE src is set, or the new document
 // loads under the old policy.
 function setFrameSrc(frame, url) {
   let host = "";
   try { host = new URL(url).hostname; } catch (e) {}
-  if (host === "matchora.st") frame.removeAttribute("sandbox");
+  if (host === "matchora.st" || host === "cdnlivetv.tv") frame.removeAttribute("sandbox");
   else frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
   frame.src = url;
 }
