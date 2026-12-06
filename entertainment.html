@@ -1121,14 +1121,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       byKey[sKey] = row;
       return row;
     }
+    // Shows only: a channel with no catalog shows (Netflix, Star
+    // Maa, …) is NOT itself a show card (6 Dec 2026). Its shows
+    // still arrive via the flat list / live feed below, carrying
+    // the channel name, so the channel filter keeps working.
     CATALOG.channels.forEach(function(ch){
-      if (ch.shows.length) {
-        ch.shows.forEach(function(s){
-          addRow({ slug: ch.slug + "/" + s, name: niceName(s), channel: ch.name });
-        });
-      } else {
-        addRow({ slug: ch.slug, name: ch.name, channel: ch.name });
-      }
+      ch.shows.forEach(function(s){
+        addRow({ slug: ch.slug + "/" + s, name: niceName(s), channel: ch.name });
+      });
     });
     CATALOG.shows.forEach(function(s){
       addRow({ slug: s, name: niceName(s), channel: "Other" });
@@ -1154,8 +1154,15 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (showMetaObserver) { showMetaObserver.disconnect(); showMetaObserver = null; }
     var rows = allShows();
     var q = query.trim().toLowerCase();
-    // Channel chips for the show browser.
-    var chs = ["All"].concat(CATALOG.channels.map(function(c){ return c.name; }));
+    // Channel chips for the show browser: only channels that
+    // actually have shows listed (catalog order first, then any
+    // feed-only channel / "Other") — a chip with zero shows
+    // behind it is a dead end (6 Dec 2026).
+    var present = {};
+    rows.forEach(function(r){ present[r.channel] = true; });
+    var chs = ["All"].concat(CATALOG.channels.map(function(c){ return c.name; }).filter(function(n){ return present[n]; }));
+    rows.forEach(function(r){ if (chs.indexOf(r.channel) === -1) chs.push(r.channel); });
+    if (chs.indexOf(showChannel) === -1) showChannel = "All";
     var wrap = document.getElementById("showChannels");
     wrap.innerHTML = chs.map(function(c){
       return '<button class="chip'+(showChannel===c?" on":"")+'" data-sc="'+esc(c)+'" aria-pressed="'+(showChannel===c)+'">'+esc(c)+'</button>';
