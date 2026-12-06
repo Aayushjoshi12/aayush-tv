@@ -355,6 +355,16 @@
   //    taifood event): race first (false-FT protection).
   //  - No FT: race first always.
   var manualOverride = false; // user tapped a server/retry: gate never kills their choice
+  // Race trigger (user, 6 Dec 2026 23:20 NPT): first-come-
+  // first-serve race ONLY on first opening the player and on
+  // page reload (plus the explicit Retry-all button). A manual
+  // server click plays ONLY that server: no race, no auto
+  // fallback/advance -- failure shows error + Retry same server.
+  var manualMode = false;   // user clicked a server (or opened via a server pill)
+  var raceAllowed = true;   // initial race window; closes when a winner is promoted or manual click
+  var isReload = false;
+  try { var _nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0]; isReload = !!(_nav && _nav.type === 'reload'); } catch (e) {}
+  function noAutoAdvance(){ return manualMode || !raceAllowed; }
   function sourceClass(entry){
     if (!entry || !entry.kind) return 'channel';
     var k = String(entry.kind).toLowerCase();
@@ -400,6 +410,7 @@
     if (currentEntry && sourceClass(currentEntry) === 'event') return false;
     if (listHasEventSource(list)) {
       if (!currentEntry && !raceActive) return false; // auto-start gate decides
+      if (noAutoAdvance() && !raceActive) { if (currentEntry) showFinishedManual(); return !!currentEntry; } // no race after initial/manual
       var exclude = {};
       list.forEach(function(e, i){ if (sourceClass(e) !== 'event') exclude[i] = 1; });
       abortRace(); playGen++;
@@ -450,7 +461,7 @@
     }, 12000);
   }
   function tryAutoDrop(){
-    if (autoDropped || iframeShown || !activeList || currentIdx < 0) return false;
+    if (noAutoAdvance() || autoDropped || iframeShown || !activeList || currentIdx < 0) return false; // manual/initial winner: never swap servers
     var cur = activeList[currentIdx];
     if (!cur || cur.kind === 'iframe' || (cur.quality !== '1080p' && cur.kind !== 'tvapp')) return false;
     var ti = -1;
@@ -1046,8 +1057,8 @@
       if (!iframeHelpEl || !hasNextServer()) return;
       iframeHelpEl.innerHTML = '';
       var b = document.createElement('button');
-      b.textContent = 'Still black? Try next server →';
-      b.onclick = function(){ clearIframeTimer(); handleFatal(); }; // re-race remaining in parallel
+      b.textContent = noAutoAdvance() ? ('Still black? Retry Server ' + (currentIdx + 1) + ' →') : 'Still black? Try next server →';
+      b.onclick = function(){ clearIframeTimer(); if (noAutoAdvance()) { var e=currentEntry,i=currentIdx; if(e) playSource(e,i,{manual:true}); } else handleFatal(); };
       iframeHelpEl.appendChild(b);
     }, 15000);
   }
@@ -1135,6 +1146,37 @@
     if (videoId && !(ftConfirmed && !feedSaysLive && !manualOverride)) { mint(videoId); return true; } // videoId = channel feed: no auto mint after FT
     return false;
   }
+  function retryAllServers(){
+    manualOverride = true; manualMode = false; raceAllowed = true; // explicit Retry-all may race again
+    clearIframeTimer(); startIdx = 0; deadServers = {}; pendingEmbeds = []; resetReconnect();
+    if (rankedSources && rankedSources.length && startRace(rankedSources, { retryAll: true })) return;
+    if (rankedSources && rankedSources.length) { playSource(rankedSources[0], 0, { fromRace: true }); return; }
+    startPlayback();
+  }
+  // Manual server failure: error + Retry SAME server (and
+  // Retry all). Never advances to another server by itself.
+  function showManualFailure(){
+    var entry = currentEntry, idx = currentIdx;
+    clearWatchdog(); clearStallWatch(); clearSlowStart(); clearIframeTimer(); clearSoonTimer();
+    destroyPlayers(); try{video.pause();}catch(e){} if(iframeEl){try{iframeEl.src='about:blank';}catch(e){} iframeEl.style.display='none';} if(frameWrap)frameWrap.style.display='none'; iframeShown=false; disarmShield();
+    currentEntry = null; renderSourceButtons();
+    setStatus('Server ' + (idx + 1) + ' could not play. Tap Retry Server ' + (idx + 1) + ', pick another server, or Retry all servers.', 'err');
+    subEl.textContent = 'Server ' + (idx + 1) + ' failed.';
+    if (iframeHelpEl) {
+      iframeHelpEl.innerHTML = '';
+      if (entry) {
+        var b = document.createElement('button');
+        b.textContent = '↻ Retry Server ' + (idx + 1);
+        b.onclick = function(){ playSource(entry, idx, { manual: true }); };
+        iframeHelpEl.appendChild(b);
+      }
+      var b2 = document.createElement('button');
+      b2.textContent = '↻ Retry all servers';
+      b2.style.marginLeft = '6px';
+      b2.onclick = function(){ retryAllServers(); };
+      iframeHelpEl.appendChild(b2);
+    }
+  }
   // Terminal state: every server tried, none played. Plain
   // message + one-tap retry — never an endless grey spinner
   // (Yas Marina F2, 6 Dec: 60s+ spinner, no message at all).
@@ -1152,18 +1194,12 @@
       iframeHelpEl.innerHTML = '';
       var b = document.createElement('button');
       b.textContent = '↻ Retry all servers';
-      b.onclick = function(){
-        manualOverride = true; // explicit user retry beats the FT gate
-        clearIframeTimer();
-        startIdx = 0;
-        deadServers={}; pendingEmbeds=[];
-        if (rankedSources && rankedSources.length && startRace(rankedSources)) return;
-        startPlayback();
-      };
+      b.onclick = function(){ retryAllServers(); };
       iframeHelpEl.appendChild(b);
     }
   }
   function handleSourceFailure(){
+    if (noAutoAdvance()) { showManualFailure(); return; }
     if (!advanceOrMint()) showTerminal();
   }
   // Same-server reconnect (6 Dec 2026, Fulham 53s drop): a
@@ -1221,8 +1257,9 @@
     return true;
   }
   function handleFatal(reason){
-    if (reason !== 'reconnect-exhausted' && tryReconnect(reason)) return;
+    if (reason !== 'reconnect-exhausted' && tryReconnect(reason)) return; // same-server reconnect always allowed
     resetReconnect();
+    if (noAutoAdvance()) { showManualFailure(); return; } // manual/winner: no re-race, no advance
     // Winner died (fatal/stall/codec): re-race ALL remaining
     // servers in parallel, never one-by-one (6 Dec 2026).
     if (rankedSources && rankedSources.length > 1 && currentIdx >= 0) {
@@ -1251,7 +1288,7 @@
     soonTimer = setTimeout(function(){
       soonTimer = null;
       if (playedYet || iframeShown) return;
-      if (rankedSources && rankedSources.length > 1 && retryIdx >= 0 && !matchNotStarted()) {
+      if (!noAutoAdvance() && rankedSources && rankedSources.length > 1 && retryIdx >= 0 && !matchNotStarted()) {
         deadServers[retryIdx] = 1;
         var left = rankedSources.filter(function(e, i){ return !deadServers[i]; });
         if (left.length > 1 && startRace(rankedSources, { exclude: deadServers })) return;
@@ -1268,7 +1305,7 @@
       var t = new Date(aggStartTs * 1000);
       when = ' — kicks off at ' + t.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
     }
-    setStatus('Stream starts soon' + when + ' — trying other servers…');
+    setStatus('Stream starts soon' + when + (noAutoAdvance() ? ' — retrying this server…' : ' — trying other servers…'));
     subEl.textContent = name || '';
     var retryIdx = currentIdx;
     var retryEntry = (activeList && activeList[retryIdx]) ? activeList[retryIdx] : null;
@@ -1488,7 +1525,7 @@
   function playSource(entry, idx, opts){
     if (!entry) return;
     opts = opts || {};
-    if (opts.manual) manualOverride = true;
+    if (opts.manual) { manualOverride = true; manualMode = true; raceAllowed = false; }
     // Auto path only: FT + channel-feed never auto-plays (rolled
     // channel = wrong match). Manual tap / event source plays.
     if (!opts.manual && ftConfirmed && !feedSaysLive && !manualOverride &&
@@ -1617,7 +1654,7 @@
             var t = new Date(j.startsAt > 1e12 ? j.startsAt : j.startsAt * 1000);
             when = ' — kicks off at ' + t.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
           }
-          setStatus('Stream starts soon' + when + ' — trying other servers…');
+          setStatus('Stream starts soon' + when + (noAutoAdvance() ? ' — retrying this server…' : ' — trying other servers…'));
           subEl.textContent = (j && j.name) ? j.name : '';
           // 8s then race the others (manual tap included: a soon
           // server must not hold the player for 30s, 6 Dec 2026).
@@ -1937,6 +1974,8 @@
   // opts: {incumbent, rememberedIdx, exclude:{idx:1}}
   function startRace(list, opts){
     opts = opts || {};
+    if (manualMode && !opts.retryAll) return false; // manual click: no race ever
+    if (!raceAllowed && !opts.retryAll && !raceActive) return false; // only first open/reload/Retry-all
     if (raceActive || !list || !list.length) return false;
     if (matchNotStarted()) return false;
     var entries = [];
@@ -2047,7 +2086,7 @@
       // No mid-play swap: deep-link incumbent already playing
       // (any played frame) keeps the screen; challengers die.
       if (opts.incumbent && playedYet) { abortRace(); return; }
-      winner = r; r.promoted = true;
+      winner = r; r.promoted = true; raceAllowed = false; // initial race done: no later re-race/advance
       clearTimeout(deadline);
       setRaceRow(r.idx, 'race-ok', '✓'); removeRaceList();
       racers.forEach(function(x){ if (x !== r) destroyRacer(x); });
@@ -2076,7 +2115,7 @@
           // Unproven embed: cannot verify picture cross-origin.
           // Auto try-next in 8s unless user interacts (play tap
           // = iframe focus/blur or shield click), then keep it.
-          setStatus('Server ' + (r.idx + 1) + ' opened — if no picture, trying next server in 8s…');
+          setStatus('Server ' + (r.idx + 1) + ' opened — tap the player, then tap play. If no picture, pick another server below.');
           var interacted = false;
           var onInteract = function(){ interacted = true; clearIframeTimer(); };
           window.addEventListener('blur', onInteract, { once: true });
@@ -2085,9 +2124,7 @@
             iframeTimer = null;
             window.removeEventListener('blur', onInteract);
             if (interacted || myGen !== playGen) return;
-            deadServers[r.idx] = 1;
-            if (hasNextServer()) { setStatus('Server ' + (r.idx + 1) + ' no picture — trying next server…', 'err'); handleFatal(); }
-            else showTerminal();
+            if (iframeHelpEl) { iframeHelpEl.innerHTML=''; var bb=document.createElement('button'); bb.textContent='Still black? Retry Server '+(r.idx+1)+' →'; bb.onclick=function(){ clearIframeTimer(); playSource(r.entry, r.idx, {manual:true}); }; iframeHelpEl.appendChild(bb); }
           }, 8000);
         } else if (hasNextServer()) {
           iframeTimer = setTimeout(function(){
@@ -2095,8 +2132,8 @@
             if (myGen !== playGen || !iframeHelpEl || !hasNextServer()) return;
             iframeHelpEl.innerHTML = '';
             var b = document.createElement('button');
-            b.textContent = 'Still black? Try next server →';
-            b.onclick = function(){ clearIframeTimer(); handleFatal(); };
+            b.textContent = 'Still black? Retry Server ' + (r.idx + 1) + ' →';
+            b.onclick = function(){ clearIframeTimer(); playSource(r.entry, r.idx, {manual:true}); };
             iframeHelpEl.appendChild(b);
           }, 15000);
         }
@@ -2364,7 +2401,7 @@
       // viewer remembers working for this match, when it is in
       // the list. A pill tap (start>0) is an explicit choice
       // and is never overridden.
-      var explicitPill = startIdx > 0;
+      var explicitPill = startIdx > 0 && !isReload; // pill open = manual; reload races again even though URL carries start=<winner>
       var memIdx = -1;
       if (startIdx === 0) {
         memIdx = rememberedServerIdx(rankedSources);
@@ -2377,6 +2414,7 @@
       // and play alone, then swap mid-play: Yas Marina 6 Dec).
       // A server pill (start>0 in the link) is a manual choice.
       if (!explicitPill && startRace(rankedSources, { rememberedIdx: memIdx })) return;
+      if (explicitPill) { playSource(rankedSources[idx], idx, { manual: true }); return; } // only that server
       playSource(rankedSources[idx], idx);
       return;
     }
@@ -2401,7 +2439,8 @@
         syncSourcesUrl();
         if (startIdx === 0 && ftBlocksAuto(rankedSources)) { renderSourceButtons(); showFinishedManual(); return; }
         var idx = Math.min(startIdx, rankedSources.length - 1);
-        if (startIdx === 0 && startRace(rankedSources, { rememberedIdx: rememberedServerIdx(rankedSources) })) return;
+        if ((startIdx === 0 || isReload) && startRace(rankedSources, { rememberedIdx: rememberedServerIdx(rankedSources) })) return;
+        if (startIdx > 0 && !isReload) { playSource(rankedSources[idx], idx, { manual: true }); return; }
         playSource(rankedSources[idx], idx);
       } else if ((res && res.status === 'finished') || ftConfirmed) {
         // No servers at all + FT confirmed: honest finished.
@@ -2455,7 +2494,7 @@
       // Deep-link incumbent (?tvapp=/?footybite=) started at once
       // and has not played yet: race the other natives hidden; a
       // winner swaps in only if the incumbent still hasn't played.
-      if (!playedYet && cur) {
+      if (!playedYet && cur && !manualMode) {
         startRace(rankedSources, { incumbent: cur });
       }
     });
