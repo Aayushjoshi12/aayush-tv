@@ -108,6 +108,8 @@
   .ep-date { color: #9aa7bd; font-size: .88rem; margin-top: 2px; }
   .ep-watch { background: #ff5a5a; border: 0; border-radius: 999px; padding: 9px 18px; cursor: pointer; font-size: .92rem; font-weight: 700; color: #fff; font-family: inherit; white-space: nowrap; }
   .ep-watch:hover { background: #ff6b6b; }
+  .watch:disabled, .ep-watch:disabled { opacity: .55; cursor: wait; }
+  .hero-play:disabled { opacity: .55; cursor: wait; }
   /* ---- in-site player ---- */
   #playerWrap { display: none; margin: 0 0 26px; background: #0d1119; border: 1px solid #2a3448; border-radius: 16px; overflow: hidden; }
   #playerWrap.open { display: block; }
@@ -693,7 +695,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         '<div class="body"><div class="show">'+esc(e.show)+'</div>' +
         '<div class="meta">'+esc(e.channel)+ep+'</div>' +
         '<div class="meta">'+esc(e.date)+'</div>' +
-        '<button class="watch" type="button" onclick="playEpisode(\''+esc(e.guid)+'\', 1)">▶ Watch episode</button>' +
+        (PLAYABLE[e.guid] === true
+          ? '<button class="watch" type="button" data-watch-label="▶ Watch episode" onclick="playEpisode(\''+esc(e.guid)+'\', 1)">▶ Watch episode</button>'
+          : '<button class="watch" type="button" data-watch-label="▶ Watch episode" disabled aria-disabled="true">Checking…</button>') +
         '</div></article>';
     }).join("");
     addRatingsToCards(grid); // IMDb ★ per show (25 Nov 2026)
@@ -762,6 +766,17 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var hb = document.getElementById("heroPlay");
     if (hb) { hb.disabled = true; hb.textContent = "▶ Not available yet"; hb.setAttribute("aria-disabled", "true"); }
   }
+  function updateHeroButton(){
+    var hb = document.getElementById("heroPlay");
+    if (!hb || !heroEp) return;
+    if (PLAYABLE[heroEp.guid] === true) {
+      hb.disabled = false; hb.textContent = "▶ Play"; hb.removeAttribute("aria-disabled");
+    } else if (PLAYABLE[heroEp.guid] === false) {
+      markHeroUnavailable();
+    } else {
+      hb.disabled = true; hb.textContent = "▶ Checking…"; hb.setAttribute("aria-disabled", "true");
+    }
+  }
   function renderHero(){
     // Featured = newest episode not verified unplayable (6 Dec 2026).
     // Never feature a dead episode while a playable card exists.
@@ -770,10 +785,16 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (!ep && !(typeof PLAYABLE === "object" && PLAYABLE && PLAYABLE[e.guid] === false)) ep = e;
     });
     if (!ep) { if (EPISODES && EPISODES.length) markHeroUnavailable(); return; }
-    if (heroEp && heroEp.guid === ep.guid) return;
+    if (heroEp && heroEp.guid === ep.guid) { updateHeroButton(); return; }
     heroEp = ep;
-    var heroBtn = document.getElementById("heroPlay");
-    if (heroBtn) { heroBtn.disabled = false; heroBtn.textContent = "▶ Play"; heroBtn.removeAttribute("aria-disabled"); }
+    updateHeroButton();
+    // Gate Play until this episode verifies playable (6 Dec 2026):
+    // a tap before verification opened dead episodes (BB Telugu).
+    if (PLAYABLE[ep.guid] === undefined) {
+      verifyOne({ guid: ep.guid, link: ep.link }).then(function(){
+        if (heroEp && heroEp.guid === ep.guid) updateHeroButton();
+      });
+    }
     // Only allow http(s) posters, and let the URL parser percent-encode
     // quotes/backslashes/newlines so feed data cannot break out of url("...").
     var posterHref = "";
@@ -797,7 +818,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
   document.getElementById("heroPlay").addEventListener("click", function(){
     if (!heroEp) return;
-    if (typeof PLAYABLE === "object" && PLAYABLE && PLAYABLE[heroEp.guid] === false) { markHeroUnavailable(); return; }
+    if (PLAYABLE[heroEp.guid] !== true) { updateHeroButton(); return; }
     playEpisode(heroEp.guid, 1);
   });
   document.getElementById("heroInfo").addEventListener("click", function(){
@@ -894,7 +915,20 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           if (playable === false) {
             removed++;
             if (it.el && it.el.parentNode) it.el.parentNode.removeChild(it.el);
+          } else if (playable === true && it.el) {
+            // Verified playable: enable its Watch button (it was
+            // rendered disabled in "Checking…" state).
+            var btn = it.el.querySelector(".watch, .ep-watch");
+            if (btn) {
+              btn.disabled = false;
+              btn.removeAttribute("aria-disabled");
+              btn.textContent = btn.getAttribute("data-watch-label") || "▶ Watch";
+              btn.setAttribute("onclick", "playEpisode('" + it.guid + "', 1)");
+            }
+            if (heroEp && heroEp.guid === it.guid) updateHeroButton();
           }
+          // playable === null (check errored): button stays disabled
+          // in Checking state; a later render re-checks it.
         })
         .finally(function () {
           done++;
@@ -1058,6 +1092,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     document.getElementById("showCount").textContent = "";
     var playBtn = document.getElementById("showPlayLatest");
     playBtn.disabled = true;
+    playBtn.textContent = "▶ Checking…";
     playBtn.onclick = function(){ if (showState && showState.latestGuid) playEpisode(showState.latestGuid, 1); };
     // Poster: the latest episode poster we already have; the
     // Cinemeta poster fills in below if we have none yet.
@@ -1108,7 +1143,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         document.getElementById("showStatus").textContent = "";
         if (st.page === 1 && eps.length) {
           st.latestGuid = eps[0].guid;
-          document.getElementById("showPlayLatest").disabled = false;
+          // Play-latest stays disabled until verification resolves
+          // a playable episode (see verifyEpisodes callback below).
+          var pl0 = document.getElementById("showPlayLatest");
+          pl0.disabled = true;
+          pl0.textContent = PLAYABLE[st.latestGuid] === true ? "▶ Play latest episode" : "▶ Checking…";
+          if (PLAYABLE[st.latestGuid] === true) pl0.disabled = false;
         }
         st.loaded += eps.length;
         document.getElementById("showCount").textContent = st.loaded + " episode" + (st.loaded === 1 ? "" : "s") + (st.page === 1 && eps.length ? " • Latest " + eps[0].date : "");
@@ -1120,7 +1160,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           return '<article class="ep-row" data-guid="'+esc(e.guid)+'">' + img +
             '<div class="ep-info"><div class="ep-title">'+esc(title)+'</div>' +
             '<div class="ep-date">'+esc(e.date)+'</div></div>' +
-            '<button class="ep-watch" type="button" onclick="playEpisode(\''+esc(e.guid)+'\', 1)">▶ Watch</button>' +
+            (PLAYABLE[e.guid] === true
+              ? '<button class="ep-watch" type="button" data-watch-label="▶ Watch" onclick="playEpisode(\''+esc(e.guid)+'\', 1)">▶ Watch</button>'
+              : '<button class="ep-watch" type="button" data-watch-label="▶ Watch" disabled aria-disabled="true">Checking…</button>') +
             '</article>';
         }).join("");
         // Verify these episodes can actually play; hide the ones
@@ -1135,16 +1177,28 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         }).filter(Boolean);
         verifyEpisodes(items, function (removed) {
           if (showState !== st) return;
+          var remaining = grid.querySelectorAll(".ep-row[data-guid]");
+          var pl = document.getElementById("showPlayLatest");
+          // Play-latest points at the newest VERIFIED playable
+          // episode; unverified/unknown rows never enable it.
+          var firstPlayable = null;
+          for (var ri = 0; ri < remaining.length; ri++) {
+            if (PLAYABLE[remaining[ri].getAttribute("data-guid")] === true) { firstPlayable = remaining[ri]; break; }
+          }
+          if (firstPlayable) {
+            st.latestGuid = firstPlayable.getAttribute("data-guid");
+            pl.disabled = false;
+            pl.textContent = "▶ Play latest episode";
+          } else {
+            st.latestGuid = remaining.length ? remaining[0].getAttribute("data-guid") : null;
+            pl.disabled = true;
+            pl.textContent = remaining.length ? "▶ Checking…" : "▶ Play latest episode";
+          }
           if (removed > 0) {
-            var remaining = grid.querySelectorAll(".ep-row[data-guid]");
             if (remaining.length) {
-              st.latestGuid = remaining[0].getAttribute("data-guid");
-              document.getElementById("showPlayLatest").disabled = false;
               st.loaded = remaining.length;
-              document.getElementById("showCount").textContent = st.loaded + " episode" + (st.loaded === 1 ? "" : "s") + (st.page === 1 && remaining.length ? " • Latest " + (EP_MAP[st.latestGuid] ? EP_MAP[st.latestGuid].date : "") : "");
+              document.getElementById("showCount").textContent = st.loaded + " episode" + (st.loaded === 1 ? "" : "s") + (st.page === 1 && remaining.length ? " • Latest " + (EP_MAP[remaining[0].getAttribute("data-guid")] ? EP_MAP[remaining[0].getAttribute("data-guid")].date : "") : "");
             } else {
-              st.latestGuid = null;
-              document.getElementById("showPlayLatest").disabled = true;
               st.loaded = 0;
               document.getElementById("showCount").textContent = "No playable episodes yet.";
             }
@@ -1216,7 +1270,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (genAtError !== playGen) return; // closed/switched since the error
       var v = document.getElementById("player");
       if (v.paused && !v.ended && v.readyState < 2) {
-        setStatus("Could not play this part. Try tapping it again, or open the episode page ↗.", true);
+        setStatus("Could not play this part. Try tapping it again.", true);
       }
     }, 5000);
   });
@@ -1260,6 +1314,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 
   function playEpisode(guid, part){
     if (!guid) return;
+    // Defence in depth: never resolve an episode that has not
+    // verified playable (buttons are disabled until then too).
+    // Part autoplay reuses the same verified guid.
+    if (PLAYABLE[guid] !== true) return;
     var ep = EP_MAP[guid] || null;
     if (!ep) {
       playGen++; // invalidate any in-flight resolve
@@ -1338,14 +1396,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       .catch(function(err){
         if (gen !== playGen) return; // stale failure must not overwrite a newer selection / closed player
         renderParts([], 0);
-        setStatus("Could not play this episode (" + err.message + "). ", true);
-        var s = document.getElementById("playerStatus");
-        var a = document.createElement("a");
-        a.href = ep.link;
-        a.target = "_blank";
-        a.rel = "noopener";
-        a.textContent = "Open the episode page ↗";
-        s.appendChild(a);
+        setStatus("Could not play this episode yet. Please try again later.", true);
       });
   }
 
