@@ -68,12 +68,11 @@
   /* Premium in-site player: watch pages embed here, in place of <video>. */
   #frame-player { width: 100%; height: 62vh; height: 62dvh; max-height: 78vh; max-height: 78dvh; min-height: min(360px, 62vh); min-height: min(360px, 62dvh); background: #000; border: 1px solid #232838; border-radius: 16px; box-shadow: 0 12px 40px rgba(0,0,0,.5); display: none; }
   #frame-player.open { display: block; }
-  /* Premium ad shield (6 Dec 2026): transparent first-click layer
+  /* Premium ad shield (6 Dec 2026): transparent click layer
      over the embed. Sandbox-refusing hosts (matchora.st,
      cdnlivetv.tv) load unsandboxed and their ad overlay opened
-     Google/1xBet/BC.Game tabs on the first click; the shield
-     absorbs exactly that click, then removes itself so the
-     second click reaches play/unmute. */
+     ad tabs on the play click; the shield absorbs up to 3
+     clicks and re-arms once after the first embed click. */
   #frame-wrap { position: relative; }
   #frame-shield { position: absolute; inset: 0; z-index: 3; background: transparent; border-radius: 16px; display: none; cursor: pointer; }
   #offline-note { background: #1c1620; border: 1px solid #4a2b2b; border-radius: 14px; }
@@ -815,7 +814,7 @@ function prefetchStream(id) {
 const premiumInflight = new Map();
 function cachedPremium(id) {
   try {
-    const raw = localStorage.getItem("premium6:" + id);
+    const raw = localStorage.getItem("premium7:" + id);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     // Only a cached answer carrying a sources list is usable. The
@@ -828,17 +827,18 @@ function cachedPremium(id) {
   } catch (e) { return null; }
 }
 function cachePremium(id, resp) {
-  // Cache key "premium6:" — bumped again 2026-12-06
-  // to purge cached answers holding the old dead beIN Sports source
-  // after a new backup was wired in the resolver; the new key makes
+  // Cache key "premium7:" — bumped again 2026-12-06
+  // to purge cached answers holding the old single-source
+  // Eurosport (Matchora-only, busy) list after CDNLiveTV was
+  // wired first in the resolver; the new key makes
   // every browser fetch a fresh sources list instead of serving the
   // stale one for 30 minutes. (The previous bump purged the
   // matchora.to -> matchora.st move earlier the same day.)
-  try { localStorage.setItem("premium6:" + id, JSON.stringify({ ...resp, t: Date.now() })); }
+  try { localStorage.setItem("premium7:" + id, JSON.stringify({ ...resp, t: Date.now() })); }
   catch (e) { /* private mode: caching is only an optimisation */ }
 }
 function clearCachedPremium(id) {
-  try { localStorage.removeItem("premium6:" + id); } catch (e) {}
+  try { localStorage.removeItem("premium7:" + id); } catch (e) {}
 }
 async function fetchPremium(id) {
   const entry = PREMIUM_CHANNELS.find(c => c.id === id);
@@ -882,30 +882,98 @@ let premiumWatchUrl = "";
 // other host gets the sandbox back.
 // The attribute must change BEFORE src is set, or the new document
 // loads under the old policy.
-// Ad shield state: armed on every Premium embed load (sandboxed
-// or not — in-embed overlay links cover play/unmute even when
-// the sandbox blocks their popup tabs), absorbed by the first
-// click, never re-armed for that embed. Direct player hosts
+// Ad shield state (reworked 6 Dec 2026 late, Eurosport tap):
+// the first-click-only shield was not enough — the embed ad
+// overlay fired on the SECOND click (the play click), opening
+// an ad tab, while the stream itself stayed busy with no
+// picture. Now the shield absorbs up to 3 clicks, re-arms once
+// after the first real embed click (post-play ad overlay), and
+// a busy watchdog auto-advances to the next source. A
+// cross-origin embed cannot signal "playing", so 3 absorbed
+// clicks + one re-arm is the honest limit; status text tells
+// the user to tap again each time. Direct player hosts
 // (YouTube/Vimeo/Twitch/Dailymotion) have no click hijack and
-// get no shield. No timed expiry: expiry exposed the ad
-// overlay (casino tab on play tap, livestream 6 Dec 2026).
+// get no shield. No timed expiry while armed.
 let premiumShieldArmed = false;
-function armPremiumShield() {
+let premiumShieldClicks = 0;
+let premiumShieldRearmed = false;
+let premiumAwaitPlayClick = false;
+let premiumEmbedName = "";
+let premiumEmbedTimer = null;
+let premiumEmbedGen = 0;
+function premiumShieldStatus(text) {
+  const np = $("now-playing");
+  if (!np || !premiumEmbedName) return;
+  np.innerHTML = `Now playing: <b>${esc(premiumEmbedName)}</b> <span style="color:#9aa1b2">● EMBED — ${text}</span>`;
+}
+function armPremiumShield(clicksAlready) {
   premiumShieldArmed = true;
+  premiumShieldClicks = clicksAlready || 0;
   const sh = $("frame-shield");
   if (sh) sh.style.display = "block";
 }
 function disarmPremiumShield() {
   premiumShieldArmed = false;
+  premiumAwaitPlayClick = false;
   const sh = $("frame-shield");
   if (sh) sh.style.display = "none";
+}
+function clearPremiumEmbedTimer() {
+  premiumEmbedGen++;
+  if (premiumEmbedTimer) { clearTimeout(premiumEmbedTimer); premiumEmbedTimer = null; }
+}
+// Busy watchdog: if the user has been tapping the shield and
+// ~35s pass without ever reaching the embed play click, this
+// source is busy/dead (Matchora "channel is busy", CDNLiveTV
+// stream error) — auto-advance to the next source instead of
+// leaving a spinner. No taps = possibly watching autoplay
+// picture; a real play click (premiumShieldRearmed) = assume
+// playing. Cross-origin embeds cannot signal playback, so in
+// both cases never switch away unprompted — the Try next
+// source button stays for a busy-after-play embed. Last
+// source: reload it (busy capacity may have freed).
+function schedulePremiumBusyWatchdog(name, url) {
+  clearPremiumEmbedTimer();
+  const gen = premiumEmbedGen;
+  const idx = premiumEmbeds.findIndex(e => e.url === url);
+  premiumEmbedTimer = setTimeout(() => {
+    if (gen !== premiumEmbedGen) return;
+    if (premiumShieldClicks === 0 || premiumShieldRearmed) return;
+    if (idx >= 0 && idx + 1 < premiumEmbeds.length) {
+      premiumEmbedIndex = idx + 1;
+      premiumShieldStatus("source busy — trying next source…");
+      showPremiumEmbed(premiumEmbeds[premiumEmbedIndex].url, name);
+    } else if (idx >= 0) {
+      premiumShieldStatus("source busy — retrying…");
+      showPremiumEmbed(url, name);
+    }
+  }, 35000);
 }
 $("frame-shield").addEventListener("pointerdown", (ev) => {
   ev.preventDefault();
   ev.stopPropagation();
-  disarmPremiumShield(); // permanent for this embed
-  const np = $("now-playing");
-  if (np) np.innerHTML = np.innerHTML.replace(/ — tap the player, then tap play to start/, " — tap play to start");
+  premiumShieldClicks++;
+  if (premiumShieldClicks < 3) {
+    premiumShieldStatus(`tap again (${premiumShieldClicks}/3, ad shield)`);
+    return; // stay armed: ad overlay may fire on click 2 or 3
+  }
+  disarmPremiumShield();
+  premiumAwaitPlayClick = true;
+  premiumShieldStatus("tap play to start");
+});
+// First real click into the embed (play/unmute): window blur
+// with the iframe as activeElement. Re-arm once shortly after
+// so a post-play ad overlay click is absorbed too.
+window.addEventListener("blur", () => {
+  if (!premiumAwaitPlayClick || premiumShieldRearmed) return;
+  if (document.activeElement !== $("frame-player")) return;
+  premiumAwaitPlayClick = false;
+  premiumShieldRearmed = true;
+  setTimeout(() => {
+    if (!$("frame-player").classList.contains("open")) return;
+    armPremiumShield(2); // one more absorbed click, then play/pause
+    premiumShieldStatus("tap again (ad shield)");
+  }, 1200);
 });
 function setFrameSrc(frame, url) {
   let host = "";
@@ -918,10 +986,14 @@ function setFrameSrc(frame, url) {
   else frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
   const safeDirect = /(^|\.)youtube(-nocookie)?\.com$/.test(host) || host === "player.vimeo.com" ||
     host === "player.twitch.tv" || /(^|\.)dailymotion\.com$/.test(host);
-  if (safeDirect) disarmPremiumShield(); else armPremiumShield();
+  premiumShieldRearmed = false;
+  premiumAwaitPlayClick = false;
+  if (safeDirect) { disarmPremiumShield(); premiumShieldClicks = 0; }
+  else armPremiumShield(0);
   frame.src = url;
 }
 function showPremiumEmbed(url, name) {
+  premiumEmbedName = name;
   const video = $("player");
   const frame = $("frame-player");
   const sw = $("source-switch");
@@ -931,7 +1003,7 @@ function showPremiumEmbed(url, name) {
   setFrameSrc(frame, url);
   // Cross-origin embed cannot report playback, so do not claim LIVE.
   $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#9aa1b2">● EMBED</span>` +
-    (premiumShieldArmed ? ` <span style="color:#9aa1b2">— tap the player, then tap play to start</span>` : "");
+    (premiumShieldArmed ? ` <span style="color:#9aa1b2">— tap the player (ad shield), then tap play to start</span>` : "");
   const idx = premiumEmbeds.findIndex(e => e.url === url);
   if (premiumEmbeds.length > 1 && idx >= 0) {
     premiumEmbedIndex = idx;
@@ -940,6 +1012,7 @@ function showPremiumEmbed(url, name) {
   } else {
     sw.style.display = "none";
   }
+  schedulePremiumBusyWatchdog(name, url);
 }
 
 // A Premium channel with no working source at all (its source is
@@ -948,6 +1021,7 @@ function showPremiumEmbed(url, name) {
 // again by itself the moment its source returns — a later tap
 // re-checks, so nothing here needs a tap.
 function showPremiumOffline(name) {
+  clearPremiumEmbedTimer();
   disarmPremiumShield();
   $("player").style.display = "none";
   $("frame-player").classList.remove("open");
@@ -966,11 +1040,10 @@ function updateSourceSwitch(name) {
   $("next-source").addEventListener("click", () => {
     if (premiumEmbedIndex + 1 < total) {
       premiumEmbedIndex++;
-      setFrameSrc($("frame-player"), premiumEmbeds[premiumEmbedIndex].url);
-      updateSourceSwitch(name);
+      showPremiumEmbed(premiumEmbeds[premiumEmbedIndex].url, name);
     } else if (premiumWatchUrl) {
       sw.style.display = "none";
-      setFrameSrc($("frame-player"), premiumWatchUrl);
+      showPremiumEmbed(premiumWatchUrl, name);
     }
   });
 }
@@ -985,6 +1058,7 @@ $("player-close").addEventListener("click", () => {
   try { video.pause(); } catch (e) {}
   video.removeAttribute("src"); try { video.load(); } catch (e) {}
   fr.removeAttribute("src");
+  clearPremiumEmbedTimer();
   disarmPremiumShield();
   wrap.classList.remove("open");
 });
@@ -995,6 +1069,7 @@ async function playChannel(id, name) {
   // when a new channel is chosen, so a normal <video> channel never
   // plays under it.
   const frameEl = $("frame-player");
+  clearPremiumEmbedTimer();
   disarmPremiumShield();
   if (frameEl) { frameEl.classList.remove("open"); frameEl.src = "about:blank"; }
   const swEl = $("source-switch");
