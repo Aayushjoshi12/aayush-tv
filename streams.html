@@ -730,7 +730,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261206c&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -743,7 +743,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261206c&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
@@ -1260,7 +1260,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       // until Phase 2 landed (and vanish for good if it failed).
       var prevLive = streams.filter(function(g){ return g && g.status === "live" && g.streamAvailable; });
       streams = dedupeCards(prevLive.concat(soonList));
-      streamProbed = true; streamProbeFailed = false;
+      // Do NOT mark probed here: Phase 1 is soon-only, so hero
+      // would declare "No live streams" on first load before
+      // Phase 2 / aggregator live cards land (6 Dec 2026).
+      // streamProbed is set when Phase 2 completes.
+      streamProbeFailed = false;
       renderStreams();
     });
     // Phase 2: live games need /stream-check (session probe).

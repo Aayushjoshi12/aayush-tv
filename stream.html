@@ -579,7 +579,7 @@
   var frameWrap = null;
   var clickShieldEl = null;
   var shieldArmed = false; // an unsandboxed embed is on screen and the click shield protects it
-  var shieldRearms = 0;    // shield re-arms already used for the current embed (cap 3)
+  var shieldRearms = 0;    // legacy counter, unused: shield never re-arms
   var shieldTimer = null;  // shield auto-expiry: it must never block the play button forever
   var shieldGen = 0;       // play generation the shield belongs to
   var shieldLoadSeen = false; // first embed load already shortened the shield window
@@ -600,6 +600,7 @@
       if (shieldGen !== myGen || !iframeShown) return;
       shieldArmed = false;
       if (clickShieldEl) clickShieldEl.style.display = 'none';
+      if (subEl && /shield/i.test(subEl.textContent || '')) subEl.textContent = 'Direct stream';
     }, ms);
   }
   function disarmShield(){
@@ -643,6 +644,8 @@
   }
   function showIframe(url, myGen){
     iframeShown = true;
+    clearIframeTimer();
+    if (iframeHelpEl) iframeHelpEl.innerHTML = ''; // never carry a previous server's try-next button over
     clearSlowStart(); // a working embed can never set playedYet — the 12s slow-start timer must not yank it
     destroyPlayers();
     try { video.pause(); } catch (e) {}
@@ -679,28 +682,17 @@
         ev.preventDefault();
         ev.stopPropagation();
         clearShieldTimer();
+        shieldArmed = false; // permanent for this embed: never re-arm over the play button
         clickShieldEl.style.display = 'none';
-        subEl.textContent = 'Shield blocked an ad click — tap the player again to play.';
+        subEl.textContent = 'Direct stream';
+        setStatus(hasNextServer() ? 'Tap play in the player to start.' : 'Tap play in the player to start. This is the only server for this match.');
       });
       frameWrap.appendChild(clickShieldEl);
-      // Shield re-arm: a click that lands inside a cross-origin
-      // embed is invisible to this page, but the window blurring
-      // while the iframe holds focus reveals it. The
-      // unsandboxable embeds can fire a popup on EVERY early
-      // click (play, unmute, fullscreen), not just the first, so
-      // after each landed click the shield comes back to absorb
-      // the next one — up to 3 re-arms per server, then the
-      // player is left alone. Sandboxed embeds never need this:
-      // the sandbox already blocks their popups outright.
-      window.addEventListener('blur', function(){
-        if (!shieldArmed || shieldRearms >= 3) return;
-        setTimeout(function(){
-          if (!shieldArmed || !iframeEl || document.activeElement !== iframeEl) return;
-          shieldRearms++;
-          armShield(6000, shieldGen);
-          subEl.textContent = 'Ad shield re-armed — tap once to clear it, or wait a few seconds and tap the player.';
-        }, 0);
-      });
+      // No shield re-arm (6 Dec 2026): re-arming on iframe focus
+      // put the shield back over the play button after every
+      // landed click, alternating blocked/re-armed and needing
+      // two rapid taps to play. The shield covers only the
+      // initial ad window (<=8s total), then expires for good.
       // Once the embed document loads, its ad countdown is
       // running; the shield only needs to cover that window
       // (~5s), then clicks must reach the play button.
