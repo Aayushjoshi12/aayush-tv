@@ -1771,7 +1771,9 @@ async function watchTitle() {
 // PARENT host and balenshah.tech is flagged server-side, so a click inside
 // the player kills it. The player is loaded through a fresh parent host
 // (a Cloudflare Worker page) instead, which is not flagged — clicks
-// survive, while the sandbox on the iframes still blocks the popup ads.
+// survive. (Popup ads were blocked by sandboxing the iframes until
+// 6 Dec 2026, when VidRift began refusing sandboxed frames outright;
+// the wrapper page now carries a timed click shield instead.)
 // The liveness probe still checks the DIRECT VidRift URL (a wrapper page
 // always loads, so it cannot tell whether the title exists).
 const VIDRIFT_WRAP = "https://vr-wrap.aayushjoshi592.workers.dev/wrap?u=";
@@ -2127,12 +2129,15 @@ function renderWatchPlayer() {
     // Server 4 loads through the wrapper host (see vidriftFrameUrl):
     // direct embeds are gated on the balenshah.tech parent.
     f.src = currentWatchSource === "vidrift" ? vidriftFrameUrl(directUrl) : directUrl;
-    // Server 4 (VidRift) is sandboxed: the sandbox blocks its
-    // popup ad tabs (window.open) on Play/seek, so no ads open.
-    // Restored 3 Dec 2026 — removing it earlier on 3 Dec let the
-    // 1xBet clickunder ads back in. The gate workaround for the
-    // "Remove sandboxing" death is handled separately (see below).
-    if (currentWatchSource === "vidrift") f.sandbox = "allow-scripts allow-same-origin";
+    // Server 4 (VidRift) is NOT sandboxed (6 Dec 2026): VidRift
+    // now refuses sandboxed frames outright ("Remove sandboxing
+    // to enable playback") — the same refusal taifood began
+    // showing on the football player, and a sandboxed Server 4
+    // is a dead Server 4. Its popup protection moved into the
+    // vr-wrap wrapper page (a timed click shield over the
+    // player absorbs the first-click popup there). The sandbox
+    // had been restored 3 Dec 2026 to block its popup ad tabs;
+    // that trade is no longer available.
     f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
     f.allowFullscreen = true;
     f.title = "Watch " + currentTitle;
@@ -2392,11 +2397,9 @@ async function raceNativePlayers(wrap, tmdb) {
     const directUrl = watchSourceUrl(s.id, tmdb);
     // Server 4 loads through the wrapper host (see vidriftFrameUrl).
     f.src = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : directUrl;
-    // Server 4 (VidRift) is sandboxed — same reason as the
-    // single-player path: the sandbox blocks its popup ad tabs,
-    // so no ads open on Play/seek. Restored 3 Dec 2026 (the
-    // 3 Dec removal let the 1xBet clickunder ads back in).
-    if (s.id === "vidrift") f.sandbox = "allow-scripts allow-same-origin";
+    // Server 4 (VidRift) is NOT sandboxed — see the single-player
+    // path: VidRift refuses sandboxed frames (6 Dec 2026); its
+    // popup protection lives in the vr-wrap wrapper now.
     f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
     f.allowFullscreen = true;
     f.title = "Watch " + currentTitle;
