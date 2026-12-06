@@ -469,12 +469,34 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // consecutive misses remove it. Without this, live cards
   // flickered out and back on every other probe.
   var liveCardMisses = {}, aggCardMisses = {};
+  // Client-side live-window cap (6 Dec 2026): mirror of the
+  // aggregator caps. The TVApp catalog leg below trusted the
+  // padded endsAt (basketball start+3h) and the aggregator list
+  // can arrive stale from cache, so a finished match whose
+  // channel rolled to the next programme stayed "live" here
+  // (Sydney Kings vs Perth Wildcats showing American football).
+  // Expired = finished, whatever any feed still claims.
+  function liveCapSec(hint){
+    var h = String(hint || "");
+    if (/basketball|nba|nbl/i.test(h)) return 2.5 * 3600;
+    if (/american[- ]football|nfl|ncaa football/i.test(h)) return 3.75 * 3600;
+    if (/hockey|nhl/i.test(h)) return 3 * 3600;
+    if (/cricket|tennis|golf|baseball|mlb/i.test(h)) return null; // long sports uncapped
+    if (/football|soccer|laliga|premier|serie|bundesliga|ligue/i.test(h)) return 2.75 * 3600;
+    return 3 * 3600; // unknown: padded slot length, no longer
+  }
+  function liveExpired(startTs, hint){
+    if (!startTs) return false;
+    var cap = liveCapSec(hint);
+    return !!cap && Math.floor(Date.now() / 1000) >= startTs + cap;
+  }
   function retainLiveCards(prev, next, misses){
     var nextKeys = {};
     (next || []).forEach(function(g){ nextKeys[pairKey(g)] = true; nextKeys["id:" + String(g.id)] = true; });
     var kept = [];
     (prev || []).forEach(function(g){
       if (!g || g.status !== "live" || !g.streamAvailable) return;
+      if (liveExpired(g.startTs, g.sport || g.league)) return; // finished: never retain
       var k = pairKey(g);
       if (nextKeys[k] || nextKeys["id:" + String(g.id)]) { misses[k] = 0; return; }
       misses[k] = (misses[k] || 0) + 1;
@@ -518,6 +540,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (s.kind === "footybite" && !card.fbId) card.fbId = s.ref;
     });
     if (m.status === "live") {
+      if (liveExpired(startTs, m.sport || m.league)) return null; // stale list: match already finished
       card.streamAvailable = true; card.streamSoon = false;
       return card;
     }
@@ -586,13 +609,13 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       var key = "aayush-srcs:" + norm(g.home) + "|" + norm(g.away);
       var body = JSON.stringify({ sources: g.sources,
         startTs: (typeof g.startTs === "number" && g.startTs > 0) ? g.startTs : null,
-        status: g.status || "" });
+        status: g.status || "", sport: g.sport || g.league || "" });
       if (!force && lastStoredPayload[key] === body && Date.now() - (lastStoredAt[key] || 0) < 60000) return; // unchanged + fresh — skip both writes
       lastStoredPayload[key] = body;
       lastStoredAt[key] = Date.now();
       var payload = JSON.stringify({ ts: Date.now(), sources: g.sources,
         startTs: (typeof g.startTs === "number" && g.startTs > 0) ? g.startTs : null,
-        status: g.status || "" });
+        status: g.status || "", sport: g.sport || g.league || "" });
       if (window.sessionStorage) { try { sessionStorage.setItem(key, payload); } catch (e) {} }
       if (window.localStorage) { try { localStorage.setItem(key, payload); } catch (e) {} }
     } catch (e) {}
@@ -1195,7 +1218,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // either phase: when it lands it is attached to the current
     // cards and re-rendered, and the final Phase 2 assembly
     // attaches it too if it already landed.
-    var bulkP = fetchJson(SOURCES_API + "?list=1", 15000).catch(function(){ return null; });
+    var bulkP = fetchJson(SOURCES_API + "?list=1&_=" + Math.floor(Date.now() / 60000), 15000).catch(function(){ return null; });
     bulkP.then(function(j){
       if (!j || !Array.isArray(j.matches)) return; // keep the previous bulk list
       aggMatches = j.matches;
@@ -1315,6 +1338,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           if (!m || seenIds[m.id]) return;
           var st = m.date ? m.date : (m.startsAt ? m.startsAt * 1000 : 0);
           var en = m.endsAt ? m.endsAt : 0;
+          var capSec = liveCapSec(m.category || "");
+          if (capSec) en = Math.min(en || Infinity, st + capSec * 1000);
           if (!(st && st <= now && (!en || en > now))) return;
           var parts = String(m.title || "").split(" vs ");
           var home = m.home || parts[0] || "", away = m.away || parts[1] || "";

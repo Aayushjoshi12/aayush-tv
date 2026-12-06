@@ -208,7 +208,7 @@
       if (!list.length) return null;
       return { sources: dedupeSources(list),
         startTs: (typeof j.startTs === 'number' && j.startTs > 0) ? j.startTs : null,
-        status: String(j.status || '') };
+        status: String(j.status || ''), sport: String(j.sport || '') };
     } catch (e) { return null; }
   }
   // What the aggregator said about this match (start time +
@@ -221,7 +221,27 @@
   // empty iframe.
   var aggStartTs = null, aggStatus = '';
   var stored = (!rankedSources) ? readStoredSources() : null;
-  if (stored) { rankedSources = stored.sources; aggStartTs = stored.startTs; aggStatus = stored.status; }
+  var aggSport = '';
+  if (stored) { rankedSources = stored.sources; aggStartTs = stored.startTs; aggStatus = stored.status; aggSport = stored.sport || ''; }
+  // Expired handoff (6 Dec 2026): a stored list for a match past
+  // its sport live-window cap must not play — the channel has
+  // rolled to the next programme (wrong match). Drop it and let
+  // the aggregator answer honestly (usually: no sources).
+  function liveCapSec(hint){
+    var h = String(hint || '');
+    if (/basketball|nba|nbl/i.test(h)) return 2.5 * 3600;
+    if (/american[- ]football|nfl|ncaa football/i.test(h)) return 3.75 * 3600;
+    if (/hockey|nhl/i.test(h)) return 3 * 3600;
+    if (/cricket|tennis|golf|baseball|mlb/i.test(h)) return null;
+    if (/football|soccer|laliga|premier|serie|bundesliga|ligue/i.test(h)) return 2.75 * 3600;
+    return 3 * 3600;
+  }
+  if (rankedSources && aggStatus === 'live' && aggStartTs) {
+    var _cap = liveCapSec(aggSport);
+    if (_cap && Math.floor(Date.now() / 1000) >= aggStartTs + _cap) {
+      rankedSources = null; aggStatus = 'finished';
+    }
+  }
   var activeList = null; // list currently being played through (rankedSources, or a single-entry list for the legacy dispatch)
   var currentIdx = -1;
   var playGen = 0; // generation of the current play attempt, incremented on every playSource/mint — async continuations compare against this, not the server index (a 2->1->2 tap sequence lands back on the same index, and a list re-order moves it)
@@ -296,7 +316,32 @@
       if (myGen !== playGen || (!hlsActive && !nativeActive) || playedYet) return;
       setStatus('Source failed — trying next server…', 'err');
       failCurrentSource();
-    }, 30000);
+    }, 15000);
+    armStallWatch(myGen);
+  }
+  // Stall watch (6 Dec 2026): ANY native source (race winner,
+  // manual tap, sequential) whose currentTime does not advance
+  // for 15s fails over — previously a manual Server 1 tap sat
+  // "Buffering…" forever (tvapp path had no watchdog at all, and
+  // the watchdog ignored already-played sources). A user pause
+  // after playback is not a stall.
+  var stallTimer = null;
+  function clearStallWatch(){ if (stallTimer) { clearInterval(stallTimer); stallTimer = null; } }
+  function armStallWatch(myGen){
+    clearStallWatch();
+    var lastT = -1, lastAdvance = Date.now();
+    stallTimer = setInterval(function(){
+      if (myGen !== playGen || iframeShown || (!hlsActive && !nativeActive)) { clearStallWatch(); return; }
+      var ct = video.currentTime || 0;
+      if (ct > lastT + 0.1) { lastT = ct; lastAdvance = Date.now(); return; }
+      if (playedYet && video.paused) { lastAdvance = Date.now(); return; }
+      if (Date.now() - lastAdvance >= 15000) {
+        clearStallWatch();
+        setStatus('Stream stalled — trying next server…', 'err');
+        failGuard = false;
+        failCurrentSource();
+      }
+    }, 3000);
   }
   // The TVApp segments are TS video disguised as WebP images: a small image
   // header sits in front of the TS data. This loader strips everything
@@ -351,9 +396,9 @@
   if (el.dataset.bound) return; el.dataset.bound = '1';
   el.addEventListener('playing', function(){
     if (!hlsActive && !nativeActive) return;
-    if (video.currentTime > 0) { playedYet = true; clearWatchdog(); clearSlowStart(); abortRace(); setStatus('Playing.', 'ok'); }
+    if (el.currentTime > 0) { playedYet = true; clearWatchdog(); clearSlowStart(); abortRace(); setStatus('Playing.', 'ok'); showUnmuteIfMuted(); }
   });
-  video.addEventListener('waiting', function(){
+  el.addEventListener('waiting', function(){
     if (!hlsActive) return;
     setStatus('Buffering…');
     // Rebuffering: 3 stalls inside 45s on a 1080p source means
@@ -364,7 +409,7 @@
     else { stallCount++; }
     if (stallCount >= 3) { stallCount = 0; tryAutoDrop(); }
   });
-  video.addEventListener('error', function(){
+  el.addEventListener('error', function(){
     // Native (Safari) playback only — hls.js / Shaka failures
     // arrive through their own error handlers. Ignored while a
     // source switch is tearing the old player down.
@@ -1063,7 +1108,7 @@
       new Promise(function(res, rej){ setTimeout(function(){ rej(new Error('mint-timeout')); }, 8000); })
     ]).then(function(r){
       if (myGen !== playGen) return; // user switched source while this fetch was in flight
-      if (r.ok) { discardBody(r); playUrl(api, {strip: strip, onFatal: guardedFatal, gen: myGen}); return; }
+      if (r.ok) { discardBody(r); playUrl(api, {strip: strip, onFatal: guardedFatal, watchdog: true, gen: myGen}); return; }
       if (r.status === 503 && entry.kind === 'tvapp') {
         // "Stream starts soon": only wait and retry when there is
         // no other live source after this one — a live alternate
@@ -1112,7 +1157,7 @@
     if (!name) return Promise.resolve(null);
     var m = name.split(/\s+vs\.?\s+/i);
     if (m.length !== 2) return Promise.resolve(null);
-    var url = SOURCES_API + '?home=' + encodeURIComponent(m[0].trim()) + '&away=' + encodeURIComponent(m[1].trim());
+    var url = SOURCES_API + '?_=' + Math.floor(Date.now() / 60000) + '&home=' + encodeURIComponent(m[0].trim()) + '&away=' + encodeURIComponent(m[1].trim());
     return Promise.race([
       fetchTimed(url, null, 8000).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
       new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
@@ -1163,7 +1208,7 @@
       hlsActive = true;
       hls.loadSource(url);
       hls.attachMedia(video);
-      hls.on(Hls.Events.MANIFEST_PARSED, function(){ setStatus('Loading video…'); video.play().catch(()=>{}); });
+      hls.on(Hls.Events.MANIFEST_PARSED, function(){ setStatus('Loading video…'); video.play().then(function(){ showUnmuteIfMuted(); }).catch(()=>{}); });
       hls.on(Hls.Events.ERROR, function(ev, data){
         if (data && data.fatal) {
           if (opts.onFatal) { var f = opts.onFatal; opts.onFatal = null; f(); return; }
@@ -1244,6 +1289,10 @@
       .catch(function(){ video.muted = true; video.play().catch(function(){}); });
   };
   document.querySelector('.wrap').insertBefore(unmuteBtn, document.getElementById('status'));
+  function showUnmuteIfMuted(){
+    if (typeof unmuteBtn === 'undefined' || !unmuteBtn) return;
+    unmuteBtn.style.display = (video.muted && !iframeShown) ? 'inline-block' : 'none';
+  }
   function tryUnmute(){
     video.muted = false;
     var pr = video.play();
@@ -1410,7 +1459,7 @@
       playedYet = true; failGuard = false; stallCount = 0;
       // Winner buffered small while racing; widen to live settings.
       try { r.hls.config.maxBufferLength = 60; r.hls.config.liveSyncDurationCount = 5; } catch (e) {}
-      tryUnmute();
+      tryUnmute(); armStallWatch(playGen);
       renderSourceButtons(); syncSourcesUrl();
       var secs = ((Date.now() - t0) / 1000).toFixed(1);
       setStatus('Server ' + (r.idx + 1) + ' ready in ' + secs + 's — Playing.', 'ok');
@@ -1586,6 +1635,9 @@
         var idx = Math.min(startIdx, rankedSources.length - 1);
         if (startIdx === 0 && startRace(rankedSources)) return;
         playSource(rankedSources[idx], idx);
+      } else if (aggStatus === 'finished') {
+        setStatus('This match has finished — no stream available.', 'err');
+        subEl.textContent = '';
       } else {
         startLegacy();
       }
