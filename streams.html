@@ -356,7 +356,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // when it has not answered yet / is down. Kept across probes so
   // a card can be re-attached to it as soon as the probe rebuilds.
   var aggMatches = null;
-  var aggSnapshotAt = 0; // newest aggregator snapshot accepted
+  var aggSnapshotAt = 0; // newest aggregator snapshot accepted (builtAt)
+  var aggServedAt = 0;   // servedAt of the accepted snapshot
+  var aggStaleFlag = false;
   // Normalise one aggregator source entry to {kind, ref, quality}
   // (plus an optional `iframe` fallback URL for entries whose
   // direct form is resolved at click time). The aggregator's kinds:
@@ -580,18 +582,6 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     });
     return dedupeCards((next || []).concat(kept));
   }
-  // Attach an additive ranked g.sources array to each card, in the
-  // aggregator's canonical order (see canonicalSources). Cards
-  // with no confirmed source and no aggregator match get no array.
-  function attachSourcesToCards(list, bulk){
-    bulk = bulk || aggMatches;
-    (list || []).forEach(function(g){
-      if (!g || !g.home || !g.away) return;
-      var bulkEntry = bulk ? matchInCatalogFast(bulk, g) : null;
-      var ranked = canonicalSources(bulkEntry, g);
-      if (ranked.length) g.sources = ranked;
-    });
-  }
   // Cards built from the aggregator bulk list alone — matches that
   // exist ONLY in the new sources (StreamFree, ppv, Pitsport,
   // FlyEmbed, BINTV, DaddyLive, LiveTV, CDN Live TV, ZicoTV)
@@ -650,28 +640,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var next = [];
     (aggMatches || []).forEach(function(m){ var c = aggMatchToCard(m); if (c) next.push(c); });
     aggCards = dedupeCards(next);
-  }
-  // Merge the minter-derived cards with the aggregator-only ones:
-  // a match already shown by a minter card keeps that card (it
-  // carries the live score and clock); anything else is added.
-  // Matched by team names either way round, like the catalog
-  // matching. Live first, then by kickoff.
-  function mergeCards(minter, agg){
-    var out = (minter || []).slice();
-    (agg || []).forEach(function(a){
-      var dup = out.some(function(g){
-        return pairKey(g) === pairKey(a) ||
-          (teamNamesMatch(g.home, a.home) && teamNamesMatch(g.away, a.away)) ||
-          (teamNamesMatch(g.home, a.away) && teamNamesMatch(g.away, a.home)); // reversed fixture
-      });
-      if (!dup) out.push(a);
-    });
-    out.sort(function(x, y){
+    aggCards.sort(function(a, b){
       var av = function(g){ return g.streamAvailable ? 0 : 1; };
-      if (av(x) !== av(y)) return av(x) - av(y);
-      return (x.startTs || 0) - (y.startTs || 0);
+      if (av(a) !== av(b)) return av(a) - av(b);
+      return (a.startTs || 0) - (b.startTs || 0);
     });
-    return out;
+    streams = aggCards.slice(); // alias for search/prefetch lookups only
   }
   // Hand the player each card's ranked list before it opens, so
   // the player can start instantly instead of waiting on its own
@@ -715,25 +689,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (window.localStorage) { try { localStorage.setItem(key, payload); } catch (e) {} }
     } catch (e) {}
   }
-  // Live scores (featured/top games) — used only to attach live
-  // scores and clocks to the stream cards, and to match the
-  // catalogs against. The streams themselves come from the
-  // TVApp and Footybite minters, not from this feed.
+  // Live scores (featured/top games) — enrich matching
+  // aggregator cards only; never add/remove a live card.
   var top = [];
-  // Streams: games with a confirmed stream (live now) or opening
-  // soon (TVApp catalog, within 12 hours). 1xBet video ids are
-  // never listed — that path needs the Chrome extension, which is
-  // disconnected, and a 1xBet video alone never shows Watch.
+  // Alias of aggCards for search/prefetch lookups. The list
+  // itself is aggCards, from aggregator ?list=1 only.
   var streams = [];
-  var probeSoon = []; // soon list from the latest probe (phase 1)
   var streamProbeAt = 0, streamProbing = false;
   var streamProbed = false; // first probe finished (else "Checking…", not "No streams")
-  var probePhase2Done = false, probeBulkDone = false; // probed only when BOTH land
-  function maybeProbeComplete(){
-    if (probePhase2Done && probeBulkDone && !streamProbed) {
-      streamProbed = true; streamProbeFailed = false; renderStreams();
-    }
-  }
   var streamProbeFailed = false; // first probe failed / is taking too long — show that, not "Checking…" forever
   var probeGen = 0;
   var fetchedAt = 0;
@@ -776,30 +739,25 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
   function syncClock(g, src, fresh){
     if (!g || g.status !== "live" || g.cricket || typeof g.timerSec !== "number" || g.timerSec <= 0 || !isClockSport(g)) return;
-    // A re-served snapshot is not evidence (6 Dec 2026): when
-    // the feed stalls, the backend serves the SAME response
-    // (same fetchedAt, stale:true) for minutes at a time. Its
-    // unmoved timerSec then says the FEED is stuck, not that
-    // the match is at half-time — counting it towards the
-    // freeze latch below parked live clocks at ~45:00 for the
-    // whole stall (the "timer freezes after a while" bug).
-    // A stale poll only keeps the display value current; it
-    // never builds or clears the half-time latch.
+    // Anchored clock (6 Dec 2026): timerSec is true as of the
+    // feed's fetchedAt; display = timerSec + age since fetchedAt.
+    // The old max()+1s-tick accumulation double-counted age on
+    // every poll/cache load and ran ~10 min fast (Athletic
+    // 85:42 shown vs 77 in the picture; 75:56 was correct).
+    var anchorAt = fetchedAt || Date.now();
     if (fresh === false) {
-      var keep = clockState[g.id];
-      if (keep) keep.sec = Math.max(keep.sec, g.timerSec);
-      else clockState[g.id] = { sec: g.timerSec, feed: g.timerSec, feedAt: Date.now(), half: false };
+      if (!clockState[g.id]) clockState[g.id] = { sec: g.timerSec, feed: g.timerSec, feedAt: anchorAt, half: false };
       return;
     }
-    var s = clockState[g.id];
     var hk = g.id + ":" + (src || "list");
     var hs = halfState[hk] || { lastFeed: null, frozen: 0 };
     var moved = hs.lastFeed == null ? 99 : Math.abs(g.timerSec - hs.lastFeed);
     var frozen = (moved <= 1) ? hs.frozen + 1 : 0;
     halfState[hk] = { lastFeed: g.timerSec, frozen: frozen };
-    var sec = Math.max(s ? s.sec : 0, g.timerSec);
     g._halfTime = ((g.sportId == null || g.sportId === 1) && g.period === "2H" && g.timerSec >= 2695 && g.timerSec <= 2715 && frozen >= 3);
-    clockState[g.id] = { sec: sec, feed: Math.max(s ? s.feed : 0, g.timerSec), feedAt: Date.now(), half: !!g._halfTime };
+    var ageSec = Math.max(0, Math.floor((Date.now() - anchorAt) / 1000));
+    clockState[g.id] = { sec: g._halfTime ? g.timerSec : g.timerSec + ageSec,
+      feed: g.timerSec, feedAt: anchorAt, half: !!g._halfTime };
   }
   function pruneClocks(){
     var keep = {};
@@ -815,8 +773,13 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function kickoffClockSec(startTs){
     if (!startTs) return null;
     var elapsed = Math.floor(Date.now() / 1000) - startTs;
-    if (elapsed < 0 || elapsed > 3 * 3600) return null;
-    return elapsed > 3600 ? elapsed - 900 : elapsed;
+    if (elapsed < 0 || elapsed > 2 * 3600) return null;
+    // Half-time pause correction: clock holds at 45:00 through
+    // the break (45-60 min elapsed), then the 15-min break is
+    // subtracted — counting it showed 85:xx for a 75:56 match.
+    if (elapsed <= 2700) return elapsed;
+    if (elapsed <= 3600) return 2700;
+    return elapsed - 900;
   }
   function clockHtml(g){
     if (g.status === "FT") return '<span class="g-clock">Full-time</span>';
@@ -834,14 +797,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (g.status === "live" && typeof g.timerSec === "number") {
       var cid = g._clockId || g.id;
       var st = clockState[cid];
-      var sec = st ? st.sec : g.timerSec;
-      // Feed timer frozen/missing but kickoff known: derive from
-      // kickoff (minus half-time break past the hour) so the
-      // clock never sits frozen while the match plays.
-      if (g.startTs && (!st || Date.now() - (st.feedAt || 0) > 45000)) {
-        var derived = kickoffClockSec(g.startTs);
-        if (derived != null && derived > sec) sec = derived;
-      }
+      // Anchored feed timer only — kickoff-derived must never
+      // override it (that counted half-time: 85:42 vs 75:56).
+      var sec = st ? (st.half ? st.feed : st.feed + Math.max(0, Math.floor((Date.now() - st.feedAt) / 1000))) : g.timerSec;
       return '<span class="g-clock"><b class="js-clock" data-clock-id="' + esc(cid) + '"' + (g.startTs ? ' data-kickoff="' + g.startTs + '"' : "") + '>' + mmss(sec) + '</b>' + (g.period ? ' · <span class="period">' + esc(g.period) + '</span>' : "") + '</span>';
     }
     if (g.status === "live" && g.startTs) {
@@ -869,7 +827,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206p&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261206q&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -882,7 +840,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206p&m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261206q&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
@@ -990,50 +948,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
   var lastStreamsKey = "";
   function renderStreams(){
-    // Re-attach each streamed game to the fresh top-games copy
-    // (same id) so its score and clock stay current between probes.
-    // Catalog-only live cards ("tv-<id>") never match the feed by
-    // id, so their score stayed blank ("vs") even when the feed
-    // had the match — match those by team names instead, so a live
-    // stream card shows the live score and ticking clock like the
-    // rest. The team-name match can map two cards to the same feed
-    // game, so the mapped list is deduped by id (keep first).
-    var cards = streams.map(function(g){
-      var cur = null;
-      top.forEach(function(x){ if (String(x.id) === String(g.id)) cur = x; });
-      if (!cur && g.status === "live" && String(g.id).indexOf("tv-") === 0) {
-        top.forEach(function(x){
-          if (x.status === "live" && teamNamesMatch(g.home, x.home) && teamNamesMatch(g.away, x.away)) cur = x;
-        });
-      }
-      if (cur) { cur.tvappId = g.tvappId; cur.fbId = g.fbId; cur.streamAvailable = g.streamAvailable; if (g.sources) cur.sources = g.sources; return cur; }
-      return g;
-    });
-    cards = dedupeCards(cards); // by id AND unordered team pair (reversed fixture = same card)
-    // Union with the aggregator-only matches (every source's
-    // matches, not just the minters'): a match the minters never
-    // listed still gets a card here, with its ranked sources.
-    cards = dedupeCards(mergeCards(cards, aggCards));
-    // Soon-gate (6 Dec 2026): kickoff in the future is never LIVE,
-    // whatever leg labelled it (Preston/San Jose showed LIVE while
-    // the player said starting soon). Show opens-time instead.
-    var nowSec2 = Math.floor(Date.now() / 1000);
-    cards = cards.map(function(g){
-      if (!g || g.status !== "live" || !(g.startTs > nowSec2 + 60)) return g;
-      var c = {}; for (var k in g) c[k] = g[k];
-      c.status = "upcoming"; c.streamAvailable = false; c.streamSoon = true;
-      c.openAt = g.startTs - 900;
-      return c;
-    });
-    cards = cards.filter(function(g){
-      if (!g || g.status === "FT" || g.status === "finished" || g._finished) return false;
-      var ft = top.some(function(x){
-        return (x.status === "FT" || x.status === "finished") &&
-          ((teamNamesMatch(g.home, x.home) && teamNamesMatch(g.away, x.away)) ||
-           (teamNamesMatch(g.home, x.away) && teamNamesMatch(g.away, x.home)));
-      });
-      return !ft;
-    });
+    // Aggregator ?list=1 is the ONLY authoritative list
+    // (6 Dec 2026): Phase 1/2 TVApp/Footybite catalog cards
+    // re-added finished Schalke/Luton/ADO and flickered the
+    // list between polls. Scores below only enrich matching
+    // aggregator cards — they never add or remove a live card.
+    var cards = aggCards.slice();
     cards.forEach(function(g){ storeSources(g); });
     lastCards = cards; // current merged list, for the search dropdown
     // Aggregator-only cards never went through the feed mapping
@@ -1042,13 +962,16 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // empty. Attach the live score, clock and league from the
     // featured feed by team names (scores only, never invented).
     cards.forEach(function(g){
-      if (!g || g.status !== "live" || (g.homeScore != null || g.awayScore != null)) return;
-      var feed = null;
+      if (!g || g.status !== "live") return;
+      var feed = null, reversed = false;
       top.forEach(function(x){
-        if (!feed && (x.status === "live" || x.status === "HT") && teamNamesMatch(g.home, x.home) && teamNamesMatch(g.away, x.away)) feed = x;
+        if (feed || !(x.status === "live" || x.status === "HT")) return;
+        if (teamNamesMatch(g.home, x.home) && teamNamesMatch(g.away, x.away)) feed = x;
+        else if (teamNamesMatch(g.home, x.away) && teamNamesMatch(g.away, x.home)) { feed = x; reversed = true; }
       });
       if (!feed) return;
-      g.homeScore = feed.homeScore; g.awayScore = feed.awayScore;
+      g.homeScore = reversed ? feed.awayScore : feed.homeScore;
+      g.awayScore = reversed ? feed.homeScore : feed.awayScore;
       g.period = feed.period; g.clock = feed.clock; g.timerSec = feed.timerSec;
       g._clockId = feed.id; // clockState is keyed by feed id; agg-/tv- card ids froze the clock (Troyes 82:07)
       g.cricket = feed.cricket; g.sportId = feed.sportId;
@@ -1062,7 +985,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // Probe state is part of the key: otherwise the unchanged-list
     // early return below would also skip the "Checking…" -> error
     // text update when the first probe fails with the same (empty) list.
-    var skey = JSON.stringify([streamProbed, streamProbeFailed, cards.map(function(g){ return [g.id, g.homeScore, g.awayScore, g.status, g.streamAvailable, g.streamSoon, g.openAt, JSON.stringify(g.sources || [])]; })]);
+    var skey = JSON.stringify([streamProbed, streamProbeFailed, cards.map(function(g){ return [g.id, g.homeScore, g.awayScore, g.timerSec, g.period, g.status, g.streamAvailable, g.streamSoon, g.openAt, JSON.stringify(g.sources || [])]; })]);
     if (skey === lastStreamsKey) return;
     lastStreamsKey = skey;
     var count = $("streamsCount"), games = $("streamsGames"), none = $("streamsNone");
@@ -1322,345 +1245,56 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (wrap && !wrap.contains(ev.target)) ssHideDrop();
     });
   }
-  // Probe which live games actually have a playable stream, at most
-  // once every 2 minutes (the Footybite check mints and fetches a segment
-  // each time). One /matches fetch per minter (cached 60s
-  // server-side), matched locally by team names, then a
-  // /stream-check only for the few candidates. TVApp first,
-  // Footybite only when TVApp has nothing for that game.
-  // The page also lists matches opening soon (TVApp catalog,
-  // within 12 hours): their button opens the player, which shows
-  // "Stream starts soon" and retries until it opens — so there is
-  // always a button to tap, even when nothing is live yet.
-  // Two phases: the soon list renders as soon as the TVApp catalog
-  // lands (no session calls, so no rate-limit risk); the live leg
-  // runs after, once both catalogs are in.
-  // A failed catalog fetch must NEVER empty the list: a slow
-  // minter would flip the list 41 -> "No streams" -> 41. So a
-  // fetch that times out or errors returns null (not []), the
-  // probe keeps the previous list, and it retries soon instead
-  // of waiting out the full 2 minutes.
-  // /stream-check results: a stream confirmed available stays
-  // available for one probe cycle (2 min) — re-minting a session
-  // for the same game every probe is what trips TVApp's 429 when
-  // a player tap lands mid-probe. Unavailable results are NOT
-  // cached: a match can go live between probes. The player still
-  // verifies for real when tapped.
-  var checkCache = {};
-  function streamCheck(url, kind, id){
-    var k = kind + ":" + id;
-    var c = checkCache[k];
-    if (c && c.ok && Date.now() - c.at < 120000) return Promise.resolve({ available: true });
-    return Promise.race([
-      fetchJson(url, 8000).catch(function(){ return null; }),
-      new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
-    ]).then(function(r){
-      if (r && r.available) checkCache[k] = { ok: true, at: Date.now() };
-      return r;
-    });
-  }
+  // Aggregator ?list=1 is the ONLY authoritative live list
+  // (6 Dec 2026). The old Phase 1 (TVApp soon catalog) + Phase 2
+  // (TVApp/Footybite catalogs + scores-feed candidates +
+  // stream-checks) merge re-added finished Schalke/Luton/ADO
+  // between aggregator polls and flickered the list. Now one
+  // snapshot replaces the list whole; scores only enrich cards.
+  // A failed fetch keeps the previous snapshot and retries with
+  // a cache-bust (CDN edge), never emptying the list.
   function probeStreams(){
     var now = Date.now();
-    if (document.hidden) return; // hidden tab must not mint stream-checks; visibilitychange resumes (probeAt untouched, so resume is immediate)
-    if (streamProbing || now - streamProbeAt < 120000) return;
+    if (document.hidden) return;
+    if (streamProbing || now - streamProbeAt < 60000) return;
     streamProbing = true; streamProbeAt = now;
-    if (!streamProbed) { probePhase2Done = false; probeBulkDone = false; }
     var myProbe = ++probeGen;
-    // "Checking…" must not stick forever: if the first probe has
-    // not landed in 45s, say it is slow/still trying. A later
-    // success clears the flag.
     setTimeout(function(){
       if (myProbe === probeGen && streamProbing && !streamProbed) { streamProbeFailed = true; renderStreams(); }
     }, 45000);
-    // Each catalog fetch races a timeout: if one minter hangs
-    // (Footybite's /matches fetches its homepage upstream), the
-    // probe still runs with the other catalog instead of stalling.
-    // A failed fetch resolves null — NOT [] — so the probe can
-    // tell "the minter didn't answer" from "the catalog is
-    // genuinely empty" and keep the previous list on failure.
-    function cat(url, ms){
-      return Promise.race([
-        fetchJson(url, ms).catch(function(){ return null; }),
-        new Promise(function(res){ setTimeout(function(){ res(null); }, ms); })
-      ]);
+    function attempt(n){
+      var url = SOURCES_API + "?list=1" + (n ? "&_r=" + Date.now() : "");
+      return fetchJson(url, 15000).then(function(j){
+        if (!j || !Array.isArray(j.matches)) throw new Error("bad list");
+        return j;
+      }).catch(function(err){
+        if (n >= 2) throw err;
+        return new Promise(function(res){ setTimeout(res, 3000 * (n + 1)); }).then(function(){ return attempt(n + 1); });
+      });
     }
-    var tvP = cat(TVAPP + "/matches", 15000);
-    var fbP = cat(FB + "/matches", 8000);
-    // Aggregator bulk list, once per probe (15s timeout; a failure
-    // is ignored and today's list is kept). It is not awaited by
-    // either phase: when it lands it is attached to the current
-    // cards and re-rendered, and the final Phase 2 assembly
-    // attaches it too if it already landed.
-    // Stable URL (no minute bucket): one CDN snapshot for every
-    // poll; the bucket minted a new cache key each minute and
-    // different edges answered with different-aged lists.
-    var bulkP = fetchJson(SOURCES_API + "?list=1", 15000).catch(function(){ return null; });
-    bulkP.then(function(j){
-      probeBulkDone = true;
-      if (j && Array.isArray(j.matches)) {
-        // Never go backwards: an older snapshot (stale edge) must
-        // not replace a newer one already on screen.
-        var snapAt = Date.parse(j.snapshotAt || j.fetchedAt || "");
-        if (!isNaN(snapAt) && aggSnapshotAt && snapAt < aggSnapshotAt - 5000) {
-          renderStreams(); maybeProbeComplete(); return;
-        }
-        if (!isNaN(snapAt)) aggSnapshotAt = snapAt;
-        aggMatches = j.matches;
-        rebuildAggCards();
-        attachSourcesToCards(streams, aggMatches);
-      }
-      renderStreams();
-      maybeProbeComplete();
-    });
-    // Phase 1: soon matches from the TVApp catalog alone.
-    // No /stream-check call here — that would mint a session per
-    // match and trip the upstream rate limit (429). The catalog
-    // itself is the list of matches with streams, and a stream
-    // opens 15 minutes before kickoff, so openAt is computed
-    // locally; the player still checks for real when tapped.
-    tvP.then(function(tvList){
-      if (tvList === null) return; // catalog didn't answer: keep the old list
-      tvList = Array.isArray(tvList) ? tvList : [];
-      if (!tvList.length) return; // empty catalog means the minter's
-      // upstream is down, not "no matches" (the catalog normally
-      // holds 100+); keep the old list instead of emptying it.
-      var soonList = [];
-      tvList.forEach(function(m){
-        if (!m) return;
-        var st = m.date ? m.date : (m.startsAt ? m.startsAt * 1000 : 0);
-        if (!(st > now && st <= now + 12 * 3600 * 1000)) return;
-        var parts = String(m.title || "").split(" vs ");
-        var home = m.home || parts[0] || "", away = m.away || parts[1] || "";
-        if (!home || !away) return;
-        var startSec = Math.floor(st / 1000);
-        soonList.push({ id: "tv-" + m.id, league: m.category || "", home: home, away: away,
-          homeScore: null, awayScore: null, status: "upcoming",
-          startTs: startSec, tvappId: m.id,
-          streamAvailable: false, streamSoon: true,
-          openAt: startSec - 900, startsAt: startSec });
-      });
-      probeSoon = soonList;
-      attachSourcesToCards(soonList, aggMatches);
-      // No old+new merge (6 Dec 2026): Phase 1 is a partial
-      // dataset (soon only). First load shows it; later probes
-      // keep the current authoritative list untouched until
-      // Phase 2 replaces it whole — merging prevLive into the
-      // new soon list resurrected finished matches.
-      if (!streamProbed) streams = dedupeCards(soonList);
-      // Do NOT mark probed here: Phase 1 is soon-only, so hero
-      // would declare "No live streams" on first load before
-      // Phase 2 / aggregator live cards land (6 Dec 2026).
-      // streamProbed is set when Phase 2 completes.
-      streamProbeFailed = false;
-      renderStreams();
-    });
-    // Phase 2: live games need /stream-check (session probe).
-    Promise.all([tvP, fbP]).then(function(cats){
-      var tvList = cats[0] === null ? null : (Array.isArray(cats[0]) ? cats[0] : []);
-      var fbList = cats[1] === null ? null : (Array.isArray(cats[1]) ? cats[1] : []);
-      var tvUsable = tvList !== null && tvList.length > 0;
-      var fbUsable = fbList !== null && fbList.length > 0;
-      if (!tvUsable && !fbUsable) {
-        // Neither catalog usable: keep whatever the list had
-        // and retry soon instead of waiting out the full 2 minutes.
-        streamProbing = false;
-        streamProbeAt = Date.now() - 110000;
-        probePhase2Done = true; // aggregator may still deliver live cards
-        if (!streamProbed && probeBulkDone) { streamProbeFailed = true; }
-        renderStreams(); maybeProbeComplete();
-        return;
-      }
-      if (document.hidden) {
-        // Tab hidden mid-probe: do not mint stream-checks from a
-        // hidden tab. Keep the current list; resume on visible.
-        streamProbing = false;
-        streamProbeAt = Date.now() - 120000;
-        return;
-      }
-      // Live games come from the scores feed, read fresh here
-      // (the feed may have landed after the probe started).
-      var live = top.filter(function(g){ return g.status === "live" || g.status === "HT"; });
-      var tvArr = tvUsable ? tvList : [], fbArr = fbUsable ? fbList : [];
-      var candidates = [];
-      live.forEach(function(g){
-        var tm = matchInCatalog(tvArr, g);
-        var fm = matchInCatalog(fbArr, g);
-        if (tm || fm) candidates.push({ g: g, tvId: tm ? tm.id : null, fbId: fm ? fm.id : null });
-      });
-      // Session probes, at most 3 at a time: a burst of parallel
-      // /stream-check calls is what trips TVApp's 429, and a 429
-      // on the player's own mint looks like "no stream".
-      var checkFns = candidates.map(function(c){
-        return function(){
-          var tvP = c.tvId ? streamCheck(TVAPP + "/stream-check?id=" + encodeURIComponent(c.tvId), "tv", c.tvId) : Promise.resolve(null);
-          return tvP.then(function(tc){
-            if (tc && tc.available) { c.g.tvappId = c.tvId; c.g.streamAvailable = true; return c.g; }
-            if (!c.fbId) return null;
-            return streamCheck(FB + "/stream-check?id=" + encodeURIComponent(c.fbId), "fb", c.fbId).then(function(fc){
-              if (fc && fc.available) { c.g.fbId = c.fbId; c.g.streamAvailable = true; return c.g; }
-              return null;
-            });
-          });
-        };
-      });
-      function runBatched(fns, n){
-        var out = [], i = 0;
-        function next(){
-          if (i >= fns.length) return Promise.resolve(out);
-          var batch = fns.slice(i, i + n); i += n;
-          return Promise.all(batch.map(function(f){ return f(); })).then(function(rs){ out = out.concat(rs); return next(); });
-        }
-        return next();
-      }
-      return runBatched(checkFns, 3).then(function(found){
-        var liveFound = found.filter(function(g){ return !!g; });
-        var seenIds = {};
-        liveFound.forEach(function(g){ if (g.tvappId) seenIds[g.tvappId] = true; if (g.fbId) seenIds[g.fbId] = true; });
-        // Live straight from the TVApp catalog: entries inside
-        // their live window (date <= now < endsAt) that the
-        // 1xBet feed missed — it only shows the first 50 live
-        // games, so a live stream can exist without a feed row.
-        // No score: the feed has no row for them. The catalog
-        // is the stream list, the same trust the soon leg uses;
-        // the player checks for real when tapped. Footybite
-        // has no dates on its list (it still shows finished
-        // games), so its entries are verified against the feed
-        // below instead of trusted from the catalog.
-        var directLive = [];
-        tvArr.forEach(function(m){
-          if (!m || seenIds[m.id]) return;
-          var st = m.date ? m.date : (m.startsAt ? m.startsAt * 1000 : 0);
-          var en = m.endsAt ? m.endsAt : 0;
-          var capSec = liveCapSec(m.category || "");
-          if (capSec) en = Math.min(en || Infinity, st + capSec * 1000);
-          if (!(st && st <= now && (!en || en > now))) return;
-          var parts = String(m.title || "").split(" vs ");
-          var home = m.home || parts[0] || "", away = m.away || parts[1] || "";
-          if (!home || !away) return;
-          if (matchInCatalog(liveFound, { home: home, away: away })) return;
-          directLive.push({ id: "tv-" + m.id, league: m.category || "", home: home, away: away,
-            homeScore: null, awayScore: null, status: "live",
-            startTs: Math.floor(st / 1000), tvappId: m.id,
-            streamAvailable: true, streamSoon: false });
-        });
-        // A direct-live entry has no score — the feed has no row
-        // for it. Look each one up in the scores feed by team
-        // names (same shape as the Footybite leg below): when the
-        // feed has the match live, use the feed row (score, clock,
-        // sport) with the TVApp id attached, so the card shows the
-        // live scoreboard. When the feed has no row, keep the
-        // catalog entry: teams + LIVE badge, no score — a score
-        // that is not in the feed must never be invented. A feed
-        // row already shown by the live leg is dropped, not
-        // duplicated.
-        if (document.hidden) { streamProbing = false; streamProbeAt = Date.now() - 120000; return; }
-        // Batched at 3 like the stream-checks: mapping every entry
-        // to a search at once fired dozens of parallel feed
-        // searches per probe.
-        var dlCheckFns = directLive.map(function(e){ return function(){
-          return Promise.race([
-            searchFetch(e.home + " vs " + e.away).catch(function(){ return null; }),
-            new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
-          ]).then(function(r){
-            var g = r && r.games && r.games[0];
-            if (g && (g.status === "FT" || g.status === "finished") &&
-                ((teamNamesMatch(e.home, g.home) && teamNamesMatch(e.away, g.away)) ||
-                 (teamNamesMatch(e.home, g.away) && teamNamesMatch(e.away, g.home)))) return null;
-            if (!g || (g.status !== "live" && g.status !== "HT")) return e;
-            if (!teamNamesMatch(e.home, g.home) || !teamNamesMatch(e.away, g.away)) return e;
-            if (liveFound.some(function(x){ return String(x.id) === String(g.id); })) return null;
-            g.tvappId = e.tvappId; g.streamAvailable = true;
-            return g;
-          });
-        }; });
-        // Footybite entries the live leg missed: the live leg
-        // only sees the top 12 feed games, but the feed carries
-        // 50 live ones — a Footybite stream can exist for a game
-        // outside the top 12. Verify each unmatched entry against
-        // the scores feed (the search covers the full live list):
-        // only sees the top 12 feed games, but the feed carries
-        // 50 live ones — a Footybite stream can exist for a game
-        // outside the top 12. Verify each unmatched entry against
-        // the scores feed (the search covers the full live list):
-        // a listed entry with no feed row is finished — the
-        // homepage goes stale — so only feed-confirmed LIVE
-        // entries are shown, with the score from the feed row.
-        // The /stream-check then confirms the Footybite stream
-        // itself plays. Names come dirty ("LIVE Bundesliga
-        // Werder Bremen" / "… Watch"), so clean them first.
-        var fbExtra = [];
-        fbArr.forEach(function(m){
-          if (!m || !m.home || !m.away || seenIds[m.id]) return;
-          var home = m.home.replace(/^LIVE\s+/i, "").replace(/\s+Watch$/i, "").trim();
-          var away = m.away.replace(/^LIVE\s+/i, "").replace(/\s+Watch$/i, "").trim();
-          if (!home || !away) return;
-          fbExtra.push({ id: m.id, home: home, away: away });
-        });
-        var fbCheckFns = fbExtra.map(function(e){ return function(){
-          return Promise.race([
-            searchFetch(e.home + " vs " + e.away).catch(function(){ return null; }),
-            new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
-          ]).then(function(r){
-            var g = r && r.games && r.games[0];
-            if (!g || g.status !== "live") return null;
-            // Sanity check the search's first hit really is this
-            // match: its home/away must appear in the entry's
-            // names (which may carry a league prefix, e.g.
-            // "Bundesliga Werder Bremen").
-            var gh = norm(g.home || ""), ga = norm(g.away || "");
-            var eh = norm(e.home), ea = norm(e.away);
-            var homeOk = !!gh && (eh.indexOf(gh) !== -1 || gh.indexOf(eh) !== -1);
-            var awayOk = !!ga && (ea.indexOf(ga) !== -1 || ga.indexOf(ea) !== -1);
-            if (!homeOk || !awayOk) return null;
-            return streamCheck(FB + "/stream-check?id=" + encodeURIComponent(e.id), "fb", e.id).then(function(fc){
-              if (fc && fc.available) { g.fbId = e.id; g.streamAvailable = true; return g; }
-              return null;
-            });
-          });
-        }; });
-        return Promise.all([runBatched(fbCheckFns, 3), runBatched(dlCheckFns, 3)]).then(function(all){
-          var fbFound = all[0];
-          directLive = all[1].filter(function(g){ return !!g; });
-          var fbLive = fbFound.filter(function(g){ return !!g; });
-          fbLive.forEach(function(g){ if (g.fbId) seenIds[g.fbId] = true; });
-          var soonKept = (probeSoon || []).filter(function(g){ return !seenIds[g.tvappId] && g.startTs > now / 1000 - 1800; });
-          var assembled = liveFound.concat(fbLive).concat(directLive).concat(soonKept);
-          // Authoritative replace (6 Dec 2026): both catalogs
-          // answered, so this probe's list is the list. Retaining
-          // cards through missed probes merged old+new datasets
-          // and finished matches reappeared as LIVE.
-          streams = assembled;
-          // Same fixture can arrive twice (feed row + catalog
-          // entry, either way round): keep the first, which is the
-          // feed row with the score.
-          streams = dedupeCards(streams);
-          streams.sort(function(a, b){
-            var av = function(g){ return g.streamAvailable ? 0 : 1; };
-            if (av(a) !== av(b)) return av(a) - av(b);
-            return (a.startTs || 0) - (b.startTs || 0);
-          });
-          attachSourcesToCards(streams, aggMatches);
-          // Live cards may still be coming from the aggregator
-          // bulk list: declaring probed here flashed a false
-          // "No live streams" for ~30s (6 Dec 2026). Hero stays
-          // "Checking…" until bulk settles too (15s timeout).
-          probePhase2Done = true;
-          streamProbing = false;
-          // The TVApp catalog didn't answer and the list is
-          // still empty: retry in ~10s instead of a full 2 minutes,
-          // so a fresh load doesn't sit empty for 2 minutes.
-          if (!tvUsable && !streams.length) streamProbeAt = Date.now() - 110000;
-          renderStreams();
-          maybeProbeComplete();
-        });
-      });
-    }).catch(function(){
-      // Unexpected probe error: keep the previous list and retry
-      // soon; "No streams" would be a guess, not a fact.
+    attempt(0).then(function(j){
       streamProbing = false;
-      streamProbeAt = Date.now() - 110000;
+      if (myProbe !== probeGen) return;
+      var snapAt = Date.parse(j.snapshotAt || j.fetchedAt || "");
+      var servedAt = Date.parse(j.servedAt || "");
+      // Never go backwards: an older snapshot (stale edge) must
+      // not replace a newer one already on screen.
+      if (!isNaN(snapAt) && aggSnapshotAt && snapAt < aggSnapshotAt - 5000) {
+        renderStreams(); stampUpdated(); return;
+      }
+      if (!isNaN(snapAt)) aggSnapshotAt = snapAt;
+      aggServedAt = isNaN(servedAt) ? Date.now() : servedAt;
+      aggStaleFlag = !!j.stale;
+      aggMatches = j.matches;
+      rebuildAggCards();
+      streamProbed = true; streamProbeFailed = false;
+      renderStreams(); stampUpdated();
+    }).catch(function(){
+      // Keep the previous snapshot whole; retry soon.
+      streamProbing = false;
+      streamProbeAt = Date.now() - 45000;
       if (!streamProbed) streamProbeFailed = true;
-      renderStreams();
+      renderStreams(); stampUpdated();
     });
   }
 
@@ -1704,20 +1338,17 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   var scoresStale = false;
   function stampUpdated(){
     var el = $("updated"); if (!el) return;
-    if (!fetchedAt) { el.textContent = "Scores not updated yet — retrying…"; return; }
-    var age = Math.max(0, Math.round((Date.now() - fetchedAt) / 1000));
-    el.textContent = "Updated " + new Date(fetchedAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " NPT" +
-      (scoresStale || age > 30 ? " · stale " + age + "s — retrying" : " · refreshes every few seconds");
+    if (!aggServedAt) { el.textContent = "Streams not updated yet — retrying…"; return; }
+    var snapAge = aggSnapshotAt ? Math.max(0, Math.round((Date.now() - aggSnapshotAt) / 1000)) : 0;
+    el.textContent = "Updated " + new Date(aggServedAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " NPT" +
+      ((aggStaleFlag || snapAge > 90) ? " · stale " + snapAge + "s — retrying" : " · refreshes every minute");
   }
   function loadScoresCache(){
     try {
       var d = JSON.parse(localStorage.getItem("streams-last-scores") || "null");
       if (!d || !Array.isArray(d.games) || !d.at || Date.now() - d.at > 30 * 60 * 1000) return;
       top = d.games; fetchedAt = d.at; scoresStale = true;
-      top.forEach(function(g){
-        if (g.status === "live" && typeof g.timerSec === "number") g.timerSec += Math.floor((Date.now() - d.at) / 1000);
-        syncClock(g, "list");
-      });
+      top.forEach(function(g){ syncClock(g, "list"); }); // anchored at fetchedAt=d.at
       pruneClocks();
     } catch (e) {}
   }
@@ -1768,31 +1399,24 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
 
   function tick(){
-    if (document.hidden) return; // clocks re-sync from the feed on visible
-    // Advance each display clock by one second, but never more
-    // than 10s past the feed's last value — if the feed's timer
-    // is frozen (half-time), the display holds instead of
-    // running away from reality.
-    Object.keys(clockState).forEach(function(id){
-      var st = clockState[id];
-      if (!st.half) st.sec += 1;
-    });
+    if (document.hidden) return;
     stampUpdated();
     document.querySelectorAll(".js-clock").forEach(function(el){
       var st = clockState[el.getAttribute("data-clock-id")];
+      if (st) {
+        el.textContent = mmss(st.half ? st.feed
+          : st.feed + Math.max(0, Math.floor((Date.now() - st.feedAt) / 1000)));
+        return;
+      }
       var ko = parseInt(el.getAttribute("data-kickoff") || "0", 10);
       var derived = ko ? kickoffClockSec(ko) : null;
-      if (st && derived != null && Date.now() - (st.feedAt || 0) > 45000 && derived > st.sec) {
-        el.textContent = mmss(derived); return;
-      }
-      if (st) { el.textContent = mmss(st.sec); return; }
       if (derived != null) el.textContent = mmss(derived);
     });
   }
 
   ssInitSearch();
   loadScoresCache();
-  refreshFeed().then(function(){ probeStreams(); });
+  refreshFeed(); probeStreams(); // parallel: list must not wait on scores
   setInterval(function(){ refreshFeed(); probeStreams(); }, FEED_MS);
   setInterval(tick, 1000);
   document.addEventListener("visibilitychange", function(){ if (!document.hidden) { refreshFeed(); probeStreams(); } });
@@ -1818,9 +1442,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         j.sources.forEach(function(e){ var x = normaliseAggSource(e); if (x) ranked.push(x); });
         if (!ranked.length) return;
         g.sources = dedupeSources(ranked);
-        if (typeof j.startTs === "number") g.startTs = j.startTs;
-        if (j.status) g.status = j.status;
-        if (j.status === "finished" || j.status === "FT") { g._finished = true; g.streamAvailable = false; renderStreams(); return; }
+        // Prefetch never changes list status (authoritative
+        // snapshot only) — it just hands the player sources.
         storeSources(g, true);
       }).catch(function(){});
   }
