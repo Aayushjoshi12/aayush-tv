@@ -758,8 +758,13 @@
     // same pattern as Premium matchora/cdnlivetv. Click shield
     // protects it instead. DaddyLive family stays sandboxed.
     var shielded = /thedaddy\.li|dlhd\.|dembed\./i.test(url);
+    // EVERY embed gets the popup-blocking sandbox (6 Dec ads
+    // regression: an unsandboxed fallback embed opened ad tabs
+    // on play/volume taps). No allow-popups/top-navigation on
+    // any server, any path (race fallback, manual, sequential,
+    // pit embed fallback all funnel through showIframe).
+    iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
     if (shielded) {
-      iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation'); // no allow-popups/top-navigation: ad tabs blocked
       // Ad-free embed (6 Dec 2026): sandbox blocks popup tabs but
       // not the in-iframe ad dialogs (fake robot/privacy/Firefox
       // panels over the player, UNMUTE covered). The dembed
@@ -780,19 +785,12 @@
         "style-src 'unsafe-inline' https:; font-src https: data:; " +
         "worker-src blob:; object-src 'none'; base-uri 'none'");
       disarmShield();
-    } else if (isSafeEmbedHost(embedHost(url))) {
-      iframeEl.removeAttribute('sandbox');
-      iframeEl.removeAttribute('csp');
-      disarmShield(); // direct player embed: play button must be clickable at once
     } else {
-      iframeEl.removeAttribute('sandbox');
+      // Non-Daddy embed: sandbox above already blocks popup ad
+      // tabs; no CSP (script hosts differ per provider) and no
+      // click shield needed over a sandboxed player.
       iframeEl.removeAttribute('csp');
-      // Unsandboxable wrapper embed: click shield absorbs the
-      // first click (ad popup), then disarms so the second
-      // click plays. No timed expiry.
-      shieldRearms = 0;
-      shieldLoadSeen = false;
-      armShield(8000, myGen);
+      disarmShield();
     }
     iframeEl.src = embedUrlWithAutoplay(url);
     // Last-server memory for embeds: playback cannot be observed
@@ -1393,6 +1391,15 @@
         // browser cannot decode): fail over at once, never sit on
         // a grey spinner with raw error text (Yas Marina, 6 Dec).
         var codecBad = data.details === 'bufferIncompatibleCodecsError' || data.details === 'bufferAddCodecError';
+        // Repeated fragment/manifest load errors are non-fatal in
+        // hls.js (it retries), but a source whose segments keep
+        // failing before first frame will never play here: count
+        // them and fail over instead of ending stuck black on
+        // Server 1 with fragLoadError (Yas Marina, 6 Dec).
+        if (!playedYet && /^(fragLoadError|fragLoadTimeOut|levelLoadError|levelLoadTimeOut|manifestLoadError|manifestLoadTimeOut)$/.test(data.details || '')) {
+          opts._loadErrs = (opts._loadErrs || 0) + 1;
+          if (opts._loadErrs >= 3) data = Object.assign({}, data, { fatal: true });
+        }
         if (codecBad || data.fatal) {
           if (opts.onFatal) { var f = opts.onFatal; opts.onFatal = null;
             setStatus('Server ' + (currentIdx + 1) + " can't play in this browser — trying next server…", 'err'); f(); return; }
@@ -1740,6 +1747,10 @@
         hls.on(Hls.Events.ERROR, function(ev, data){
           if (!data) return;
           var codecBad = data.details === 'bufferIncompatibleCodecsError' || data.details === 'bufferAddCodecError';
+          if (!r.ready && /^(fragLoadError|fragLoadTimeOut|levelLoadError|levelLoadTimeOut|manifestLoadError|manifestLoadTimeOut)$/.test(data.details || '')) {
+            r.loadErrs = (r.loadErrs || 0) + 1;
+            if (r.loadErrs >= 2) { if (r.promoted) { handleFatal(); } else { fail(); } return; }
+          }
           if (!data.fatal && !codecBad) return;
           if (r.promoted) { setStatus('Server ' + (r.idx + 1) + " can't play in this browser — trying next server…", 'err'); handleFatal(); return; }
           fail(); // codec-dead racer out; others keep racing
