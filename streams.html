@@ -1196,7 +1196,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
   // True while the dropdown still shows an in-progress note. The
   // feed-error message must only replace one of those — never a
-  // final "No match" answer (see ssSearch's fast no-match timer).
+  // final "No match" answer.
   function ssNoteIsSearching(){
     var note = $("streamDrop").querySelector(".sr-none");
     return !!note && /Searching|Still searching/.test(note.textContent);
@@ -1211,7 +1211,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     searchFetch(q).then(function(r){
       if (slowTimer) clearTimeout(slowTimer);
       if (token !== ssToken) return;
-      if (!r) {
+      if (!r || (r.error && !r.detail && !(r.games && r.games.length))) {
+        // An error-shaped answer is a feed failure, not a
+        // "no match" — and it must never reach the cache below
+        // as a 60s negative.
         if (!ssRows.length && ssNoteIsSearching()) ssShowNote("Scores feed is not answering right now — try again in a bit.");
         return;
       }
@@ -1270,18 +1273,15 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         ssShowNote("Scores feed is not answering right now — try again in a bit.");
       }
     }, 12000);
-    // Fast no-match: the local list already has nothing for this
-    // term, and a healthy feed answers in ~1s. If it has not
-    // answered in 2s, say "No match" now instead of spinning
-    // until the 12s hard stop — the background search below still
-    // replaces this note with real rows if the feed finds any,
-    // and the guards above stop the slow/hard timers and the
-    // feed-error path from overwriting it afterwards.
-    var noMatchTimer = setTimeout(function(){
-      if (token === ssToken && ssNoteIsSearching()) {
-        ssShowNote('No match for "' + esc(q) + '" — try another team or a game ID.');
-      }
-    }, 2000);
+    // No fast no-match timer (removed 6 Dec 2026): it fired at
+    // 2s, but the server search cannot answer that fast now —
+    // the VM search leg is erroring (fast-fail over to Vercel)
+    // and the Vercel leg alone takes ~3s, so the dropdown cried
+    // "No match" for teams that exist, then corrected itself
+    // seconds later — or never, when the search went on to
+    // fail. An empty answer now shows "No match" the moment
+    // the feed actually answers, and a hung search ends at
+    // the 12s hard stop with the honest feed-error note.
     ssServerSearch(q, token, slowTimer);
   }
   function ssHideDrop(){ var drop = $("streamDrop"); drop.innerHTML = ""; drop.style.display = "none"; ssSetExpanded(false); }
