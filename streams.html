@@ -345,6 +345,22 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <script>
 (function(){
   "use strict";
+  // GitHub Pages serves max-age=600 and ignores cache headers
+  // we cannot set — a cached page kept old player links (v=t)
+  // for 10 min after v=u shipped. Self-check: HEAD this page
+  // no-store, and if the ETag changed since last visit reload
+  // once with a cache-bust query so fixes land immediately.
+  try {
+    fetch(location.pathname, { method: "HEAD", cache: "no-store" }).then(function(r){
+      var et = r.headers.get("etag"); if (!et) return;
+      var prev = localStorage.getItem("streams-etag");
+      localStorage.setItem("streams-etag", et);
+      if (prev && prev !== et && sessionStorage.getItem("streams-reloaded") !== et) {
+        sessionStorage.setItem("streams-reloaded", et);
+        location.replace(location.pathname + "?v=" + encodeURIComponent(et.replace(/[^a-z0-9]/gi, "")));
+      }
+    }).catch(function(){});
+  } catch (e) {}
   var API = "https://aayush-tv-minter.vercel.app/api/onexbet";
   var VM_SEARCH = "https://mret.balenshah.tech/onexbet-api/search";
   var VM_FEATURED = "https://mret.balenshah.tech/onexbet-api/featured";
@@ -754,8 +770,36 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function isHalfTimeFeed(g){
     return !!g && (g._halfTime || hasHalfLabel(g));
   }
+  // Frozen-timer half-time (6 Dec 2026): the featured feed can
+  // die at 45:00 labelled 1H (502/404 that night) — no fresh
+  // polls, so syncClock's frozen-poll counter never advances
+  // and the card sat at "45:00 · 1H" all break. A football
+  // timer pinned at ~45:00 for >20s of wall time with kickoff
+  // >50 min ago is half-time whatever the feed status says.
+  // Stoppage time moves the timer every poll, which resets
+  // the tracker, so a live 45+ cannot trip this.
+  var halfSeen = {};
+  function frozenHalfTime(g){
+    if (!g || g.status !== "live" || g.cricket) return false;
+    if (!(g.sportId == null || g.sportId === 1)) return false;
+    var t = (typeof g.timerSec === "number") ? g.timerSec : null;
+    if (t == null && g.startTs) {
+      var d = kickoffClockSec(g.startTs);
+      if (d === 2700) t = 2700; // kickoff-derived pin inside HT window
+    }
+    if (t == null || t < 2695 || t > 2715 || !g.startTs) return false;
+    var elapsed = Math.floor(Date.now() / 1000) - g.startTs;
+    if (elapsed <= 3000 || elapsed > 3900) return false;
+    var key = String(g._clockId || g.id || (g.home + "|" + g.away));
+    var seen = halfSeen[key];
+    if (!seen || Math.abs(t - seen.t) > 1) {
+      halfSeen[key] = { t: t, since: Date.now() };
+      return false;
+    }
+    return Date.now() - seen.since >= 20000;
+  }
   function badge(g){
-    if (isHalfTimeFeed(g)) return '<span class="badge ht">HALF-TIME</span>';
+    if (isHalfTimeFeed(g) || frozenHalfTime(g)) return '<span class="badge ht">HALF-TIME</span>';
     if (g.status === "live") return '<span class="badge live">● LIVE</span>';
     if (g.status === "FT") return '<span class="badge ft">FULL-TIME</span>';
     if (g.status === "HT") return '<span class="badge ht">HALF-TIME</span>';
@@ -839,7 +883,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
   function clockHtml(g){
     if (g.status === "FT") return '<span class="g-clock">Full-time</span>';
-    if (isHalfTimeFeed(g)) return '<span class="g-clock"><b>Half-time</b></span>';
+    if (isHalfTimeFeed(g) || frozenHalfTime(g)) return '<span class="g-clock"><b>Half-time</b></span>';
     if (g.cricket) {
       if (g.cricket.isBreak) return '<span class="g-clock">Innings break</span>';
       var oc = g.clock || (g.cricket.overStr ? g.cricket.overStr + " ov" : "");
@@ -897,7 +941,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206u&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261206v&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -910,7 +954,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206u&m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261206v&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
@@ -1049,7 +1093,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       // Feed says half-time: carry it onto the aggregator card
       // (its own status stays "live" through the break, which
       // is how the card kept showing 45:00 · 1H).
-      g._halfTime = isHalfTimeFeed(feed);
+      g._halfTime = isHalfTimeFeed(feed) || frozenHalfTime(g);
     });
     // The probe re-renders this list every 2 minutes — rebuilding
     // 49 cards' innerHTML while the user scrolls is what made
@@ -1511,6 +1555,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function tick(){
     if (document.hidden) return;
     stampUpdated();
+    // Frozen 45:00 crossing the 20s threshold flips the card
+    // to Half-time at once — no feed poll needed (feed may be
+    // down, which is exactly when this matters).
+    var halfFlip = false;
+    lastCards.forEach(function(g){
+      if (g && g.status === "live" && !g._halfTime && frozenHalfTime(g)) { g._halfTime = true; halfFlip = true; }
+    });
+    if (halfFlip) renderStreams();
     document.querySelectorAll(".js-clock").forEach(function(el){
       var ko = parseInt(el.getAttribute("data-kickoff") || "0", 10);
       if (el.getAttribute("data-kickoff-first") && ko) {
