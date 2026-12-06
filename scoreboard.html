@@ -383,13 +383,41 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // either leg), and the old 20s default made the bar spin ~40s
   // before giving up. Race the VM at 4s (healthy mirror answers
   // in ~1s), Vercel at 6s, then tell the user the feed is down.
-  function searchFetch(q){
-    return fetchJson(VM_SEARCH + "?q=" + encodeURIComponent(q), 4000).then(function(r){
-      if (r && !r.error) return r;
-      return fetchJson(API + "?mode=search&q=" + encodeURIComponent(q), 6000);
-    }).catch(function(){
-      return fetchJson(API + "?mode=search&q=" + encodeURIComponent(q), 6000);
+
+  // Freshest-wins race (6 Dec 2026): mirrors/instances disagree —
+  // one served Tottenham 45:20, another a stale 29:47 snapshot.
+  // Promise.any took whichever answered FIRST, so a fast stale
+  // answer overwrote fresh scores/clocks. Race all legs, give
+  // slower legs a short grace after the first success, then take
+  // the payload with the newest fetchedAt.
+  function freshestRace(promises, graceMs){
+    return new Promise(function(resolve, reject){
+      var best=null, bestAt=-1, settled=0, timer=null, done=false;
+      function finish(){
+        if (done) return; done=true;
+        if (timer) clearTimeout(timer);
+        if (best) resolve(best); else reject(new Error("all legs failed"));
+      }
+      promises.forEach(function(p){
+        Promise.resolve(p).then(function(r){
+          settled++;
+          var ft=Date.parse((r&&r.fetchedAt)||"");
+          if (isNaN(ft)) ft=0;
+          if (!best || ft>bestAt){ best=r; bestAt=ft; }
+          if (settled===promises.length) finish();
+          else if (!timer) timer=setTimeout(finish, graceMs||1500);
+        }, function(){
+          settled++;
+          if (settled===promises.length) finish();
+        });
+      });
+      if (!promises.length) reject(new Error("no legs"));
     });
+  }
+  function searchFetch(q){
+    function leg(u,ms){ return fetchJson(u,ms).then(function(r){ if(!r||r.error) throw new Error("bad search"); return r; }); }
+    return freshestRace([leg(VM_SEARCH + "?q=" + encodeURIComponent(q), 4000),
+                         leg(API + "?mode=search&q=" + encodeURIComponent(q), 6000)], 1500);
   }
   // Local search index for the single search bar: the live games
   // already on the board (npl + top) plus upcoming fixtures, loaded
@@ -447,7 +475,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   var POLL_MS = 5000, DETAIL_MS = 15000;
   var npl = [], top = [];
   var nplLoaded = false, topLoaded = false;
-  var fetchedAt = 0, lastKey = "", pollTimer = null, tickTimer = null;
+  var fetchedAt = 0, legFetchedAt = { npl: 0, top: 0 }, lastKey = "", pollTimer = null, tickTimer = null;
   // Last-good scores, kept in this browser so a fresh load never
   // opens on an empty board while the feed is down: the mirror
   // flakes out for minutes at a time (it answers this VM in ~1s
@@ -801,11 +829,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!g || isFinished(g)) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "") +
       "&name=" + encodeURIComponent(g.home + " vs " + g.away);
-    if (g.tvappId && g.tvappAvailable && streamFresh(g.tvappCheckedAt)) return "stream.html?v=20261206p&tvapp=" + encodeURIComponent(g.tvappId) + q;
-    if (g.fbId && g.fbAvailable && streamFresh(g.fbCheckedAt)) return "stream.html?v=20261206p&footybite=" + encodeURIComponent(g.fbId) + q;
+    if (g.tvappId && g.tvappAvailable && streamFresh(g.tvappCheckedAt)) return "stream.html?v=20261206t&tvapp=" + encodeURIComponent(g.tvappId) + q;
+    if (g.fbId && g.fbAvailable && streamFresh(g.fbCheckedAt)) return "stream.html?v=20261206t&footybite=" + encodeURIComponent(g.fbId) + q;
     if (g.streamSoon) {
-      if (g.tvappId && !(g.tvappAvailable === false && streamFresh(g.tvappCheckedAt))) return "stream.html?v=20261206p&tvapp=" + encodeURIComponent(g.tvappId) + q;
-      if (g.fbId && !(g.fbAvailable === false && streamFresh(g.fbCheckedAt))) return "stream.html?v=20261206p&footybite=" + encodeURIComponent(g.fbId) + q;
+      if (g.tvappId && !(g.tvappAvailable === false && streamFresh(g.tvappCheckedAt))) return "stream.html?v=20261206t&tvapp=" + encodeURIComponent(g.tvappId) + q;
+      if (g.fbId && !(g.fbAvailable === false && streamFresh(g.fbCheckedAt))) return "stream.html?v=20261206t&footybite=" + encodeURIComponent(g.fbId) + q;
     }
     return null;
   }
@@ -902,7 +930,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (!c || !Array.isArray(c.npl) || !Array.isArray(c.top) || typeof c.savedAt !== "number") return;
       if (Date.now() - c.savedAt > CACHE_MAX_AGE) return;
       if (!c.npl.length && !c.top.length) return;
-      npl = c.npl; top = c.top; fetchedAt = c.savedAt; cacheShown = true;
+      npl = c.npl; top = c.top; fetchedAt = c.savedAt; legFetchedAt = { npl: c.savedAt, top: c.savedAt }; cacheShown = true;
       lastGoodAt = Date.now(); // the cached board counts as good now
       npl.concat(top).forEach(function(g){ syncClock(g, "list"); });
       renderLists();
@@ -969,18 +997,25 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function fetchLeg(url, which){
     var t0 = Date.now();
     var req = Array.isArray(url)
-      ? ((typeof Promise.any === "function")
-          ? Promise.any(url.map(function(u){ return fetchJson(u, 8000).then(function(r){ if (!r || r.error || !Array.isArray(r.games)) throw new Error("bad featured"); return r; }); }))
-          : fetchJson(url[url.length - 1], 8000))
+      ? freshestRace(url.map(function(u){ return fetchJson(u, 8000).then(function(r){ if (!r || r.error || !Array.isArray(r.games)) throw new Error("bad featured"); return r; }); }), 1500)
       : fetchJson(url, 8000);
     return req.then(function(res){
       // A 200 carrying an error body (or no games list) is a feed
       // failure too, not an empty board.
       if (!res || res.error || !Array.isArray(res.games)) throw new Error("bad scores response");
-      legFailed[which] = false;
       var games = res.games;
       var ft = Date.parse(res.fetchedAt || "");
-      fetchedAt = isNaN(ft) ? Date.now() : ft;
+      // Never overwrite fresh with stale: a mirror/instance can
+      // answer with an old snapshot (Tottenham 29:47 after 45:20,
+      // 6 Dec 2026). Ignore anything not newer than this leg's
+      // last accepted payload while we hold games.
+      var cur0 = which === "npl" ? npl : top;
+      if (!isNaN(ft) && legFetchedAt[which] && ft <= legFetchedAt[which] && cur0.length) {
+        renderLists(); return;
+      }
+      legFailed[which] = false;
+      if (!isNaN(ft)) legFetchedAt[which] = ft;
+      fetchedAt = Math.max(legFetchedAt.npl || 0, legFetchedAt.top || 0) || Date.now();
       // A slow empty answer is a degraded mirror, not "no matches":
       // the mirror takes 20s to return [] when it is struggling,
       // while a genuine empty board answers in ~1s. Keep the last

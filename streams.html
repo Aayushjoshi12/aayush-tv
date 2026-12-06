@@ -876,7 +876,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206s&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261206t&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -889,7 +889,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206s&m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261206t&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
@@ -1381,13 +1381,41 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // Fail fast like the Live Sports bar (29 Nov 2026): the mirror
   // hangs both legs when it degrades, so race the VM at 4s and
   // Vercel at 6s instead of spinning ~40s on the old 20s default.
-  function searchFetch(q){
-    return fetchJson(VM_SEARCH + "?q=" + encodeURIComponent(q), 4000).then(function(r){
-      if (r && !r.error) return r;
-      return fetchJson(API + "?mode=search&q=" + encodeURIComponent(q), 6000);
-    }).catch(function(){
-      return fetchJson(API + "?mode=search&q=" + encodeURIComponent(q), 6000);
+
+  // Freshest-wins race (6 Dec 2026): mirrors/instances disagree —
+  // one served Tottenham 45:20, another a stale 29:47 snapshot.
+  // Promise.any took whichever answered FIRST, so a fast stale
+  // answer overwrote fresh scores/clocks. Race all legs, give
+  // slower legs a short grace after the first success, then take
+  // the payload with the newest fetchedAt.
+  function freshestRace(promises, graceMs){
+    return new Promise(function(resolve, reject){
+      var best=null, bestAt=-1, settled=0, timer=null, done=false;
+      function finish(){
+        if (done) return; done=true;
+        if (timer) clearTimeout(timer);
+        if (best) resolve(best); else reject(new Error("all legs failed"));
+      }
+      promises.forEach(function(p){
+        Promise.resolve(p).then(function(r){
+          settled++;
+          var ft=Date.parse((r&&r.fetchedAt)||"");
+          if (isNaN(ft)) ft=0;
+          if (!best || ft>bestAt){ best=r; bestAt=ft; }
+          if (settled===promises.length) finish();
+          else if (!timer) timer=setTimeout(finish, graceMs||1500);
+        }, function(){
+          settled++;
+          if (settled===promises.length) finish();
+        });
+      });
+      if (!promises.length) reject(new Error("no legs"));
     });
+  }
+  function searchFetch(q){
+    function leg(u,ms){ return fetchJson(u,ms).then(function(r){ if(!r||r.error) throw new Error("bad search"); return r; }); }
+    return freshestRace([leg(VM_SEARCH + "?q=" + encodeURIComponent(q), 4000),
+                         leg(API + "?mode=search&q=" + encodeURIComponent(q), 6000)], 1500);
   }
   // Live scores only, for the cards' scores and clocks. The
   // featured feed is the fast leg (the NPL leg is the slow one
@@ -1420,9 +1448,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         return res;
       });
     }
-    var race = (typeof Promise.any === "function")
-      ? Promise.any([leg(VM_FEATURED), leg(API + "?mode=featured")])
-      : leg(API + "?mode=featured");
+    var race = freshestRace([leg(VM_FEATURED), leg(API + "?mode=featured")], 1500);
     return race.catch(function(){ return null; }).then(function(res){
       if (!res) {
         scoresStale = true;
@@ -1436,7 +1462,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       var ft = Date.parse(res.fetchedAt || "");
       // A stale mirror answering after a fresh one must not flip
       // scores/clocks backwards (stale 67-393s list, 6 Dec 2026).
-      if (!isNaN(ft) && fetchedAt && ft < fetchedAt - 5000 && top.length) {
+      if (!isNaN(ft) && fetchedAt && ft <= fetchedAt && top.length) {
         stampUpdated();
         return;
       }
