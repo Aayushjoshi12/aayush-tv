@@ -302,18 +302,16 @@
     if (/football|soccer|laliga|premier|serie|bundesliga|ligue/i.test(h)) return 2.5 * 3600;
     return 3 * 3600;
   }
-  if (rankedSources && (aggStatus === 'finished' || aggStatus === 'FT')) {
-    rankedSources = null; aggStatus = 'finished';
-  }
-  if (rankedSources && aggStatus === 'upcoming' && aggStartTs && aggStartTs <= Math.floor(Date.now() / 1000) &&
-      !rankedSources.some(function(e){ return e.kind !== 'iframe'; })) {
-    rankedSources = null; aggStatus = 'finished';
-  }
+  // False-finished gate fix (6 Dec 2026, Schalke-Dortmund):
+  // servers existed and Server 1 played on manual tap, but auto
+  // showed "match has finished". Finished/FT/window-cap must
+  // NEVER drop sources or block the race — race runs first
+  // whenever servers exist; finished is only the terminal
+  // message after the race fails AND FT is confirmed.
+  var ftConfirmed = (aggStatus === 'finished' || aggStatus === 'FT');
   if (rankedSources && aggStartTs) {
     var _cap = liveCapSec(aggSport);
-    if (_cap && Math.floor(Date.now() / 1000) >= aggStartTs + _cap) {
-      rankedSources = null; aggStatus = 'finished';
-    }
+    if (_cap && Math.floor(Date.now() / 1000) >= aggStartTs + _cap) ftConfirmed = true;
   }
   var activeList = null; // list currently being played through (rankedSources, or a single-entry list for the legacy dispatch)
   var currentIdx = -1;
@@ -613,7 +611,7 @@
         var hs = g.homeScore == null ? '–' : escHtml(g.homeScore), as = g.awayScore == null ? '–' : escHtml(g.awayScore);
         var league = g.league ? '<span class="sb-league">' + escHtml(g.league) + '</span>' : '';
         if (g.status === 'live' || g.status === 'HT') {
-          feedSaysLive = true; // live confirmed
+          feedSaysLive = true; ftConfirmed = false; // live confirmed
           if (g.id) liveGameId = String(g.id);
           var sec = liveClockSec(g);
           var clockTxt = sec != null ? mmss(sec) : scoreClock(g);
@@ -628,14 +626,9 @@
           scoreBar.style.display = '';
         } else if (g.status === 'finished' || g.status === 'FT' || g.status === 'fulltime') {
           scoreAnchor = null; liveGameId = null; feedSaysLive=false;
-          if (aggStatus !== 'finished') {
-            aggStatus = 'finished';
-            try { abortRace(); } catch (e) {}
-            playGen++;
-            try { var v = document.querySelector('video'); if (v) { v.pause(); v.removeAttribute('src'); v.load(); } } catch (e) {}
-            try { document.querySelectorAll('iframe').forEach(function(f){ f.removeAttribute('src'); }); } catch (e) {}
-            setStatus('This match has finished — no stream available.', 'err');
-          }
+          // FT note only: never abort race/kill picture while
+          // servers exist (manual tap played = auto must too).
+          ftConfirmed = true;
           scoreBar.innerHTML = '<span class="sb-league">Full time</span><span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span>' + league;
           scoreBar.style.display = '';
         } else {
@@ -1008,8 +1001,13 @@
   function showTerminal(){
     clearWatchdog(); clearStallWatch(); clearSlowStart();
     destroyPlayers(); try{video.pause();}catch(e){} if(iframeEl){try{iframeEl.src='about:blank';}catch(e){} iframeEl.style.display='none';} if(frameWrap)frameWrap.style.display='none'; iframeShown=false; disarmShield();
-    setStatus('No server could play this match right now. Tap Retry, or pick a server below.', 'err');
-    subEl.textContent = 'No server could play this match right now.';
+    if (ftConfirmed && !feedSaysLive) {
+      setStatus('This match has finished — no stream available. Tap Retry, or pick a server below.', 'err');
+      subEl.textContent = 'This match has finished — no stream available.';
+    } else {
+      setStatus('No server could play this match right now. Tap Retry, or pick a server below.', 'err');
+      subEl.textContent = 'No server could play this match right now.';
+    }
     if (iframeHelpEl) {
       iframeHelpEl.innerHTML = '';
       var b = document.createElement('button');
@@ -1499,10 +1497,11 @@
       new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
     ]).then(function(j){
       if (!j || !Array.isArray(j.sources)) return null;
-      if (j.status === 'finished' || j.status === 'FT') {
-        return { sources: [], startTs: (typeof j.startTs === 'number' && j.startTs > 0) ? j.startTs : null, status: 'finished' };
+      if (!j.sources.length) {
+        return (j.status === 'finished' || j.status === 'FT')
+          ? { sources: [], startTs: (typeof j.startTs === 'number' && j.startTs > 0) ? j.startTs : null, status: 'finished' }
+          : null;
       }
-      if (!j.sources.length) return null;
       var list = [];
       j.sources.forEach(function(e){ var s = normaliseSource(e); if (s) list.push(s); });
       if (!list.length) return null;
@@ -2220,18 +2219,15 @@
     }
     setStatus('Finding the best stream…');
     fetchRankedSources().then(function(res){
-      if (res && res.status === 'finished') {
-        aggStartTs = res.startTs; aggStatus = 'finished';
-        setStatus('This match has finished — no stream available.', 'err');
-        subEl.textContent = '';
-      } else if (res && res.sources && res.sources.length) {
+      if (res && res.sources && res.sources.length) {
         rankedSources = res.sources;
         aggStartTs = res.startTs; aggStatus = res.status;
         syncSourcesUrl();
         var idx = Math.min(startIdx, rankedSources.length - 1);
         if (startIdx === 0 && startRace(rankedSources, { rememberedIdx: rememberedServerIdx(rankedSources) })) return;
         playSource(rankedSources[idx], idx);
-      } else if (aggStatus === 'finished') {
+      } else if ((res && res.status === 'finished') || ftConfirmed) {
+        // No servers at all + FT confirmed: honest finished.
         setStatus('This match has finished — no stream available.', 'err');
         subEl.textContent = '';
       } else {
@@ -2247,12 +2243,10 @@
   function refreshRankedSources(){
     if (!name) return;
     fetchRankedSources().then(function(res){
-      if (res && res.status === 'finished') {
-        aggStartTs = res.startTs; aggStatus = 'finished';
-        if (!playedYet) { try { abortRace(); } catch (e) {} setStatus('This match has finished — no stream available.', 'err'); }
+      if (!res || !res.sources || !res.sources.length) {
+        if (res && res.status === 'finished') ftConfirmed = true; // note only, race/picture untouched
         return;
       }
-      if (!res || !res.sources || !res.sources.length) return;
       if (raceActive) return; // never re-order the list under a running race
       aggStartTs = res.startTs; aggStatus = res.status;
       var fresh = res.sources;
