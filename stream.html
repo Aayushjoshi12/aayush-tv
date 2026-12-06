@@ -529,6 +529,8 @@
   var iframeEl = null;
   var frameWrap = null;
   var clickShieldEl = null;
+  var shieldArmed = false; // an unsandboxed embed is on screen and the click shield protects it
+  var shieldRearms = 0;    // shield re-arms already used for the current embed (cap 3)
   function showIframe(url, myGen){
     iframeShown = true;
     clearSlowStart(); // a working embed can never set playedYet — the 12s slow-start timer must not yank it
@@ -570,6 +572,24 @@
         subEl.textContent = 'Shield blocked an ad click — tap the player again to play.';
       });
       frameWrap.appendChild(clickShieldEl);
+      // Shield re-arm: a click that lands inside a cross-origin
+      // embed is invisible to this page, but the window blurring
+      // while the iframe holds focus reveals it. The
+      // unsandboxable embeds can fire a popup on EVERY early
+      // click (play, unmute, fullscreen), not just the first, so
+      // after each landed click the shield comes back to absorb
+      // the next one — up to 3 re-arms per server, then the
+      // player is left alone. Sandboxed embeds never need this:
+      // the sandbox already blocks their popups outright.
+      window.addEventListener('blur', function(){
+        if (!shieldArmed || shieldRearms >= 3) return;
+        setTimeout(function(){
+          if (!shieldArmed || !iframeEl || document.activeElement !== iframeEl) return;
+          shieldRearms++;
+          clickShieldEl.style.display = 'block';
+          subEl.textContent = 'Ad shield re-armed — the first tap clears it, the next tap uses the player.';
+        }, 0);
+      });
       video.parentNode.insertBefore(frameWrap, video.nextSibling);
     }
     iframeEl.style.display = 'block';
@@ -589,11 +609,14 @@
     if (shielded) {
       iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin');
       clickShieldEl.style.display = 'none';
+      shieldArmed = false;
     } else {
       iframeEl.removeAttribute('sandbox');
       // Unsandboxable embed: arm the click shield instead, so
       // its first-click popup ad is absorbed (see creation).
       clickShieldEl.style.display = 'block';
+      shieldArmed = true;
+      shieldRearms = 0;
     }
     iframeEl.src = url;
     // An iframe's playback can never be observed from outside
@@ -620,6 +643,7 @@
   }
   function showVideo(){
     iframeShown = false;
+    shieldArmed = false;
     if (iframeEl) { iframeEl.style.display = 'none'; try { iframeEl.src = 'about:blank'; } catch (e) {} }
     if (frameWrap) { frameWrap.style.display = 'none'; }
     video.style.display = '';
