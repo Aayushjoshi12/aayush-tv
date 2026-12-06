@@ -310,7 +310,7 @@
   // Playback state shared by the video listeners (registered
   // once, below — the old code re-added them on every playUrl
   // call, so one error fired the handler many times over).
-  var hlsActive = false, nativeActive = false, playedYet = false;
+  var hlsActive = false, nativeActive = false, playedYet = false, playedAt = 0;
   var watchdogTimer = null, failGuard = false;
   var iframeTimer = null; // "still black?" prompt timer for iframe sources (no watchdog can watch an iframe)
   function clearIframeTimer(){ if (iframeTimer) { clearTimeout(iframeTimer); iframeTimer = null; } if (iframeHelpEl) iframeHelpEl.innerHTML = ''; }
@@ -341,7 +341,9 @@
     });
     if (ti < 0) return false;
     autoDropped = true;
-    setStatus('Connection is slow — switching to smoother stream (720p)…');
+    setStatus('Connection is slow — racing the other servers…');
+    deadServers[currentIdx] = 1;
+    if (rankedSources && startRace(rankedSources, { exclude: deadServers })) return true;
     playSource(activeList[ti], ti);
     return true;
   }
@@ -448,7 +450,7 @@
   if (el.dataset.bound) return; el.dataset.bound = '1';
   el.addEventListener('playing', function(){
     if (!hlsActive && !nativeActive) return;
-    if (el.currentTime > 0) { playedYet = true; clearWatchdog(); clearSlowStart(); abortRace(); setStatus('Playing.', 'ok'); showUnmuteIfMuted(); rememberServer(currentEntry); }
+    if (el.currentTime > 0) { if (!playedYet) playedAt = Date.now(); playedYet = true; clearWatchdog(); clearSlowStart(); abortRace(); setStatus('Playing.', 'ok'); showUnmuteIfMuted(); rememberServer(currentEntry); }
   });
   el.addEventListener('waiting', function(){
     if (!hlsActive) return;
@@ -698,6 +700,98 @@
     return n || 1;
   }
   function isOnlyServer(){ return serverCount() <= 1 && !videoId; }
+  function ensureFrameWrap(existingIframe){
+    if (frameWrap) {
+      if (existingIframe && existingIframe !== iframeEl) {
+        if (iframeEl && iframeEl.parentNode === frameWrap) frameWrap.replaceChild(existingIframe, iframeEl);
+        else frameWrap.insertBefore(existingIframe, clickShieldEl || null);
+        iframeEl = existingIframe;
+      }
+      return frameWrap;
+    }
+    iframeEl = existingIframe || document.createElement('iframe');
+    iframeEl.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
+    iframeEl.setAttribute('allowfullscreen', '');
+    // Sandbox is decided per-server further below — do NOT add
+    // a blanket sandbox attribute here: StreamFree / LiveTV /
+    // Pitsport demand "Remove sandbox attributes on the iframe
+    // tag" and ppv / FlyEmbed show "SANDBOX DETECTED" (verified
+    // live 29 Nov: all 5 embeds black with the sandbox on,
+    // Server 1 native unaffected). Only the DaddyLive-family
+    // embeds and the taifood (PPV) embed get the popup shield,
+    // applied per URL below.
+    iframeEl.style.cssText = 'width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:10px;display:block';
+    frameWrap = document.createElement('div');
+    frameWrap.style.cssText = 'position:relative;width:100%;display:block';
+    frameWrap.appendChild(iframeEl);
+    // Click shield: a transparent layer over embeds that may
+    // NOT be sandboxed (StreamFree / LiveTV / Pitsport and the
+    // other partner embeds refuse to load with a sandbox).
+    // Those embeds fire their popup ad on the viewer's FIRST
+    // click anywhere in the player; the shield absorbs exactly
+    // that one click (the click never reaches the embed, so no
+    // popup can open), then removes itself so every later
+    // click works normally. Sandboxed embeds (DaddyLive /
+    // taifood) don't need it — the sandbox already blocks
+    // their popups — so it stays hidden for them.
+    clickShieldEl = document.createElement('div');
+    clickShieldEl.style.cssText = 'position:absolute;inset:0;z-index:3;background:transparent;border-radius:10px;display:none;cursor:pointer';
+    clickShieldEl.addEventListener('pointerdown', function(ev){
+      ev.preventDefault();
+      ev.stopPropagation();
+      clearShieldTimer();
+      shieldArmed = false; // permanent for this embed: never re-arm over the play button
+      clickShieldEl.style.display = 'none';
+      subEl.textContent = 'Direct stream';
+      setStatus(isOnlyServer() ? 'Tap play again to start. This is the only server for this match.' : 'Tap play again to start.');
+    });
+    frameWrap.appendChild(clickShieldEl);
+    // Click-through into the embed blurs this window (iframe
+    // takes focus): clear the stale "Tap play again" status so
+    // it does not sit over a playing match (6 Dec 2026).
+    window.addEventListener('blur', function(){
+      if (!iframeShown || shieldArmed) return;
+      var st = statusEl ? (statusEl.textContent || '') : '';
+      if (/tap play/i.test(st)) {
+        setStatus(isOnlyServer() ? 'Stream opened. This is the only server for this match.'
+          : 'Stream opened — if the picture stays black, tap another server below.');
+      }
+    });
+    // No shield re-arm (6 Dec 2026): re-arming on iframe focus
+    // put the shield back over the play button after every
+    // landed click, alternating blocked/re-armed and needing
+    // two rapid taps to play. The shield covers only the
+    // initial ad window (<=8s total), then expires for good.
+    // Once the embed document loads, its ad countdown is
+    // running; the shield only needs to cover that window
+    // (~5s), then clicks must reach the play button.
+    // No load-based shield shortening: expiry exposed the
+    // embed ad overlay (casino tab on play tap, 6 Dec 2026).
+    video.parentNode.insertBefore(frameWrap, video.nextSibling);
+    return frameWrap;
+  }
+  function applyEmbedPolicy(el, url){
+    el.removeAttribute('csp');
+    var host = embedHost(url);
+    var sandboxRefusing = /(^|\.)taifood-blog\.asia$/.test(host) ||
+      /(^|\.)strmfree\.st$/.test(host) ||
+      /(^|\.)cdnlivetv\.tv$/.test(host) ||
+      /(^|\.)zicotv\./.test(host) || host === 'bp.zicotv.cc';
+    if (isSafeEmbedHost(host)) {
+      el.removeAttribute('sandbox');
+      return false;
+    } else if (sandboxRefusing) {
+      el.removeAttribute('sandbox');
+      return true;
+    } else {
+      el.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+      // Shield even sandboxed wrappers (6 Dec 2026): in-embed
+      // overlay links (heart icon) cover UNMUTE; first click is
+      // absorbed by shield, second reaches unmute/play. Sandbox
+      // already blocks popup tabs.
+      return true;
+    }
+  }
   function showIframe(url, myGen){
     iframeShown = true;
     clearIframeTimer();
@@ -706,67 +800,7 @@
     destroyPlayers();
     try { video.pause(); } catch (e) {}
     video.style.display = 'none';
-    if (!iframeEl) {
-      iframeEl = document.createElement('iframe');
-      iframeEl.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
-      iframeEl.setAttribute('allowfullscreen', '');
-      // Sandbox is decided per-server further below — do NOT add
-      // a blanket sandbox attribute here: StreamFree / LiveTV /
-      // Pitsport demand "Remove sandbox attributes on the iframe
-      // tag" and ppv / FlyEmbed show "SANDBOX DETECTED" (verified
-      // live 29 Nov: all 5 embeds black with the sandbox on,
-      // Server 1 native unaffected). Only the DaddyLive-family
-      // embeds and the taifood (PPV) embed get the popup shield,
-      // applied per URL below.
-      iframeEl.style.cssText = 'width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:10px;display:block';
-      frameWrap = document.createElement('div');
-      frameWrap.style.cssText = 'position:relative;width:100%;display:block';
-      frameWrap.appendChild(iframeEl);
-      // Click shield: a transparent layer over embeds that may
-      // NOT be sandboxed (StreamFree / LiveTV / Pitsport and the
-      // other partner embeds refuse to load with a sandbox).
-      // Those embeds fire their popup ad on the viewer's FIRST
-      // click anywhere in the player; the shield absorbs exactly
-      // that one click (the click never reaches the embed, so no
-      // popup can open), then removes itself so every later
-      // click works normally. Sandboxed embeds (DaddyLive /
-      // taifood) don't need it — the sandbox already blocks
-      // their popups — so it stays hidden for them.
-      clickShieldEl = document.createElement('div');
-      clickShieldEl.style.cssText = 'position:absolute;inset:0;z-index:3;background:transparent;border-radius:10px;display:none;cursor:pointer';
-      clickShieldEl.addEventListener('pointerdown', function(ev){
-        ev.preventDefault();
-        ev.stopPropagation();
-        clearShieldTimer();
-        shieldArmed = false; // permanent for this embed: never re-arm over the play button
-        clickShieldEl.style.display = 'none';
-        subEl.textContent = 'Direct stream';
-        setStatus(isOnlyServer() ? 'Tap play again to start. This is the only server for this match.' : 'Tap play again to start.');
-      });
-      frameWrap.appendChild(clickShieldEl);
-      // Click-through into the embed blurs this window (iframe
-      // takes focus): clear the stale "Tap play again" status so
-      // it does not sit over a playing match (6 Dec 2026).
-      window.addEventListener('blur', function(){
-        if (!iframeShown || shieldArmed) return;
-        var st = statusEl ? (statusEl.textContent || '') : '';
-        if (/tap play/i.test(st)) {
-          setStatus(isOnlyServer() ? 'Stream opened. This is the only server for this match.'
-            : 'Stream opened — if the picture stays black, tap another server below.');
-        }
-      });
-      // No shield re-arm (6 Dec 2026): re-arming on iframe focus
-      // put the shield back over the play button after every
-      // landed click, alternating blocked/re-armed and needing
-      // two rapid taps to play. The shield covers only the
-      // initial ad window (<=8s total), then expires for good.
-      // Once the embed document loads, its ad countdown is
-      // running; the shield only needs to cover that window
-      // (~5s), then clicks must reach the play button.
-      // No load-based shield shortening: expiry exposed the
-      // embed ad overlay (casino tab on play tap, 6 Dec 2026).
-      video.parentNode.insertBefore(frameWrap, video.nextSibling);
-    }
+    ensureFrameWrap();
     iframeEl.style.display = 'block';
     frameWrap.style.display = 'block';
     // Popup shield, applied per URL below: DaddyLive-family
@@ -805,26 +839,7 @@
     // nested INSIDE the embed, not the embed itself. Ad dialogs
     // inside dembed therefore cannot be CSP-stripped from here;
     // sandbox still blocks their popup tabs/top-navigation.
-    iframeEl.removeAttribute('csp');
-    var host = embedHost(url);
-    var sandboxRefusing = /(^|\.)taifood-blog\.asia$/.test(host) ||
-      /(^|\.)strmfree\.st$/.test(host) ||
-      /(^|\.)cdnlivetv\.tv$/.test(host) ||
-      /(^|\.)zicotv\./.test(host) || host === 'bp.zicotv.cc';
-    if (isSafeEmbedHost(host)) {
-      iframeEl.removeAttribute('sandbox');
-      disarmShield();
-    } else if (sandboxRefusing) {
-      iframeEl.removeAttribute('sandbox');
-      armShield(0, myGen);
-    } else {
-      iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
-      // Shield even sandboxed wrappers (6 Dec 2026): in-embed
-      // overlay links (heart icon) cover UNMUTE; first click is
-      // absorbed by shield, second reaches unmute/play. Sandbox
-      // already blocks popup tabs.
-      armShield(0, myGen);
-    }
+    if (applyEmbedPolicy(iframeEl, url)) armShield(0, myGen); else disarmShield();
     iframeEl.src = embedUrlWithAutoplay(url);
     // Last-server memory for embeds: playback cannot be observed
     // cross-origin, but an embed still on screen 20s after it
@@ -861,7 +876,7 @@
       iframeHelpEl.innerHTML = '';
       var b = document.createElement('button');
       b.textContent = 'Still black? Try next server →';
-      b.onclick = function(){ clearIframeTimer(); advanceOrMint(); };
+      b.onclick = function(){ clearIframeTimer(); handleFatal(); }; // re-race remaining in parallel
       iframeHelpEl.appendChild(b);
     }, 15000);
   }
@@ -973,6 +988,13 @@
     if (!advanceOrMint()) showTerminal();
   }
   function handleFatal(){
+    // Winner died (fatal/stall/codec): re-race ALL remaining
+    // servers in parallel, never one-by-one (6 Dec 2026).
+    if (rankedSources && rankedSources.length > 1 && currentIdx >= 0) {
+      deadServers[currentIdx] = 1;
+      var left = rankedSources.filter(function(e, i){ return !deadServers[i]; });
+      if (left.length && startRace(rankedSources, { exclude: deadServers })) return;
+    }
     if (!advanceOrMint()) showTerminal();
   }
   // Has this match kicked off yet, as far as the aggregator
@@ -1218,7 +1240,7 @@
   function playSource(entry, idx, opts){
     if (!entry) return;
     opts = opts || {};
-    if (!opts.fromRace) { abortRace(); if (opts.manual) pendingEmbeds = []; } // manual tap overrides any race + queued embeds
+    if (!opts.fromRace) { abortRace(); if (opts.manual) { pendingEmbeds = []; deadServers = {}; } } // manual tap overrides any race + queued embeds
     clearSoonTimer();
     clearWatchdog();
     clearIframeTimer();
@@ -1541,26 +1563,35 @@
   }
 
   // ============================================================
-  // SERVER RACE (6 Dec 2026): first-ready-plays like Movies,
-  // preferring highest quality (see grace logic below).
-  // Mirrors the Movies race: native-capable servers start as
-  // hidden muted players in parallel; the first one actually
-  // PLAYING (playing event + currentTime > 0) wins and its
-  // <video> is promoted into the main slot; losers are destroyed
-  // at once. Embeds never race (an iframe cannot prove playback)
-  // — they stay in the existing sequential fallback, reached if
-  // no native wins within the deadline, or on manual tap.
+  // SERVER RACE (6 Dec 2026, parallel-all revision): EVERY
+  // server starts at Watch, in parallel, like Movies.
+  //  - Natives: hidden muted <video>, ready = playing +
+  //    currentTime > 0 (proven playback).
+  //  - Embeds/direct players: hidden iframe preload, ready =
+  //    load event + dwell (2.5s direct player with muted
+  //    autoplay params, 6s wrapper — ad countdown window).
+  //  - Resolvable kinds resolve in parallel; an iframe answer
+  //    becomes that server's embed racer immediately, a native
+  //    that later codec/frag-fails converts to its embed racer.
+  //  - DASH: hidden Shaka player, ready like native.
+  // First ready wins, preferring highest quality: a ready
+  // lower source waits up to 4s grace only while a higher
+  // (quality, then proven-native) source is still pending.
+  // Winner promoted keeping its buffer/iframe (no reload);
+  // losers destroyed at once. NEVER swap after the winner is
+  // playing — only fatal/stall re-races the remaining servers
+  // in parallel. Manual tap aborts the race. Deep-link
+  // incumbent plays at once; challengers swap only pre-play.
   // ============================================================
   var raceGen = 0, raceActive = false, raceCleanup = null;
-  var pendingEmbeds = []; // race losers' embed fallbacks, tried before terminal
-  var RACE_MAX = 4;            // cap parallel live downloads
+  var pendingEmbeds = []; // legacy queue, tried before terminal
+  var deadServers = {};   // idx -> 1, proven dead this page load
+  var RACE_MAX = 10;           // cap parallel racers (bandwidth)
+  var RACE_EMBED_MAX = 6;      // cap parallel hidden iframes
   var RACE_DEADLINE_MS = 20000;
-  var RACE_HD_GRACE_MS = 4000; // a ready lower-quality source waits up to this long for a pending higher-quality one
-  // Declared/known quality score for preference. Explicit entry
-  // quality wins; kind defaults cover entries with no label
-  // (TVApp/taifood 1080p, Footybite/CDNLiveTV 720p). Unknown = 0,
-  // so any labelled source is preferred over an unlabelled one,
-  // and equal scores are pure first-ready-wins.
+  var RACE_HD_GRACE_MS = 4000;
+  var EMBED_DWELL_DIRECT_MS = 2500;
+  var EMBED_DWELL_WRAPPER_MS = 6000;
   function raceQuality(entry){
     var m = /([0-9]{3,4})\s*p/i.exec(String(entry.quality || ''));
     if (m) return parseInt(m[1], 10);
@@ -1572,21 +1603,28 @@
     if (entry.kind === 'footybite' || entry.kind === 'cdnlivetv') return 720;
     return 0;
   }
-  // Kinds that can end up as native HLS in this page. sf/ppv/pit/
-  // fly resolve to embeds (IP-bound direct links) and dash needs
-  // Shaka — all of those stay sequential-fallback only.
-  var RACE_KINDS = { tvapp: 1, footybite: 1, hls: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, pit: 1 }; // pit browser-mints to native HLS via resolveSource — Yas Marina had ONLY pit sources and never raced (6 Dec)
+  // Effective preference: quality first, proven native playback
+  // breaks quality ties over an embed heuristic, remembered
+  // server gets a small bonus. Unknown quality (0) embeds get
+  // a 360 floor so a labelled HD native still outranks them.
+  function raceScore(r){
+    var q = r.q || (r.type === 'embed' ? 360 : 0);
+    return q * 10 + (r.type === 'native' || r.type === 'dash' ? 5 : 0) + (r.remembered ? 2 : 0);
+  }
   function abortRace(){
     raceGen++;
     if (raceCleanup) { var f = raceCleanup; raceCleanup = null; try { f(); } catch (e) {} }
     raceActive = false;
   }
-  // Resolve one entry to an HLS URL for racing, or null.
-  // tvapp/footybite: mint probe exactly like playSource.
-  // resolvable kinds: reuse resolveSource; iframe/dash answers
-  // fail the racer (embed fallback handles them later).
   function raceResolveUrl(entry){
     if (entry.kind === 'hls') return Promise.resolve({ url: entry.ref });
+    if (entry.kind === 'dash') return Promise.resolve({ dash: entry.ref, key: entry.key || null });
+    if (entry.kind === 'iframe') {
+      // Dead-embed probe in parallel with everyone else.
+      return resolveSource(entry).then(function(r){
+        return (r && r.kind === 'iframe' && r.url) ? { iframe: r.url } : null;
+      }).catch(function(){ return null; });
+    }
     if (entry.kind === 'tvapp' || entry.kind === 'footybite') {
       var base = entry.kind === 'tvapp' ? TVAPP_API : FB_API;
       var api = base + '/stream?id=' + encodeURIComponent(entry.ref);
@@ -1595,142 +1633,136 @@
         new Promise(function(res, rej){ setTimeout(function(){ rej(new Error('mint-timeout')); }, 8000); })
       ]).then(function(r){
         if (r.ok) return { url: api, strip: entry.kind === 'tvapp' };
-        return null; // incl. 503 soon: racer fails, soon-gate/sequential path owns waiting
+        return null;
       }).catch(function(){ return null; });
     }
     if (RESOLVABLE_KINDS[entry.kind]) {
       return resolveSource(entry).then(function(r){
         if (r && r.kind === 'hls') return { url: r.url, zico: r.zico || null };
-        // Embed fallback (pit iframe etc.): the native mint is
-        // codec/IP-dead here, but the embed's own player can
-        // still play it — keep it for the no-winner fallback
-        // instead of re-minting the same dead native serially.
+        if (r && r.kind === 'dash') return { dash: r.url, key: r.key || null };
         if (r && r.kind === 'iframe' && r.url) return { iframe: r.url };
         if (entry.iframe) return { iframe: entry.iframe };
         return null;
       }).catch(function(){ return entry.iframe ? { iframe: entry.iframe } : null; });
     }
-    return Promise.resolve(null);
+    return Promise.resolve(entry.iframe ? { iframe: entry.iframe } : null);
   }
-  // opts: {incumbent: entry already playing in main slot (deep
-  // link) — excluded from racers; a hidden winner only swaps in
-  // if the incumbent still has not played.}
+  // opts: {incumbent, rememberedIdx, exclude:{idx:1}}
   function startRace(list, opts){
     opts = opts || {};
     if (raceActive || !list || !list.length) return false;
-    if (matchNotStarted()) return false; // soon-gate owns pre-kickoff
-    if (window.Hls && !Hls.isSupported()) return false; // Safari native: sequential path only (v1)
-    if (!window.Hls) {
-      // hls.js loads async now (fix-all) and may not have arrived
-      // when Watch is tapped with a stored list. Wait for it, then
-      // race; a manual tap aborts via abortRace()/raceGen, and a
-      // load failure falls back to sequential play.
-      abortRace();
-      var waitGen = raceGen;
-      raceActive = true;
-      setStatus('Trying servers \u2014 first one ready plays\u2026');
-      loadHls().then(function(){
-        if (waitGen !== raceGen) return;
-        raceActive = false;
-        if (!startRace(list, opts) && !opts.incumbent) {
-          playSource(list[Math.min(startIdx, list.length - 1)], Math.min(startIdx, list.length - 1), { fromRace: true });
-        }
-      }).catch(function(){
-        if (waitGen !== raceGen) return;
-        raceActive = false;
-        if (!opts.incumbent) playSource(list[Math.min(startIdx, list.length - 1)], Math.min(startIdx, list.length - 1), { fromRace: true });
-      });
-      return true;
-    }
+    if (matchNotStarted()) return false;
     var entries = [];
     list.forEach(function(e, i){
-      if (!RACE_KINDS[e.kind]) return;
+      if (opts.exclude && opts.exclude[i]) return;
       if (opts.incumbent && e.kind === opts.incumbent.kind && String(e.ref) === String(opts.incumbent.ref)) return;
-      entries.push({ entry: e, idx: i, q: raceQuality(e) });
+      entries.push({ entry: e, idx: i, q: raceQuality(e), remembered: i === opts.rememberedIdx });
     });
-    // Highest quality racers first (ranked order breaks ties);
-    // cap keeps bandwidth contention bounded. idx is preserved
-    // so the winner still reports its true Server N.
-    entries.sort(function(a, b){ return (b.q - a.q) || (a.idx - b.idx); });
-    entries = entries.slice(0, RACE_MAX);
     if (!entries.length) return false;
-    // A single native with no incumbent gains nothing from racing.
-    if (entries.length === 1 && !opts.incumbent) return false;
+    if (entries.length === 1 && !opts.incumbent) return false; // single server: direct play, no dwell delay
+    // Ranked order is already quality/proven-first; cap only
+    // bounds bandwidth on very long lists. Embeds beyond the
+    // embed cap still resolve in parallel and queue as fallback.
+    var racersWanted = entries.slice(0, RACE_MAX);
+    var overflow = entries.slice(RACE_MAX);
     abortRace();
     var gen = raceGen;
     raceActive = true;
     var t0 = Date.now();
-    var racers = [], winner = null, pending = entries.length, graceTimer = null, bestReady = null;
+    var racers = [], winner = null, pending = racersWanted.length;
+    var graceTimer = null, bestReady = null, embedCount = 0;
     activeList = list;
     renderSourceButtons();
-    setStatus('Trying servers — first one ready plays…');
+    setStatus('Racing ' + racersWanted.length + ' servers — first one ready plays…');
     function destroyRacer(r){
+      if (r.dwellTimer) clearTimeout(r.dwellTimer);
       try { if (r.hls) r.hls.destroy(); } catch (e) {}
-      try { r.video.pause(); r.video.removeAttribute('src'); } catch (e) {}
-      if (r.video.parentNode) r.video.parentNode.removeChild(r.video);
+      try { if (r.shaka) r.shaka.destroy(); } catch (e) {}
+      if (r.video) { try { r.video.pause(); r.video.removeAttribute('src'); } catch (e) {} if (r.video.parentNode) r.video.parentNode.removeChild(r.video); }
+      if (r.iframe) { try { r.iframe.src = 'about:blank'; } catch (e) {} if (r.iframe.parentNode) r.iframe.parentNode.removeChild(r.iframe); }
     }
-    raceCleanup = function(){ racers.forEach(destroyRacer); if (graceTimer) clearTimeout(graceTimer); };
+    raceCleanup = function(){ racers.forEach(destroyRacer); if (graceTimer) clearTimeout(graceTimer); clearTimeout(deadline); };
     function finishNoWinner(){
       if (gen !== raceGen || winner) return;
-      var embeds = racers.filter(function(x){ return x.embedUrl; });
+      if (bestReady) { promote(bestReady); return; }
       var racedIdx = {};
-      racers.forEach(function(x){ racedIdx[x.idx] = 1; });
+      racers.forEach(function(x){ racedIdx[x.idx] = 1; deadServers[x.idx] = 1; });
       abortRace();
-      if (opts.incumbent) return; // incumbent keeps its existing watchdog/fallback
-      // Servers that just failed the race are NOT retried
-      // serially (that was 60s of grey spinner on Yas Marina).
-      // Try only entries that did not race (embeds/DASH/other
-      // natives beyond the cap), then a race loser's embed
-      // fallback, then the terminal message + Retry.
-      // Queue every racer embed fallback: if the non-raced
-      // entries also fail, advanceOrMint tries these embeds
-      // before the terminal message (Yas Marina: the 5th pit
-      // failed and the queued embeds were never tried).
-      pendingEmbeds = embeds.map(function(x){ return { idx: x.idx, entry: x.entry, url: x.embedUrl }; });
-      for (var i = 0; i < list.length; i++) {
-        if (!racedIdx[i]) { playSource(list[i], i, { fromRace: true }); return; }
-      }
+      if (opts.incumbent) return;
+      // Overflow servers (beyond cap) race next, in parallel.
+      var left = list.filter(function(e, i){ return !deadServers[i]; });
+      if (left.length > 1 && startRace(list, { exclude: deadServers, rememberedIdx: opts.rememberedIdx })) return;
+      if (left.length === 1) { var li = list.indexOf(left[0]); playSource(left[0], li, { fromRace: true }); return; }
       if (!advanceOrMint()) showTerminal();
     }
     var deadline = setTimeout(finishNoWinner, RACE_DEADLINE_MS);
     function promote(r){
       if (gen !== raceGen || winner) return;
-      if (opts.incumbent && playedYet) { abortRace(); return; } // incumbent won already
+      // No mid-play swap: deep-link incumbent already playing
+      // (any played frame) keeps the screen; challengers die.
+      if (opts.incumbent && playedYet) { abortRace(); return; }
       winner = r; r.promoted = true;
       clearTimeout(deadline);
       if (graceTimer) clearTimeout(graceTimer);
       racers.forEach(function(x){ if (x !== r) destroyRacer(x); });
       raceCleanup = null; raceActive = false; raceGen++;
-      // Promote winner element into main slot, keeping its buffer.
+      autoDropped = true; // winner is final: no quality auto-drop swap
+      currentIdx = r.idx; currentEntry = r.entry; startIdx = r.idx;
+      var secs = ((Date.now() - t0) / 1000).toFixed(1);
+      if (r.type === 'embed') {
+        destroyPlayers(); clearWatchdog(); clearIframeTimer(); clearSlowStart();
+        try { video.pause(); } catch (e) {}
+        video.style.display = 'none';
+        ensureFrameWrap(r.iframe);
+        r.iframe.style.cssText = 'width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:10px;display:block';
+        frameWrap.style.display = 'block';
+        iframeShown = true;
+        playGen++;
+        var myGen = playGen;
+        if (r.shieldNeeded) armShield(0, myGen); else disarmShield();
+        renderSourceButtons(); syncSourcesUrl();
+        setStatus('Server ' + (r.idx + 1) + ' ready in ' + secs + 's — tap the player, then tap play to start.');
+        subEl.textContent = 'Direct stream';
+        var dwellEntry = r.entry;
+        setTimeout(function(){ if (currentEntry === dwellEntry && iframeShown) rememberServer(dwellEntry); }, 20000);
+        if (hasNextServer()) {
+          iframeTimer = setTimeout(function(){
+            iframeTimer = null;
+            if (myGen !== playGen || !iframeHelpEl || !hasNextServer()) return;
+            iframeHelpEl.innerHTML = '';
+            var b = document.createElement('button');
+            b.textContent = 'Still black? Try next server →';
+            b.onclick = function(){ clearIframeTimer(); handleFatal(); };
+            iframeHelpEl.appendChild(b);
+          }, 15000);
+        }
+        return;
+      }
+      // Native/DASH winner: promote element keeping its buffer.
       destroyPlayers(); clearWatchdog(); clearIframeTimer(); showVideo();
       var old = video;
       r.video.id = 'v'; r.video.controls = true; r.video.style.display = '';
       old.parentNode.replaceChild(r.video, old);
       video = r.video;
       bindVideoListeners(video);
-      currentHls = r.hls; hlsActive = true; nativeActive = false;
-      currentIdx = r.idx; currentEntry = r.entry; startIdx = r.idx;
-      playedYet = true; failGuard = false; stallCount = 0;
-      // Winner buffered small while racing; widen to live settings.
-      try { r.hls.config.maxBufferLength = 60; r.hls.config.liveSyncDurationCount = 5; } catch (e) {}
+      currentHls = r.hls || null; currentShaka = r.shaka || null;
+      hlsActive = true; nativeActive = !!r.nativeHls;
+      playedYet = true; playedAt = Date.now(); failGuard = false; stallCount = 0;
+      try { if (r.hls) { r.hls.config.maxBufferLength = 60; r.hls.config.liveSyncDurationCount = 5; } } catch (e) {}
+      r.video.play().catch(function(){});
       tryUnmute(); armStallWatch(playGen);
       renderSourceButtons(); syncSourcesUrl();
-      var secs = ((Date.now() - t0) / 1000).toFixed(1);
       setStatus('Server ' + (r.idx + 1) + ' ready in ' + secs + 's — Playing.', 'ok');
       subEl.textContent = 'Direct stream';
+      rememberServer(r.entry);
     }
     function onReady(r){
-      if (gen !== raceGen || winner) return;
-      if (!bestReady || r.q > bestReady.q) bestReady = r;
+      if (gen !== raceGen || winner || r.failed) return;
+      r.ready = true;
+      if (!bestReady || raceScore(r) > raceScore(bestReady)) bestReady = r;
       var higherPending = racers.some(function(x){
-        return !x.failed && !x.ready && x.q > bestReady.q;
+        return !x.failed && !x.ready && raceScore(x) > raceScore(bestReady);
       });
-      // Highest-quality preference with a bounded wait: the best
-      // ready source holds for up to RACE_HD_GRACE_MS while a
-      // higher-quality racer is still pending. A higher-quality
-      // source ready inside the window wins at once; when the
-      // window ends (or every higher racer fails) the best ready
-      // source plays — start is never delayed beyond the grace.
       if (higherPending) {
         if (!graceTimer) {
           graceTimer = setTimeout(function(){
@@ -1742,66 +1774,139 @@
       }
       promote(bestReady);
     }
-    entries.forEach(function(item){
-      var v = document.createElement('video');
-      v.muted = true; v.autoplay = true; v.playsInline = true;
-      v.style.display = 'none';
-      document.querySelector('.wrap').appendChild(v);
-      var r = { entry: item.entry, idx: item.idx, q: item.q, video: v, hls: null, failed: false, ready: false, promoted: false };
+    function makeRacer(item){
+      var r = { entry: item.entry, idx: item.idx, q: item.q, remembered: item.remembered,
+                type: 'native', video: null, iframe: null, hls: null, shaka: null,
+                failed: false, ready: false, promoted: false, embedUrl: null, loadErrs: 0 };
       racers.push(r);
-      function fail(){
+      r.fail = function(){
         if (r.failed || gen !== raceGen || winner) return;
+        // Native failed but has an embed form: convert this
+        // server to its embed racer instead of dropping it.
+        if (r.type === 'native' && r.embedUrl && embedCount < RACE_EMBED_MAX) {
+          destroyRacer(r); r.hls = null; r.video = null;
+          spawnEmbed(r, r.embedUrl);
+          return;
+        }
         r.failed = true; pending--;
         destroyRacer(r);
         if (!bestReady) {
           var failedN = racers.filter(function(x){ return x.failed; }).length;
-          setStatus('Trying servers — first one ready plays… (' + failedN + ' of ' + list.length + ' servers could not play)');
+          setStatus('Racing ' + racersWanted.length + ' servers — first one ready plays… (' + failedN + ' could not play)');
         }
-        if (bestReady && !racers.some(function(x){ return !x.failed && !x.ready && x.q > bestReady.q; })) { promote(bestReady); return; }
+        if (bestReady && !racers.some(function(x){ return !x.failed && !x.ready && raceScore(x) > raceScore(bestReady); })) { promote(bestReady); return; }
         if (pending <= 0) finishNoWinner();
+      };
+      return r;
+    }
+    function spawnEmbed(r, url){
+      r.type = 'embed'; r.embedUrl = url; embedCount++;
+      var f = document.createElement('iframe');
+      f.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
+      f.setAttribute('allowfullscreen', '');
+      f.style.cssText = 'position:absolute;width:320px;height:180px;opacity:0;pointer-events:none;border:0';
+      r.shieldNeeded = applyEmbedPolicy(f, url);
+      r.iframe = f;
+      document.querySelector('.wrap').appendChild(f);
+      var loaded = false;
+      f.addEventListener('load', function(){
+        if (loaded || r.failed || gen !== raceGen || winner) return;
+        // about:blank initial load has no src yet — only count
+        // the load after src assignment below.
+        if (!f.dataset.srcSet) return;
+        loaded = true;
+        var dwell = isSafeEmbedHost(embedHost(url)) ? EMBED_DWELL_DIRECT_MS : EMBED_DWELL_WRAPPER_MS;
+        r.dwellTimer = setTimeout(function(){ onReady(r); }, dwell);
+      });
+      f.dataset.srcSet = '1';
+      f.src = embedUrlWithAutoplay(url);
+      // Load event can be missed/refused silently: cap embed
+      // readiness wait so a dead embed fails by deadline path.
+      r.dwellTimer = setTimeout(function(){
+        if (!loaded) r.fail();
+      }, 12000);
+    }
+    function spawnNative(r, ans){
+      r.type = ans.dash ? 'dash' : 'native';
+      if (r.entry.iframe) r.embedUrl = r.entry.iframe;
+      var v = document.createElement('video');
+      v.muted = true; v.autoplay = true; v.playsInline = true;
+      v.style.display = 'none';
+      document.querySelector('.wrap').appendChild(v);
+      r.video = v;
+      v.addEventListener('playing', function(){
+        if (v.currentTime > 0 && !r.ready) onReady(r);
+      });
+      v.addEventListener('error', function(){
+        if (r.promoted) handleFatal(); else r.fail();
+      });
+      if (ans.dash) {
+        loadShaka().then(function(){
+          if (gen !== raceGen || winner || r.failed) return;
+          if (!window.shaka || !shaka.Player.isBrowserSupported()) { r.fail(); return; }
+          var player = new shaka.Player(v);
+          r.shaka = player;
+          if (ans.key && ans.key.length === 2) { var ck = {}; ck[ans.key[0]] = ans.key[1]; player.configure({ drm: { clearKeys: ck } }); }
+          player.addEventListener('error', function(){ if (r.promoted) handleFatal(); else r.fail(); });
+          player.load(ans.dash).then(function(){ v.play().catch(function(){}); }).catch(function(){ r.fail(); });
+        }).catch(function(){ r.fail(); });
+        return;
       }
-      r.fail = fail;
+      loadHls().then(function(){
+        if (gen !== raceGen || winner || r.failed) return;
+        if (window.Hls && Hls.isSupported()) {
+          var cfg = { maxBufferLength: 10, maxMaxBufferLength: 30, liveSyncDurationCount: 3,
+                      manifestLoadingMaxRetry: 2, fragLoadingMaxRetry: 3, fragLoadingRetryDelay: 1000 };
+          if (ans.strip && initStripLoader()) cfg.fLoader = StripLoader;
+          if (ans.zico) {
+            var zc = ans.zico;
+            cfg.xhrSetup = function(xhr, u){
+              if (Date.now() - zc.at > zc.ttl * 500) zc.refresh();
+              if (zc.token && u.indexOf('token=') >= 0) {
+                var nu = u.replace(/([?&]token=)[^&]+/, '$1' + zc.token);
+                if (nu !== u) xhr.open('GET', nu, true);
+              }
+            };
+          }
+          var hls = new Hls(cfg);
+          r.hls = hls;
+          hls.loadSource(ans.url);
+          hls.attachMedia(v);
+          hls.on(Hls.Events.MANIFEST_PARSED, function(){ v.play().catch(function(){}); });
+          hls.on(Hls.Events.ERROR, function(ev, data){
+            if (!data) return;
+            var codecBad = data.details === 'bufferIncompatibleCodecsError' || data.details === 'bufferAddCodecError';
+            if (!r.ready && /^(fragLoadError|fragLoadTimeOut|levelLoadError|levelLoadTimeOut|manifestLoadError|manifestLoadTimeOut)$/.test(data.details || '')) {
+              r.loadErrs++;
+              if (r.loadErrs >= 2) { if (r.promoted) handleFatal(); else r.fail(); return; }
+            }
+            if (!data.fatal && !codecBad) return;
+            if (r.promoted) { setStatus('Server ' + (r.idx + 1) + " can't play in this browser — trying next server…", 'err'); handleFatal(); return; }
+            r.fail();
+          });
+        } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
+          r.nativeHls = true;
+          v.src = ans.url;
+          v.play().catch(function(){});
+        } else {
+          r.fail();
+        }
+      }).catch(function(){ r.fail(); });
+    }
+    // ALL racers resolve/start in parallel — no awaiting one
+    // server before starting the next.
+    racersWanted.forEach(function(item){
+      var r = makeRacer(item);
       raceResolveUrl(item.entry).then(function(ans){
         if (gen !== raceGen || winner || r.failed) return;
-        if (!ans) { fail(); return; }
-        if (ans.iframe) { r.embedUrl = ans.iframe; fail(); return; }
-        if (item.entry.iframe) r.embedUrl = item.entry.iframe;
-        // Small racer buffers: prove playback without starving
-        // the other racers or the eventual winner.
-        var cfg = { maxBufferLength: 10, maxMaxBufferLength: 30, liveSyncDurationCount: 3,
-                    manifestLoadingMaxRetry: 2, fragLoadingMaxRetry: 3, fragLoadingRetryDelay: 1000 };
-        if (ans.strip && initStripLoader()) cfg.fLoader = StripLoader;
-        if (ans.zico) {
-          var zc = ans.zico;
-          cfg.xhrSetup = function(xhr, u){
-            if (Date.now() - zc.at > zc.ttl * 500) zc.refresh();
-            if (zc.token && u.indexOf('token=') >= 0) {
-              var nu = u.replace(/([?&]token=)[^&]+/, '$1' + zc.token);
-              if (nu !== u) xhr.open('GET', nu, true);
-            }
-          };
+        if (!ans) { r.fail(); return; }
+        if (ans.iframe) {
+          if (embedCount >= RACE_EMBED_MAX) { pendingEmbeds.push({ idx: r.idx, entry: r.entry, url: ans.iframe }); r.fail(); return; }
+          spawnEmbed(r, ans.iframe);
+          return;
         }
-        var hls = new Hls(cfg);
-        r.hls = hls;
-        hls.loadSource(ans.url);
-        hls.attachMedia(v);
-        hls.on(Hls.Events.MANIFEST_PARSED, function(){ v.play().catch(function(){}); });
-        hls.on(Hls.Events.ERROR, function(ev, data){
-          if (!data) return;
-          var codecBad = data.details === 'bufferIncompatibleCodecsError' || data.details === 'bufferAddCodecError';
-          if (!r.ready && /^(fragLoadError|fragLoadTimeOut|levelLoadError|levelLoadTimeOut|manifestLoadError|manifestLoadTimeOut)$/.test(data.details || '')) {
-            r.loadErrs = (r.loadErrs || 0) + 1;
-            if (r.loadErrs >= 2) { if (r.promoted) { handleFatal(); } else { fail(); } return; }
-          }
-          if (!data.fatal && !codecBad) return;
-          if (r.promoted) { setStatus('Server ' + (r.idx + 1) + " can't play in this browser — trying next server…", 'err'); handleFatal(); return; }
-          fail(); // codec-dead racer out; others keep racing
-        });
-        v.addEventListener('playing', function(){
-          if (v.currentTime > 0 && !r.ready) { r.ready = true; onReady(r); }
-        });
-        v.addEventListener('error', function(){ if (r.promoted) handleFatal(); else fail(); });
-      }).catch(fail);
+        spawnNative(r, ans);
+      }).catch(function(){ r.fail(); });
     });
     return true;
   }
@@ -1876,16 +1981,18 @@
       // viewer remembers working for this match, when it is in
       // the list. A pill tap (start>0) is an explicit choice
       // and is never overridden.
+      var explicitPill = startIdx > 0;
+      var memIdx = -1;
       if (startIdx === 0) {
-        var memIdx = rememberedServerIdx(rankedSources);
+        memIdx = rememberedServerIdx(rankedSources);
         if (memIdx > 0) startIdx = memIdx;
       }
       var idx = Math.min(startIdx, rankedSources.length - 1);
-      // Watch (start=0): race the natives, first ready plays.
-      // A server pill (start>0) is a manual choice: play exactly
-      // that server, no race. Race refusal (soon-gate, Safari,
-      // <2 natives) falls through to sequential play.
-      if (startIdx === 0 && startRace(rankedSources)) return;
+      // Watch: EVERY server races in parallel (remembered server
+      // only gets a preference bonus — it used to bypass the race
+      // and play alone, then swap mid-play: Yas Marina 6 Dec).
+      // A server pill (start>0 in the link) is a manual choice.
+      if (!explicitPill && startRace(rankedSources, { rememberedIdx: memIdx })) return;
       playSource(rankedSources[idx], idx);
       return;
     }
@@ -1908,7 +2015,7 @@
         aggStartTs = res.startTs; aggStatus = res.status;
         syncSourcesUrl();
         var idx = Math.min(startIdx, rankedSources.length - 1);
-        if (startIdx === 0 && startRace(rankedSources)) return;
+        if (startIdx === 0 && startRace(rankedSources, { rememberedIdx: rememberedServerIdx(rankedSources) })) return;
         playSource(rankedSources[idx], idx);
       } else if (aggStatus === 'finished') {
         setStatus('This match has finished — no stream available.', 'err');
@@ -1957,7 +2064,7 @@
       // Deep-link incumbent (?tvapp=/?footybite=) started at once
       // and has not played yet: race the other natives hidden; a
       // winner swaps in only if the incumbent still hasn't played.
-      if (!playedYet && cur && RACE_KINDS[cur.kind]) {
+      if (!playedYet && cur) {
         startRace(rankedSources, { incumbent: cur });
       }
     });
