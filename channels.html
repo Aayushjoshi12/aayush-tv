@@ -794,7 +794,7 @@ function prefetchStream(id) {
 const premiumInflight = new Map();
 function cachedPremium(id) {
   try {
-    const raw = localStorage.getItem("premium4:" + id);
+    const raw = localStorage.getItem("premium5:" + id);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     // Only a cached answer carrying a sources list is usable. The
@@ -807,15 +807,17 @@ function cachedPremium(id) {
   } catch (e) { return null; }
 }
 function cachePremium(id, resp) {
-  // Cache key "premium4:" — bumped 2026-12-06 to purge cached
-  // answers pointing at a dead embed domain (matchora.to moved to
-  // matchora.st); the new key makes every browser fetch a fresh
-  // sources list instead of serving the stale one for 30 minutes.
-  try { localStorage.setItem("premium4:" + id, JSON.stringify({ ...resp, t: Date.now() })); }
+  // Cache key "premium5:" — bumped again 2026-12-06
+  // to purge cached answers holding the old dead beIN Sports source
+  // after a new backup was wired in the resolver; the new key makes
+  // every browser fetch a fresh sources list instead of serving the
+  // stale one for 30 minutes. (The previous bump purged the
+  // matchora.to -> matchora.st move earlier the same day.)
+  try { localStorage.setItem("premium5:" + id, JSON.stringify({ ...resp, t: Date.now() })); }
   catch (e) { /* private mode: caching is only an optimisation */ }
 }
 function clearCachedPremium(id) {
-  try { localStorage.removeItem("premium4:" + id); } catch (e) {}
+  try { localStorage.removeItem("premium5:" + id); } catch (e) {}
 }
 async function fetchPremium(id) {
   const entry = PREMIUM_CHANNELS.find(c => c.id === id);
