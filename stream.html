@@ -513,6 +513,10 @@
     var aw = normStr(a).split(' ').filter(function(w){ return w.length > 2; });
     var bw = normStr(b).split(' ').filter(function(w){ return w.length > 2; });
     if (!aw.length || !bw.length) return false;
+    var qual=['women','woman','ii','iii','b','u17','u18','u19','u20','u21','u23','reserve','reserves','youth','academy'];
+    var aq=qual.filter(function(q){return normStr(a).split(' ').indexOf(q)>=0;}).join(',');
+    var bq=qual.filter(function(q){return normStr(b).split(' ').indexOf(q)>=0;}).join(',');
+    if (aq!==bq) return false;
     function sideMatch(short, long){ return short.every(function(w){ return long.some(function(v){ return v.indexOf(w) !== -1 || w.indexOf(v) !== -1; }); }); }
     return sideMatch(aw, bw) || sideMatch(bw, aw);
   }
@@ -592,10 +596,10 @@
         var g = null;
         games.forEach(function(c){ if (!g && teamNamesMatch(m[0], c.home) && teamNamesMatch(m[1], c.away)) g = c; });
         if (!g) { scoreBar.style.display = 'none'; scoreAnchor = null; liveGameId = null; return; }
-        var hs = g.homeScore == null ? '–' : g.homeScore, as = g.awayScore == null ? '–' : g.awayScore;
+        var hs = g.homeScore == null ? '–' : escHtml(g.homeScore), as = g.awayScore == null ? '–' : escHtml(g.awayScore);
         var league = g.league ? '<span class="sb-league">' + escHtml(g.league) + '</span>' : '';
         if (g.status === 'live' || g.status === 'HT') {
-          feedSaysLive = true; // the scores feed confirms the match is live — clears the soon-gate
+          feedSaysLive = true; // live confirmed
           if (g.id) liveGameId = String(g.id);
           var sec = liveClockSec(g);
           var clockTxt = sec != null ? mmss(sec) : scoreClock(g);
@@ -605,11 +609,11 @@
         } else if (g.status === 'upcoming') {
           // No score before kickoff — never guess one. Teams,
           // kickoff time and league only.
-          scoreAnchor = null; liveGameId = null;
+          scoreAnchor = null; liveGameId = null; feedSaysLive=false;
           scoreBar.innerHTML = '<span>' + escHtml(g.home) + '</span><span>' + escHtml(g.away) + '</span><span class="sb-league">' + escHtml(kickoffLabel(g.startTs)) + '</span>' + league;
           scoreBar.style.display = '';
         } else if (g.status === 'finished' || g.status === 'FT' || g.status === 'fulltime') {
-          scoreAnchor = null; liveGameId = null;
+          scoreAnchor = null; liveGameId = null; feedSaysLive=false;
           scoreBar.innerHTML = '<span class="sb-league">Full time</span><span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span>' + league;
           scoreBar.style.display = '';
         } else {
@@ -789,7 +793,7 @@
     var sandboxRefusing = /(^|\.)taifood-blog\.asia$/.test(host) ||
       /(^|\.)strmfree\.st$/.test(host) ||
       /(^|\.)cdnlivetv\.tv$/.test(host) ||
-      /(^|\.)zicotv\./.test(host) || host === 'bp.zicotv.cc';
+      (host === 'zicotv.cc' || host.endsWith('.zicotv.cc'));
     if (isSafeEmbedHost(host)) {
       el.removeAttribute('sandbox');
       return false;
@@ -920,7 +924,7 @@
       // 2/3 played).
       if (currentEntry && entry.kind === currentEntry.kind && String(entry.ref) === String(currentEntry.ref)) { b.disabled = true; b.setAttribute('aria-current', 'true'); b.style.opacity = '0.6'; b.style.cursor = 'default'; }
       b.style.marginRight = '6px';
-      b.onclick = function(){ playSource(entry, i, {manual: true}); syncSourcesUrl(); };
+      b.onclick = function(){ deadServers={};pendingEmbeds=[];playSource(entry, i, {manual: true}); syncSourcesUrl(); };
       altEl.appendChild(b);
     });
   }
@@ -981,7 +985,7 @@
   // (Yas Marina F2, 6 Dec: 60s+ spinner, no message at all).
   function showTerminal(){
     clearWatchdog(); clearStallWatch(); clearSlowStart();
-    destroyPlayers();
+    destroyPlayers(); try{video.pause();}catch(e){} if(iframeEl){try{iframeEl.src='about:blank';}catch(e){} iframeEl.style.display='none';} if(frameWrap)frameWrap.style.display='none'; iframeShown=false; disarmShield();
     setStatus('No server could play this match right now. Tap Retry, or pick a server below.', 'err');
     subEl.textContent = 'No server could play this match right now.';
     if (iframeHelpEl) {
@@ -991,6 +995,7 @@
       b.onclick = function(){
         clearIframeTimer();
         startIdx = 0;
+        deadServers={}; pendingEmbeds=[];
         if (rankedSources && rankedSources.length && startRace(rankedSources)) return;
         startPlayback();
       };
@@ -1671,9 +1676,7 @@
   // embeds are fallback only, tried after natives fail/deadline
   // with 8s auto try-next.
   function knownGoodEmbed(url){
-    return /youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(url||'') ||
-      /dembed\.[^/]+\/premiumtv\/daddy\.php\?id=60(&|$)/.test(url||'') ||
-      /stream-60(\D|$)/.test(url||'');
+    try{var u=new URL(url,location.href);var h=u.hostname.toLowerCase();return ((/(^|\.)youtube(-nocookie)?\.com$/.test(h)&&/^\/embed\//.test(u.pathname))||h==='player.vimeo.com'||h==='player.twitch.tv'||(/(^|\.)dailymotion\.com$/.test(h)&&/^\/embed/.test(u.pathname))||(h==='dembed.st'&&u.pathname==='/premiumtv/daddy.php'&&u.searchParams.get('id')==='60'));}catch(e){return false;}
   }
   // Proven tier: 0 = proven native/direct, 1 = event resolvable,
   // 2 = known-good/direct embed, 3 = unproven embed/channel.
@@ -1858,6 +1861,7 @@
         try { video.pause(); } catch (e) {}
         video.style.display = 'none';
         ensureFrameWrap(r.iframe);
+        if (r.deferredEmbed && r.embedUrl) { applyEmbedPolicy(r.iframe, r.embedUrl); r.iframe.removeAttribute('aria-hidden'); r.iframe.tabIndex=0; r.iframe.src = embedUrlWithAutoplay(r.embedUrl); }
         r.iframe.style.cssText = 'width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:10px;display:block';
         frameWrap.style.display = 'block';
         iframeShown = true;
@@ -1952,7 +1956,16 @@
       f.setAttribute('allowfullscreen', '');
       f.style.cssText = 'position:absolute;width:320px;height:180px;opacity:0;pointer-events:none;border:0';
       r.shieldNeeded = applyEmbedPolicy(f, url);
-      r.iframe = f;
+      r.iframe = f; f.tabIndex=-1; f.setAttribute('aria-hidden','true');
+      if (r.shieldNeeded && !isSafeEmbedHost(embedHost(url)) && !knownGoodEmbed(url)) {
+        // NO ADS: never preload an unsandboxed ad wrapper hidden.
+        // It loads only if promoted as fallback (promote creates src then).
+        r.deferredEmbed = true; r.loaded = false;
+        if (!r.settled) { r.settled = true; pending--; }
+        setRaceRow(r.idx, 'race-trying', '…');
+        if (pending <= 0 && !winner) { if (!promoteFallbackEmbed()) finishNoWinner(); }
+        return;
+      }
       document.querySelector('.wrap').appendChild(f);
       var loaded = false;
       f.addEventListener('load', function(){

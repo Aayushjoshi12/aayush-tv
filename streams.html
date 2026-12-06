@@ -816,7 +816,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206j&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261206k&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -829,7 +829,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206j&m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261206k&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
@@ -1237,7 +1237,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         ev.preventDefault();
         if (ssRows.length) {
           if (ssRows[0].stream) storeSources(ssRows[0].g, true);
-          window.open(ssRows[0].href, "_blank");
+          window.open(ssRows[0].href, "_blank", "noopener");
         }
       } else if (ev.key === "Escape") {
         ssHideDrop(); input.blur();

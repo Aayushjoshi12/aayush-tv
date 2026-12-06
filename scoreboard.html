@@ -487,8 +487,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // Nicknames, expanded as whole phrases first ("man utd" is two
   // words — a per-word lookup would never see it), then single
   // words match by themselves or by their alias.
-  var HERO_PHRASES = { "man utd": "manchester united", "man united": "manchester united", "man city": "manchester city" };
-  var HERO_ALIASES = { "barca": "barcelona", "spurs": "tottenham", "juve": "juventus", "psg": "paris saint germain", "atleti": "atletico madrid", "bvb": "dortmund" };
+  var HERO_PHRASES = { "man utd": "manchester united", "man united": "manchester united", "man city": "manchester city", "red devils":"manchester united", "la liga":"la liga" };
+  var HERO_ALIASES = { "barca": "barcelona", "spurs": "tottenham", "juve": "juventus", "psg": "paris saint germain", "atleti": "atletico madrid", "bvb": "dortmund", "gunners":"arsenal", "laliga":"la liga", "epl":"premier league", "ucl":"champions league", "npl":"nepal premier league" };
   function expandHeroQuery(q){
     var s = " " + q + " ";
     Object.keys(HERO_PHRASES).forEach(function(p){
@@ -800,11 +800,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!g || isFinished(g)) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "") +
       "&name=" + encodeURIComponent(g.home + " vs " + g.away);
-    if (g.tvappId && g.tvappAvailable && streamFresh(g.tvappCheckedAt)) return "stream.html?v=20261206j&tvapp=" + encodeURIComponent(g.tvappId) + q;
-    if (g.fbId && g.fbAvailable && streamFresh(g.fbCheckedAt)) return "stream.html?v=20261206j&footybite=" + encodeURIComponent(g.fbId) + q;
+    if (g.tvappId && g.tvappAvailable && streamFresh(g.tvappCheckedAt)) return "stream.html?v=20261206k&tvapp=" + encodeURIComponent(g.tvappId) + q;
+    if (g.fbId && g.fbAvailable && streamFresh(g.fbCheckedAt)) return "stream.html?v=20261206k&footybite=" + encodeURIComponent(g.fbId) + q;
     if (g.streamSoon) {
-      if (g.tvappId && !(g.tvappAvailable === false && streamFresh(g.tvappCheckedAt))) return "stream.html?v=20261206j&tvapp=" + encodeURIComponent(g.tvappId) + q;
-      if (g.fbId && !(g.fbAvailable === false && streamFresh(g.fbCheckedAt))) return "stream.html?v=20261206j&footybite=" + encodeURIComponent(g.fbId) + q;
+      if (g.tvappId && !(g.tvappAvailable === false && streamFresh(g.tvappCheckedAt))) return "stream.html?v=20261206k&tvapp=" + encodeURIComponent(g.tvappId) + q;
+      if (g.fbId && !(g.fbAvailable === false && streamFresh(g.fbCheckedAt))) return "stream.html?v=20261206k&footybite=" + encodeURIComponent(g.fbId) + q;
     }
     return null;
   }
@@ -853,7 +853,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // is still a live match (counting only status "live" said 11
     // while the badge showed 12).
     var liveCount = 0;
-    npl.concat(top).forEach(function(g){ if (g.status !== "FT") liveCount++; });
+    npl.concat(top).forEach(function(g){ if (g.status==="live"||g.status==="HT") liveCount++; });
     // Until both legs have answered, the board is loading, not empty.
     // While the cache is showing, say so with its time.
     var cacheTime = cacheShown ? new Date(fetchedAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit" }) : "";
@@ -1154,6 +1154,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         if (g.currentPeriodName != null) detailData.currentPeriodName = g.currentPeriodName;
         if (g.periodScoresStr != null) detailData.periodScoresStr = g.periodScoresStr;
         if (g.stats) detailData.stats = g.stats;
+        if (g.cricket) detailData.cricket = g.cricket;
         if (isFinished(detailData)) { detailData.tvappAvailable = false; detailData.fbAvailable = false; detailData.streamSoon = false; }
         syncClock(detailData, "detail");
         renderDetail(detailData);
@@ -1446,6 +1447,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
   $("hq").addEventListener("keydown", function(e){
     if (e.key === "Enter") {
+      heroQuery = norm($("hq").value);
       var firstRow = $("heroDrop").querySelector("[data-hd-id]");
       if (firstRow) {
         var rid = firstRow.getAttribute("data-hd-id");
@@ -1456,7 +1458,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       var hits = npl.concat(top).filter(function(g){ return heroMatches(g, heroQuery); }).sort(heroSort);
       if (hits.length) { openDetail(hits[0].id); return; }
       var v = $("hq").value.trim();
-      if (/^\d{5,}$/.test(heroQuery)) openDetail(heroQuery);
+      if (/^\d{5,}$/.test(v)) openDetail(v.replace(/^0+/,""));
       else if (looksLikeQuestion(v)) doAiAsk(v);
       else doSearch(v);
     } else if (e.key === "Escape") { heroDropClose(); }
