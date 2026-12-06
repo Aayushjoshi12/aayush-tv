@@ -760,12 +760,33 @@
     var shielded = /thedaddy\.li|dlhd\.|dembed\./i.test(url);
     if (shielded) {
       iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation'); // no allow-popups/top-navigation: ad tabs blocked
+      // Ad-free embed (6 Dec 2026): sandbox blocks popup tabs but
+      // not the in-iframe ad dialogs (fake robot/privacy/Firefox
+      // panels over the player, UNMUTE covered). The dembed
+      // player page loads its ad network from third-party script
+      // hosts (e.g. pe.justestslacked.com aclib pop); the player
+      // itself needs only its own origin scripts, pako from
+      // jsdelivr, and Cloudflare Turnstile. A CSP on the iframe
+      // (Chrome enforces it on the framed document) blocks every
+      // other script/frame host, so the ad dialogs never load.
+      // Inline scripts stay allowed (player config); connect-src
+      // stays broad (edge host rotates, segments/P2P) — with the
+      // ad scripts gone there is nothing to open dialogs.
+      iframeEl.setAttribute('csp',
+        "script-src 'unsafe-inline' 'unsafe-eval' https://dembed.st https://cdn.jsdelivr.net https://challenges.cloudflare.com; " +
+        "frame-src https://challenges.cloudflare.com; " +
+        "connect-src https: wss: blob: data:; " +
+        "img-src https: data: blob:; media-src https: blob:; " +
+        "style-src 'unsafe-inline' https:; font-src https: data:; " +
+        "worker-src blob:; object-src 'none'; base-uri 'none'");
       disarmShield();
     } else if (isSafeEmbedHost(embedHost(url))) {
       iframeEl.removeAttribute('sandbox');
+      iframeEl.removeAttribute('csp');
       disarmShield(); // direct player embed: play button must be clickable at once
     } else {
       iframeEl.removeAttribute('sandbox');
+      iframeEl.removeAttribute('csp');
       // Unsandboxable wrapper embed: click shield absorbs the
       // first click (ad popup), then disarms so the second
       // click plays. No timed expiry.
