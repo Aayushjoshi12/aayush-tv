@@ -206,6 +206,7 @@
   }
   const TVAPP_API = 'https://mret.balenshah.tech/tvapp-api';
   const FB_API = 'https://mret.balenshah.tech/footybite-api';
+  const FB_PROXY_API = 'https://mret.balenshah.tech/fb-api'; // footybite via the VM fb-proxy: the minter's drplu segments never load in the owner's browser directly (6 Dec 2026), so playlist + segments are served from the VM
   const SOURCES_API = 'https://aayush-tv-minter.vercel.app/api/sources';
   // Ranked multi-source list: the list page's sessionStorage copy,
   // the additive ?sources= param (old links only), or the
@@ -1705,15 +1706,17 @@
     var strip = entry.kind === 'tvapp';
     var api = base + '/stream?id=' + encodeURIComponent(entry.ref);
     if (entry.kind === 'footybite') {
-      // No probe fetch for footybite (6 Dec 2026): the probe
-      // mint was discarded and hls.js then paid a SECOND cold
-      // mint (~3.5-5s each, measured live) — slow mints blew
-      // the 20s attempt deadline before the first frame even
-      // though the stream itself was fine. Play the URL
-      // directly; hls.js fatal errors fail over like any
-      // other source. (tvapp keeps the probe: it needs the
-      // 503 "starts soon" response body.)
-      playUrl(api, {onFatal: guardedFatal, watchdog: true, gen: myGen});
+      // Play footybite through the VM fb-proxy (6 Dec 2026):
+      // the minter's playlist points at drplu segments that
+      // never load in the owner's browser, so fb-proxy fetches
+      // the playlist on the VM and proxies the segments from
+      // there. No probe fetch either — the old probe mint was
+      // discarded and hls.js then paid a SECOND cold mint
+      // (~3.5-5s each), blowing the 20s attempt deadline.
+      // hls.js fatal errors fail over like any other source.
+      // (tvapp keeps the probe below: it needs the 503
+      // "starts soon" response body.)
+      playUrl(FB_PROXY_API + '/playlist?id=' + encodeURIComponent(entry.ref), {onFatal: guardedFatal, watchdog: true, gen: myGen});
       return;
     }
     // The mint must never hang the player: race it at 8s like
@@ -2035,11 +2038,16 @@
       }).catch(function(){ return null; });
     }
     if (entry.kind === 'tvapp' || entry.kind === 'footybite') {
-      var base = entry.kind === 'tvapp' ? TVAPP_API : FB_API;
-      var api = base + '/stream?id=' + encodeURIComponent(entry.ref);
+      var isFb = entry.kind === 'footybite';
+      // footybite races on its VM-proxy playlist (fb-proxy
+      // mints server-side, ~4-5s, so its probe gets 10s;
+      // tvapp keeps its direct minter URL and 4s probe).
+      var api = isFb ? (FB_PROXY_API + '/playlist?id=' + encodeURIComponent(entry.ref))
+                     : (TVAPP_API + '/stream?id=' + encodeURIComponent(entry.ref));
+      var probeMs = isFb ? 10000 : 4000;
       return Promise.race([
-        fetchTimed(api, null, 4000),
-        new Promise(function(res, rej){ setTimeout(function(){ rej(new Error('mint-timeout')); }, 4000); })
+        fetchTimed(api, null, probeMs),
+        new Promise(function(res, rej){ setTimeout(function(){ rej(new Error('mint-timeout')); }, probeMs); })
       ]).then(function(r){
         if (r.ok) return { url: api, strip: entry.kind === 'tvapp' };
         return null;
