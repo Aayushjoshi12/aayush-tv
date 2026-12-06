@@ -695,7 +695,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // Alias of aggCards for search/prefetch lookups. The list
   // itself is aggCards, from aggregator ?list=1 only.
   var streams = [];
-  var streamProbeAt = 0, streamProbing = false;
+  var streamProbeAt = 0, streamProbing = false, probeBust = false;
   var streamProbed = false; // first probe finished (else "Checking…", not "No streams")
   var streamProbeFailed = false; // first probe failed / is taking too long — show that, not "Checking…" forever
   var probeGen = 0;
@@ -745,8 +745,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // every poll/cache load and ran ~10 min fast (Athletic
     // 85:42 shown vs 77 in the picture; 75:56 was correct).
     var anchorAt = fetchedAt || Date.now();
+    var monoNow = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
     if (fresh === false) {
-      if (!clockState[g.id]) clockState[g.id] = { sec: g.timerSec, feed: g.timerSec, feedAt: anchorAt, half: false };
+      if (!clockState[g.id]) clockState[g.id] = { sec: g.timerSec, feed: g.timerSec, feedAt: Date.now(), monoAt: monoNow, period: g.period || "", half: false };
       return;
     }
     var hk = g.id + ":" + (src || "list");
@@ -755,9 +756,26 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var frozen = (moved <= 1) ? hs.frozen + 1 : 0;
     halfState[hk] = { lastFeed: g.timerSec, frozen: frozen };
     g._halfTime = ((g.sportId == null || g.sportId === 1) && g.period === "2H" && g.timerSec >= 2695 && g.timerSec <= 2715 && frozen >= 3);
+    // Stale snapshot (fetchedAt minutes old, timer frozen):
+    // adding full age jumped Athletic +10 min. Age credit is
+    // capped at 120s; beyond that anchor at now.
     var ageSec = Math.max(0, Math.floor((Date.now() - anchorAt) / 1000));
-    clockState[g.id] = { sec: g._halfTime ? g.timerSec : g.timerSec + ageSec,
-      feed: g.timerSec, feedAt: anchorAt, half: !!g._halfTime };
+    if (ageSec > 120) { ageSec = 0; anchorAt = Date.now(); }
+    var cand = g._halfTime ? g.timerSec : g.timerSec + ageSec;
+    var prev = clockState[g.id];
+    if (prev && !g._halfTime) {
+      var prevElapsed = Math.max(0, Math.floor((monoNow - (prev.monoAt || monoNow)) / 1000));
+      var prevDisp = prev.half ? prev.feed : prev.feed + prevElapsed;
+      var periodChanged = (g.period || "") !== (prev.period || "");
+      // Ignore feed jumps >120s (either way) unless period changed.
+      if (!periodChanged && Math.abs(cand - prevDisp) > 120) return;
+      // Cap display advance to real elapsed + 2s per poll:
+      // prevDisp already includes real elapsed to now.
+      if (!periodChanged && cand > prevDisp + 2) cand = prevDisp + 2;
+      if (!periodChanged && cand < prevDisp - 2) cand = prevDisp - 2;
+    }
+    clockState[g.id] = { sec: cand, feed: cand - ageSec, feedAt: anchorAt,
+      monoAt: monoNow - ageSec * 1000, period: g.period || "", half: !!g._halfTime };
   }
   function pruneClocks(){
     var keep = {};
@@ -799,7 +817,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       var st = clockState[cid];
       // Anchored feed timer only — kickoff-derived must never
       // override it (that counted half-time: 85:42 vs 75:56).
-      var sec = st ? (st.half ? st.feed : st.feed + Math.max(0, Math.floor((Date.now() - st.feedAt) / 1000))) : g.timerSec;
+      var sec = st ? (st.half ? st.feed : st.feed + Math.max(0, Math.floor((((typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now()) - (st.monoAt != null ? st.monoAt : st.feedAt)) / 1000))) : g.timerSec;
       return '<span class="g-clock"><b class="js-clock" data-clock-id="' + esc(cid) + '"' + (g.startTs ? ' data-kickoff="' + g.startTs + '"' : "") + '>' + mmss(sec) + '</b>' + (g.period ? ' · <span class="period">' + esc(g.period) + '</span>' : "") + '</span>';
     }
     if (g.status === "live" && g.startTs) {
@@ -827,7 +845,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206q&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261206r&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -840,7 +858,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206q&m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261206r&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
@@ -1256,20 +1274,27 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function probeStreams(){
     var now = Date.now();
     if (document.hidden) return;
-    if (streamProbing || now - streamProbeAt < 60000) return;
+    if (streamProbing || now - streamProbeAt < 45000) return;
     streamProbing = true; streamProbeAt = now;
     var myProbe = ++probeGen;
     setTimeout(function(){
       if (myProbe === probeGen && streamProbing && !streamProbed) { streamProbeFailed = true; renderStreams(); }
     }, 45000);
     function attempt(n){
-      var url = SOURCES_API + "?list=1" + (n ? "&_r=" + Date.now() : "");
+      // Cache-bust every retry: a stale CDN edge snapshot
+      // (291s) must not answer again. 15s timeout covers the
+      // ~4.5-5.3s aggregator rebuild + ESPN cross-check.
+      var url = SOURCES_API + "?list=1" + (n || probeBust ? "&_r=" + Date.now() : "");
       return fetchJson(url, 15000).then(function(j){
         if (!j || !Array.isArray(j.matches)) throw new Error("bad list");
+        // Snapshot that did not advance and is >90s old is a
+        // stale edge: treat as failure so retry cache-busts.
+        var sa = Date.parse(j.snapshotAt || j.fetchedAt || "");
+        if (!isNaN(sa) && Date.now() - sa > 90000 && aggSnapshotAt && sa <= aggSnapshotAt) throw new Error("stale snapshot");
         return j;
       }).catch(function(err){
-        if (n >= 2) throw err;
-        return new Promise(function(res){ setTimeout(res, 3000 * (n + 1)); }).then(function(){ return attempt(n + 1); });
+        if (n >= 1) throw err;
+        return new Promise(function(res){ setTimeout(res, 10000); }).then(function(){ return attempt(n + 1); });
       });
     }
     attempt(0).then(function(j){
@@ -1287,12 +1312,15 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       aggStaleFlag = !!j.stale;
       aggMatches = j.matches;
       rebuildAggCards();
-      streamProbed = true; streamProbeFailed = false;
+      streamProbed = true; streamProbeFailed = false; probeBust = false;
       renderStreams(); stampUpdated();
     }).catch(function(){
-      // Keep the previous snapshot whole; retry soon.
+      // Keep the previous snapshot whole; retry in 10s with
+      // cache-bust (not the 45s poll).
       streamProbing = false;
-      streamProbeAt = Date.now() - 45000;
+      probeBust = true;
+      streamProbeAt = Date.now() - 35000;
+      setTimeout(function(){ probeStreams(); }, 10000);
       if (!streamProbed) streamProbeFailed = true;
       renderStreams(); stampUpdated();
     });
@@ -1341,7 +1369,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!aggServedAt) { el.textContent = "Streams not updated yet — retrying…"; return; }
     var snapAge = aggSnapshotAt ? Math.max(0, Math.round((Date.now() - aggSnapshotAt) / 1000)) : 0;
     el.textContent = "Updated " + new Date(aggServedAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " NPT" +
-      ((aggStaleFlag || snapAge > 90) ? " · stale " + snapAge + "s — retrying" : " · refreshes every minute");
+      (snapAge > 90 ? " · stale " + snapAge + "s — retrying" : " · refreshes every 45s");
   }
   function loadScoresCache(){
     try {
@@ -1405,7 +1433,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       var st = clockState[el.getAttribute("data-clock-id")];
       if (st) {
         el.textContent = mmss(st.half ? st.feed
-          : st.feed + Math.max(0, Math.floor((Date.now() - st.feedAt) / 1000)));
+          : st.feed + Math.max(0, Math.floor((((typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now()) - (st.monoAt != null ? st.monoAt : st.feedAt)) / 1000)));
         return;
       }
       var ko = parseInt(el.getAttribute("data-kickoff") || "0", 10);
@@ -1417,7 +1445,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   ssInitSearch();
   loadScoresCache();
   refreshFeed(); probeStreams(); // parallel: list must not wait on scores
-  setInterval(function(){ refreshFeed(); probeStreams(); }, FEED_MS);
+  setInterval(refreshFeed, FEED_MS);
+  setInterval(probeStreams, 45000);
   setInterval(tick, 1000);
   document.addEventListener("visibilitychange", function(){ if (!document.hidden) { refreshFeed(); probeStreams(); } });
   // Prefetch on hover/focus/touch (Movies-style, 6 Dec 2026):
