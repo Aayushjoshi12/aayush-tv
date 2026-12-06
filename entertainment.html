@@ -1379,7 +1379,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         verifyEpisodes(items, function (removed) {
           if (showState !== st) return;
           var remaining = grid.querySelectorAll(".ep-row[data-guid]");
-          if (!remaining.length && st.hasMore && (st.autoPages || 0) < 3) {
+          if (!remaining.length && st.hasMore && (st.autoPages || 0) < 6) {
             // Page 1 all unplayable but older pages may play:
             // keep loading instead of a dead-end show page.
             st.autoPages = (st.autoPages || 0) + 1;
