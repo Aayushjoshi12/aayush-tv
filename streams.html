@@ -742,7 +742,20 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     return m + " " + a.time;
   }
 
+  // Half-time truth comes from the scores feed, not the
+  // aggregator card (which stays "live" through the break):
+  // feed status HT, a half label, or the frozen-timer flag
+  // syncClock sets. A card at 45:00 labelled 1H is half-time.
+  function hasHalfLabel(g){
+    if (!g) return false;
+    if (g.status === "HT") return true;
+    return /half/i.test(String(g.period || "") + " " + String(g.currentPeriodName || "") + " " + String(g.clock || ""));
+  }
+  function isHalfTimeFeed(g){
+    return !!g && (g._halfTime || hasHalfLabel(g));
+  }
   function badge(g){
+    if (isHalfTimeFeed(g)) return '<span class="badge ht">HALF-TIME</span>';
     if (g.status === "live") return '<span class="badge live">● LIVE</span>';
     if (g.status === "FT") return '<span class="badge ft">FULL-TIME</span>';
     if (g.status === "HT") return '<span class="badge ht">HALF-TIME</span>';
@@ -770,7 +783,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var moved = hs.lastFeed == null ? 99 : Math.abs(g.timerSec - hs.lastFeed);
     var frozen = (moved <= 1) ? hs.frozen + 1 : 0;
     halfState[hk] = { lastFeed: g.timerSec, frozen: frozen };
-    g._halfTime = ((g.sportId == null || g.sportId === 1) && g.period === "2H" && g.timerSec >= 2695 && g.timerSec <= 2715 && frozen >= 3);
+    // Frozen at ~45:00 across fresh polls is half-time whether
+    // the feed still labels it 1H or already flipped to 2H —
+    // requiring 2H left cards showing "45:00 · 1H" all break.
+    g._halfTime = ((g.sportId == null || g.sportId === 1) &&
+      (g.period === "1H" || g.period === "2H" || !g.period || /half/i.test(String(g.period))) &&
+      g.timerSec >= 2695 && g.timerSec <= 2715 && frozen >= 3) || hasHalfLabel(g);
     // Same logic as Live Sports (scoreboard.html, working):
     // display = timerSec + age since fetchedAt, and a server
     // clock ahead of the display catches up AT ONCE. The old
@@ -821,7 +839,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
   function clockHtml(g){
     if (g.status === "FT") return '<span class="g-clock">Full-time</span>';
-    if (g.status === "HT") return '<span class="g-clock"><b>Half-time</b></span>';
+    if (isHalfTimeFeed(g)) return '<span class="g-clock"><b>Half-time</b></span>';
     if (g.cricket) {
       if (g.cricket.isBreak) return '<span class="g-clock">Innings break</span>';
       var oc = g.clock || (g.cricket.overStr ? g.cricket.overStr + " ov" : "");
@@ -831,7 +849,6 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       var label = g.currentPeriodName || g.clock || "Live";
       return '<span class="g-clock"><b>' + esc(label) + '</b></span>';
     }
-    if (g._halfTime) return '<span class="g-clock"><b>Half-time</b></span>';
     if (g.status === "live" && typeof g.timerSec === "number") {
       var cid = g._clockId || g.id;
       var st = clockState[cid];
@@ -849,6 +866,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         if (derived2 != null && Math.abs(derived2 - sec) > 90) { sec = derived2; koFirst = true; }
       }
       if (g.sportId == null || g.sportId === 1) period = footballPeriod(sec, period);
+      // Kickoff-derived clock pinned at exactly 45:00 means we
+      // are inside the half-time window (elapsed 45-60 min):
+      // label it Half-time, never "45:00 · 1H".
+      if (koFirst && sec === 2700 && (g.sportId == null || g.sportId === 1)) return '<span class="g-clock"><b>Half-time</b></span>';
       return '<span class="g-clock"><b class="js-clock" data-clock-id="' + esc(cid) + '" data-period="' + esc(period) + '"' + (koFirst ? ' data-kickoff-first="1"' : "") + (g.startTs ? ' data-kickoff="' + g.startTs + '"' : "") + '>' + clockText(sec, period) + '</b>' + (period ? ' · <span class="period">' + esc(period) + '</span>' : "") + '</span>';
     }
     if (g.status === "live" && g.startTs) {
@@ -876,7 +897,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206t&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261206u&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -889,7 +910,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206t&m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261206u&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
@@ -1025,7 +1046,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       g._clockId = feed.id; // clockState is keyed by feed id; agg-/tv- card ids froze the clock (Troyes 82:07)
       g.cricket = feed.cricket; g.sportId = feed.sportId;
       if (!g.league && feed.league) g.league = feed.league;
-      if (feed._halfTime) g._halfTime = true;
+      // Feed says half-time: carry it onto the aggregator card
+      // (its own status stays "live" through the break, which
+      // is how the card kept showing 45:00 · 1H).
+      g._halfTime = isHalfTimeFeed(feed);
     });
     // The probe re-renders this list every 2 minutes — rebuilding
     // 49 cards' innerHTML while the user scrolls is what made
@@ -1034,7 +1058,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // Probe state is part of the key: otherwise the unchanged-list
     // early return below would also skip the "Checking…" -> error
     // text update when the first probe fails with the same (empty) list.
-    var skey = JSON.stringify([streamProbed, streamProbeFailed, cards.map(function(g){ return [g.id, g.homeScore, g.awayScore, g.timerSec, g.period, g.status, g.streamAvailable, g.streamSoon, g.openAt, JSON.stringify(g.sources || [])]; })]);
+    var skey = JSON.stringify([streamProbed, streamProbeFailed, cards.map(function(g){ return [g.id, g.homeScore, g.awayScore, g.timerSec, g.period, g.status, g._halfTime ? 1 : 0, g.streamAvailable, g.streamSoon, g.openAt, JSON.stringify(g.sources || [])]; })]);
     if (skey === lastStreamsKey) return;
     lastStreamsKey = skey;
     var count = $("streamsCount"), games = $("streamsGames"), none = $("streamsNone");

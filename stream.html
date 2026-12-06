@@ -637,10 +637,17 @@
     if (feedSec > shown) { scoreAnchor = {sec: feedSec, at: now}; return feedSec; }
     return shown;
   }
+  // Half-time clock is frozen: the banner says "Half time" and
+  // the clock must hold at 45:00 — it used to keep ticking
+  // 45:01, 45:02 … 45:27 from the live anchor, then freeze.
+  function htClockSec(g){
+    var feedSec = (g && typeof g.timerSec === 'number' && g.timerSec > 0) ? g.timerSec : 2700;
+    return Math.min(feedSec, 2700);
+  }
   function tickScoreClock(){
     // Tick the live clock locally between feed answers, capped
     // at feed+10s like the list pages (a frozen feed must not run away).
-    if (!scoreAnchor) return;
+    if (!scoreAnchor || scoreAnchor.half) return; // half-time: frozen
     var el = scoreBar.querySelector('.sb-clock');
     if (!el) return;
     var sec = scoreAnchor.sec + (Date.now() - scoreAnchor.at) / 1000;
@@ -681,8 +688,15 @@
         if (g.status === 'live' || g.status === 'HT') {
           feedSaysLive = true; ftConfirmed = false; // live confirmed
           if (g.id) liveGameId = String(g.id);
-          var sec = liveClockSec(g);
-          var clockTxt = sec != null ? mmss(sec) : scoreClock(g);
+          var sec, clockTxt;
+          if (g.status === 'HT') {
+            sec = htClockSec(g);
+            scoreAnchor = { sec: sec, at: Date.now(), half: true };
+            clockTxt = mmss(sec);
+          } else {
+            sec = liveClockSec(g);
+            clockTxt = sec != null ? mmss(sec) : scoreClock(g);
+          }
           var liveTag = g.status === 'HT' ? '<span class="sb-live">Half time</span>' : '<span class="sb-live">● LIVE</span>';
           scoreBar.innerHTML = liveTag + '<span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span><span class="sb-clock">' + escHtml(clockTxt) + '</span>' + league;
           scoreBar.style.display = '';

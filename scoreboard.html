@@ -458,7 +458,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         // The bar may already have text: re-run the dropdown so
         // the fresh fixtures show at once.
         var v = $("hq") ? $("hq").value : "";
-        if (v && v.trim().length >= 2) heroDropLocal(v.trim());
+        // Only re-render when the fresh index actually has rows
+        // (or nothing is shown): an empty local render used to
+        // wipe server rows already on screen — search cards
+        // disappearing on a background retry.
+        if (v && v.trim().length >= 2) {
+          var freshRows = localSearchRows(v.trim());
+          if (freshRows.length || !$("heroDrop").querySelector("[data-hd-id]")) heroDropLocal(v.trim());
+        }
       }
     }).catch(function(){ upcomingFetching = false; });
   }
@@ -656,7 +663,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         if (!rows.some(function(x){ return String(x.id) === String(g.id); })) rows.push(g);
       });
       rows = rows.slice(0, 6);
-      heroDropCache[norm(q)] = { rows: rows, at: Date.now() };
+      // Never cache an empty answer: a stale/empty mirror reply
+      // cached for 60s made re-searching "barca" show no cards
+      // even though the fixtures exist.
+      if (rows.length) heroDropCache[norm(q)] = { rows: rows, at: Date.now() };
       // Merge with the local rows already shown: server rows not
       // already there are appended (live first), so a slow server
       // never wipes the instant local answers.
@@ -830,11 +840,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!g || isFinished(g)) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "") +
       "&name=" + encodeURIComponent(g.home + " vs " + g.away);
-    if (g.tvappId && g.tvappAvailable && streamFresh(g.tvappCheckedAt)) return "stream.html?v=20261206t&tvapp=" + encodeURIComponent(g.tvappId) + q;
-    if (g.fbId && g.fbAvailable && streamFresh(g.fbCheckedAt)) return "stream.html?v=20261206t&footybite=" + encodeURIComponent(g.fbId) + q;
+    if (g.tvappId && g.tvappAvailable && streamFresh(g.tvappCheckedAt)) return "stream.html?v=20261206u&tvapp=" + encodeURIComponent(g.tvappId) + q;
+    if (g.fbId && g.fbAvailable && streamFresh(g.fbCheckedAt)) return "stream.html?v=20261206u&footybite=" + encodeURIComponent(g.fbId) + q;
     if (g.streamSoon) {
-      if (g.tvappId && !(g.tvappAvailable === false && streamFresh(g.tvappCheckedAt))) return "stream.html?v=20261206t&tvapp=" + encodeURIComponent(g.tvappId) + q;
-      if (g.fbId && !(g.fbAvailable === false && streamFresh(g.fbCheckedAt))) return "stream.html?v=20261206t&footybite=" + encodeURIComponent(g.fbId) + q;
+      if (g.tvappId && !(g.tvappAvailable === false && streamFresh(g.tvappCheckedAt))) return "stream.html?v=20261206u&tvapp=" + encodeURIComponent(g.tvappId) + q;
+      if (g.fbId && !(g.fbAvailable === false && streamFresh(g.fbCheckedAt))) return "stream.html?v=20261206u&footybite=" + encodeURIComponent(g.fbId) + q;
     }
     return null;
   }
@@ -1031,6 +1041,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       // clears it once the board has been empty for FRESH_MS.
       var cur = which === "npl" ? npl : top;
       var freshEmpty = !games.length && cur.length && (Date.now() - lastGoodAt) < FRESH_MS;
+      // While a hero search is active, an empty (stale/flapping)
+      // leg must never wipe the matching cards on screen —
+      // "barca" cards vanished when the stale retry answered [].
+      if (!games.length && heroQuery && cur.some(function(g){ return heroMatches(g, heroQuery); })) freshEmpty = true;
       if (!slowEmpty && !freshEmpty) {
         if (which === "npl") npl = games; else top = games;
         if (games.length) lastGoodAt = Date.now();
@@ -1364,13 +1378,24 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     }).catch(function(){ if (!shown) closeDetail(); });
   }
 
-  function doSearch(q){
+  var lastSearchQuery = "", lastSearchGames = [], searchRetryTimer = null;
+  // Cards already shown for this query survive a stale/empty
+  // retry answer — only a genuinely new query replaces them.
+  function keepSearchCards(q, games){
+    if (games && games.length) return games;
+    if (lastSearchGames.length && norm(lastSearchQuery) === norm(q)) return lastSearchGames;
+    return games || [];
+  }
+  function doSearch(q, isRetry){
     q = String(q || "").trim();
     if (!q) return;
     var token = ++mainSearchToken;
+    var kept = keepSearchCards(q, []);
     $("searchSec").style.display = "";
-    $("searchGames").innerHTML = '<div class="empty" style="padding:18px">Searching…</div>';
-    $("searchSub").textContent = 'Results for "' + q + '"';
+    // Keep the cards on screen while re-searching instead of
+    // blanking them to "Searching…" on every retry.
+    if (!kept.length) $("searchGames").innerHTML = '<div class="empty" style="padding:18px">Searching…</div>';
+    $("searchSub").textContent = 'Results for "' + q + '"' + (kept.length ? " — refreshing…" : "");
     searchFetch(q).then(function(r){
       if (token !== mainSearchToken) return; // a newer search/AI/open won
       if (r && r.detail) {
@@ -1378,15 +1403,32 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         openDetail(r.detail.id);
         return;
       }
-      var games = (r && r.games) || [];
+      var games = keepSearchCards(q, (r && r.games) || []);
       if (!games.length) {
         $("searchGames").innerHTML = '<div class="empty" style="padding:18px">No matches found for "' + esc(q) + '". Try a team name, a league, or a game ID.</div>';
         return;
       }
+      var staleKept = !((r && r.games) || []).length;
+      lastSearchQuery = q; lastSearchGames = games;
       $("searchGames").innerHTML = games.map(gameHtml).join("");
-      document.getElementById("searchSec").scrollIntoView({ behavior: "smooth", block: "start" });
+      $("searchSub").textContent = 'Results for "' + q + '"' + (staleKept ? " — feed stale, showing last known, retrying…" : "");
+      if (staleKept && !isRetry) {
+        clearTimeout(searchRetryTimer);
+        searchRetryTimer = setTimeout(function(){ if (norm($("hq").value) === norm(q) || lastSearchQuery === q) doSearch(q, true); }, 10000);
+      }
+      if (!isRetry) document.getElementById("searchSec").scrollIntoView({ behavior: "smooth", block: "start" });
     }).catch(function(){
       if (token !== mainSearchToken) return;
+      var games = keepSearchCards(q, []);
+      if (games.length) {
+        $("searchGames").innerHTML = games.map(gameHtml).join("");
+        $("searchSub").textContent = 'Results for "' + q + '" — feed stale, showing last known, retrying…';
+        if (!isRetry) {
+          clearTimeout(searchRetryTimer);
+          searchRetryTimer = setTimeout(function(){ doSearch(q, true); }, 10000);
+        }
+        return;
+      }
       $("searchGames").innerHTML = '<div class="empty" style="padding:18px">Scores feed is not answering right now — try again in a bit.</div>';
     });
   }
