@@ -183,6 +183,10 @@
       // channel kinds are not programme proof.
       if (!(kind === "cdnlivetv" && /Sky Sports F1/.test(String(e.ref || "")))) return null;
     }
+    if (kind === "ppv" || kind === "taifood") {
+      var slug = String(e.ref || "").replace(/^https?:\/\/[^/]+\/embed\//, "");
+      if (!(/\d{4}-\d{2}-\d{2}/.test(slug) || /^f1\/\d{4}\//.test(slug))) return null;
+    }
     if (kind === "iframe") {
       var iref = String(e.ref || "");
       var keepIframe = /dembed\.st\/premiumtv\/|thedaddy\.li\/stream\/|youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(iref);
@@ -204,6 +208,9 @@
   // the first (highest-ranked) and merge in any iframe/key/
   // quality only a later variant carried, so nothing is lost.
   function dedupeSources(list){
+    list = list || [];
+    var hasEvent = list.some(function(e){ return e && (e.kind !== "iframe" || /youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(String(e.ref || ""))); });
+    if (hasEvent) list = list.filter(function(e){ return !(/dembed\.st\/premiumtv\/|thedaddy\.li\/stream\//.test(String(e.ref || "")) && !/daddy\.php\?id=60\b|stream-60/.test(String(e.ref || ""))); });
     var seen = {}, out = [];
     (list || []).forEach(function(e){
       var k = e.kind + ':' + e.ref;
@@ -292,10 +299,17 @@
     if (/american[- ]football|nfl|ncaa football/i.test(h)) return 3.75 * 3600;
     if (/hockey|nhl/i.test(h)) return 3 * 3600;
     if (/cricket|tennis|golf|baseball|mlb/i.test(h)) return null;
-    if (/football|soccer|laliga|premier|serie|bundesliga|ligue/i.test(h)) return 2.75 * 3600;
+    if (/football|soccer|laliga|premier|serie|bundesliga|ligue/i.test(h)) return 2.5 * 3600;
     return 3 * 3600;
   }
-  if (rankedSources && aggStatus === 'live' && aggStartTs) {
+  if (rankedSources && (aggStatus === 'finished' || aggStatus === 'FT')) {
+    rankedSources = null; aggStatus = 'finished';
+  }
+  if (rankedSources && aggStatus === 'upcoming' && aggStartTs && aggStartTs <= Math.floor(Date.now() / 1000) &&
+      !rankedSources.some(function(e){ return e.kind !== 'iframe'; })) {
+    rankedSources = null; aggStatus = 'finished';
+  }
+  if (rankedSources && aggStartTs) {
     var _cap = liveCapSec(aggSport);
     if (_cap && Math.floor(Date.now() / 1000) >= aggStartTs + _cap) {
       rankedSources = null; aggStatus = 'finished';
@@ -553,7 +567,7 @@
     if (feedSec == null) return null;
     var now = Date.now();
     if (!scoreAnchor) { scoreAnchor = {sec: feedSec, at: now}; return feedSec; }
-    var shown = Math.min(scoreAnchor.sec + (now - scoreAnchor.at) / 1000, scoreAnchor.sec + 10);
+    var shown = scoreAnchor.sec + (now - scoreAnchor.at) / 1000;
     if (feedSec > shown) { scoreAnchor = {sec: feedSec, at: now}; return feedSec; }
     return shown;
   }
@@ -563,7 +577,7 @@
     if (!scoreAnchor) return;
     var el = scoreBar.querySelector('.sb-clock');
     if (!el) return;
-    var sec = Math.min(scoreAnchor.sec + (Date.now() - scoreAnchor.at) / 1000, scoreAnchor.sec + 10);
+    var sec = scoreAnchor.sec + (Date.now() - scoreAnchor.at) / 1000;
     el.textContent = mmss(sec);
   }
   function startScore(){
@@ -614,6 +628,14 @@
           scoreBar.style.display = '';
         } else if (g.status === 'finished' || g.status === 'FT' || g.status === 'fulltime') {
           scoreAnchor = null; liveGameId = null; feedSaysLive=false;
+          if (aggStatus !== 'finished') {
+            aggStatus = 'finished';
+            try { abortRace(); } catch (e) {}
+            playGen++;
+            try { var v = document.querySelector('video'); if (v) { v.pause(); v.removeAttribute('src'); v.load(); } } catch (e) {}
+            try { document.querySelectorAll('iframe').forEach(function(f){ f.removeAttribute('src'); }); } catch (e) {}
+            setStatus('This match has finished — no stream available.', 'err');
+          }
           scoreBar.innerHTML = '<span class="sb-league">Full time</span><span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span>' + league;
           scoreBar.style.display = '';
         } else {
@@ -1476,7 +1498,11 @@
       fetchTimed(url, null, 8000).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
       new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
     ]).then(function(j){
-      if (!j || !Array.isArray(j.sources) || !j.sources.length) return null;
+      if (!j || !Array.isArray(j.sources)) return null;
+      if (j.status === 'finished' || j.status === 'FT') {
+        return { sources: [], startTs: (typeof j.startTs === 'number' && j.startTs > 0) ? j.startTs : null, status: 'finished' };
+      }
+      if (!j.sources.length) return null;
       var list = [];
       j.sources.forEach(function(e){ var s = normaliseSource(e); if (s) list.push(s); });
       if (!list.length) return null;
@@ -2194,7 +2220,11 @@
     }
     setStatus('Finding the best stream…');
     fetchRankedSources().then(function(res){
-      if (res && res.sources && res.sources.length) {
+      if (res && res.status === 'finished') {
+        aggStartTs = res.startTs; aggStatus = 'finished';
+        setStatus('This match has finished — no stream available.', 'err');
+        subEl.textContent = '';
+      } else if (res && res.sources && res.sources.length) {
         rankedSources = res.sources;
         aggStartTs = res.startTs; aggStatus = res.status;
         syncSourcesUrl();
@@ -2217,6 +2247,11 @@
   function refreshRankedSources(){
     if (!name) return;
     fetchRankedSources().then(function(res){
+      if (res && res.status === 'finished') {
+        aggStartTs = res.startTs; aggStatus = 'finished';
+        if (!playedYet) { try { abortRace(); } catch (e) {} setStatus('This match has finished — no stream available.', 'err'); }
+        return;
+      }
       if (!res || !res.sources || !res.sources.length) return;
       if (raceActive) return; // never re-order the list under a running race
       aggStartTs = res.startTs; aggStatus = res.status;

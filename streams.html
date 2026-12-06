@@ -347,6 +347,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   "use strict";
   var API = "https://aayush-tv-minter.vercel.app/api/onexbet";
   var VM_SEARCH = "https://mret.balenshah.tech/onexbet-api/search";
+  var VM_FEATURED = "https://mret.balenshah.tech/onexbet-api/featured";
   var TVAPP = "https://mret.balenshah.tech/tvapp-api";
   var FB = "https://mret.balenshah.tech/footybite-api";
   var SOURCES_API = "https://aayush-tv-minter.vercel.app/api/sources";
@@ -378,6 +379,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       // when the player fetched it fresh; handoff copies of the
       // channel kinds are not programme proof.
       if (!(kind === "cdnlivetv" && /Sky Sports F1/.test(String(e.ref || "")))) return null;
+    }
+    if (kind === "ppv" || kind === "taifood") {
+      var slug = String(e.ref || "").replace(/^https?:\/\/[^/]+\/embed\//, "");
+      if (!(/\d{4}-\d{2}-\d{2}/.test(slug) || /^f1\/\d{4}\//.test(slug))) return null;
     }
     if (kind === "iframe") {
       var iref = String(e.ref || "");
@@ -444,6 +449,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (g.fbId && !ranked.some(function(e){ return e.kind === "footybite" && String(e.ref) === String(g.fbId); }))
       ranked.push({kind: "footybite", ref: String(g.fbId), quality: "720p"});
     ranked = dedupeSources(ranked);
+    var hasEvent = ranked.some(function(e){ return e.kind !== "iframe" || /youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(e.ref); });
+    if (hasEvent) ranked = ranked.filter(function(e){ return !(/dembed\.st\/premiumtv\/|thedaddy\.li\/stream\//.test(e.ref) && !/daddy\.php\?id=60\b|stream-60/.test(e.ref)); });
     ranked.sort(function(a, b){ return sourceRank(a) - sourceRank(b); });
     return ranked;
   }
@@ -550,7 +557,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (/american[- ]football|nfl|ncaa football/i.test(h)) return 3.75 * 3600;
     if (/hockey|nhl/i.test(h)) return 3 * 3600;
     if (/cricket|tennis|golf|baseball|mlb/i.test(h)) return null; // long sports uncapped
-    if (/football|soccer|laliga|premier|serie|bundesliga|ligue/i.test(h)) return 2.75 * 3600;
+    if (/football|soccer|laliga|premier|serie|bundesliga|ligue/i.test(h)) return 2.5 * 3600;
     return 3 * 3600; // unknown: padded slot length, no longer
   }
   function liveExpired(startTs, hint){
@@ -596,8 +603,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var ranked = [];
     m.sources.forEach(function(e){ var s = normaliseAggSource(e); if (s) ranked.push(s); });
     ranked = dedupeSources(ranked);
+    var hasEvent2 = ranked.some(function(e){ return e.kind !== "iframe" || /youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(e.ref); });
+    if (hasEvent2) ranked = ranked.filter(function(e){ return !(/dembed\.st\/premiumtv\/|thedaddy\.li\/stream\//.test(e.ref) && !/daddy\.php\?id=60\b|stream-60/.test(e.ref)); });
     ranked.sort(function(a, b){ return sourceRank(a) - sourceRank(b); });
-    if (!ranked.length) return null;
+    if (!ranked.length || m.status === "finished" || m.status === "FT") return null;
     var nowSec = Math.floor(Date.now() / 1000);
     var startTs = (typeof m.startTs === "number" && m.startTs > 0) ? m.startTs : null;
     var card = { id: "agg-" + norm(m.home) + "|" + norm(m.away), league: m.league || "", home: m.home, away: m.away,
@@ -767,8 +776,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var frozen = (moved <= 1) ? hs.frozen + 1 : 0;
     halfState[hk] = { lastFeed: g.timerSec, frozen: frozen };
     var sec = Math.max(s ? s.sec : 0, g.timerSec);
-    clockState[g.id] = { sec: sec, feed: Math.max(s ? s.feed : 0, g.timerSec) };
     g._halfTime = ((g.sportId == null || g.sportId === 1) && g.period === "2H" && g.timerSec >= 2695 && g.timerSec <= 2715 && frozen >= 3);
+    clockState[g.id] = { sec: sec, feed: Math.max(s ? s.feed : 0, g.timerSec), feedAt: Date.now(), half: !!g._halfTime };
   }
   function pruneClocks(){
     var keep = {};
@@ -813,10 +822,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // until it opens.
   function streamHref(g){
     if (!g || !g.home || !g.away) return null;
+    if (g.status === "FT" || g.status === "finished" || g._finished) return null;
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206k&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261206l&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -829,7 +839,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206k&m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261206l&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
@@ -972,6 +982,15 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       c.openAt = g.startTs - 900;
       return c;
     });
+    cards = cards.filter(function(g){
+      if (!g || g.status === "FT" || g.status === "finished" || g._finished) return false;
+      var ft = top.some(function(x){
+        return (x.status === "FT" || x.status === "finished") &&
+          ((teamNamesMatch(g.home, x.home) && teamNamesMatch(g.away, x.away)) ||
+           (teamNamesMatch(g.home, x.away) && teamNamesMatch(g.away, x.home)));
+      });
+      return !ft;
+    });
     cards.forEach(function(g){ storeSources(g); });
     lastCards = cards; // current merged list, for the search dropdown
     // Aggregator-only cards never went through the feed mapping
@@ -983,7 +1002,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (!g || g.status !== "live" || (g.homeScore != null || g.awayScore != null)) return;
       var feed = null;
       top.forEach(function(x){
-        if (!feed && x.status === "live" && teamNamesMatch(g.home, x.home) && teamNamesMatch(g.away, x.away)) feed = x;
+        if (!feed && (x.status === "live" || x.status === "HT") && teamNamesMatch(g.home, x.home) && teamNamesMatch(g.away, x.away)) feed = x;
       });
       if (!feed) return;
       g.homeScore = feed.homeScore; g.awayScore = feed.awayScore;
@@ -1405,7 +1424,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       }
       // Live games come from the scores feed, read fresh here
       // (the feed may have landed after the probe started).
-      var live = top.filter(function(g){ return g.status === "live"; });
+      var live = top.filter(function(g){ return g.status === "live" || g.status === "HT"; });
       var tvArr = tvUsable ? tvList : [], fbArr = fbUsable ? fbList : [];
       var candidates = [];
       live.forEach(function(g){
@@ -1489,7 +1508,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
             new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
           ]).then(function(r){
             var g = r && r.games && r.games[0];
-            if (!g || g.status !== "live") return e;
+            if (g && (g.status === "FT" || g.status === "finished") &&
+                ((teamNamesMatch(e.home, g.home) && teamNamesMatch(e.away, g.away)) ||
+                 (teamNamesMatch(e.home, g.away) && teamNamesMatch(e.away, g.home)))) return null;
+            if (!g || (g.status !== "live" && g.status !== "HT")) return e;
             if (!teamNamesMatch(e.home, g.home) || !teamNamesMatch(e.away, g.away)) return e;
             if (liveFound.some(function(x){ return String(x.id) === String(g.id); })) return null;
             g.tvappId = e.tvappId; g.streamAvailable = true;
@@ -1621,31 +1643,60 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // featured feed is the fast leg (the NPL leg is the slow one
   // when the mirror is degraded) and it carries the top games
   // the live leg matches against.
-  var _rfBusy = false; // AUDIT-FIX 2026-12-05 (BUG-11): in-flight guard + hidden-tab pause
+  var _rfBusy = false;
+  var scoresStale = false;
+  function stampUpdated(){
+    var el = $("updated"); if (!el) return;
+    if (!fetchedAt) { el.textContent = "Scores not updated yet — retrying…"; return; }
+    var age = Math.max(0, Math.round((Date.now() - fetchedAt) / 1000));
+    el.textContent = "Updated " + new Date(fetchedAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " NPT" +
+      (scoresStale || age > 30 ? " · stale " + age + "s — retrying" : " · refreshes every few seconds");
+  }
+  function loadScoresCache(){
+    try {
+      var d = JSON.parse(localStorage.getItem("streams-last-scores") || "null");
+      if (!d || !Array.isArray(d.games) || !d.at || Date.now() - d.at > 30 * 60 * 1000) return;
+      top = d.games; fetchedAt = d.at; scoresStale = true;
+      top.forEach(function(g){
+        if (g.status === "live" && typeof g.timerSec === "number") g.timerSec += Math.floor((Date.now() - d.at) / 1000);
+        syncClock(g, "list");
+      });
+      pruneClocks();
+    } catch (e) {}
+  }
   function refreshFeed(){
     if (document.hidden || _rfBusy) return Promise.resolve();
     _rfBusy = true;
-    return fetchJson(API + "?mode=featured", 8000).catch(function(){ return null; }).then(function(res){
-      if (!res || res.error || !Array.isArray(res.games)) {
-        // Failure: keep last-known scores and do NOT advance the
-        // Updated timestamp — it used to tick forward on every
-        // failed refresh, claiming freshness it did not have.
+    function leg(url){
+      return fetchJson(url, 8000).then(function(res){
+        if (!res || res.error || !Array.isArray(res.games)) throw new Error("bad featured");
+        return res;
+      });
+    }
+    var race = (typeof Promise.any === "function")
+      ? Promise.any([leg(VM_FEATURED), leg(API + "?mode=featured")])
+      : leg(API + "?mode=featured");
+    return race.catch(function(){ return null; }).then(function(res){
+      if (!res) {
+        scoresStale = true;
         var errEl = $("err");
-        // Scores are optional decoration on stream cards: don't
-        // shout while still checking, and keep it small/honest after.
         if (errEl && streamProbed) { errEl.textContent = "Live scores unavailable right now — streams still work."; errEl.style.display = "block"; }
+        stampUpdated();
         return;
       }
       var errOk = $("err");
       if (errOk) { errOk.textContent = ""; errOk.style.display = "none"; }
-      var t = res.games;
-      fetchedAt = Date.now();
-      top = t;
+      top = res.games;
+      var ft = Date.parse(res.fetchedAt || "");
+      fetchedAt = isNaN(ft) ? Date.now() : ft;
+      scoresStale = !!res.stale;
       top.forEach(function(g){ syncClock(g, "list"); });
       pruneClocks();
+      if (!res.stale) {
+        try { localStorage.setItem("streams-last-scores", JSON.stringify({ at: fetchedAt, games: top })); } catch (e) {}
+      }
       renderStreams();
-      var d = new Date(fetchedAt);
-      $("updated").textContent = "Updated " + d.toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " NPT · refreshes every few seconds";
+      stampUpdated();
     }).then(function(){ _rfBusy = false; });
   }
 
@@ -1657,8 +1708,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // running away from reality.
     Object.keys(clockState).forEach(function(id){
       var st = clockState[id];
-      if (st.sec < st.feed + 10) st.sec += 1;
+      if (!st.half) st.sec += 1;
     });
+    stampUpdated();
     document.querySelectorAll(".js-clock").forEach(function(el){
       var st = clockState[el.getAttribute("data-clock-id")];
       if (st) el.textContent = mmss(st.sec);
@@ -1666,6 +1718,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
 
   ssInitSearch();
+  loadScoresCache();
   refreshFeed().then(function(){ probeStreams(); });
   setInterval(function(){ refreshFeed(); probeStreams(); }, FEED_MS);
   setInterval(tick, 1000);
@@ -1694,6 +1747,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         g.sources = dedupeSources(ranked);
         if (typeof j.startTs === "number") g.startTs = j.startTs;
         if (j.status) g.status = j.status;
+        if (j.status === "finished" || j.status === "FT") { g._finished = true; g.streamAvailable = false; renderStreams(); return; }
         storeSources(g, true);
       }).catch(function(){});
   }

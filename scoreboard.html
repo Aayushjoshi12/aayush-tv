@@ -370,6 +370,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   "use strict";
   var API = "https://aayush-tv-minter.vercel.app/api/onexbet";
   var VM_SEARCH = "https://mret.balenshah.tech/onexbet-api/search";
+  var VM_FEATURED = "https://mret.balenshah.tech/onexbet-api/featured";
   // The search runs on the VM first: Vercel's egress IPs are
   // intermittently blocked by the 1xBet mirror (the search hung
   // past 60s on 28 Nov 2026), while the VM's static IP answers
@@ -800,19 +801,21 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!g || isFinished(g)) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "") +
       "&name=" + encodeURIComponent(g.home + " vs " + g.away);
-    if (g.tvappId && g.tvappAvailable && streamFresh(g.tvappCheckedAt)) return "stream.html?v=20261206k&tvapp=" + encodeURIComponent(g.tvappId) + q;
-    if (g.fbId && g.fbAvailable && streamFresh(g.fbCheckedAt)) return "stream.html?v=20261206k&footybite=" + encodeURIComponent(g.fbId) + q;
+    if (g.tvappId && g.tvappAvailable && streamFresh(g.tvappCheckedAt)) return "stream.html?v=20261206l&tvapp=" + encodeURIComponent(g.tvappId) + q;
+    if (g.fbId && g.fbAvailable && streamFresh(g.fbCheckedAt)) return "stream.html?v=20261206l&footybite=" + encodeURIComponent(g.fbId) + q;
     if (g.streamSoon) {
-      if (g.tvappId && !(g.tvappAvailable === false && streamFresh(g.tvappCheckedAt))) return "stream.html?v=20261206k&tvapp=" + encodeURIComponent(g.tvappId) + q;
-      if (g.fbId && !(g.fbAvailable === false && streamFresh(g.fbCheckedAt))) return "stream.html?v=20261206k&footybite=" + encodeURIComponent(g.fbId) + q;
+      if (g.tvappId && !(g.tvappAvailable === false && streamFresh(g.tvappCheckedAt))) return "stream.html?v=20261206l&tvapp=" + encodeURIComponent(g.tvappId) + q;
+      if (g.fbId && !(g.fbAvailable === false && streamFresh(g.fbCheckedAt))) return "stream.html?v=20261206l&footybite=" + encodeURIComponent(g.fbId) + q;
     }
     return null;
   }
   function updateUpdated(){
     var el = $("updated");
     if (!el) return;
+    var age = fetchedAt ? Math.max(0, Math.round((Date.now() - fetchedAt) / 1000)) : 0;
     el.textContent = fetchedAt
-      ? "Updated " + new Date(fetchedAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " NPT · refreshes every few seconds"
+      ? "Updated " + new Date(fetchedAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " NPT" +
+        ((legFailed.npl || legFailed.top || age > 30) ? " · stale " + age + "s — retrying" : " · refreshes every few seconds")
       : "Not updated yet — retrying…";
   }
   function renderLists(){
@@ -918,13 +921,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     Object.keys(clockState).forEach(function(id){
       var st = clockState[id];
       var elapsed = Math.max(0, Math.floor((now - (st.feedAt || now)) / 1000));
-      var target = Math.min(st.feed + 10, st.feed + elapsed);
+      var target = st.feed + elapsed; // tick locally from timerSec; no feed+10 freeze when feed is down
       if (target > st.sec) st.sec = target;
     });
     document.querySelectorAll(".js-clock").forEach(function(el){
       var st = clockState[el.getAttribute("data-clock-id")];
       if (st) el.textContent = mmss(st.sec);
     });
+    updateUpdated();
   }
   function startTicker(){
     if (tickTimer) return; // single ticker, however often detail opens
@@ -960,17 +964,23 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function refreshLists(){
     if (document.hidden || _rlBusy) return;
     _rlBusy = true;
-    Promise.all([fetchLeg(API, "npl"), fetchLeg(API + "?mode=featured", "top")]).then(function(){ _rlBusy = false; });
+    Promise.all([fetchLeg(API, "npl"), fetchLeg([VM_FEATURED, API + "?mode=featured"], "top")]).then(function(){ _rlBusy = false; });
   }
   function fetchLeg(url, which){
     var t0 = Date.now();
-    return fetchJson(url, 8000).then(function(res){
+    var req = Array.isArray(url)
+      ? ((typeof Promise.any === "function")
+          ? Promise.any(url.map(function(u){ return fetchJson(u, 8000).then(function(r){ if (!r || r.error || !Array.isArray(r.games)) throw new Error("bad featured"); return r; }); }))
+          : fetchJson(url[url.length - 1], 8000))
+      : fetchJson(url, 8000);
+    return req.then(function(res){
       // A 200 carrying an error body (or no games list) is a feed
       // failure too, not an empty board.
       if (!res || res.error || !Array.isArray(res.games)) throw new Error("bad scores response");
       legFailed[which] = false;
       var games = res.games;
-      fetchedAt = Date.now();
+      var ft = Date.parse(res.fetchedAt || "");
+      fetchedAt = isNaN(ft) ? Date.now() : ft;
       // A slow empty answer is a degraded mirror, not "no matches":
       // the mirror takes 20s to return [] when it is struggling,
       // while a genuine empty board answers in ~1s. Keep the last
