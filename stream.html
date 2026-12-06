@@ -580,6 +580,67 @@
   var clickShieldEl = null;
   var shieldArmed = false; // an unsandboxed embed is on screen and the click shield protects it
   var shieldRearms = 0;    // shield re-arms already used for the current embed (cap 3)
+  var shieldTimer = null;  // shield auto-expiry: it must never block the play button forever
+  var shieldGen = 0;       // play generation the shield belongs to
+  var shieldLoadSeen = false; // first embed load already shortened the shield window
+  function clearShieldTimer(){ if (shieldTimer) { clearTimeout(shieldTimer); shieldTimer = null; } }
+  // Arm the click shield for a bounded ad window only (6 Dec
+  // 2026): previously it stayed up until clicked and re-armed
+  // after landed clicks, so on a single-server embed whose own
+  // ad countdown had already cleared, our invisible shield was
+  // the thing covering the play button. Now it expires on its
+  // own — clicks pass straight to the player after the window.
+  function armShield(ms, myGen){
+    clearShieldTimer();
+    shieldArmed = true;
+    shieldGen = myGen;
+    if (clickShieldEl) clickShieldEl.style.display = 'block';
+    shieldTimer = setTimeout(function(){
+      shieldTimer = null;
+      if (shieldGen !== myGen || !iframeShown) return;
+      shieldArmed = false;
+      if (clickShieldEl) clickShieldEl.style.display = 'none';
+    }, ms);
+  }
+  function disarmShield(){
+    clearShieldTimer();
+    shieldArmed = false;
+    if (clickShieldEl) clickShieldEl.style.display = 'none';
+  }
+  // Well-known direct player embeds: no popup-ad click hijack,
+  // so no shield at all, and they accept muted-autoplay params.
+  // Wrapper/partner embeds (livetv, taifood, strmfree,
+  // cdnlivetv, zico hosts, pit/bintv fallbacks) keep the timed
+  // shield; DaddyLive family stays sandboxed (no shield).
+  function embedHost(url){
+    try { return new URL(url, location.href).hostname.toLowerCase(); } catch (e) { return ''; }
+  }
+  function isSafeEmbedHost(host){
+    return /(^|\.)youtube(-nocookie)?\.com$/.test(host) || host === 'player.vimeo.com' ||
+      host === 'player.twitch.tv' || /(^|\.)dailymotion\.com$/.test(host);
+  }
+  function embedUrlWithAutoplay(url){
+    try {
+      var u = new URL(url, location.href);
+      var host = u.hostname.toLowerCase();
+      if (/(^|\.)youtube(-nocookie)?\.com$/.test(host) && /^\/(embed|live)\//.test(u.pathname)) {
+        u.searchParams.set('autoplay', '1'); u.searchParams.set('mute', '1');
+        u.searchParams.set('playsinline', '1'); u.searchParams.set('rel', '0');
+      } else if (host === 'player.vimeo.com') {
+        u.searchParams.set('autoplay', '1'); u.searchParams.set('muted', '1'); u.searchParams.set('playsinline', '1');
+      } else if (host === 'player.twitch.tv') {
+        u.searchParams.set('autoplay', 'true'); u.searchParams.set('muted', 'true');
+      } else if (/(^|\.)dailymotion\.com$/.test(host)) {
+        u.searchParams.set('autoplay', '1'); u.searchParams.set('mute', '1');
+      } else {
+        return url; // unknown wrapper: never guess params that could break a signed embed
+      }
+      return u.toString();
+    } catch (e) { return url; }
+  }
+  function hasNextServer(){
+    return !!((activeList && currentIdx >= 0 && currentIdx + 1 < activeList.length) || videoId);
+  }
   function showIframe(url, myGen){
     iframeShown = true;
     clearSlowStart(); // a working embed can never set playedYet — the 12s slow-start timer must not yank it
@@ -617,6 +678,7 @@
       clickShieldEl.addEventListener('pointerdown', function(ev){
         ev.preventDefault();
         ev.stopPropagation();
+        clearShieldTimer();
         clickShieldEl.style.display = 'none';
         subEl.textContent = 'Shield blocked an ad click — tap the player again to play.';
       });
@@ -635,9 +697,15 @@
         setTimeout(function(){
           if (!shieldArmed || !iframeEl || document.activeElement !== iframeEl) return;
           shieldRearms++;
-          clickShieldEl.style.display = 'block';
-          subEl.textContent = 'Ad shield re-armed — the first tap clears it, the next tap uses the player.';
+          armShield(6000, shieldGen);
+          subEl.textContent = 'Ad shield re-armed — tap once to clear it, or wait a few seconds and tap the player.';
         }, 0);
+      });
+      // Once the embed document loads, its ad countdown is
+      // running; the shield only needs to cover that window
+      // (~5s), then clicks must reach the play button.
+      iframeEl.addEventListener('load', function(){
+        if (shieldArmed && iframeShown && !shieldLoadSeen) { shieldLoadSeen = true; armShield(5000, shieldGen); }
       });
       video.parentNode.insertBefore(frameWrap, video.nextSibling);
     }
@@ -661,21 +729,28 @@
     var shielded = /thedaddy\.li|dlhd\.|dembed\./i.test(url);
     if (shielded) {
       iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin');
-      clickShieldEl.style.display = 'none';
-      shieldArmed = false;
+      disarmShield();
+    } else if (isSafeEmbedHost(embedHost(url))) {
+      iframeEl.removeAttribute('sandbox');
+      disarmShield(); // direct player embed: play button must be clickable at once
     } else {
       iframeEl.removeAttribute('sandbox');
-      // Unsandboxable embed: arm the click shield instead, so
-      // its first-click popup ad is absorbed (see creation).
-      clickShieldEl.style.display = 'block';
-      shieldArmed = true;
+      // Unsandboxable wrapper embed: timed click shield absorbs
+      // the first-click popup during the ad window, then
+      // expires by itself (armShield) so play is never blocked.
       shieldRearms = 0;
+      shieldLoadSeen = false;
+      armShield(8000, myGen);
     }
-    iframeEl.src = url;
+    iframeEl.src = embedUrlWithAutoplay(url);
     // An iframe's playback can never be observed from outside
     // (cross-origin), so it must never claim "Playing." — the
     // honest status is that the server's page was opened.
-    setStatus('Stream opened — if the picture stays black, tap another server below.');
+    if (hasNextServer()) {
+      setStatus('Stream opened — if the picture stays black, tap another server below.');
+    } else {
+      setStatus('Stream opened — tap play in the player if it does not start. This is the only server for this match.');
+    }
     subEl.textContent = 'Direct stream';
     // No watchdog can watch an iframe, so after 15s offer a
     // one-tap move to the next server — a dead embed otherwise
@@ -683,10 +758,11 @@
     // a slow embed can still be fine, and only the user can see
     // the picture.
     clearIframeTimer();
+    if (!hasNextServer()) return; // no next server: never offer a dead-end button
     iframeTimer = setTimeout(function(){
       iframeTimer = null;
       if (typeof myGen !== 'number' || myGen !== playGen) return;
-      if (!iframeHelpEl) return;
+      if (!iframeHelpEl || !hasNextServer()) return;
       iframeHelpEl.innerHTML = '';
       var b = document.createElement('button');
       b.textContent = 'Still black? Try next server →';
@@ -696,7 +772,7 @@
   }
   function showVideo(){
     iframeShown = false;
-    shieldArmed = false;
+    disarmShield();
     if (iframeEl) { iframeEl.style.display = 'none'; try { iframeEl.src = 'about:blank'; } catch (e) {} }
     if (frameWrap) { frameWrap.style.display = 'none'; }
     video.style.display = '';
