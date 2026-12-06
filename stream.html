@@ -802,7 +802,11 @@
       armShield(0, myGen);
     } else {
       iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
-      disarmShield();
+      // Shield even sandboxed wrappers (6 Dec 2026): in-embed
+      // overlay links (heart icon) cover UNMUTE; first click is
+      // absorbed by shield, second reaches unmute/play. Sandbox
+      // already blocks popup tabs.
+      armShield(0, myGen);
     }
     iframeEl.src = embedUrlWithAutoplay(url);
     // Last-server memory for embeds: playback cannot be observed
@@ -1247,7 +1251,16 @@
     setStatus('Getting the stream link…');
     if (entry.kind === 'iframe') {
       if (!opts.manual && matchNotStarted()) { showSoonAndRetry(opts.manual); return; }
-      showIframe(entry.ref, myGen);
+      // Dead-embed probe (6 Dec 2026): aggregator fetches the
+      // embed page server-side; refusal ("Not allowed to
+      // stream") / parked-domain / 404 answers null here and we
+      // fail over instead of showing the dead page as a server.
+      resolveSource(entry).then(function(r){
+        if (myGen !== playGen) return;
+        if (r && r.kind === 'iframe') { showIframe(r.url, myGen); return; }
+        setStatus('Server ' + (currentIdx + 1) + ' is not available — trying next server…', 'err');
+        handleSourceFailure();
+      });
       return;
     }
     if (entry.kind === 'hls') { showVideo(); playUrl(entry.ref, {onFatal: guardedFatal, watchdog: true, gen: myGen}); return; }
