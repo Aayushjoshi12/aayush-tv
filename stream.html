@@ -99,6 +99,77 @@
   let name = matchName || q.get('name') || q.get('title') || '';
   var startIdx = parseInt(q.get('start') || '0', 10);
   if (isNaN(startIdx) || startIdx < 0) startIdx = 0;
+  // Reload race (user, 6 Dec 2026 23:20 NPT): first-come-
+  // first-serve on first open AND on reload; a manual server
+  // click plays only that server. Reload detection must work
+  // even when the URL carries start=<winner/pinned server>
+  // (syncSourcesUrl writes the playing index there), so
+  // start>0 alone never means "manual" on a reload.
+  var STREAM_BUILD = '20261206y';
+  function streamIntentKey(search){
+    var p = new URLSearchParams(search || '');
+    return location.pathname + '|' +
+      (p.get('m') || p.get('tvapp') || p.get('footybite') || p.get('videoId') || p.get('id') || p.get('name') || '') +
+      '|' + (p.get('start') || '0');
+  }
+  function navigationIsReload(entry, legacyType, markerIntent){
+    if (markerIntent === 'race') return true;
+    if (markerIntent === 'manual') return false;
+    if (entry && entry.type) return entry.type === 'reload';
+    return legacyType === 1; // performance.navigation TYPE_RELOAD fallback
+  }
+  function explicitPillFor(start, reload){ return start > 0 && !reload; }
+  function readEtagIntent(){
+    try {
+      var raw = sessionStorage.getItem('stream-etag-intent');
+      if (!raw) return '';
+      sessionStorage.removeItem('stream-etag-intent');
+      var m = JSON.parse(raw);
+      if (!m || m.key !== streamIntentKey(location.search)) return '';
+      if (Date.now() - (m.at || 0) > 60000) return '';
+      return m.intent || '';
+    } catch (e) { return ''; }
+  }
+  var isReload = false;
+  try {
+    var _navEntry = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || null;
+    var _legacyType = (performance.navigation && typeof performance.navigation.type === 'number')
+      ? performance.navigation.type : -1;
+    isReload = navigationIsReload(_navEntry, _legacyType, readEtagIntent());
+  } catch (e) {}
+  // ETag self-check (same as streams.html): GitHub Pages serves
+  // max-age=600, so a cached player kept v=w code (no reload
+  // race) after v=x shipped and a reload stayed pinned on
+  // Server 2. HEAD this page no-store; if the ETag changed (or
+  // this load carries an older build link), reload ONCE with a
+  // cache-bust, preserving every param and the reload/manual
+  // intent — the self-reload is a "navigate", so without the
+  // intent marker a reloaded start>0 player would pin again,
+  // and a manual pill open would wrongly race.
+  try {
+    fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }).then(function(r){
+      var et = r.headers.get('etag'); if (!et) return;
+      var prev = null;
+      try { prev = localStorage.getItem('stream-etag'); localStorage.setItem('stream-etag', et); } catch (e) {}
+      var staleBuild = q.get('v') !== STREAM_BUILD;
+      if ((!prev || prev === et) && !staleBuild) return;
+      try {
+        if (sessionStorage.getItem('stream-reloaded') === et) return;
+        sessionStorage.setItem('stream-reloaded', et);
+      } catch (e) {}
+      var u = new URL(location.href);
+      u.searchParams.set('v', STREAM_BUILD);
+      u.searchParams.set('cb', et.replace(/[^a-z0-9]/gi, ''));
+      if (manualMode && currentIdx >= 0) u.searchParams.set('start', String(currentIdx));
+      var intent = (manualMode || explicitPillFor(startIdx, isReload)) ? 'manual' : 'race';
+      try {
+        sessionStorage.setItem('stream-etag-intent', JSON.stringify({
+          key: streamIntentKey(u.search), intent: intent, at: Date.now()
+        }));
+      } catch (e) {}
+      location.replace(u.toString());
+    }).catch(function(){});
+  } catch (e) {}
   // Last-working server memory (6 Dec 2026): per match token,
   // remember the kind+ref that actually played for this viewer
   // (kept a week, max 60 matches). A returning viewer starts on
@@ -362,8 +433,8 @@
   // fallback/advance -- failure shows error + Retry same server.
   var manualMode = false;   // user clicked a server (or opened via a server pill)
   var raceAllowed = true;   // initial race window; closes when a winner is promoted or manual click
-  var isReload = false;
-  try { var _nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0]; isReload = !!(_nav && _nav.type === 'reload'); } catch (e) {}
+  // isReload is detected at the top of the script (navigation
+  // entry + legacy fallback + ETag intent marker).
   function noAutoAdvance(){ return manualMode || !raceAllowed; }
   function sourceClass(entry){
     if (!entry || !entry.kind) return 'channel';
@@ -1123,6 +1194,8 @@
         u.searchParams.set('m', b64urlEncode(name));
       }
       if (rankedSources && rankedSources.length && currentIdx >= 0) u.searchParams.set('start', String(currentIdx));
+      u.searchParams.set('v', STREAM_BUILD);
+      u.searchParams.delete('cb');
       history.replaceState(null, '', u.toString());
     } catch (e) {}
   }
@@ -2401,11 +2474,11 @@
       // viewer remembers working for this match, when it is in
       // the list. A pill tap (start>0) is an explicit choice
       // and is never overridden.
-      var explicitPill = startIdx > 0 && !isReload; // pill open = manual; reload races again even though URL carries start=<winner>
+      var explicitPill = explicitPillFor(startIdx, isReload); // pill open = manual; reload races again even though URL carries start=<winner>
       var memIdx = -1;
-      if (startIdx === 0) {
+      if (startIdx === 0 || isReload) {
         memIdx = rememberedServerIdx(rankedSources);
-        if (memIdx > 0) startIdx = memIdx;
+        if (startIdx === 0 && memIdx > 0) startIdx = memIdx;
       }
       var idx = Math.min(startIdx, rankedSources.length - 1);
       if (!explicitPill && ftBlocksAuto(rankedSources)) { showFinishedManual(); return; }
@@ -2437,10 +2510,10 @@
         aggStartTs = res.startTs; aggStatus = res.status;
         if (res.status === 'finished' || res.status === 'FT') ftConfirmed = true;
         syncSourcesUrl();
-        if (startIdx === 0 && ftBlocksAuto(rankedSources)) { renderSourceButtons(); showFinishedManual(); return; }
+        if (!explicitPillFor(startIdx, isReload) && ftBlocksAuto(rankedSources)) { renderSourceButtons(); showFinishedManual(); return; }
         var idx = Math.min(startIdx, rankedSources.length - 1);
-        if ((startIdx === 0 || isReload) && startRace(rankedSources, { rememberedIdx: rememberedServerIdx(rankedSources) })) return;
-        if (startIdx > 0 && !isReload) { playSource(rankedSources[idx], idx, { manual: true }); return; }
+        if (!explicitPillFor(startIdx, isReload) && startRace(rankedSources, { rememberedIdx: rememberedServerIdx(rankedSources) })) return;
+        if (explicitPillFor(startIdx, isReload)) { playSource(rankedSources[idx], idx, { manual: true }); return; }
         playSource(rankedSources[idx], idx);
       } else if ((res && res.status === 'finished') || ftConfirmed) {
         // No servers at all + FT confirmed: honest finished.
