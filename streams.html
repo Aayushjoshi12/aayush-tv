@@ -398,7 +398,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       case "ppv": return 8;
       case "fly": return 9;
       case "zico": return 10;
-      case "iframe": return 10;
+      case "iframe": return (String(e.ref || "").indexOf("thedaddy.li/stream/stream-60") >= 0) ? 6.5 : 10; // motorsport Sky F1 channel: natives are EAC3/codec-dead in Chrome, embed ranks ahead of pit (matches api/sources.js)
       case "hls": return 2;
       case "dash": return 3;
       default: return 10;

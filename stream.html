@@ -885,6 +885,14 @@
       playSource(activeList[currentIdx + 1], currentIdx + 1);
       return true;
     }
+    if (pendingEmbeds.length) {
+      var pe = pendingEmbeds.shift();
+      currentIdx = pe.idx; currentEntry = pe.entry; startIdx = pe.idx;
+      renderSourceButtons(); syncSourcesUrl();
+      setStatus('Trying the embed player for Server ' + (pe.idx + 1) + '…');
+      showIframe(pe.url, ++playGen);
+      return true;
+    }
     if (videoId) { mint(videoId); return true; }
     return false;
   }
@@ -1158,7 +1166,7 @@
   function playSource(entry, idx, opts){
     if (!entry) return;
     opts = opts || {};
-    if (!opts.fromRace) abortRace(); // manual tap or sequential fallback overrides any race
+    if (!opts.fromRace) { abortRace(); if (opts.manual) pendingEmbeds = []; } // manual tap overrides any race + queued embeds
     clearSoonTimer();
     clearWatchdog();
     clearIframeTimer();
@@ -1474,6 +1482,7 @@
   // no native wins within the deadline, or on manual tap.
   // ============================================================
   var raceGen = 0, raceActive = false, raceCleanup = null;
+  var pendingEmbeds = []; // race losers' embed fallbacks, tried before terminal
   var RACE_MAX = 4;            // cap parallel live downloads
   var RACE_DEADLINE_MS = 20000;
   var RACE_HD_GRACE_MS = 4000; // a ready lower-quality source waits up to this long for a pending higher-quality one
@@ -1603,18 +1612,15 @@
       // Try only entries that did not race (embeds/DASH/other
       // natives beyond the cap), then a race loser's embed
       // fallback, then the terminal message + Retry.
+      // Queue every racer embed fallback: if the non-raced
+      // entries also fail, advanceOrMint tries these embeds
+      // before the terminal message (Yas Marina: the 5th pit
+      // failed and the queued embeds were never tried).
+      pendingEmbeds = embeds.map(function(x){ return { idx: x.idx, entry: x.entry, url: x.embedUrl }; });
       for (var i = 0; i < list.length; i++) {
         if (!racedIdx[i]) { playSource(list[i], i, { fromRace: true }); return; }
       }
-      if (embeds.length) {
-        var e0 = embeds[0];
-        currentIdx = e0.idx; currentEntry = e0.entry; startIdx = e0.idx;
-        activeList = list;
-        renderSourceButtons(); syncSourcesUrl();
-        showIframe(e0.embedUrl, ++playGen);
-        return;
-      }
-      showTerminal();
+      if (!advanceOrMint()) showTerminal();
     }
     var deadline = setTimeout(finishNoWinner, RACE_DEADLINE_MS);
     function promote(r){
@@ -1679,7 +1685,7 @@
         destroyRacer(r);
         if (!bestReady) {
           var failedN = racers.filter(function(x){ return x.failed; }).length;
-          setStatus('Trying servers — first one ready plays… (' + failedN + ' of ' + racers.length + ' could not play)');
+          setStatus('Trying servers — first one ready plays… (' + failedN + ' of ' + list.length + ' servers could not play)');
         }
         if (bestReady && !racers.some(function(x){ return !x.failed && !x.ready && x.q > bestReady.q; })) { promote(bestReady); return; }
         if (pending <= 0) finishNoWinner();
@@ -1689,6 +1695,7 @@
         if (gen !== raceGen || winner || r.failed) return;
         if (!ans) { fail(); return; }
         if (ans.iframe) { r.embedUrl = ans.iframe; fail(); return; }
+        if (item.entry.iframe) r.embedUrl = item.entry.iframe;
         // Small racer buffers: prove playback without starving
         // the other racers or the eventual winner.
         var cfg = { maxBufferLength: 10, maxMaxBufferLength: 30, liveSyncDurationCount: 3,
