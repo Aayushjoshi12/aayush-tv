@@ -1239,8 +1239,33 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // only once every newer row has settled (enabled target must be
   // the true latest playable, never an unverified guess). Called
   // incrementally as each check settles, not only at the end.
+  // Header honesty (6 Dec 2026): counts must match SETTLED
+  // playable cards, never loaded/posted rows. BB Telugu showed
+  // "9 episodes • Latest 4 December" with 0 playable cards.
+  // While any row is still checking (or another page is loading)
+  // the header says so instead of a final-looking count.
+  function updateShowCount(st) {
+    if (!st || showState !== st) return;
+    var rows = document.getElementById("showGrid2").querySelectorAll(".ep-row[data-guid]");
+    var playable = 0, checking = 0, latestPlayableDate = "";
+    for (var i = 0; i < rows.length; i++) {
+      var g = rows[i].getAttribute("data-guid");
+      var state = playableState(g, EP_MAP[g] && EP_MAP[g].link);
+      if (state === true) { playable++; if (!latestPlayableDate && EP_MAP[g]) latestPlayableDate = EP_MAP[g].date || ""; }
+      else if (state === undefined) checking++;
+    }
+    var el = document.getElementById("showCount");
+    if (checking > 0 || st.loading) {
+      el.textContent = "Checking episodes…" + (playable ? " • " + playable + " playable so far" : "");
+    } else if (playable > 0) {
+      el.textContent = playable + " playable episode" + (playable === 1 ? "" : "s") + (latestPlayableDate ? " • Latest " + latestPlayableDate : "");
+    } else {
+      el.textContent = "No playable episodes yet" + (st.latestPostedDate ? " — latest posted " + st.latestPostedDate : ".");
+    }
+  }
   function updatePlayLatest(st) {
     if (!st || showState !== st) return;
+    updateShowCount(st);
     var grid = document.getElementById("showGrid2");
     var rows = grid.querySelectorAll(".ep-row[data-guid]");
     var pl = document.getElementById("showPlayLatest");
@@ -1272,7 +1297,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     document.getElementById("showMeta").innerHTML = "";
     var desc = document.getElementById("showDesc");
     desc.textContent = ""; desc.hidden = true;
-    document.getElementById("showCount").textContent = "";
+    document.getElementById("showCount").textContent = "Checking episodes…";
     var playBtn = document.getElementById("showPlayLatest");
     playBtn.disabled = true;
     playBtn.textContent = "▶ Checking…";
@@ -1352,7 +1377,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           if (playableState(st.latestGuid, EP_MAP[st.latestGuid] && EP_MAP[st.latestGuid].link) === true) pl0.disabled = false;
         }
         st.loaded += eps.length;
-        document.getElementById("showCount").textContent = st.loaded + " episode" + (st.loaded === 1 ? "" : "s") + (st.page === 1 && eps.length ? " • Latest " + eps[0].date : "");
+        if (st.page === 1 && eps.length) st.latestPostedDate = eps[0].date;
+        updateShowCount(st);
         grid.innerHTML += eps.filter(function(e){ return playableState(e.guid, e.url) !== false; }).map(function(e){
           var img = e.poster
             ? '<img src="'+esc(e.poster)+'" alt="" loading="lazy" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>📺</div>\'">'
@@ -1389,16 +1415,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
             loadShowPage();
             return;
           }
-          updatePlayLatest(st);
-          if (removed > 0) {
-            if (remaining.length) {
-              st.loaded = remaining.length;
-              document.getElementById("showCount").textContent = st.loaded + " episode" + (st.loaded === 1 ? "" : "s") + (st.page === 1 && remaining.length ? " • Latest " + (EP_MAP[remaining[0].getAttribute("data-guid")] ? EP_MAP[remaining[0].getAttribute("data-guid")].date : "") : "");
-            } else {
-              st.loaded = 0;
-              document.getElementById("showCount").textContent = "No playable episodes yet.";
-            }
-          }
+          updatePlayLatest(st); // also refreshes the header count
+          updateShowCount(st);
         }, true, function () { updatePlayLatest(st); });
         st.hasMore = !!res.d.hasMore;
         document.getElementById("loadMore").classList.toggle("show", st.hasMore);
@@ -1409,10 +1427,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       .catch(function(err){
         if (showState !== st) return;
         if (requestedPage > 1 && st.page === requestedPage) st.page = requestedPage - 1; // retry must re-ask for the failed page, not skip it
+        document.getElementById("showCount").textContent = "";
         document.getElementById("showStatus").textContent = "Could not load episodes (" + err.message + ").";
       })
       .finally(function(){
         st.loading = false;
+        if (showState === st) updateShowCount(st);
         if (showState === st) {
           lmBtn.disabled = false; lmBtn.textContent = "Load more episodes";
           lmBtn.classList.toggle("show", !!st.hasMore);
