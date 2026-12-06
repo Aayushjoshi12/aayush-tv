@@ -25,6 +25,8 @@
      on file for this exact build and a guessed hash would break
      playback outright — add integrity= only with a verified hash. -->
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://aayush-tv-minter.vercel.app" crossorigin>
+<link rel="preconnect" href="https://mret.balenshah.tech" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -48,6 +50,11 @@
   a{color:#7db8ff}
   .wrap iframe{max-height:max(240px,calc(100dvh - 170px))}
   a:focus-visible,button:focus-visible,video:focus-visible{outline:2px solid #7db8ff;outline-offset:2px}
+  .race-list{background:#12162a;border:1px solid #2a3040;border-radius:10px;padding:14px 16px;margin-top:10px}
+  .race-title{font-weight:800;text-align:center}.race-sub{color:#9aa7b8;font-size:13px;text-align:center;margin:4px 0 10px}
+  .race-row{display:flex;gap:10px;padding:6px 2px;font-size:14px;color:#c6cddc}.race-st{width:18px;text-align:center;font-weight:800}
+  .race-trying{display:inline-block;width:13px;height:13px;border:2px solid #2b3348;border-top-color:#c6cddc;border-radius:50%;animation:race-spin .8s linear infinite}
+  @keyframes race-spin{to{transform:rotate(360deg)}}.race-fail{color:#f87171}.race-ok{color:#22c55e}
 </style>
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261206"><link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyklEQVR4nM2XSw6DMAxE7agLKrHjMNyjB+09OBFLunIEaaR8PHYyyxAxj8GxHF7WjTK6cosAcbrwcjJO3x9BgqN5DiQCeJo/IEJpl7UCjfl60TVFAkWdn30sgEBYgDT/AjREVw0g01AVIQIEcgo0ELBj2JsGvA+0gpg1oloI005Yk0Y6D0D1/h7FPSYANcYmAC3GUIAeY5G6CDXmRIoEtMbdACjjZgC0sYiXdRs5E84xFf9dlxzFUyRANCYFvgN4Q0Sv9BjKA7fr+Q+z6y+ezHZymQAAAABJRU5ErkJggg==">
 <link rel="manifest" href="manifest.webmanifest">
@@ -1574,9 +1581,8 @@
   //    becomes that server's embed racer immediately, a native
   //    that later codec/frag-fails converts to its embed racer.
   //  - DASH: hidden Shaka player, ready like native.
-  // First ready wins, preferring highest quality: a ready
-  // lower source waits up to 4s grace only while a higher
-  // (quality, then proven-native) source is still pending.
+  // First ready wins INSTANTLY (Movies rule): quality is
+  // selection/spawn order only, never a grace hold.
   // Winner promoted keeping its buffer/iframe (no reload);
   // losers destroyed at once. NEVER swap after the winner is
   // playing — only fatal/stall re-races the remaining servers
@@ -1586,12 +1592,27 @@
   var raceGen = 0, raceActive = false, raceCleanup = null;
   var pendingEmbeds = []; // legacy queue, tried before terminal
   var deadServers = {};   // idx -> 1, proven dead this page load
-  var RACE_MAX = 10;           // cap parallel racers (bandwidth)
-  var RACE_EMBED_MAX = 6;      // cap parallel hidden iframes
-  var RACE_DEADLINE_MS = 20000;
-  var RACE_HD_GRACE_MS = 4000;
-  var EMBED_DWELL_DIRECT_MS = 2500;
-  var EMBED_DWELL_WRAPPER_MS = 6000;
+  var RACE_MAX = 6;            // Movies-style: proven top servers only, not every duplicate
+  var RACE_EMBED_MAX = 3;      // cap parallel hidden iframes (bandwidth)
+  var RACE_DEADLINE_MS = 12000;
+  var EMBED_DWELL_DIRECT_MS = 0;    // Movies: embed wins on load, no dwell
+  var EMBED_DWELL_WRAPPER_MS = 800; // short ad-countdown guard only
+  // Proven tier: 0 = proven native/direct, 1 = event resolvable,
+  // 2 = known-good/direct embed, 3 = unproven embed/channel.
+  // Quality preference is by selection + spawn order below --
+  // NEVER by holding a playing server back (no grace: that was
+  // the 8.7s Yas Marina delay, 720p held for pending 1080/UHD).
+  function raceTier(entry){
+    if (entry.kind === 'tvapp' || entry.kind === 'footybite' || entry.kind === 'sf' ||
+        entry.kind === 'taifood' || entry.kind === 'hls' || entry.kind === 'dash') return 0;
+    if (entry.kind === 'pit' || entry.kind === 'ppv') return 1;
+    if (entry.kind === 'iframe') {
+      var ref = String(entry.ref || '');
+      if (/youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed|stream-60/.test(ref)) return 2;
+      return 3;
+    }
+    return 3; // cdnlivetv Sky F1 is EAC3 codec-dead in Chrome: last, not first
+  }
   function raceQuality(entry){
     var m = /([0-9]{3,4})\s*p/i.exec(String(entry.quality || ''));
     if (m) return parseInt(m[1], 10);
@@ -1629,8 +1650,8 @@
       var base = entry.kind === 'tvapp' ? TVAPP_API : FB_API;
       var api = base + '/stream?id=' + encodeURIComponent(entry.ref);
       return Promise.race([
-        fetch(api),
-        new Promise(function(res, rej){ setTimeout(function(){ rej(new Error('mint-timeout')); }, 8000); })
+        fetchTimed(api, null, 4000),
+        new Promise(function(res, rej){ setTimeout(function(){ rej(new Error('mint-timeout')); }, 4000); })
       ]).then(function(r){
         if (r.ok) return { url: api, strip: entry.kind === 'tvapp' };
         return null;
@@ -1660,20 +1681,49 @@
     });
     if (!entries.length) return false;
     if (entries.length === 1 && !opts.incumbent) return false; // single server: direct play, no dwell delay
-    // Ranked order is already quality/proven-first; cap only
-    // bounds bandwidth on very long lists. Embeds beyond the
-    // embed cap still resolve in parallel and queue as fallback.
-    var racersWanted = entries.slice(0, RACE_MAX);
-    var overflow = entries.slice(RACE_MAX);
+    // Movies-style selection: proven-first, then quality, then
+    // ranked order. Only the top RACE_MAX race; the rest are
+    // manual/fallback servers (12 near-duplicate pit HD feeds
+    // racing at once just starved each other -- Yas Marina).
+    entries.forEach(function(x){ x.tier = raceTier(x.entry); });
+    var byProven = entries.slice().sort(function(a, b){
+      return (a.tier - b.tier) || (b.q - a.q) || (a.idx - b.idx);
+    });
+    var racersWanted = byProven.slice(0, RACE_MAX);
+    // Diversity reserve (Movies embeds race too): if the top
+    // proven are all one kind (Yas: 6x pit, all codec-dead in
+    // Chrome), swap the last slot for the best embed -- the
+    // known-good Sky F1 embed is what actually played there.
+    if (racersWanted.length === RACE_MAX &&
+        !racersWanted.some(function(x){ return x.entry.kind === 'iframe'; })) {
+      var bestEmbed = byProven.filter(function(x){ return x.entry.kind === 'iframe'; })[0];
+      if (bestEmbed) racersWanted[RACE_MAX - 1] = bestEmbed;
+    }
+    var overflow = byProven.filter(function(x){ return racersWanted.indexOf(x) < 0; });
     abortRace();
     var gen = raceGen;
     raceActive = true;
     var t0 = Date.now();
     var racers = [], winner = null, pending = racersWanted.length;
-    var graceTimer = null, bestReady = null, embedCount = 0;
+    var embedCount = 0;
     activeList = list;
     renderSourceButtons();
-    setStatus('Racing ' + racersWanted.length + ' servers — first one ready plays…');
+    setStatus('Trying streaming servers…');
+    // Movies-style status list: one row per racer, spinner -> ✓/✕.
+    var raceListEl = document.createElement('div'); raceListEl.className = 'race-list'; raceListEl.id = 'raceList';
+    raceListEl.innerHTML = '<div class="race-title">Fetching Stream</div><div class="race-sub">Trying streaming servers…</div>';
+    var raceRows = {};
+    racersWanted.forEach(function(item){
+      var row = document.createElement('div'); row.className = 'race-row';
+      var mark = document.createElement('span'); mark.className = 'race-st race-trying';
+      var label = document.createElement('span'); label.textContent = 'Server ' + (item.idx + 1) + (item.entry.quality ? ' · ' + item.entry.quality : '');
+      row.appendChild(mark); row.appendChild(label); raceListEl.appendChild(row);
+      raceRows[item.idx] = mark;
+    });
+    var statusAnchor = document.getElementById('status');
+    if (statusAnchor && statusAnchor.parentNode) statusAnchor.parentNode.insertBefore(raceListEl, statusAnchor.nextSibling);
+    function setRaceRow(idx, cls, text){ var m = raceRows[idx]; if (m) { m.className = 'race-st ' + cls; m.textContent = text; } }
+    function removeRaceList(){ if (raceListEl.parentNode) raceListEl.parentNode.removeChild(raceListEl); }
     function destroyRacer(r){
       if (r.dwellTimer) clearTimeout(r.dwellTimer);
       try { if (r.hls) r.hls.destroy(); } catch (e) {}
@@ -1681,10 +1731,10 @@
       if (r.video) { try { r.video.pause(); r.video.removeAttribute('src'); } catch (e) {} if (r.video.parentNode) r.video.parentNode.removeChild(r.video); }
       if (r.iframe) { try { r.iframe.src = 'about:blank'; } catch (e) {} if (r.iframe.parentNode) r.iframe.parentNode.removeChild(r.iframe); }
     }
-    raceCleanup = function(){ racers.forEach(destroyRacer); if (graceTimer) clearTimeout(graceTimer); clearTimeout(deadline); };
+    raceCleanup = function(){ racers.forEach(destroyRacer); clearTimeout(deadline); removeRaceList(); };
     function finishNoWinner(){
       if (gen !== raceGen || winner) return;
-      if (bestReady) { promote(bestReady); return; }
+      removeRaceList();
       var racedIdx = {};
       racers.forEach(function(x){ racedIdx[x.idx] = 1; deadServers[x.idx] = 1; });
       abortRace();
@@ -1703,7 +1753,7 @@
       if (opts.incumbent && playedYet) { abortRace(); return; }
       winner = r; r.promoted = true;
       clearTimeout(deadline);
-      if (graceTimer) clearTimeout(graceTimer);
+      setRaceRow(r.idx, 'race-ok', '✓'); removeRaceList();
       racers.forEach(function(x){ if (x !== r) destroyRacer(x); });
       raceCleanup = null; raceActive = false; raceGen++;
       autoDropped = true; // winner is final: no quality auto-drop swap
@@ -1757,22 +1807,11 @@
       rememberServer(r.entry);
     }
     function onReady(r){
+      // Movies rule: first ready wins INSTANTLY. No grace, no
+      // holding a playing picture for a pending higher quality.
       if (gen !== raceGen || winner || r.failed) return;
       r.ready = true;
-      if (!bestReady || raceScore(r) > raceScore(bestReady)) bestReady = r;
-      var higherPending = racers.some(function(x){
-        return !x.failed && !x.ready && raceScore(x) > raceScore(bestReady);
-      });
-      if (higherPending) {
-        if (!graceTimer) {
-          graceTimer = setTimeout(function(){
-            graceTimer = null;
-            if (bestReady) promote(bestReady);
-          }, RACE_HD_GRACE_MS);
-        }
-        return;
-      }
-      promote(bestReady);
+      promote(r);
     }
     function makeRacer(item){
       var r = { entry: item.entry, idx: item.idx, q: item.q, remembered: item.remembered,
@@ -1790,11 +1829,7 @@
         }
         r.failed = true; pending--;
         destroyRacer(r);
-        if (!bestReady) {
-          var failedN = racers.filter(function(x){ return x.failed; }).length;
-          setStatus('Racing ' + racersWanted.length + ' servers — first one ready plays… (' + failedN + ' could not play)');
-        }
-        if (bestReady && !racers.some(function(x){ return !x.failed && !x.ready && raceScore(x) > raceScore(bestReady); })) { promote(bestReady); return; }
+        setRaceRow(r.idx, 'race-fail', '✕');
         if (pending <= 0) finishNoWinner();
       };
       return r;
@@ -1855,8 +1890,11 @@
       loadHls().then(function(){
         if (gen !== raceGen || winner || r.failed) return;
         if (window.Hls && Hls.isSupported()) {
-          var cfg = { maxBufferLength: 10, maxMaxBufferLength: 30, liveSyncDurationCount: 3,
-                      manifestLoadingMaxRetry: 2, fragLoadingMaxRetry: 3, fragLoadingRetryDelay: 1000 };
+          // Lean racer buffer (Movies): hidden racers must not
+          // starve the winner; promoted winner is lifted to 60s.
+          var cfg = { maxBufferLength: 6, maxMaxBufferLength: 12, liveSyncDurationCount: 2,
+                      manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500,
+                      levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, fragLoadingRetryDelay: 500 };
           if (ans.strip && initStripLoader()) cfg.fLoader = StripLoader;
           if (ans.zico) {
             var zc = ans.zico;
@@ -1895,9 +1933,16 @@
     }
     // ALL racers resolve/start in parallel — no awaiting one
     // server before starting the next.
-    racersWanted.forEach(function(item){
+    racersWanted.forEach(function(item, order){
       var r = makeRacer(item);
+      // Quality head-start, Movies-style: proven HD spawns at
+      // 0ms, everything else 250ms later. Resolves all start
+      // now in parallel; only the heavy player spawn is staggered.
+      var spawnDelay = (item.tier === 0 && item.q >= 720) || order === 0 ? 0 : 250;
       raceResolveUrl(item.entry).then(function(ans){
+        if (spawnDelay) return new Promise(function(res){ setTimeout(function(){ res(ans); }, spawnDelay); });
+        return ans;
+      }).then(function(ans){
         if (gen !== raceGen || winner || r.failed) return;
         if (!ans) { r.fail(); return; }
         if (ans.iframe) {

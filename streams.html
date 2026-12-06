@@ -816,7 +816,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206g&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261206h&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -829,7 +829,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206g&m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261206h&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
@@ -1670,6 +1670,39 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   setInterval(function(){ refreshFeed(); probeStreams(); }, FEED_MS);
   setInterval(tick, 1000);
   document.addEventListener("visibilitychange", function(){ if (!document.hidden) { refreshFeed(); probeStreams(); } });
+  // Prefetch on hover/focus/touch (Movies-style, 6 Dec 2026):
+  // single-match aggregator takes ~6s serially; start it while
+  // mouse/finger is on the card, hand player fresh stored list.
+  var prefetchAt = {};
+  function prefetchCard(card){
+    if (!card) return;
+    var id = card.getAttribute("data-id"); var g = null;
+    streams.forEach(function(x){ if (String(x.id) === String(id)) g = x; });
+    if (!g) aggCards.forEach(function(x){ if (String(x.id) === String(id)) g = x; });
+    if (!g || !g.home || !g.away) return;
+    var key = norm(g.home) + "|" + norm(g.away);
+    storeSources(g, true);
+    if (Date.now() - (prefetchAt[key] || 0) < 60000) return;
+    prefetchAt[key] = Date.now();
+    fetch(SOURCES_API + "?home=" + encodeURIComponent(g.home) + "&away=" + encodeURIComponent(g.away))
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){
+        if (!j || !Array.isArray(j.sources) || !j.sources.length) return;
+        var ranked = [];
+        j.sources.forEach(function(e){ var x = normaliseAggSource(e); if (x) ranked.push(x); });
+        if (!ranked.length) return;
+        g.sources = dedupeSources(ranked);
+        if (typeof j.startTs === "number") g.startTs = j.startTs;
+        if (j.status) g.status = j.status;
+        storeSources(g, true);
+      }).catch(function(){});
+  }
+  ["mouseover", "focusin", "touchstart"].forEach(function(type){
+    document.addEventListener(type, function(ev){
+      var card = ev.target && ev.target.closest ? ev.target.closest(".game") : null;
+      if (card) prefetchCard(card);
+    }, { passive: true });
+  });
   // Store the tapped card's ranked list at click time (freshest
   // copy, in case the render-time copy is a probe old): the
   // player opens in a new tab, which inherits this tab's
