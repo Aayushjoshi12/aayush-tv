@@ -335,7 +335,7 @@
     stripLoaderReady = true;
     return true;
   }
-  let video = document.getElementById('v'); // let, not const: a race winner's <video> is promoted into this slot
+  const video = document.getElementById('v');
   const statusEl = document.getElementById('status');
   const titleEl = document.getElementById('title');
   const subEl = document.getElementById('sub');
@@ -347,11 +347,9 @@
   // `playing` with a non-zero currentTime — never on manifest
   // parse or iframe load, so an empty 0-second player or an
   // error frame can no longer claim to be playing.
-  function bindVideoListeners(el){
-  if (el.dataset.bound) return; el.dataset.bound = '1';
-  el.addEventListener('playing', function(){
+  video.addEventListener('playing', function(){
     if (!hlsActive && !nativeActive) return;
-    if (video.currentTime > 0) { playedYet = true; clearWatchdog(); clearSlowStart(); abortRace(); setStatus('Playing.', 'ok'); }
+    if (video.currentTime > 0) { playedYet = true; clearWatchdog(); clearSlowStart(); setStatus('Playing.', 'ok'); }
   });
   video.addEventListener('waiting', function(){
     if (!hlsActive) return;
@@ -372,8 +370,6 @@
     setStatus('Video error — trying next server…', 'err');
     failCurrentSource();
   });
-  }
-  bindVideoListeners(video);
   // Live scoreboard above the player: the match's score + clock
   // from the scores feed, looked up by team names (VM search
   // first, Vercel as fallback) and refreshed every 1s. The clock
@@ -551,8 +547,10 @@
       // tag" and ppv / FlyEmbed show "SANDBOX DETECTED" (verified
       // live 29 Nov: all 5 embeds black with the sandbox on,
       // Server 1 native unaffected). Only the DaddyLive-family
-      // embeds and the taifood (PPV) embed get the popup shield,
-      // applied per URL below.
+      // embeds get the sandbox shield, applied per URL below.
+      // Taifood (PPV) tolerated the sandbox in Nov, but its
+      // player now shows the same "Remove sandbox attributes"
+      // refusal (seen live 6 Dec, NBL) — click-shield only now.
       iframeEl.style.cssText = 'width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:10px;display:block';
       frameWrap = document.createElement('div');
       frameWrap.style.cssText = 'position:relative;width:100%;display:block';
@@ -564,8 +562,8 @@
       // click anywhere in the player; the shield absorbs exactly
       // that one click (the click never reaches the embed, so no
       // popup can open), then removes itself so every later
-      // click works normally. Sandboxed embeds (DaddyLive /
-      // taifood) don't need it — the sandbox already blocks
+      // click works normally. Sandboxed embeds (DaddyLive)
+      // don't need it — the sandbox already blocks
       // their popups — so it stays hidden for them.
       clickShieldEl = document.createElement('div');
       clickShieldEl.style.cssText = 'position:absolute;inset:0;z-index:3;background:transparent;border-radius:10px;display:none;cursor:pointer';
@@ -599,8 +597,7 @@
     iframeEl.style.display = 'block';
     frameWrap.style.display = 'block';
     // Popup shield, applied per URL below: DaddyLive-family
-    // embeds (thedaddy.li / dlhd / dembed) and the PPV partner
-    // player (taifood-blog.asia) get a sandbox WITHOUT
+    // embeds (thedaddy.li / dlhd / dembed) get a sandbox WITHOUT
     // allow-popups or allow-top-navigation, so the embed's ad
     // scripts cannot open popup tabs or hijack this page, while
     // allow-scripts + allow-same-origin keep the player itself
@@ -609,7 +606,7 @@
     // is reused across servers, so the attribute is set or
     // removed on every call, before src changes and the new
     // document loads.
-    var shielded = /thedaddy\.li|dlhd\.|dembed\.|taifood-blog\.asia/i.test(url);
+    var shielded = /thedaddy\.li|dlhd\.|dembed\./i.test(url);
     if (shielded) {
       iframeEl.setAttribute('sandbox', 'allow-scripts allow-same-origin');
       clickShieldEl.style.display = 'none';
@@ -974,7 +971,6 @@
   function playSource(entry, idx, opts){
     if (!entry) return;
     opts = opts || {};
-    if (!opts.fromRace) abortRace(); // manual tap or sequential fallback overrides any race
     clearSoonTimer();
     clearWatchdog();
     clearIframeTimer();
@@ -1226,235 +1222,6 @@
     showVideo();
     playUrl(j.url);
   }
-
-  // ============================================================
-  // SERVER RACE (6 Dec 2026): first-ready-plays like Movies,
-  // preferring highest quality (see grace logic below).
-  // Mirrors the Movies race: native-capable servers start as
-  // hidden muted players in parallel; the first one actually
-  // PLAYING (playing event + currentTime > 0) wins and its
-  // <video> is promoted into the main slot; losers are destroyed
-  // at once. Embeds never race (an iframe cannot prove playback)
-  // — they stay in the existing sequential fallback, reached if
-  // no native wins within the deadline, or on manual tap.
-  // ============================================================
-  var raceGen = 0, raceActive = false, raceCleanup = null;
-  var RACE_MAX = 4;            // cap parallel live downloads
-  var RACE_DEADLINE_MS = 20000;
-  var RACE_HD_GRACE_MS = 4000; // a ready lower-quality source waits up to this long for a pending higher-quality one
-  // Declared/known quality score for preference. Explicit entry
-  // quality wins; kind defaults cover entries with no label
-  // (TVApp/taifood 1080p, Footybite/CDNLiveTV 720p). Unknown = 0,
-  // so any labelled source is preferred over an unlabelled one,
-  // and equal scores are pure first-ready-wins.
-  function raceQuality(entry){
-    var m = /([0-9]{3,4})\s*p/i.exec(String(entry.quality || ''));
-    if (m) return parseInt(m[1], 10);
-    if (entry.kind === 'tvapp' || entry.kind === 'taifood') return 1080;
-    if (entry.kind === 'footybite' || entry.kind === 'cdnlivetv') return 720;
-    return 0;
-  }
-  // Kinds that can end up as native HLS in this page. sf/ppv/pit/
-  // fly resolve to embeds (IP-bound direct links) and dash needs
-  // Shaka — all of those stay sequential-fallback only.
-  var RACE_KINDS = { tvapp: 1, footybite: 1, hls: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1 };
-  function abortRace(){
-    raceGen++;
-    if (raceCleanup) { var f = raceCleanup; raceCleanup = null; try { f(); } catch (e) {} }
-    raceActive = false;
-  }
-  // Resolve one entry to an HLS URL for racing, or null.
-  // tvapp/footybite: mint probe exactly like playSource.
-  // resolvable kinds: reuse resolveSource; iframe/dash answers
-  // fail the racer (embed fallback handles them later).
-  function raceResolveUrl(entry){
-    if (entry.kind === 'hls') return Promise.resolve({ url: entry.ref });
-    if (entry.kind === 'tvapp' || entry.kind === 'footybite') {
-      var base = entry.kind === 'tvapp' ? TVAPP_API : FB_API;
-      var api = base + '/stream?id=' + encodeURIComponent(entry.ref);
-      return Promise.race([
-        fetch(api),
-        new Promise(function(res, rej){ setTimeout(function(){ rej(new Error('mint-timeout')); }, 8000); })
-      ]).then(function(r){
-        if (r.ok) return { url: api, strip: entry.kind === 'tvapp' };
-        return null; // incl. 503 soon: racer fails, soon-gate/sequential path owns waiting
-      }).catch(function(){ return null; });
-    }
-    if (RESOLVABLE_KINDS[entry.kind]) {
-      return resolveSource(entry).then(function(r){
-        if (r && r.kind === 'hls') return { url: r.url, zico: r.zico || null };
-        return null;
-      }).catch(function(){ return null; });
-    }
-    return Promise.resolve(null);
-  }
-  // opts: {incumbent: entry already playing in main slot (deep
-  // link) — excluded from racers; a hidden winner only swaps in
-  // if the incumbent still has not played.}
-  function startRace(list, opts){
-    opts = opts || {};
-    if (raceActive || !list || !list.length) return false;
-    if (matchNotStarted()) return false; // soon-gate owns pre-kickoff
-    if (window.Hls && !Hls.isSupported()) return false; // Safari native: sequential path only (v1)
-    if (!window.Hls) {
-      // hls.js loads async now (fix-all) and may not have arrived
-      // when Watch is tapped with a stored list. Wait for it, then
-      // race; a manual tap aborts via abortRace()/raceGen, and a
-      // load failure falls back to sequential play.
-      abortRace();
-      var waitGen = raceGen;
-      raceActive = true;
-      setStatus('Trying servers \u2014 first one ready plays\u2026');
-      loadHls().then(function(){
-        if (waitGen !== raceGen) return;
-        raceActive = false;
-        if (!startRace(list, opts) && !opts.incumbent) {
-          playSource(list[Math.min(startIdx, list.length - 1)], Math.min(startIdx, list.length - 1), { fromRace: true });
-        }
-      }).catch(function(){
-        if (waitGen !== raceGen) return;
-        raceActive = false;
-        if (!opts.incumbent) playSource(list[Math.min(startIdx, list.length - 1)], Math.min(startIdx, list.length - 1), { fromRace: true });
-      });
-      return true;
-    }
-    var entries = [];
-    list.forEach(function(e, i){
-      if (!RACE_KINDS[e.kind]) return;
-      if (opts.incumbent && e.kind === opts.incumbent.kind && String(e.ref) === String(opts.incumbent.ref)) return;
-      entries.push({ entry: e, idx: i, q: raceQuality(e) });
-    });
-    // Highest quality racers first (ranked order breaks ties);
-    // cap keeps bandwidth contention bounded. idx is preserved
-    // so the winner still reports its true Server N.
-    entries.sort(function(a, b){ return (b.q - a.q) || (a.idx - b.idx); });
-    entries = entries.slice(0, RACE_MAX);
-    if (!entries.length) return false;
-    // A single native with no incumbent gains nothing from racing.
-    if (entries.length === 1 && !opts.incumbent) return false;
-    abortRace();
-    var gen = raceGen;
-    raceActive = true;
-    var t0 = Date.now();
-    var racers = [], winner = null, pending = entries.length, graceTimer = null, bestReady = null;
-    activeList = list;
-    renderSourceButtons();
-    setStatus('Trying servers — first one ready plays…');
-    function destroyRacer(r){
-      try { if (r.hls) r.hls.destroy(); } catch (e) {}
-      try { r.video.pause(); r.video.removeAttribute('src'); } catch (e) {}
-      if (r.video.parentNode) r.video.parentNode.removeChild(r.video);
-    }
-    raceCleanup = function(){ racers.forEach(destroyRacer); if (graceTimer) clearTimeout(graceTimer); };
-    function finishNoWinner(){
-      if (gen !== raceGen || winner) return;
-      abortRace();
-      if (opts.incumbent) return; // incumbent keeps its existing watchdog/fallback
-      // No native proved playback: existing sequential path from
-      // the top (embeds included), exactly as before the race.
-      playSource(list[Math.min(startIdx, list.length - 1)], Math.min(startIdx, list.length - 1), { fromRace: true });
-    }
-    var deadline = setTimeout(finishNoWinner, RACE_DEADLINE_MS);
-    function promote(r){
-      if (gen !== raceGen || winner) return;
-      if (opts.incumbent && playedYet) { abortRace(); return; } // incumbent won already
-      winner = r; r.promoted = true;
-      clearTimeout(deadline);
-      if (graceTimer) clearTimeout(graceTimer);
-      racers.forEach(function(x){ if (x !== r) destroyRacer(x); });
-      raceCleanup = null; raceActive = false; raceGen++;
-      // Promote winner element into main slot, keeping its buffer.
-      destroyPlayers(); clearWatchdog(); clearIframeTimer(); showVideo();
-      var old = video;
-      r.video.id = 'v'; r.video.controls = true; r.video.style.display = '';
-      old.parentNode.replaceChild(r.video, old);
-      video = r.video;
-      bindVideoListeners(video);
-      currentHls = r.hls; hlsActive = true; nativeActive = false;
-      currentIdx = r.idx; currentEntry = r.entry; startIdx = r.idx;
-      playedYet = true; failGuard = false; stallCount = 0;
-      // Winner buffered small while racing; widen to live settings.
-      try { r.hls.config.maxBufferLength = 60; r.hls.config.liveSyncDurationCount = 5; } catch (e) {}
-      video.play().catch(function(){});
-      renderSourceButtons(); syncSourcesUrl();
-      var secs = ((Date.now() - t0) / 1000).toFixed(1);
-      setStatus('Server ' + (r.idx + 1) + ' ready in ' + secs + 's — Playing.', 'ok');
-      subEl.textContent = 'Direct stream';
-    }
-    function onReady(r){
-      if (gen !== raceGen || winner) return;
-      if (!bestReady || r.q > bestReady.q) bestReady = r;
-      var higherPending = racers.some(function(x){
-        return !x.failed && !x.ready && x.q > bestReady.q;
-      });
-      // Highest-quality preference with a bounded wait: the best
-      // ready source holds for up to RACE_HD_GRACE_MS while a
-      // higher-quality racer is still pending. A higher-quality
-      // source ready inside the window wins at once; when the
-      // window ends (or every higher racer fails) the best ready
-      // source plays — start is never delayed beyond the grace.
-      if (higherPending) {
-        if (!graceTimer) {
-          graceTimer = setTimeout(function(){
-            graceTimer = null;
-            if (bestReady) promote(bestReady);
-          }, RACE_HD_GRACE_MS);
-        }
-        return;
-      }
-      promote(bestReady);
-    }
-    entries.forEach(function(item){
-      var v = document.createElement('video');
-      v.muted = true; v.autoplay = true; v.playsInline = true;
-      v.style.display = 'none';
-      document.querySelector('.wrap').appendChild(v);
-      var r = { entry: item.entry, idx: item.idx, q: item.q, video: v, hls: null, failed: false, ready: false, promoted: false };
-      racers.push(r);
-      function fail(){
-        if (r.failed || gen !== raceGen || winner) return;
-        r.failed = true; pending--;
-        destroyRacer(r);
-        if (bestReady && !racers.some(function(x){ return !x.failed && !x.ready && x.q > bestReady.q; })) { promote(bestReady); return; }
-        if (pending <= 0) finishNoWinner();
-      }
-      r.fail = fail;
-      raceResolveUrl(item.entry).then(function(ans){
-        if (gen !== raceGen || winner || r.failed) return;
-        if (!ans) { fail(); return; }
-        // Small racer buffers: prove playback without starving
-        // the other racers or the eventual winner.
-        var cfg = { maxBufferLength: 10, maxMaxBufferLength: 30, liveSyncDurationCount: 3,
-                    manifestLoadingMaxRetry: 2, fragLoadingMaxRetry: 3, fragLoadingRetryDelay: 1000 };
-        if (ans.strip && initStripLoader()) cfg.fLoader = StripLoader;
-        if (ans.zico) {
-          var zc = ans.zico;
-          cfg.xhrSetup = function(xhr, u){
-            if (Date.now() - zc.at > zc.ttl * 500) zc.refresh();
-            if (zc.token && u.indexOf('token=') >= 0) {
-              var nu = u.replace(/([?&]token=)[^&]+/, '$1' + zc.token);
-              if (nu !== u) xhr.open('GET', nu, true);
-            }
-          };
-        }
-        var hls = new Hls(cfg);
-        r.hls = hls;
-        hls.loadSource(ans.url);
-        hls.attachMedia(v);
-        hls.on(Hls.Events.MANIFEST_PARSED, function(){ v.play().catch(function(){}); });
-        hls.on(Hls.Events.ERROR, function(ev, data){
-          if (!data || !data.fatal) return;
-          if (r.promoted) { handleFatal(); return; } // winner died: sequential failover
-          fail();
-        });
-        v.addEventListener('playing', function(){
-          if (v.currentTime > 0 && !r.ready) { r.ready = true; onReady(r); }
-        });
-        v.addEventListener('error', function(){ if (r.promoted) handleFatal(); else fail(); });
-      }).catch(fail);
-    });
-    return true;
-  }
   // Dispatch: a ranked ?sources= list plays best-first. Otherwise,
   // when a match name is given, ask the aggregator for its ranked
   // list first (8s timeout); if it answers with sources, play
@@ -1481,30 +1248,12 @@
       refreshRankedSources();
     });
   }
-  function fetchNameForFootybite(id){
-    // UNTESTED: mirrors fetchNameForTvapp; guarded so a different
-    // /matches shape simply leaves the single-source play alone.
-    if (name) return;
-    fetch(FB_API + '/matches').then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }).then(function(j){
-      if (name) return;
-      var arr = Array.isArray(j) ? j : (j && j.matches) || [];
-      var found = null;
-      arr.forEach(function(m){ if (!found && String(m.id) === String(id)) found = m.title || m.name || (m.home && m.away ? m.home + ' vs ' + m.away : null); });
-      if (!found) return;
-      var parts = String(found).split(/\s+vs\.?\s+/i);
-      if (parts.length !== 2) return;
-      name = parts[0].trim() + ' vs ' + parts[1].trim();
-      startScore();
-      refreshRankedSources();
-    });
-  }
   function startLegacy(){
     if (tvappId) {
       playTvapp(tvappId);
       fetchNameForTvapp(tvappId);
     } else if (fbId) {
       playFootybite(fbId);
-      fetchNameForFootybite(fbId);
     } else if (directUrl) {
       playUrl(directUrl);
     } else if (videoId) {
@@ -1522,11 +1271,6 @@
   function startPlayback(){
     if (rankedSources && rankedSources.length) {
       var idx = Math.min(startIdx, rankedSources.length - 1);
-      // Watch (start=0): race the natives, first ready plays.
-      // A server pill (start>0) is a manual choice: play exactly
-      // that server, no race. Race refusal (soon-gate, Safari,
-      // <2 natives) falls through to sequential play.
-      if (startIdx === 0 && startRace(rankedSources)) return;
       playSource(rankedSources[idx], idx);
       return;
     }
@@ -1549,7 +1293,6 @@
         aggStartTs = res.startTs; aggStatus = res.status;
         syncSourcesUrl();
         var idx = Math.min(startIdx, rankedSources.length - 1);
-        if (startIdx === 0 && startRace(rankedSources)) return;
         playSource(rankedSources[idx], idx);
       } else {
         startLegacy();
@@ -1565,7 +1308,6 @@
     if (!name) return;
     fetchRankedSources().then(function(res){
       if (!res || !res.sources || !res.sources.length) return;
-      if (raceActive) return; // never re-order the list under a running race
       aggStartTs = res.startTs; aggStatus = res.status;
       var fresh = res.sources;
       // The entry currently playing. Prefer the stored playing
@@ -1592,12 +1334,6 @@
       }
       renderSourceButtons();
       syncSourcesUrl();
-      // Deep-link incumbent (?tvapp=/?footybite=) started at once
-      // and has not played yet: race the other natives hidden; a
-      // winner swaps in only if the incumbent still hasn't played.
-      if (!playedYet && cur && RACE_KINDS[cur.kind]) {
-        startRace(rankedSources, { incumbent: cur });
-      }
     });
   }
   loadHls().catch(function(){}); // preload in parallel; playUrl awaits it only if needed
