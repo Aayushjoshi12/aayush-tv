@@ -91,6 +91,40 @@
   let name = matchName || q.get('name') || q.get('title') || '';
   var startIdx = parseInt(q.get('start') || '0', 10);
   if (isNaN(startIdx) || startIdx < 0) startIdx = 0;
+  // Last-working server memory (6 Dec 2026): per match token,
+  // remember the kind+ref that actually played for this viewer
+  // (kept a week, max 60 matches). A returning viewer starts on
+  // the server that worked last time instead of re-discovering
+  // the dead ones. Only kind+ref is stored — resolvable sources
+  // still mint fresh links on every tap.
+  var LAST_SERVER_KEY = 'aayush-last-server-v1';
+  function lastServerMap(){
+    try { return JSON.parse(localStorage.getItem(LAST_SERVER_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function rememberServer(entry){
+    if (!matchToken || !entry || !entry.kind) return;
+    try {
+      var now = Date.now();
+      var map = lastServerMap();
+      var prev = map[matchToken];
+      if (prev && prev.k === entry.kind && String(prev.r) === String(entry.ref) && now - (prev.t || 0) < 3600000) return;
+      map[matchToken] = { k: entry.kind, r: String(entry.ref), t: now };
+      var keys = Object.keys(map);
+      keys.forEach(function(k){ if (now - (map[k].t || 0) > 7 * 86400000) delete map[k]; });
+      keys = Object.keys(map).sort(function(a, b){ return (map[a].t || 0) - (map[b].t || 0); });
+      while (keys.length > 60) delete map[keys.shift()];
+      localStorage.setItem(LAST_SERVER_KEY, JSON.stringify(map));
+    } catch (e) {}
+  }
+  function rememberedServerIdx(list){
+    if (!matchToken || !list || !list.length) return -1;
+    var rec = lastServerMap()[matchToken];
+    if (!rec || Date.now() - (rec.t || 0) > 7 * 86400000) return -1;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].kind === rec.k && String(list[i].ref) === String(rec.r)) return i;
+    }
+    return -1;
+  }
   const TVAPP_API = 'https://mret.balenshah.tech/tvapp-api';
   const FB_API = 'https://mret.balenshah.tech/footybite-api';
   const SOURCES_API = 'https://aayush-tv-minter.vercel.app/api/sources';
@@ -396,7 +430,7 @@
   if (el.dataset.bound) return; el.dataset.bound = '1';
   el.addEventListener('playing', function(){
     if (!hlsActive && !nativeActive) return;
-    if (el.currentTime > 0) { playedYet = true; clearWatchdog(); clearSlowStart(); abortRace(); setStatus('Playing.', 'ok'); showUnmuteIfMuted(); }
+    if (el.currentTime > 0) { playedYet = true; clearWatchdog(); clearSlowStart(); abortRace(); setStatus('Playing.', 'ok'); showUnmuteIfMuted(); rememberServer(currentEntry); }
   });
   el.addEventListener('waiting', function(){
     if (!hlsActive) return;
@@ -735,6 +769,15 @@
       armShield(8000, myGen);
     }
     iframeEl.src = embedUrlWithAutoplay(url);
+    // Last-server memory for embeds: playback cannot be observed
+    // cross-origin, but an embed still on screen 20s after it
+    // opened (past the 15s black-check offer) with the viewer
+    // still on it is almost certainly playing — remember it.
+    var dwellEntry = currentEntry, dwellGen = myGen;
+    setTimeout(function(){
+      if (dwellGen !== playGen || !iframeShown) return;
+      if (currentEntry === dwellEntry) rememberServer(dwellEntry);
+    }, 20000);
     // An iframe's playback can never be observed from outside
     // (cross-origin), so it must never claim "Playing." — the
     // honest status is that the server's page was opened.
@@ -1673,6 +1716,15 @@
   // legacy single-source first load any more.
   function startPlayback(){
     if (rankedSources && rankedSources.length) {
+      // Last-working server: a plain Watch open (start=0 — no
+      // server pill was chosen) starts on the server this
+      // viewer remembers working for this match, when it is in
+      // the list. A pill tap (start>0) is an explicit choice
+      // and is never overridden.
+      if (startIdx === 0) {
+        var memIdx = rememberedServerIdx(rankedSources);
+        if (memIdx > 0) startIdx = memIdx;
+      }
       var idx = Math.min(startIdx, rankedSources.length - 1);
       // Watch (start=0): race the natives, first ready plays.
       // A server pill (start>0) is a manual choice: play exactly
