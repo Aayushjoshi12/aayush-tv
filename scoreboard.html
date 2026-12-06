@@ -403,7 +403,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           settled++;
           var ft=Date.parse((r&&r.fetchedAt)||"");
           if (isNaN(ft)) ft=0;
-          if (!best || ft>bestAt){ best=r; bestAt=ft; }
+          var rGames=(r&&r.games&&r.games.length)||0, bGames=(best&&best.games&&best.games.length)||0;
+          if (!best || (rGames && !bGames && ft>bestAt-120000) || ((!!rGames===!!bGames) && ft>bestAt)){ best=r; bestAt=ft; }
           if (settled===promises.length) finish();
           else if (!timer) timer=setTimeout(finish, graceMs||1500);
         }, function(){
@@ -417,7 +418,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function searchFetch(q){
     function leg(u,ms){ return fetchJson(u,ms).then(function(r){ if(!r||r.error) throw new Error("bad search"); return r; }); }
     return freshestRace([leg(VM_SEARCH + "?q=" + encodeURIComponent(q), 4000),
-                         leg(API + "?mode=search&q=" + encodeURIComponent(q), 6000)], 1500);
+                         leg(API + "?mode=search&q=" + encodeURIComponent(q), 9000)], 1500);
   }
   // Local search index for the single search bar: the live games
   // already on the board (npl + top) plus upcoming fixtures, loaded
