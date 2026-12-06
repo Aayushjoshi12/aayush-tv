@@ -982,8 +982,13 @@ function setFrameSrc(frame, url) {
   // 6 Dec 2026); every other embed host stays sandboxed without
   // allow-popups/allow-top-navigation, so ad scripts cannot open
   // tabs or hijack this page.
-  if (host === "matchora.st" || host === "cdnlivetv.tv") frame.removeAttribute("sandbox");
-  else frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
+  if (host === "matchora.st" || host === "cdnlivetv.tv") {
+    // Both detect ANY ancestor sandbox, so no sandbox attribute;
+    // load through the Vercel wrapper (fresh parent, inner shield)
+    // instead of direct, outer shield below still applies.
+    frame.removeAttribute("sandbox");
+    url = "https://aayush-tv-minter.vercel.app/api/stream?pmwrap=" + encodeURIComponent(url);
+  } else frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
   const safeDirect = /(^|\.)youtube(-nocookie)?\.com$/.test(host) || host === "player.vimeo.com" ||
     host === "player.twitch.tv" || /(^|\.)dailymotion\.com$/.test(host);
   premiumShieldRearmed = false;
@@ -994,6 +999,37 @@ function setFrameSrc(frame, url) {
 }
 function showPremiumEmbed(url, name) {
   premiumEmbedName = name;
+  // Native-first for Matchora: mint signed HLS server-side; ready
+  // plays in our own player (zero ads), anything else falls
+  // through to the wrapped embed below.
+  const mm = String(url).match(/^https:\/\/matchora\.st\/embed\/channel\/(\d+)/);
+  if (mm && !showPremiumEmbed._nativeTried) {
+    showPremiumEmbed._nativeTried = url;
+    fetch("https://aayush-tv-minter.vercel.app/api/stream?pmnative=" + mm[1], { cache: "no-store" })
+      .then(r => r.json()).then(d => {
+        if (premiumEmbedName !== name) return;
+        if (d && d.ready && d.url) {
+          const video = $("player");
+          $("frame-player").classList.remove("open");
+          video.style.display = "";
+          disarmPremiumShield();
+          $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#4ade80">● LIVE</span>`;
+          const fail = () => { showPremiumEmbed._nativeTried = null; showPremiumEmbed(url, name); };
+          if (window.Hls && Hls.isSupported()) {
+            if (hls) { hls.destroy(); }
+            hls = new Hls({ maxBufferLength: 60 });
+            hls.loadSource(d.url); hls.attachMedia(video);
+            hls.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(() => {}));
+            hls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal) fail(); });
+          } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+            video.src = d.url; video.onerror = fail; video.play().catch(() => {});
+          } else fail();
+        } else { showPremiumEmbed._nativeTried = null; showPremiumEmbed(url, name); }
+      }).catch(() => { showPremiumEmbed._nativeTried = null; if (premiumEmbedName === name) showPremiumEmbed(url, name); });
+    $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#9aa1b2">● loading…</span>`;
+    return;
+  }
+  showPremiumEmbed._nativeTried = null;
   const video = $("player");
   const frame = $("frame-player");
   const sw = $("source-switch");
