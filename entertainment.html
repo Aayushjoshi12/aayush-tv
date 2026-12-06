@@ -916,16 +916,72 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     p.then(function () { if (VERIFY_INFLIGHT[it.guid] === p) delete VERIFY_INFLIGHT[it.guid]; });
     return p;
   }
-  var VERIFY_QUEUE = [], VERIFY_ACTIVE = 0;
+  var VERIFY_QUEUE = [], VERIFY_ACTIVE = 0, VERIFY_QUEUED = {}, VERIFY_WAITERS = {};
   function pumpVerifyQueue() {
     while (VERIFY_ACTIVE < 10 && VERIFY_QUEUE.length) {
       var job = VERIFY_QUEUE.shift();
       VERIFY_ACTIVE++;
-      verifyOne(job.it)
-        .then(function (playable) { job.finish(playable); })
-        .finally(function () { VERIFY_ACTIVE--; pumpVerifyQueue(); });
+      // Promise.resolve().then: a synchronous throw in verifyOne
+      // must never leak a queue slot or halt pumping (that would
+      // strand every later card in "Checking…" forever).
+      Promise.resolve()
+        .then(function () { return verifyOne(job.it); })
+        .then(function (playable) {
+          job.finish(playable);
+          (VERIFY_WAITERS[job.it.guid] || []).forEach(function (f) { try { f(playable); } catch (e) {} });
+          delete VERIFY_WAITERS[job.it.guid];
+        })
+        .catch(function () {
+          try { job.finish(false); } catch (e) {}
+          (VERIFY_WAITERS[job.it.guid] || []).forEach(function (f) { try { f(false); } catch (e) {} });
+          delete VERIFY_WAITERS[job.it.guid];
+        })
+        .finally(function () {
+          delete VERIFY_QUEUED[job.it.guid];
+          VERIFY_ACTIVE--; pumpVerifyQueue();
+        });
     }
   }
+  // Settle EVERY card for a guid in the live DOM (6 Dec 2026 stuck
+  // "Checking…" root cause): re-renders replace card elements while
+  // checks are in flight, so updating only the element captured when
+  // the job was queued left the visible card disabled forever even
+  // though its check had returned playable:true in <1s (MRET capture:
+  // 50 checks, all 200, 42 true / 8 false, no retries, no console
+  // errors). A watchdog also guarantees no card can sit in
+  // "Checking…" past its deadline, whatever happens to the queue.
+  function settleCards(guid, playable) {
+    document.querySelectorAll('[data-guid="' + guid + '"]').forEach(function (el) {
+      if (playable === false) {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      } else if (playable === true) {
+        var btn = el.querySelector(".watch, .ep-watch");
+        if (btn) {
+          btn.disabled = false;
+          btn.removeAttribute("aria-disabled");
+          btn.textContent = btn.getAttribute("data-watch-label") || "▶ Watch";
+          btn.setAttribute("onclick", "playEpisode('" + guid + "', 1)");
+        }
+      }
+    });
+    if (heroEp && heroEp.guid === guid) updateHeroButton();
+    if (showState) updatePlayLatest(showState);
+  }
+  var CHECK_DEADLINE_MS = 25000;
+  setInterval(function () {
+    var now = Date.now();
+    document.querySelectorAll("[data-guid][data-check-since]").forEach(function (el) {
+      var g = el.getAttribute("data-guid");
+      if (PLAYABLE[g] === true || PLAYABLE[g] === false) { settleCards(g, PLAYABLE[g]); return; }
+      if (now - Number(el.getAttribute("data-check-since") || now) > CHECK_DEADLINE_MS) {
+        // Never infinite "Checking…": hide the card; it returns on a
+        // later visit if the failure was transient. Do not poison
+        // PLAYABLE — a later render may re-check and succeed.
+        if (el.parentNode) el.parentNode.removeChild(el);
+        if (showState) updatePlayLatest(showState);
+      }
+    });
+  }, 2000);
   function verifyEpisodes(items, onDone, priority, onProgress) {
     // Root cause of stuck "Checking…" (6 Dec 2026): an episode
     // already verified unplayable in Latest (PLAYABLE=false) was
@@ -943,35 +999,19 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     items.forEach(function (it) {
       if (PLAYABLE[it.guid] === false) {
         removed++;
-        if (it.el && it.el.parentNode) it.el.parentNode.removeChild(it.el);
+        settleCards(it.guid, false);
       } else if (PLAYABLE[it.guid] === true) {
-        if (it.el) {
-          var btn = it.el.querySelector(".watch, .ep-watch");
-          if (btn) {
-            btn.disabled = false;
-            btn.removeAttribute("aria-disabled");
-            btn.textContent = btn.getAttribute("data-watch-label") || "▶ Watch";
-            btn.setAttribute("onclick", "playEpisode('" + it.guid + "', 1)");
-          }
-        }
-      } else todo.push(it);
+        settleCards(it.guid, true);
+      } else {
+        if (it.el && !it.el.getAttribute("data-check-since")) it.el.setAttribute("data-check-since", String(Date.now()));
+        todo.push(it);
+      }
     });
     if (!todo.length) { if (onDone) onDone(removed); return; }
     var jobs = todo.map(function (it) {
       return { it: it, finish: function (playable) {
-        if (playable === false) {
-          removed++;
-          if (it.el && it.el.parentNode) it.el.parentNode.removeChild(it.el);
-        } else if (playable === true && it.el) {
-          var btn = it.el.querySelector(".watch, .ep-watch");
-          if (btn) {
-            btn.disabled = false;
-            btn.removeAttribute("aria-disabled");
-            btn.textContent = btn.getAttribute("data-watch-label") || "▶ Watch";
-            btn.setAttribute("onclick", "playEpisode('" + it.guid + "', 1)");
-          }
-          if (heroEp && heroEp.guid === it.guid) updateHeroButton();
-        }
+        if (playable === false) removed++;
+        settleCards(it.guid, playable);
         done++;
         if (onProgress) onProgress(playable);
         if (done === todo.length && onDone) onDone(removed);
@@ -979,6 +1019,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     });
     // Show-page checks jump ahead of queued Latest checks so an
     // opened show never starves behind the 50-card Latest grid.
+    jobs = jobs.filter(function (job) {
+      if (VERIFY_QUEUED[job.it.guid] || VERIFY_INFLIGHT[job.it.guid]) {
+        // Shared check already running: settle this card from its
+        // result instead of queueing a duplicate job behind 50 others.
+        var shared = VERIFY_INFLIGHT[job.it.guid];
+        if (shared) shared.then(function (playable) { job.finish(playable); });
+        else (VERIFY_WAITERS[job.it.guid] = VERIFY_WAITERS[job.it.guid] || []).push(job.finish);
+        return false;
+      }
+      VERIFY_QUEUED[job.it.guid] = true;
+      return true;
+    });
     if (priority) VERIFY_QUEUE = jobs.concat(VERIFY_QUEUE);
     else VERIFY_QUEUE = VERIFY_QUEUE.concat(jobs);
     pumpVerifyQueue();
@@ -1167,7 +1219,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     }
     st.latestGuid = null;
     pl.disabled = true;
-    pl.textContent = rows.length ? "▶ Checking…" : "▶ Not available yet";
+    // Every row settled (none playable, none undefined): terminal
+    // state, never an eternal "Checking…".
+    pl.textContent = "▶ Not available yet";
   }
 
   var showState = null; // { slug, name, channel, page, hasMore, latestGuid, loaded }
