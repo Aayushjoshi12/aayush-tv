@@ -950,7 +950,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206x&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261206w&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -963,7 +963,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206x&m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261206w&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
@@ -1161,8 +1161,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // words — a per-word lookup would never see it), then single
   // words match by themselves or by their alias. Same map as the
   // Live Sports bar, so "barca" finds Barcelona here too.
-  var SS_PHRASES = { "man utd": "manchester united", "man united": "manchester united", "man city": "manchester city" };
-  var SS_ALIASES = { "barca": "barcelona", "spurs": "tottenham", "juve": "juventus", "psg": "paris saint germain", "atleti": "atletico madrid", "bvb": "dortmund" };
+  var SS_PHRASES = { "man utd": "manchester united", "man united": "manchester united", "man u": "manchester united", "man city": "manchester city" };
+  var SS_ALIASES = { "barca": "barcelona", "spurs": "tottenham", "juve": "juventus", "psg": "paris saint germain", "atleti": "atletico madrid", "bvb": "dortmund", "utd": "manchester united", "wolves": "wolverhampton" };
   function ssExpandQuery(q){
     var s = " " + q + " ";
     Object.keys(SS_PHRASES).forEach(function(p){
@@ -1170,31 +1170,91 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     });
     return s.trim();
   }
-  function ssMatches(g, q){
-    var hay = norm((g.home || "") + " " + (g.away || "") + " " + (g.league || ""));
+  // One edit (insert / delete / substitute) between two words.
+  function ssEditDist1(a, b){
+    if (Math.abs(a.length - b.length) > 1) return false;
+    var i = 0, j = 0, edits = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (++edits > 1) return false;
+      if (a.length > b.length) i++;
+      else if (b.length > a.length) j++;
+      else { i++; j++; }
+    }
+    if (i < a.length || j < b.length) edits++;
+    return edits <= 1;
+  }
+  // One query word against a haystack: substring wins; a prefix
+  // of a name word counts ("champ" -> "champions"); a one-letter
+  // typo counts for longer words ("barcelna" -> "barcelona").
+  // Genuinely absent teams still miss on every word.
+  function ssWordHit(hay, hayWords, w){
+    if (hay.indexOf(w) !== -1) return true;
+    var i;
+    if (w.length >= 4) {
+      for (i = 0; i < hayWords.length; i++) {
+        if (hayWords[i].indexOf(w) === 0) return true;
+      }
+    }
+    if (w.length >= 5) {
+      for (i = 0; i < hayWords.length; i++) {
+        // First letter anchored: a typo rarely changes it,
+        // and without the anchor "barca" is one edit from
+        // the unrelated team "Arca".
+        if (hayWords[i][0] === w[0] && ssEditDist1(w, hayWords[i])) return true;
+      }
+    }
+    return false;
+  }
+  function ssWordsMatch(hay, q){
+    var hayWords = hay.split(" ");
     var words = ssExpandQuery(norm(q)).split(" ").filter(function(w){ return w; });
+    if (!words.length) return false;
     return words.every(function(w){
-      if (hay.indexOf(w) !== -1) return true;
+      if (ssWordHit(hay, hayWords, w)) return true;
       var alt = SS_ALIASES[w];
       return !!alt && hay.indexOf(alt) !== -1;
     });
+  }
+  function ssMatches(g, q){
+    return ssWordsMatch(norm((g.home || "") + " " + (g.away || "") + " " + (g.league || "")), q);
+  }
+  // Same test against the team names only — used to rank a
+  // team hit above a game that merely shares the league.
+  function ssTeamMatch(g, q){
+    return ssWordsMatch(norm((g.home || "") + " " + (g.away || "")), q);
   }
   function ssLocalRows(q){
     var words = ssExpandQuery(norm(q)).split(" ").filter(function(w){ return w.length > 0; });
     if (!words.length) return [];
     var rows = [];
-    lastCards.forEach(function(g){
+    var seenIds = {}, seenPairs = {};
+    function consider(g){
       if (!g || !g.home || !g.away) return;
+      var idk = String(g.id || ""), pk = pairKey(g);
+      if ((idk && seenIds[idk]) || seenPairs[pk]) return;
       if (!ssMatches(g, q)) return;
       var r = ssRowFor(g);
-      if (r) rows.push(r);
-    });
+      if (!r) return;
+      if (idk) seenIds[idk] = true;
+      seenPairs[pk] = true;
+      r.team = ssTeamMatch(g, q);
+      rows.push(r);
+    }
+    lastCards.forEach(consider);
+    // The scoreboard feed holds games that never became stream
+    // cards (other sports, score-only fixtures). The page
+    // already has them — search them too, as scoreboard rows,
+    // instead of depending on the server search alone.
+    top.forEach(consider);
     rows.sort(function(a, b){
       var la = a.g.status === "live" ? 0 : 1, lb = b.g.status === "live" ? 0 : 1;
       if (la !== lb) return la - lb;
+      var ta = a.team ? 0 : 1, tb = b.team ? 0 : 1;
+      if (ta !== tb) return ta - tb;
       return (a.g.startTs || 0) - (b.g.startTs || 0);
     });
-    return rows.slice(0, 6);
+    return rows.slice(0, 8);
   }
   function ssRowHtml(r, i){
     var g = r.g;
@@ -1236,12 +1296,15 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       var r = ssRowFor(g);
       if (r) merged.push(r);
     });
+    merged.forEach(function(r){ if (r.team == null) r.team = ssTeamMatch(r.g, ssQuery); });
     merged.sort(function(a, b){
       var la = a.g.status === "live" ? 0 : 1, lb = b.g.status === "live" ? 0 : 1;
       if (la !== lb) return la - lb;
+      var ta = a.team ? 0 : 1, tb = b.team ? 0 : 1;
+      if (ta !== tb) return ta - tb;
       return (a.g.startTs || 0) - (b.g.startTs || 0);
     });
-    return merged.slice(0, 6);
+    return merged.slice(0, 8);
   }
   // True while the dropdown still shows an in-progress note. The
   // feed-error message must only replace one of those — never a
@@ -1272,7 +1335,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       (r.games || []).forEach(function(g){
         if (!rows.some(function(x){ return String(x.id) === String(g.id); })) rows.push(g);
       });
-      ssCache[norm(q)] = { rows: rows, at: Date.now() };
+      // Cache real answers only: an empty one during an
+      // upstream bad spell must not poison this term for 60s
+      // (the feed may well answer on the very next try).
+      if (rows.length) ssCache[norm(q)] = { rows: rows, at: Date.now() };
       var merged = ssMergeServerRows(ssLocalRows(q), rows);
       if (!merged.length) {
         ssShowNote('No match for "' + esc(q) + '" — try another team or a game ID.');
