@@ -634,6 +634,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   var probeSoon = []; // soon list from the latest probe (phase 1)
   var streamProbeAt = 0, streamProbing = false;
   var streamProbed = false; // first probe finished (else "Checking…", not "No streams")
+  var probePhase2Done = false, probeBulkDone = false; // probed only when BOTH land
+  function maybeProbeComplete(){
+    if (probePhase2Done && probeBulkDone && !streamProbed) {
+      streamProbed = true; streamProbeFailed = false; renderStreams();
+    }
+  }
   var streamProbeFailed = false; // first probe failed / is taking too long — show that, not "Checking…" forever
   var probeGen = 0;
   var fetchedAt = 0;
@@ -731,7 +737,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206c&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261206d&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -744,7 +750,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206c&m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261206d&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
@@ -1193,6 +1199,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (document.hidden) return; // hidden tab must not mint stream-checks; visibilitychange resumes (probeAt untouched, so resume is immediate)
     if (streamProbing || now - streamProbeAt < 120000) return;
     streamProbing = true; streamProbeAt = now;
+    if (!streamProbed) { probePhase2Done = false; probeBulkDone = false; }
     var myProbe = ++probeGen;
     // "Checking…" must not stick forever: if the first probe has
     // not landed in 45s, say it is slow/still trying. A later
@@ -1221,11 +1228,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // attaches it too if it already landed.
     var bulkP = fetchJson(SOURCES_API + "?list=1&_=" + Math.floor(Date.now() / 60000), 15000).catch(function(){ return null; });
     bulkP.then(function(j){
-      if (!j || !Array.isArray(j.matches)) return; // keep the previous bulk list
-      aggMatches = j.matches;
-      rebuildAggCards();
-      attachSourcesToCards(streams, aggMatches);
+      probeBulkDone = true;
+      if (j && Array.isArray(j.matches)) {
+        aggMatches = j.matches;
+        rebuildAggCards();
+        attachSourcesToCards(streams, aggMatches);
+      }
       renderStreams();
+      maybeProbeComplete();
     });
     // Phase 1: soon matches from the TVApp catalog alone.
     // No /stream-check call here — that would mint a session per
@@ -1279,7 +1289,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         // and retry soon instead of waiting out the full 2 minutes.
         streamProbing = false;
         streamProbeAt = Date.now() - 110000;
-        if (!streamProbed) { streamProbeFailed = true; renderStreams(); }
+        probePhase2Done = true; // aggregator may still deliver live cards
+        if (!streamProbed && probeBulkDone) { streamProbeFailed = true; }
+        renderStreams(); maybeProbeComplete();
         return;
       }
       if (document.hidden) {
@@ -1447,13 +1459,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
             return (a.startTs || 0) - (b.startTs || 0);
           });
           attachSourcesToCards(streams, aggMatches);
-          streamProbed = true; streamProbeFailed = false;
+          // Live cards may still be coming from the aggregator
+          // bulk list: declaring probed here flashed a false
+          // "No live streams" for ~30s (6 Dec 2026). Hero stays
+          // "Checking…" until bulk settles too (15s timeout).
+          probePhase2Done = true;
           streamProbing = false;
           // The TVApp catalog didn't answer and the list is
           // still empty: retry in ~10s instead of a full 2 minutes,
           // so a fresh load doesn't sit empty for 2 minutes.
           if (!tvUsable && !streams.length) streamProbeAt = Date.now() - 110000;
           renderStreams();
+          maybeProbeComplete();
         });
       });
     }).catch(function(){

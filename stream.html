@@ -615,28 +615,22 @@
   var clickShieldEl = null;
   var shieldArmed = false; // an unsandboxed embed is on screen and the click shield protects it
   var shieldRearms = 0;    // legacy counter, unused: shield never re-arms
-  var shieldTimer = null;  // shield auto-expiry: it must never block the play button forever
+  var shieldTimer = null;  // legacy: shield has NO timed expiry (see armShield)
   var shieldGen = 0;       // play generation the shield belongs to
   var shieldLoadSeen = false; // first embed load already shortened the shield window
   function clearShieldTimer(){ if (shieldTimer) { clearTimeout(shieldTimer); shieldTimer = null; } }
-  // Arm the click shield for a bounded ad window only (6 Dec
-  // 2026): previously it stayed up until clicked and re-armed
-  // after landed clicks, so on a single-server embed whose own
-  // ad countdown had already cleared, our invisible shield was
-  // the thing covering the play button. Now it expires on its
-  // own — clicks pass straight to the player after the window.
+  // Arm the click shield until the viewer's first click
+  // (6 Dec 2026, revised): timed expiry exposed the embed's
+  // own ad overlay — a play tap after expiry opened a casino
+  // tab instead of playing. The shield now stays until the
+  // first click absorbs the ad click and disarms it; the
+  // second click reaches the player. Two taps max, zero ad
+  // tabs. Status text tells the viewer exactly that.
   function armShield(ms, myGen){
     clearShieldTimer();
     shieldArmed = true;
     shieldGen = myGen;
     if (clickShieldEl) clickShieldEl.style.display = 'block';
-    shieldTimer = setTimeout(function(){
-      shieldTimer = null;
-      if (shieldGen !== myGen || !iframeShown) return;
-      shieldArmed = false;
-      if (clickShieldEl) clickShieldEl.style.display = 'none';
-      if (subEl && /shield/i.test(subEl.textContent || '')) subEl.textContent = 'Direct stream';
-    }, ms);
   }
   function disarmShield(){
     clearShieldTimer();
@@ -646,8 +640,8 @@
   // Well-known direct player embeds: no popup-ad click hijack,
   // so no shield at all, and they accept muted-autoplay params.
   // Wrapper/partner embeds (livetv, taifood, strmfree,
-  // cdnlivetv, zico hosts, pit/bintv fallbacks) keep the timed
-  // shield; DaddyLive family stays sandboxed (no shield).
+  // cdnlivetv, zico hosts, pit/bintv fallbacks) keep the
+  // first-click shield; DaddyLive family stays sandboxed (no shield).
   function embedHost(url){
     try { return new URL(url, location.href).hostname.toLowerCase(); } catch (e) { return ''; }
   }
@@ -720,7 +714,7 @@
         shieldArmed = false; // permanent for this embed: never re-arm over the play button
         clickShieldEl.style.display = 'none';
         subEl.textContent = 'Direct stream';
-        setStatus(hasNextServer() ? 'Tap play in the player to start.' : 'Tap play in the player to start. This is the only server for this match.');
+        setStatus(hasNextServer() ? 'Tap play again to start.' : 'Tap play again to start. This is the only server for this match.');
       });
       frameWrap.appendChild(clickShieldEl);
       // No shield re-arm (6 Dec 2026): re-arming on iframe focus
@@ -731,9 +725,8 @@
       // Once the embed document loads, its ad countdown is
       // running; the shield only needs to cover that window
       // (~5s), then clicks must reach the play button.
-      iframeEl.addEventListener('load', function(){
-        if (shieldArmed && iframeShown && !shieldLoadSeen) { shieldLoadSeen = true; armShield(5000, shieldGen); }
-      });
+      // No load-based shield shortening: expiry exposed the
+      // embed ad overlay (casino tab on play tap, 6 Dec 2026).
       video.parentNode.insertBefore(frameWrap, video.nextSibling);
     }
     iframeEl.style.display = 'block';
@@ -762,9 +755,9 @@
       disarmShield(); // direct player embed: play button must be clickable at once
     } else {
       iframeEl.removeAttribute('sandbox');
-      // Unsandboxable wrapper embed: timed click shield absorbs
-      // the first-click popup during the ad window, then
-      // expires by itself (armShield) so play is never blocked.
+      // Unsandboxable wrapper embed: click shield absorbs the
+      // first click (ad popup), then disarms so the second
+      // click plays. No timed expiry.
       shieldRearms = 0;
       shieldLoadSeen = false;
       armShield(8000, myGen);
@@ -782,7 +775,10 @@
     // An iframe's playback can never be observed from outside
     // (cross-origin), so it must never claim "Playing." — the
     // honest status is that the server's page was opened.
-    if (hasNextServer()) {
+    if (shieldArmed) {
+      setStatus(hasNextServer() ? 'Tap the player, then tap play to start. If the picture stays black, tap another server below.'
+        : 'Tap the player, then tap play to start. This is the only server for this match.');
+    } else if (hasNextServer()) {
       setStatus('Stream opened — if the picture stays black, tap another server below.');
     } else {
       setStatus('Stream opened — tap play in the player if it does not start. This is the only server for this match.');
