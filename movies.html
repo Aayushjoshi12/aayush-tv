@@ -4621,6 +4621,16 @@ function trendCacheGet() {
   } catch {}
   return null;
 }
+function trendCacheGetStale() {
+  // Any cached ranking, whatever its date — used to fill the row
+  // instantly on a new day while today's rebuild runs (see
+  // loadTrending's stale-while-revalidate).
+  try {
+    const all = JSON.parse(localStorage.getItem(TREND_CACHE_KEY) || "null");
+    if (all && Array.isArray(all.items) && all.items.length) return all.items;
+  } catch {}
+  return null;
+}
 function trendCacheSet(items) {
   try { localStorage.setItem(TREND_CACHE_KEY, JSON.stringify({ date: trendToday(), items })); } catch {}
 }
@@ -4786,7 +4796,17 @@ async function loadTrending() {
   const wrap = $("trending-row-wrap");
   const cached = trendCacheGet();
   if (cached && cached.length) { renderTrendingRow(cached); return; }
-  if (wrap) wrap.innerHTML = '<div class="row-title">🔥 Trending — loading…</div>';
+  // Stale-while-revalidate (6 Dec 2026): on a new day the cache
+  // above misses and the rebuild below can take up to ~25s —
+  // the row used to sit on "loading…" the whole time. Render
+  // yesterday's ranking instantly instead (trending barely
+  // moves overnight); the rebuild replaces it in place when
+  // today's ranking lands, and the failure path at the bottom
+  // keeps it if the rebuild comes back empty.
+  const stale = trendCacheGetStale();
+  const staleShown = !!(stale && stale.length);
+  if (staleShown) renderTrendingRow(stale);
+  else if (wrap) wrap.innerHTML = '<div class="row-title">🔥 Trending — loading…</div>';
   const cands = trendingCandidates();
   if (!cands.length) {
     trendingStarted = false; // no candidates yet: a later feed/retry may still build the row
@@ -4840,7 +4860,7 @@ async function loadTrending() {
   // flag and show a retry instead of wedging on "loading…" or
   // hiding the row for the rest of the page load.
   trendingStarted = false;
-  if (wrap) {
+  if (wrap && !staleShown) {
     wrap.style.display = "";
     wrap.innerHTML = "";
     wrap.appendChild(el("div", "row-title", "🔥 Trending — couldn't load"));
