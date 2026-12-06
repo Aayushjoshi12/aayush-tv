@@ -299,7 +299,7 @@
     if (/american[- ]football|nfl|ncaa football/i.test(h)) return 3.75 * 3600;
     if (/hockey|nhl/i.test(h)) return 3 * 3600;
     if (/cricket|tennis|golf|baseball|mlb/i.test(h)) return null;
-    if (/football|soccer|laliga|premier|serie|bundesliga|ligue/i.test(h)) return 2.5 * 3600;
+    if (/football|soccer|laliga|premier|serie|bundesliga|ligue|fa cup|eerste|eredivisie|championship|league one|league two|champions league|europa|conference league|primeira|super lig|ekstraklasa|allsvenskan|eliteserien|a-league|mls|liga mx|brasileir|copa/i.test(h)) return 2.5 * 3600;
     return 3 * 3600;
   }
   // False-finished gate fix (6 Dec 2026, Schalke-Dortmund):
@@ -1171,25 +1171,37 @@
     if (aggStatus !== 'upcoming' || !aggStartTs) return false;
     return Date.now() < aggStartTs * 1000 - 900000;
   }
+  // Soon failover (6 Dec 2026, Plymouth/Tottenham stuck >30s):
+  // a "starting soon" server never holds the player. After 8s
+  // the OTHER servers race in parallel; only when there is no
+  // other server does the same one retry (every 8s).
+  function soonFailover(retryEntry, retryIdx, manual){
+    clearSoonTimer();
+    soonTimer = setTimeout(function(){
+      soonTimer = null;
+      if (playedYet || iframeShown) return;
+      if (rankedSources && rankedSources.length > 1 && retryIdx >= 0 && !matchNotStarted()) {
+        deadServers[retryIdx] = 1;
+        var left = rankedSources.filter(function(e, i){ return !deadServers[i]; });
+        if (left.length > 1 && startRace(rankedSources, { exclude: deadServers })) return;
+        if (left.length === 1) { playSource(left[0], rankedSources.indexOf(left[0]), {}); return; }
+        deadServers = {}; // every server said soon: fresh round
+      }
+      if (retryEntry) playSource(retryEntry, retryIdx, {manual: !!manual});
+      else startPlayback();
+    }, 8000);
+  }
   function showSoonAndRetry(manual){
     var when = '';
     if (aggStartTs) {
       var t = new Date(aggStartTs * 1000);
       when = ' — kicks off at ' + t.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
     }
-    setStatus('Stream starts soon' + when + ' — checking again…');
+    setStatus('Stream starts soon' + when + ' — trying other servers…');
     subEl.textContent = name || '';
-    clearSoonTimer();
-    // Retry the server being attempted — NOT startPlayback(),
-    // which replays the load-time ?start= index and would move
-    // the active marker away from a server the user tapped.
     var retryIdx = currentIdx;
     var retryEntry = (activeList && activeList[retryIdx]) ? activeList[retryIdx] : null;
-    soonTimer = setTimeout(function(){
-      soonTimer = null;
-      if (retryEntry) playSource(retryEntry, retryIdx, {manual: !!manual});
-      else startPlayback();
-    }, 30000);
+    soonFailover(retryEntry, retryIdx, manual);
   }
   // Resolve one entry to a directly playable link, minted fresh
   // at click time (never stored): the aggregator's ?resolve=1
@@ -1526,7 +1538,6 @@
         // server, so it waits on this server (and the active
         // marker stays on it) instead of silently moving to the
         // next one.
-        if (!opts.manual && activeList && currentIdx + 1 < activeList.length) { playSource(activeList[currentIdx + 1], currentIdx + 1); return; }
         return r.json().catch(function(){ return {}; }).then(function(j){
           if (myGen !== playGen) return;
           var when = '';
@@ -1534,11 +1545,11 @@
             var t = new Date(j.startsAt > 1e12 ? j.startsAt : j.startsAt * 1000);
             when = ' — kicks off at ' + t.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
           }
-          setStatus('Stream starts soon' + when + ' — checking again…');
+          setStatus('Stream starts soon' + when + ' — trying other servers…');
           subEl.textContent = (j && j.name) ? j.name : '';
-          clearSoonTimer();
-          var retryIdx = currentIdx, retryEntry = entry;
-          soonTimer = setTimeout(function(){ soonTimer = null; playSource(retryEntry, retryIdx, {manual: !!opts.manual}); }, 30000);
+          // 8s then race the others (manual tap included: a soon
+          // server must not hold the player for 30s, 6 Dec 2026).
+          soonFailover(entry, currentIdx, opts.manual);
         });
       }
       handleSourceFailure();
@@ -1566,7 +1577,7 @@
     if (!name) return Promise.resolve(null);
     var m = name.split(/\s+vs\.?\s+/i);
     if (m.length !== 2) return Promise.resolve(null);
-    var url = SOURCES_API + '?_=' + Math.floor(Date.now() / 60000) + '&home=' + encodeURIComponent(m[0].trim()) + '&away=' + encodeURIComponent(m[1].trim());
+    var url = SOURCES_API + '?home=' + encodeURIComponent(m[0].trim()) + '&away=' + encodeURIComponent(m[1].trim());
     return Promise.race([
       fetchTimed(url, null, 8000).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
       new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
