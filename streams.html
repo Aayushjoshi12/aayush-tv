@@ -351,7 +351,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   var TVAPP = "https://mret.balenshah.tech/tvapp-api";
   var FB = "https://mret.balenshah.tech/footybite-api";
   var SOURCES_API = "https://aayush-tv-minter.vercel.app/api/sources";
-  var FEED_MS = 15000;
+  var FEED_MS = 5000; // same 5s poll as Live Sports (scoreboard.html) — 15s left clocks behind
   // Latest aggregator bulk list (GET /api/sources?list=1), or null
   // when it has not answered yet / is down. Kept across probes so
   // a card can be re-attached to it as soon as the probe rebuilds.
@@ -708,6 +708,21 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 
   function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
   function mmss(sec){ sec = Math.max(0, Math.floor(sec)); return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0"); }
+  // Football period from the clock itself when the feed label
+  // is stale: timer past 46:30 cannot be 1H (HT freezes ~45:00,
+  // resumes in 2H) — Rennes 47:46 labelled 1H. Stoppage window
+  // 45:00-46:30 keeps the feed label.
+  function footballPeriod(sec, feedPeriod){
+    if (sec > 2790) return "2H";
+    if (sec <= 2700) return "1H";
+    return feedPeriod || "1H";
+  }
+  function clockText(sec, period){
+    // 1H cap: stoppage shows as 45:00+01:46, never 47:46 1H.
+    if (period === "1H" && sec > 2700) return "45:00+" + mmss(sec - 2700);
+    if (period === "2H" && sec > 5400) return "90:00+" + mmss(sec - 5400);
+    return mmss(sec);
+  }
 
   // Kickoff time in Nepal time (the device clock may be set to
   // another zone, so "today / tomorrow" is computed in NPT).
@@ -756,23 +771,28 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var frozen = (moved <= 1) ? hs.frozen + 1 : 0;
     halfState[hk] = { lastFeed: g.timerSec, frozen: frozen };
     g._halfTime = ((g.sportId == null || g.sportId === 1) && g.period === "2H" && g.timerSec >= 2695 && g.timerSec <= 2715 && frozen >= 3);
-    // Stale snapshot (fetchedAt minutes old, timer frozen):
-    // adding full age jumped Athletic +10 min. Age credit is
-    // capped at 120s; beyond that anchor at now.
+    // Same logic as Live Sports (scoreboard.html, working):
+    // display = timerSec + age since fetchedAt, and a server
+    // clock ahead of the display catches up AT ONCE. The old
+    // +2s-per-poll cap / >120s jump-ignore meant a stale timer
+    // could never recover — Rennes showed 47:46 1H while Live
+    // Sports had it right in 2H (6 Dec 2026).
     var ageSec = Math.max(0, Math.floor((Date.now() - anchorAt) / 1000));
-    if (ageSec > 120) { ageSec = 0; anchorAt = Date.now(); }
     var cand = g._halfTime ? g.timerSec : g.timerSec + ageSec;
+    // Kickoff sanity bound: a stale snapshot whose timer+age
+    // disagrees with kickoff-derived time by >3 min is wrong
+    // (Athletic +10 jump) — trust kickoff with HT correction.
+    if (!g._halfTime && g.startTs && ageSec > 60) {
+      var derived = kickoffClockSec(g.startTs);
+      if (derived != null && Math.abs(cand - derived) > 180) cand = derived;
+    }
     var prev = clockState[g.id];
     if (prev && !g._halfTime) {
       var prevElapsed = Math.max(0, Math.floor((monoNow - (prev.monoAt || monoNow)) / 1000));
       var prevDisp = prev.half ? prev.feed : prev.feed + prevElapsed;
-      var periodChanged = (g.period || "") !== (prev.period || "");
-      // Ignore feed jumps >120s (either way) unless period changed.
-      if (!periodChanged && Math.abs(cand - prevDisp) > 120) return;
-      // Cap display advance to real elapsed + 2s per poll:
-      // prevDisp already includes real elapsed to now.
-      if (!periodChanged && cand > prevDisp + 2) cand = prevDisp + 2;
-      if (!periodChanged && cand < prevDisp - 2) cand = prevDisp - 2;
+      // Backward correction >10s (scoreboard rule): re-base.
+      // Forward: catch up instantly, never cap.
+      if (cand < prevDisp - 10 && cand > prevDisp - 120) cand = prevDisp - 10;
     }
     clockState[g.id] = { sec: cand, feed: cand - ageSec, feedAt: anchorAt,
       monoAt: monoNow - ageSec * 1000, period: g.period || "", half: !!g._halfTime };
@@ -818,7 +838,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       // Anchored feed timer only — kickoff-derived must never
       // override it (that counted half-time: 85:42 vs 75:56).
       var sec = st ? (st.half ? st.feed : st.feed + Math.max(0, Math.floor((((typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now()) - (st.monoAt != null ? st.monoAt : st.feedAt)) / 1000))) : g.timerSec;
-      return '<span class="g-clock"><b class="js-clock" data-clock-id="' + esc(cid) + '"' + (g.startTs ? ' data-kickoff="' + g.startTs + '"' : "") + '>' + mmss(sec) + '</b>' + (g.period ? ' · <span class="period">' + esc(g.period) + '</span>' : "") + '</span>';
+      var period = g.period || "";
+      var koFirst = false;
+      // Feed stale >60s: kickoff-derived clock (HT-corrected)
+      // wins when it disagrees — the feed timer/period are
+      // frozen behind (Rennes/Elversberg/Tottenham, 6 Dec).
+      var feedAge = fetchedAt ? Math.floor((Date.now() - fetchedAt) / 1000) : 0;
+      if (feedAge > 60 && g.startTs) {
+        var derived2 = kickoffClockSec(g.startTs);
+        if (derived2 != null && Math.abs(derived2 - sec) > 90) { sec = derived2; koFirst = true; }
+      }
+      if (g.sportId == null || g.sportId === 1) period = footballPeriod(sec, period);
+      return '<span class="g-clock"><b class="js-clock" data-clock-id="' + esc(cid) + '" data-period="' + esc(period) + '"' + (koFirst ? ' data-kickoff-first="1"' : "") + (g.startTs ? ' data-kickoff="' + g.startTs + '"' : "") + '>' + clockText(sec, period) + '</b>' + (period ? ' · <span class="period">' + esc(period) + '</span>' : "") + '</span>';
     }
     if (g.status === "live" && g.startTs) {
       var dsec = kickoffClockSec(g.startTs);
@@ -845,7 +876,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206r&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261206s&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -858,7 +889,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261206r&m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261206s&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
@@ -1430,15 +1461,20 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (document.hidden) return;
     stampUpdated();
     document.querySelectorAll(".js-clock").forEach(function(el){
+      var ko = parseInt(el.getAttribute("data-kickoff") || "0", 10);
+      if (el.getAttribute("data-kickoff-first") && ko) {
+        var d0 = kickoffClockSec(ko);
+        if (d0 != null) { el.textContent = clockText(d0, footballPeriod(d0, el.getAttribute("data-period") || "")); return; }
+      }
       var st = clockState[el.getAttribute("data-clock-id")];
       if (st) {
-        el.textContent = mmss(st.half ? st.feed
-          : st.feed + Math.max(0, Math.floor((((typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now()) - (st.monoAt != null ? st.monoAt : st.feedAt)) / 1000)));
+        var sec2 = st.half ? st.feed
+          : st.feed + Math.max(0, Math.floor((((typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now()) - (st.monoAt != null ? st.monoAt : st.feedAt)) / 1000));
+        el.textContent = clockText(sec2, el.getAttribute("data-period") || "");
         return;
       }
-      var ko = parseInt(el.getAttribute("data-kickoff") || "0", 10);
       var derived = ko ? kickoffClockSec(ko) : null;
-      if (derived != null) el.textContent = mmss(derived);
+      if (derived != null) el.textContent = clockText(derived, footballPeriod(derived, ""));
     });
   }
 
