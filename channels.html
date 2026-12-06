@@ -53,6 +53,8 @@
   #cats button { white-space: nowrap; padding: 8px 15px; border-radius: 20px; border: 1px solid #2a3040; background: #151a26; color: #cfd3dd; cursor: pointer; font-size: 13px; font-weight: 600; transition: border-color .15s, background .15s, box-shadow .15s; }
   #cats button:hover { border-color: #4a5470; }
   #cats button.active { background: linear-gradient(135deg, #ff3b3b, #ff5c5c); border-color: #ff3b3b; color: #fff; box-shadow: 0 4px 14px rgba(255,59,59,.35); }
+  #cats button[data-cat="⭐ Premium"] { border-color: rgba(255,209,102,.55); color: #ffd166; font-weight: 700; }
+  #cats button[data-cat="⭐ Premium"].active { background: linear-gradient(135deg, #ff3b3b, #ff5c5c); border-color: #ffd166; color: #fff; }
   /* Premium lives in the header (top right, 2026-11-11), not in the
      category row — one tap there opens the Premium section. */
   #premium-top { white-space: nowrap; padding: 8px 15px; border-radius: 20px; border: 1px solid #2a3040; background: #151a26; color: #cfd3dd; cursor: pointer; font-size: 13px; font-weight: 700; flex-shrink: 0; transition: border-color .15s, background .15s, box-shadow .15s; }
@@ -366,10 +368,12 @@ const MINTER_URL = "https://aayush-tv-minter.vercel.app"; // base only — fetch
 // Authentication and will not answer the public site.
 const RESOLVER_URL = "https://aayush-tv-minter.vercel.app/api/resolve";
 
-const CATS = ["📋 All Channels", "🇳🇵 Nepali TV", "📰 News", "🎭 Entertainment",
+const CATS = ["📋 All Channels", "⭐ Premium", "🇳🇵 Nepali TV", "📰 News", "🎭 Entertainment",
   "🎬 Movies", "🏏 Sports", "🧸 Kids", "🎵 Music", "🌿 Discovery",
   "🕉 Religious", "🌍 International", "📺 Other"];
-// Premium is not in CATS — its button lives in the header (top right).
+// Premium chip lives in the category row (6 Dec 2026): the old header
+// button is hidden by the redesign (.head-inner display:none), so the
+// filter was invisible. The header button stays as a toggle too.
 const PREMIUM_CAT = "⭐ Premium";
 
 // NEW SECTION — Premium (2026-11-11). These channels have no direct
@@ -621,12 +625,17 @@ function classify(name) {
 function renderCats() {
   const pt = $("premium-top");
   if (pt) pt.classList.toggle("active", activeCat === PREMIUM_CAT);
-  $("cats").innerHTML = CATS.map(c =>
-    `<button data-cat="${c}" class="${c === activeCat ? "active" : ""}">${c}</button>`
-  ).join("");
+  const countFor = (c) => c === CATS[0] ? allChannels.length
+    : c === PREMIUM_CAT ? (allChannels.length ? allChannels.filter(ch => ch.category === PREMIUM_CAT).length : PREMIUM_CHANNELS.length)
+    : allChannels.filter(ch => ch.category === c).length;
+  $("cats").innerHTML = CATS.map(c => {
+    const n = countFor(c);
+    return `<button data-cat="${c}" class="${c === activeCat ? "active" : ""}" aria-pressed="${c === activeCat}">${c}${n ? ` (${n})` : ""}</button>`;
+  }).join("");
   document.querySelectorAll("#cats button").forEach(b =>
     b.addEventListener("click", () => {
       activeCat = b.dataset.cat; renderCats(); renderGrid();
+      if (activeCat === PREMIUM_CAT) warmPremiumTop();
       // Opening the Premium section warms every Premium link at
       // once: by the time a tile is tapped its answer is usually
       // already cached, so the tap plays at once instead of
@@ -691,7 +700,7 @@ function renderGrid() {
   const list = allChannels.filter(ch =>
     (activeCat === CATS[0] || ch.category === activeCat) &&
     (!q || ch.name.toLowerCase().includes(q)));
-  $("status").textContent = list.length ? `${list.length} channels` : "No channels match.";
+  $("status").textContent = list.length ? `${list.length} ${activeCat === PREMIUM_CAT ? "Premium " : ""}channels` : "No channels match.";
   const _sig = activeCat + "|" + q;
   if (_sig !== window._chSig) { window._chSig = _sig; window._chShowAll = false; }
   const _view = window._chShowAll ? list : list.slice(0, 80); // AUDIT-FIX BUG-12 render cap
@@ -1316,6 +1325,7 @@ function cleanName(name) {
         return true;
       });
     }
+    renderCats(); // refresh chip counts now channels are loaded
     renderGrid();
   };
   // GitHub Pages has no server, so both lists come without one:
