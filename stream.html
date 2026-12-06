@@ -313,6 +313,74 @@
     var _cap = liveCapSec(aggSport);
     if (_cap && Math.floor(Date.now() / 1000) >= aggStartTs + _cap) ftConfirmed = true;
   }
+  // Finished-gate balance (6 Dec 2026, Schalke-Dortmund): race-
+  // first alone auto-played a channel feed that had rolled to
+  // Tottenham-Arsenal after FT; finished-first alone blocked
+  // Server 1 while Schalke still played. Balance by source:
+  //  - FT + channel-feed only (videoId/channel native/daddy):
+  //    never auto-play the rolled channel; show finished,
+  //    manual server buttons stay playable.
+  //  - FT + event-specific source (tvapp/footybite/sf/pit/
+  //    taifood event): race first (false-FT protection).
+  //  - No FT: race first always.
+  var manualOverride = false; // user tapped a server/retry: gate never kills their choice
+  function sourceClass(entry){
+    if (!entry || !entry.kind) return 'channel';
+    var k = String(entry.kind).toLowerCase();
+    if (k === 'tvapp' || k === 'footybite' || k === 'sf' || k === 'pit' ||
+        k === 'taifood' || k === 'ppv' || k === 'hls' || k === 'dash') return 'event';
+    if (k === 'iframe') {
+      var ref = String(entry.ref || '');
+      // Direct players carry this event; dembed/thedaddy are
+      // channel embeds that roll to the next programme at FT.
+      if (/youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(ref)) return 'event';
+      return 'channel';
+    }
+    return 'channel'; // livetv/cdnlivetv/zico/bintv/fly/videoId channel feeds
+  }
+  function listHasEventSource(list){
+    return !!(list && list.some(function(e){ return sourceClass(e) === 'event'; }));
+  }
+  function ftBlocksAuto(list){
+    return !!(ftConfirmed && !feedSaysLive && !manualOverride &&
+      list && list.length && !listHasEventSource(list));
+  }
+  function showFinishedManual(){
+    abortRace();
+    playGen++; // cancel in-flight resolve/mint continuations
+    clearWatchdog(); clearStallWatch(); clearSlowStart(); clearIframeTimer();
+    destroyPlayers();
+    try { video.pause(); } catch (e) {}
+    if (iframeEl) { try { iframeEl.src = 'about:blank'; } catch (e) {} iframeEl.style.display = 'none'; }
+    if (frameWrap) frameWrap.style.display = 'none';
+    iframeShown = false; disarmShield();
+    currentEntry = null; // every server button enabled again
+    renderSourceButtons();
+    setStatus('This match has finished — tap a server below to watch anyway.', 'err');
+    subEl.textContent = 'This match has finished.';
+  }
+  // FT confirmed late (score feed / aggregator refresh) while
+  // auto-playing: channel picture may already be the next
+  // programme, so stop it (or race event sources only when
+  // they exist). Event picture / manual choice: untouched.
+  function enforceFtGate(){
+    if (!ftConfirmed || feedSaysLive || manualOverride) return false;
+    var list = (rankedSources && rankedSources.length) ? rankedSources : activeList;
+    if (currentEntry && sourceClass(currentEntry) === 'event') return false;
+    if (listHasEventSource(list)) {
+      if (!currentEntry && !raceActive) return false; // auto-start gate decides
+      var exclude = {};
+      list.forEach(function(e, i){ if (sourceClass(e) !== 'event') exclude[i] = 1; });
+      abortRace(); playGen++;
+      if (startRace(list, { exclude: exclude })) return true;
+      for (var i = 0; i < list.length; i++) {
+        if (sourceClass(list[i]) === 'event') { playSource(list[i], i, { fromRace: true }); return true; }
+      }
+      return false;
+    }
+    if (currentEntry || raceActive) { showFinishedManual(); return true; }
+    return false;
+  }
   var activeList = null; // list currently being played through (rankedSources, or a single-entry list for the legacy dispatch)
   var currentIdx = -1;
   var playGen = 0; // generation of the current play attempt, incremented on every playSource/mint — async continuations compare against this, not the server index (a 2->1->2 tap sequence lands back on the same index, and a list re-order moves it)
@@ -629,6 +697,7 @@
           // FT note only: never abort race/kill picture while
           // servers exist (manual tap played = auto must too).
           ftConfirmed = true;
+          enforceFtGate();
           scoreBar.innerHTML = '<span class="sb-league">Full time</span><span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span>' + league;
           scoreBar.style.display = '';
         } else {
@@ -992,7 +1061,7 @@
       showIframe(pe.url, ++playGen);
       return true;
     }
-    if (videoId) { mint(videoId); return true; }
+    if (videoId && !(ftConfirmed && !feedSaysLive && !manualOverride)) { mint(videoId); return true; } // videoId = channel feed: no auto mint after FT
     return false;
   }
   // Terminal state: every server tried, none played. Plain
@@ -1013,6 +1082,7 @@
       var b = document.createElement('button');
       b.textContent = '↻ Retry all servers';
       b.onclick = function(){
+        manualOverride = true; // explicit user retry beats the FT gate
         clearIframeTimer();
         startIdx = 0;
         deadServers={}; pendingEmbeds=[];
@@ -1334,6 +1404,11 @@
   function playSource(entry, idx, opts){
     if (!entry) return;
     opts = opts || {};
+    if (opts.manual) manualOverride = true;
+    // Auto path only: FT + channel-feed never auto-plays (rolled
+    // channel = wrong match). Manual tap / event source plays.
+    if (!opts.manual && ftConfirmed && !feedSaysLive && !manualOverride &&
+        sourceClass(entry) === 'channel') { showFinishedManual(); return; }
     if (!opts.fromRace) { abortRace(); if (opts.manual) { pendingEmbeds = []; deadServers = {}; resetReconnect(); } } // manual tap overrides any race + queued embeds
     clearSoonTimer();
     clearWatchdog();
@@ -1609,6 +1684,7 @@
     playSource({kind: 'footybite', ref: String(id), quality: '720p'}, 0);
   }
   async function mint(videoId){
+    if (ftConfirmed && !feedSaysLive && !manualOverride) { showFinishedManual(); return; } // channel feed after FT
     var myGen = ++playGen; // a mint is a play attempt: a server tap while it is in flight must not be overwritten by its result
     setStatus('Getting the stream link…');
     const api = 'https://mret.balenshah.tech/cinema-api/stream-chrome?videoId=' + encodeURIComponent(videoId);
@@ -1870,6 +1946,14 @@
     }, RACE_DEADLINE_MS);
     function promote(r){
       if (gen !== raceGen || winner) return;
+      if (ftConfirmed && !feedSaysLive && !manualOverride && sourceClass(r.entry) === 'channel') {
+        // Channel racer ready after FT = rolled programme. Fail
+        // it; event racers may still win, else finished-manual.
+        r.failed = true; setRaceRow(r.idx, 'race-fail', '✕');
+        destroyRacer(r);
+        if (--pending <= 0 && !promoteFallbackEmbed()) finishNoWinner();
+        return;
+      }
       // No mid-play swap: deep-link incumbent already playing
       // (any played frame) keeps the screen; challengers die.
       if (opts.incumbent && playedYet) { abortRace(); return; }
@@ -2197,6 +2281,7 @@
         if (memIdx > 0) startIdx = memIdx;
       }
       var idx = Math.min(startIdx, rankedSources.length - 1);
+      if (!explicitPill && ftBlocksAuto(rankedSources)) { showFinishedManual(); return; }
       // Watch: EVERY server races in parallel (remembered server
       // only gets a preference bonus — it used to bypass the race
       // and play alone, then swap mid-play: Yas Marina 6 Dec).
@@ -2222,7 +2307,9 @@
       if (res && res.sources && res.sources.length) {
         rankedSources = res.sources;
         aggStartTs = res.startTs; aggStatus = res.status;
+        if (res.status === 'finished' || res.status === 'FT') ftConfirmed = true;
         syncSourcesUrl();
+        if (startIdx === 0 && ftBlocksAuto(rankedSources)) { renderSourceButtons(); showFinishedManual(); return; }
         var idx = Math.min(startIdx, rankedSources.length - 1);
         if (startIdx === 0 && startRace(rankedSources, { rememberedIdx: rememberedServerIdx(rankedSources) })) return;
         playSource(rankedSources[idx], idx);
@@ -2244,10 +2331,11 @@
     if (!name) return;
     fetchRankedSources().then(function(res){
       if (!res || !res.sources || !res.sources.length) {
-        if (res && res.status === 'finished') ftConfirmed = true; // note only, race/picture untouched
+        if (res && res.status === 'finished') { ftConfirmed = true; enforceFtGate(); }
         return;
       }
-      if (raceActive) return; // never re-order the list under a running race
+      if (res.status === 'finished' || res.status === 'FT') ftConfirmed = true;
+      if (raceActive) { enforceFtGate(); return; } // never re-order under a race; FT gate may stop channel racers
       aggStartTs = res.startTs; aggStatus = res.status;
       var fresh = res.sources;
       // The entry currently playing. Prefer the stored playing
