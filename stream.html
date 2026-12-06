@@ -433,6 +433,7 @@
   // fallback/advance -- failure shows error + Retry same server.
   var manualMode = false;   // user clicked a server (or opened via a server pill)
   var raceAllowed = true;   // initial race window; closes when a winner is promoted or manual click
+  var attemptLock = false;  // current attempt is a LOCKED manual choice (pill tap inside the player, or the Retry-server button): its failure stops at the retry prompt. A pill OPEN's first attempt, a race winner and every auto attempt leave it false, so their failures keep falling back to the other servers.
   // isReload is detected at the top of the script (navigation
   // entry + legacy fallback + ETag intent marker).
   function noAutoAdvance(){ return manualMode || !raceAllowed; }
@@ -1272,7 +1273,7 @@
     }
   }
   function handleSourceFailure(){
-    if (noAutoAdvance()) { showManualFailure(); return; }
+    if (attemptLock) { showManualFailure(); return; }
     if (!advanceOrMint()) showTerminal();
   }
   // Same-server reconnect (6 Dec 2026, Fulham 53s drop): a
@@ -1332,13 +1333,14 @@
   function handleFatal(reason){
     if (reason !== 'reconnect-exhausted' && tryReconnect(reason)) return; // same-server reconnect always allowed
     resetReconnect();
-    if (noAutoAdvance()) { showManualFailure(); return; } // manual/winner: no re-race, no advance
+    if (attemptLock) { showManualFailure(); return; } // locked manual choice only: no re-race, no advance. (The old noAutoAdvance() gate also fired on !raceAllowed — which promote() itself sets — so a race winner that then failed to PLAY stranded the user on the retry prompt with working servers untried, and the re-race below was dead code for exactly the case it was written for.)
     // Winner died (fatal/stall/codec): re-race ALL remaining
     // servers in parallel, never one-by-one (6 Dec 2026).
     if (rankedSources && rankedSources.length > 1 && currentIdx >= 0) {
       deadServers[currentIdx] = 1;
       var left = rankedSources.filter(function(e, i){ return !deadServers[i]; });
-      if (left.length && startRace(rankedSources, { exclude: deadServers })) return;
+      if (left.length && startRace(rankedSources, { exclude: deadServers, retryAll: true })) return;
+      if (left.length === 1) { var li = rankedSources.indexOf(left[0]); playSource(left[0], li, { fromRace: true }); return; }
     }
     if (!advanceOrMint()) showTerminal();
   }
@@ -1599,6 +1601,7 @@
     if (!entry) return;
     opts = opts || {};
     if (opts.manual) { manualOverride = true; manualMode = true; raceAllowed = false; }
+    if (!opts.reconnect) attemptLock = !!opts.manual && !opts.pillOpen; // pill tap / Retry-server locks; a pill open's first try does not
     // Auto path only: FT + channel-feed never auto-plays (rolled
     // channel = wrong match). Manual tap / event source plays.
     if (!opts.manual && ftConfirmed && !feedSaysLive && !manualOverride &&
@@ -1701,6 +1704,18 @@
     var base = entry.kind === 'tvapp' ? TVAPP_API : FB_API;
     var strip = entry.kind === 'tvapp';
     var api = base + '/stream?id=' + encodeURIComponent(entry.ref);
+    if (entry.kind === 'footybite') {
+      // No probe fetch for footybite (6 Dec 2026): the probe
+      // mint was discarded and hls.js then paid a SECOND cold
+      // mint (~3.5-5s each, measured live) — slow mints blew
+      // the 20s attempt deadline before the first frame even
+      // though the stream itself was fine. Play the URL
+      // directly; hls.js fatal errors fail over like any
+      // other source. (tvapp keeps the probe: it needs the
+      // 503 "starts soon" response body.)
+      playUrl(api, {onFatal: guardedFatal, watchdog: true, gen: myGen});
+      return;
+    }
     // The mint must never hang the player: race it at 8s like
     // the other fetches. The 30s watchdog only runs once hls.js
     // has started, so a hung mint used to sit on "Getting the
@@ -2159,7 +2174,7 @@
       // No mid-play swap: deep-link incumbent already playing
       // (any played frame) keeps the screen; challengers die.
       if (opts.incumbent && playedYet) { abortRace(); return; }
-      winner = r; r.promoted = true; raceAllowed = false; // initial race done: no later re-race/advance
+      winner = r; r.promoted = true; raceAllowed = false; attemptLock = false; // initial race done: no later re-race/advance. The winner itself is an auto attempt — if it dies, handleFatal re-races the rest.
       clearTimeout(deadline);
       setRaceRow(r.idx, 'race-ok', '✓'); removeRaceList();
       racers.forEach(function(x){ if (x !== r) destroyRacer(x); });
@@ -2513,7 +2528,7 @@
         if (!explicitPillFor(startIdx, isReload) && ftBlocksAuto(rankedSources)) { renderSourceButtons(); showFinishedManual(); return; }
         var idx = Math.min(startIdx, rankedSources.length - 1);
         if (!explicitPillFor(startIdx, isReload) && startRace(rankedSources, { rememberedIdx: rememberedServerIdx(rankedSources) })) return;
-        if (explicitPillFor(startIdx, isReload)) { playSource(rankedSources[idx], idx, { manual: true }); return; }
+        if (explicitPillFor(startIdx, isReload)) { playSource(rankedSources[idx], idx, { manual: true, pillOpen: true }); return; }
         playSource(rankedSources[idx], idx);
       } else if ((res && res.status === 'finished') || ftConfirmed) {
         // No servers at all + FT confirmed: honest finished.
