@@ -368,6 +368,23 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!e || typeof e !== "object") return null;
     var kind = String(e.kind || "").toLowerCase();
     if (!SOURCE_KINDS[kind]) return null;
+    // Match-specific gate (6 Dec 2026): channel-feed kinds and
+    // channel-slug embeds show wrong matches; aggregator drops
+    // them, this also filters retained/handoff lists from
+    // before the gate. Daddy event embeds + direct players stay.
+    if (kind === "livetv" || kind === "cdnlivetv" || kind === "zico" || kind === "bintv" || kind === "fly") {
+      // Motorsport Sky F1 exception arrives as dembed iframe /
+      // cdnlivetv from the aggregator single-match response only
+      // when the player fetched it fresh; handoff copies of the
+      // channel kinds are not programme proof.
+      if (!(kind === "cdnlivetv" && /Sky Sports F1/.test(String(e.ref || "")))) return null;
+    }
+    if (kind === "iframe") {
+      var iref = String(e.ref || "");
+      var keepIframe = /dembed\.st\/premiumtv\/|thedaddy\.li\/stream\/|youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(iref);
+      if (!keepIframe) return null;
+    }
+
     var ref = String(e.ref == null ? "" : e.ref).trim();
     if (!ref) return null;
     var out = {kind: kind, ref: ref, quality: String(e.quality || "").trim()};
