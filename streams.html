@@ -467,9 +467,19 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // listed reversed ("B vs A") by another catalog is the same
   // card, not a second one.
   var CLUB_TOKENS = { sc:1, fc:1, afc:1, cf:1, ac:1, as:1, ss:1, us:1, cd:1, sd:1,
-    rc:1, ca:1, sv:1, vfl:1, vfb:1, tsg:1, rb:1, nk:1, fk:1, sk:1, ifk:1, bk:1, de:1, club:1 };
+    rc:1, ca:1, sv:1, vfl:1, vfb:1, tsg:1, rb:1, nk:1, fk:1, sk:1, ifk:1, bk:1, de:1, club:1, stade:1 };
+  // Variants no prefix rule bridges: demonyms ("Stade Rennais" =
+  // Rennes) and initialisms ("OB" = Odense). Mirror of aggregator.
+  var CORE_ALIASES = { rennais: "rennes", brestois: "brest", ob: "odense" };
   function coreWords(name){
-    return norm(name).split(" ").filter(function(w){ return w && !CLUB_TOKENS[w]; });
+    return norm(name).split(" ").filter(function(w){ return w && !CLUB_TOKENS[w]; })
+      .map(function(w){ return CORE_ALIASES[w] || w; });
+  }
+  function titleRichness(home, away){
+    var t = String(home || "") + " " + String(away || "");
+    var score = t.replace(/[^A-Za-zÀ-ÿ]/g, "").length;
+    if (/[A-ZÀ-Þ]/.test(t)) score += 4;
+    return score;
   }
   function pairKey(g){
     if (!g || !g.home || !g.away) return "id:" + String(g && g.id);
@@ -509,7 +519,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           kept.streamAvailable = true; kept.streamSoon = false; kept.status = "live";
         }
         if (kept.homeScore == null && g.homeScore != null) { kept.homeScore = g.homeScore; kept.awayScore = g.awayScore; }
-        if (!kept.league && g.league) kept.league = g.league;
+        // Keep the richest title ("Sale Sharks vs Exeter Chiefs",
+        // not "sal vs exe") whichever leg arrived first.
+        if (titleRichness(g.home, g.away) > titleRichness(kept.home, kept.away)) {
+          kept.home = g.home; kept.away = g.away;
+        }
+        if (g.league && String(g.league).length > String(kept.league || "").length) kept.league = g.league;
         return;
       }
       seenId[idk] = true;
@@ -842,7 +857,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // Normalise a team/title string the same way the minters do
   // (lowercase, strip accents, non-alphanumerics to spaces).
   function norm(s){
-    return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+    return String(s || "").replace(/[øØ]/g, "o").replace(/[æÆ]/g, "ae").replace(/[œŒ]/g, "oe").replace(/[ðÐđĐ]/g, "d").replace(/[þÞ]/g, "th").replace(/[łŁ]/g, "l").replace(/ß/g, "ss").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
   }
   // Find a scoreboard game in a minter catalog: both team names in
   // the title wins outright; otherwise the word-score fallback
@@ -902,6 +917,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // stripped before comparing or one match lists twice.
   function wordMatch(w, v){
     if (w === v) return true;
+    // 3-letter catalogue codes ("sal" = Sale, "exe" = Exeter);
+    // both sides must match, so pair context keeps this safe.
+    if (w.length === 3 && v.length > 3 && v.indexOf(w) === 0) return true;
+    if (v.length === 3 && w.length > 3 && w.indexOf(v) === 0) return true;
     var i = 0;
     while (i < w.length && i < v.length && w[i] === v[i]) i++;
     return i >= 4 && i >= Math.min(w.length, v.length) - 1; // inter~internazionale, milan~milano; NOT kansas~arkansas
