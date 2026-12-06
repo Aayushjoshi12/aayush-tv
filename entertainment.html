@@ -652,7 +652,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var counts = {};
     var listed = 0;
     EPISODES.forEach(function(e){
-      if (typeof PLAYABLE === "object" && PLAYABLE && PLAYABLE[e.guid] === false) return; // verified unplayable (incl. kept hero)
+      if (typeof PLAYABLE === "object" && PLAYABLE && playableState(e.guid, e.link) === false) return; // verified unplayable (incl. kept hero)
       counts[e.channel] = (counts[e.channel]||0)+1; listed++;
     });
     var wrap = document.getElementById("channels");
@@ -679,7 +679,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     renderChannels();
     var q = query.trim().toLowerCase();
     var list = EPISODES.filter(function(e){
-      if (PLAYABLE[e.guid] === false) return false; // verified unplayable — don't list it
+      if (playableState(e.guid, e.link) === false) return false; // verified unplayable — don't list it
       if (activeChannel !== "All" && e.channel !== activeChannel) return false;
       if (q && (e.show+" "+e.channel).toLowerCase().indexOf(q) === -1) return false;
       return true;
@@ -695,7 +695,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         '<div class="body"><div class="show">'+esc(e.show)+'</div>' +
         '<div class="meta">'+esc(e.channel)+ep+'</div>' +
         '<div class="meta">'+esc(e.date)+'</div>' +
-        (PLAYABLE[e.guid] === true
+        (playableState(e.guid, e.link) === true
           ? '<button class="watch" type="button" data-watch-label="▶ Watch episode" onclick="playEpisode(\''+esc(e.guid)+'\', 1)">▶ Watch episode</button>'
           : '<button class="watch" type="button" data-watch-label="▶ Watch episode" disabled aria-disabled="true">Checking…</button>') +
         '</div></article>';
@@ -769,9 +769,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function updateHeroButton(){
     var hb = document.getElementById("heroPlay");
     if (!hb || !heroEp) return;
-    if (PLAYABLE[heroEp.guid] === true) {
+    if (playableState(heroEp.guid, heroEp.link) === true) {
       hb.disabled = false; hb.textContent = "▶ Play"; hb.removeAttribute("aria-disabled");
-    } else if (PLAYABLE[heroEp.guid] === false) {
+    } else if (playableState(heroEp.guid, heroEp.link) === false) {
       markHeroUnavailable();
     } else {
       hb.disabled = true; hb.textContent = "▶ Checking…"; hb.setAttribute("aria-disabled", "true");
@@ -782,7 +782,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // Never feature a dead episode while a playable card exists.
     var ep = null;
     (EPISODES || []).forEach(function(e){
-      if (!ep && !(typeof PLAYABLE === "object" && PLAYABLE && PLAYABLE[e.guid] === false)) ep = e;
+      if (!ep && !(typeof PLAYABLE === "object" && PLAYABLE && playableState(e.guid, e.link) === false)) ep = e;
     });
     if (!ep) { if (EPISODES && EPISODES.length) markHeroUnavailable(); return; }
     if (heroEp && heroEp.guid === ep.guid) { updateHeroButton(); return; }
@@ -790,7 +790,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     updateHeroButton();
     // Gate Play until this episode verifies playable (6 Dec 2026):
     // a tap before verification opened dead episodes (BB Telugu).
-    if (PLAYABLE[ep.guid] === undefined) {
+    if (playableState(ep.guid, ep.link) === undefined) {
       verifyOne({ guid: ep.guid, link: ep.link }).then(function(){
         if (heroEp && heroEp.guid === ep.guid) updateHeroButton();
       });
@@ -818,7 +818,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
   document.getElementById("heroPlay").addEventListener("click", function(){
     if (!heroEp) return;
-    if (PLAYABLE[heroEp.guid] !== true) { updateHeroButton(); return; }
+    if (playableState(heroEp.guid, heroEp.link) !== true) { updateHeroButton(); return; }
     playEpisode(heroEp.guid, 1);
   });
   document.getElementById("heroInfo").addEventListener("click", function(){
@@ -859,13 +859,51 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // "playable: false" hides it, so a slow source never hides a
   // playable episode. Results are cached per guid for the session,
   // so re-renders (channel/search filter) don't re-check.
-  var PLAYABLE = {}; // guid -> true | false (false = verified unplayable)
+  var PLAYABLE = {}; // guid/canonical-key -> true | false (false = verified unplayable)
+  // Consistency (6 Dec 2026): the SAME episode can arrive with a
+  // different guid from Latest vs the show page (reposts, domain
+  // fallbacks), so playable state is keyed by the canonical
+  // show+date slug from the episode link, aliased to every guid.
+  // Known states persist for the session (true 30m / false 3m,
+  // matching the resolver cache) so returning to the grid never
+  // re-shows hidden episodes as "Checking…" or re-probes known ones.
+  function epKeyFromLink(link, guid) {
+    var m = String(link || "").match(/\/([^\/]+?-\d+(?:st|nd|rd|th)-[a-z]+-\d{4})-full-episode-/i);
+    return m ? "k:" + m[1].toLowerCase() : "g:" + guid;
+  }
+  function playableState(guid, link) {
+    if (PLAYABLE[guid] !== undefined) return PLAYABLE[guid];
+    var ep = (typeof EP_MAP === "object" && EP_MAP) ? EP_MAP[guid] : null;
+    var key = epKeyFromLink(link || (ep && ep.link), guid);
+    return PLAYABLE[key];
+  }
+  function persistPlayable() {
+    try {
+      var out = {};
+      Object.keys(PLAYABLE).forEach(function (k) { out[k] = [PLAYABLE[k], Date.now()]; });
+      sessionStorage.setItem("serialPlayableV1", JSON.stringify(out));
+    } catch (e) {}
+  }
+  function setPlayable(guid, link, val) {
+    PLAYABLE[guid] = val;
+    PLAYABLE[epKeyFromLink(link, guid)] = val;
+    persistPlayable();
+  }
+  try {
+    var savedPlayable = JSON.parse(sessionStorage.getItem("serialPlayableV1") || "{}");
+    Object.keys(savedPlayable).forEach(function (k) {
+      var v = savedPlayable[k];
+      var ttl = v && v[0] === true ? 30 * 60 * 1000 : 3 * 60 * 1000;
+      if (v && Date.now() - v[1] < ttl) PLAYABLE[k] = v[0];
+    });
+  } catch (e) {}
   var VERIFY_INFLIGHT = {}; // guid -> Promise<true|false|null>: overlapping renders share ONE check per episode
   function verifyOne(it) {
-    if (PLAYABLE[it.guid] !== undefined) return Promise.resolve(PLAYABLE[it.guid]);
+    var known = playableState(it.guid, it.link);
+    if (known !== undefined) { PLAYABLE[it.guid] = known; return Promise.resolve(known); }
     if (VERIFY_INFLIGHT[it.guid]) return VERIFY_INFLIGHT[it.guid];
     function settleFalse() {
-      PLAYABLE[it.guid] = false;
+      setPlayable(it.guid, it.link, false);
       if (heroEp && heroEp.guid === it.guid) {
         renderHero();
       } else {
@@ -891,7 +929,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         .then(function (d) {
           if (d === "retry") return "retry";
           if (d && d.playable === false) return settleFalse();
-          if (d && d.playable === true) { PLAYABLE[it.guid] = true; return true; }
+          if (d && d.playable === true) { setPlayable(it.guid, it.link, true); return true; }
           return null; // playable:null (deadline) or bad body: retry
         })
         .catch(function () { return null; })
@@ -955,6 +993,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (playable === false) {
         if (el.parentNode) el.parentNode.removeChild(el);
       } else if (playable === true) {
+        el.removeAttribute("data-check-since");
         var btn = el.querySelector(".watch, .ep-watch");
         if (btn) {
           btn.disabled = false;
@@ -972,11 +1011,13 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var now = Date.now();
     document.querySelectorAll("[data-guid][data-check-since]").forEach(function (el) {
       var g = el.getAttribute("data-guid");
-      if (PLAYABLE[g] === true || PLAYABLE[g] === false) { settleCards(g, PLAYABLE[g]); return; }
+      var knownState = playableState(g, EP_MAP[g] && EP_MAP[g].link); if (knownState === true || knownState === false) { settleCards(g, knownState); return; }
       if (now - Number(el.getAttribute("data-check-since") || now) > CHECK_DEADLINE_MS) {
-        // Never infinite "Checking…": hide the card; it returns on a
-        // later visit if the failure was transient. Do not poison
-        // PLAYABLE — a later render may re-check and succeed.
+        // Never infinite "Checking…": hide the card and record a
+        // short-TTL negative (session cache, 3m) so returning to
+        // the grid does not re-show it as Checking; it returns on
+        // a later visit if the failure was transient.
+        setPlayable(g, EP_MAP[g] && EP_MAP[g].link, false);
         if (el.parentNode) el.parentNode.removeChild(el);
         if (showState) updatePlayLatest(showState);
       }
@@ -997,10 +1038,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     });
     var todo = [];
     items.forEach(function (it) {
-      if (PLAYABLE[it.guid] === false) {
+      if (playableState(it.guid, it.link) === false) {
         removed++;
         settleCards(it.guid, false);
-      } else if (PLAYABLE[it.guid] === true) {
+      } else if (playableState(it.guid, it.link) === true) {
         settleCards(it.guid, true);
       } else {
         if (it.el && !it.el.getAttribute("data-check-since")) it.el.setAttribute("data-check-since", String(Date.now()));
@@ -1183,7 +1224,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // card for it and re-point Play-latest (6 Dec 2026 — check had
   // said playable, resolve 502'd, card stayed enabled).
   function markUnplayable(guid) {
-    PLAYABLE[guid] = false;
+    setPlayable(guid, EP_MAP[guid] && EP_MAP[guid].link, false);
     document.querySelectorAll('[data-guid="' + guid + '"]').forEach(function (el) {
       if (el.parentNode) el.parentNode.removeChild(el);
     });
@@ -1205,13 +1246,13 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var pl = document.getElementById("showPlayLatest");
     for (var ri = 0; ri < rows.length; ri++) {
       var g = rows[ri].getAttribute("data-guid");
-      if (PLAYABLE[g] === true) {
+      if (playableState(g, EP_MAP[g] && EP_MAP[g].link) === true) {
         st.latestGuid = g;
         pl.disabled = false;
         pl.textContent = "▶ Play latest episode";
         return;
       }
-      if (PLAYABLE[g] === undefined) {
+      if (playableState(g, EP_MAP[g] && EP_MAP[g].link) === undefined) {
         pl.disabled = true;
         pl.textContent = "▶ Checking…";
         return;
@@ -1278,6 +1319,24 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         if (showState !== st) return; // a newer show replaced this one while loading
         if (!res.ok || !res.d.episodes) throw new Error((res.d && res.d.error) || "no episodes found");
         var eps = res.d.episodes;
+        if (st.page === 1) {
+          // Consistency: merge Latest-feed episodes for this show
+          // (category API can lag/repost with a different guid).
+          // Dedupe by canonical show+date key, newest first — a
+          // playable Latest episode must appear here too.
+          var slugTail = st.slug.split("/").pop();
+          var normName = function (n) { return String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); };
+          var seenKeys = {};
+          eps.forEach(function (e) { seenKeys[epKeyFromLink(e.url, e.guid)] = true; });
+          EPISODES.forEach(function (e) {
+            if (heroShowSlug(e) !== slugTail && normName(e.show) !== normName(st.name)) return;
+            var k = epKeyFromLink(e.link, e.guid);
+            if (seenKeys[k]) return;
+            seenKeys[k] = true;
+            eps.push({ url: e.link, guid: e.guid, episode: e.episode, poster: e.poster, date: e.date, title: e.show });
+          });
+          eps.sort(function (a, b) { return (Date.parse(b.date || "") || 0) - (Date.parse(a.date || "") || 0); });
+        }
         indexEpisodes(eps.map(function(e){
           return { guid: e.guid, show: st.name, channel: st.channel, date: e.date, episode: e.episode, link: e.url, poster: e.poster };
         }));
@@ -1289,12 +1348,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           // a playable episode (see verifyEpisodes callback below).
           var pl0 = document.getElementById("showPlayLatest");
           pl0.disabled = true;
-          pl0.textContent = PLAYABLE[st.latestGuid] === true ? "▶ Play latest episode" : "▶ Checking…";
-          if (PLAYABLE[st.latestGuid] === true) pl0.disabled = false;
+          pl0.textContent = playableState(st.latestGuid, EP_MAP[st.latestGuid] && EP_MAP[st.latestGuid].link) === true ? "▶ Play latest episode" : "▶ Checking…";
+          if (playableState(st.latestGuid, EP_MAP[st.latestGuid] && EP_MAP[st.latestGuid].link) === true) pl0.disabled = false;
         }
         st.loaded += eps.length;
         document.getElementById("showCount").textContent = st.loaded + " episode" + (st.loaded === 1 ? "" : "s") + (st.page === 1 && eps.length ? " • Latest " + eps[0].date : "");
-        grid.innerHTML += eps.filter(function(e){ return PLAYABLE[e.guid] !== false; }).map(function(e){
+        grid.innerHTML += eps.filter(function(e){ return playableState(e.guid, e.url) !== false; }).map(function(e){
           var img = e.poster
             ? '<img src="'+esc(e.poster)+'" alt="" loading="lazy" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>📺</div>\'">'
             : '<div class="noimg">📺</div>';
@@ -1302,7 +1361,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           return '<article class="ep-row" data-guid="'+esc(e.guid)+'">' + img +
             '<div class="ep-info"><div class="ep-title">'+esc(title)+'</div>' +
             '<div class="ep-date">'+esc(e.date)+'</div></div>' +
-            (PLAYABLE[e.guid] === true
+            (playableState(e.guid, e.url) === true
               ? '<button class="ep-watch" type="button" data-watch-label="▶ Watch" onclick="playEpisode(\''+esc(e.guid)+'\', 1)">▶ Watch</button>'
               : '<button class="ep-watch" type="button" data-watch-label="▶ Watch" disabled aria-disabled="true">Checking…</button>') +
             '</article>';
@@ -1320,6 +1379,16 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         verifyEpisodes(items, function (removed) {
           if (showState !== st) return;
           var remaining = grid.querySelectorAll(".ep-row[data-guid]");
+          if (!remaining.length && st.hasMore && (st.autoPages || 0) < 3) {
+            // Page 1 all unplayable but older pages may play:
+            // keep loading instead of a dead-end show page.
+            st.autoPages = (st.autoPages || 0) + 1;
+            st.page += 1;
+            var plAuto = document.getElementById("showPlayLatest");
+            plAuto.disabled = true; plAuto.textContent = "▶ Checking…";
+            loadShowPage();
+            return;
+          }
           updatePlayLatest(st);
           if (removed > 0) {
             if (remaining.length) {
@@ -1444,7 +1513,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // Defence in depth: never resolve an episode that has not
     // verified playable (buttons are disabled until then too).
     // Part autoplay reuses the same verified guid.
-    if (PLAYABLE[guid] !== true) return;
+    if (playableState(guid, EP_MAP[guid] && EP_MAP[guid].link) !== true) return;
     var ep = EP_MAP[guid] || null;
     if (!ep) {
       playGen++; // invalidate any in-flight resolve
