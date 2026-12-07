@@ -1929,8 +1929,18 @@ function startWatchProbes(tmdb) {
     // from this browser instead, so a host the browser CAN load
     // (VidRift) is not skipped on Vercel's say-so.
     embeds[s.id] = getJSON(MOVIE_RESOLVER + "?embedcheck=" + encodeURIComponent(url))
-      .then((d) => {
-        if (d && d.status === 404) return false;
+      .then(async (d) => {
+        if (d && d.status === 404) {
+          // One retry before calling the host dead for this title:
+          // a flaky host can 404 once and answer 200 a second later
+          // (7 Dec 2026: EmbedWave did exactly this in the user's
+          // browser while answering 200 to direct checks).
+          await new Promise((r) => setTimeout(r, 1000));
+          const d2 = await getJSON(MOVIE_RESOLVER + "?embedcheck=" + encodeURIComponent(url)).catch(() => null);
+          if (d2 && d2.status === 200) return true;
+          if (d2 && d2.status === 404) return false;
+          throw new Error("unknown status");
+        }
         if (d && d.status === 200) return true;
         throw new Error("unknown status");
       })
@@ -2118,7 +2128,7 @@ function renderWatchPlayer() {
     renderFilixPlayer(wrap, tmdb, manualPick);
   } else if (src.native) {
     renderDirectPlayer(wrap, tmdb);
-  } else if (watchEmbedAlive[currentWatchSource] === false && !manualPick) {
+  } else if (watchEmbedAlive[currentWatchSource] === false && !manualPick && watchManualSource !== currentWatchSource) {
     // This embed's host already failed its probe: skip it at
     // once instead of showing a black iframe. (A manual tap
     // bypasses this — the user asked for that server.)
