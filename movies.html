@@ -477,6 +477,96 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 #watch-wrap > .watch-quality, #watch-wrap > .watch-note { order:5; }
 @media (max-width:640px){ .ep-thumb{width:118px;} .ep-big-num{display:none;} .ep-overview{-webkit-line-clamp:2;} .ep-panel .ep-head h3{font-size:21px;} .ep-hero{padding:18px 16px 12px;} .ep-row{gap:12px;padding:10px;} }
 </style>
+
+<style id="movies-modern-2026">
+/* ===== Whole Movies section — modern (7 Dec 2026) ===== */
+html { scroll-behavior:smooth; }
+body { background:#050508 !important; color:#f2f4fa; -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility; }
+body::before { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+  background:radial-gradient(900px 480px at 85% -5%,rgba(124,92,255,.16),transparent 60%),
+             radial-gradient(800px 460px at 8% 12%,rgba(255,59,59,.12),transparent 60%),
+             radial-gradient(700px 500px at 55% 110%,rgba(255,138,92,.07),transparent 60%); }
+::selection { background:#ff3b3b; color:#fff; }
+header { position:sticky; top:0; z-index:60; background:rgba(5,5,10,.78) !important; backdrop-filter:blur(18px) saturate(1.4); -webkit-backdrop-filter:blur(18px) saturate(1.4); border-bottom:1px solid rgba(255,255,255,.07) !important; }
+.search-row { padding:16px 26px 14px !important; }
+#search { height:54px !important; border-radius:999px !important; background:rgba(255,255,255,.055) !important; border:1px solid rgba(255,255,255,.11) !important; padding:0 24px 0 52px !important; color:#fff; font-size:15px; box-shadow:inset 0 1px 0 rgba(255,255,255,.05); transition:border-color .18s,box-shadow .18s,background .18s;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%239aa1b2' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") !important; background-repeat:no-repeat !important; background-position:20px center !important; }
+#search::placeholder { color:#7d8496; }
+#search:focus { outline:none; border-color:rgba(255,59,59,.75) !important; background-color:rgba(255,255,255,.08) !important; box-shadow:0 0 0 4px rgba(255,59,59,.16),0 14px 36px rgba(0,0,0,.45) !important; }
+main { padding:14px 26px 48px !important; }
+#hero { min-height:min(78vh,640px); border-radius:26px; border:1px solid rgba(255,255,255,.09); box-shadow:0 34px 90px rgba(0,0,0,.65); }
+#hero .hero-content { padding:52px 48px; max-width:720px; }
+#hero .hero-title { font-size:clamp(38px,5.2vw,68px); letter-spacing:-1.6px; }
+#hero .hero-kicker { background:rgba(255,59,59,.92); color:#fff; padding:5px 12px; border-radius:999px; letter-spacing:1.6px; box-shadow:0 8px 24px rgba(255,59,59,.45); }
+#hero .hero-play { border-radius:999px; padding:14px 34px; font-size:16px; box-shadow:0 14px 34px rgba(0,0,0,.5); }
+#hero .hero-info { border-radius:999px; padding:14px 28px; font-size:16px; border:1px solid rgba(255,255,255,.22); }
+.page-head { padding:30px 2px 6px; }
+.page-head h2 { font-size:30px; letter-spacing:-.7px; }
+.page-head p { font-size:15px; }
+.page-head .hero-photo { width:62px; height:62px; border-width:2px; box-shadow:0 10px 28px rgba(255,59,59,.35); }
+.row-title { font-size:22px !important; font-weight:900 !important; letter-spacing:-.4px; margin:34px 0 16px !important; }
+.row-title::before { width:5px; height:24px; border-radius:5px; box-shadow:0 0 18px rgba(255,59,59,.55); }
+#new-row-wrap .grid-row,#browse-grid-wrap .grid-row,#featured-row-wrap .grid-row,#topshows-row-wrap .grid-row,#trending-row-wrap .grid-row {
+  gap:16px; padding:8px 2px 22px; -webkit-mask-image:linear-gradient(90deg,#000 94%,transparent 100%); mask-image:linear-gradient(90deg,#000 94%,transparent 100%); }
+.card { transition:transform .22s cubic-bezier(.2,.9,.3,1); }
+.card .poster { border-radius:18px; border:1px solid rgba(255,255,255,.09); box-shadow:0 14px 34px rgba(0,0,0,.5); }
+.card:hover { transform:translateY(-6px); }
+.card:hover .poster { border-color:rgba(255,255,255,.28); box-shadow:0 26px 54px rgba(0,0,0,.65),0 0 0 1px rgba(255,59,59,.35),0 14px 38px rgba(255,59,59,.18); }
+.card .poster img { transition:transform .35s cubic-bezier(.2,.9,.3,1); }
+.card:hover .poster img { transform:scale(1.09); }
+.card .watch-overlay { background:linear-gradient(0deg,rgba(5,5,10,.72),rgba(5,5,10,.12) 55%,transparent); }
+.card .watch-overlay span { width:54px; height:54px; font-size:20px; background:rgba(255,59,59,.95); box-shadow:0 14px 34px rgba(255,59,59,.6); }
+.card .badge { top:10px; left:10px; background:rgba(5,5,10,.66); backdrop-filter:blur(8px); border-color:rgba(255,255,255,.18); color:#fff; }
+.card .name { font-size:14px; font-weight:750; margin-top:10px; }
+.card .year { font-size:12.5px; color:#8f96a8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.card .rating { color:#fbbf24 !important; }
+.card .site { background:rgba(124,92,255,.14); border-color:rgba(124,92,255,.4); color:#c4b5fd; }
+.card .poster .noimg { background:linear-gradient(150deg,#23233c,#12121e 60%,#1c1220); color:rgba(255,255,255,.4); font-size:38px; }
+.tabs { display:inline-flex; gap:4px; padding:5px; border-radius:999px; background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.09); margin:4px 0 14px; }
+.tabs .tab { border:0; background:transparent; padding:10px 22px; border-radius:999px; color:#aab1c2; transition:all .18s; }
+.tabs .tab:hover { color:#fff; border-color:transparent; }
+.tabs .tab.active { background:linear-gradient(135deg,#ff3b3b,#ff5c5c); color:#fff; box-shadow:0 10px 26px rgba(255,59,59,.4); }
+.chips { flex-wrap:nowrap; overflow-x:auto; padding-bottom:8px; margin-top:2px; scrollbar-width:none; -webkit-mask-image:linear-gradient(90deg,#000 95%,transparent); mask-image:linear-gradient(90deg,#000 95%,transparent); }
+.chips::-webkit-scrollbar { display:none; }
+.chips button { flex:0 0 auto; padding:8px 16px; border-radius:999px; background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.1); color:#c6cddc; transition:all .15s; }
+.chips button:hover { color:#fff; border-color:rgba(255,255,255,.32); transform:translateY(-1px); }
+.chips button.active { background:#fff; color:#000; border-color:#fff; font-weight:800; }
+.more-btn { padding:14px 34px; border-radius:999px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14); font-size:14px; transition:all .18s; }
+.more-btn:hover { background:rgba(255,255,255,.12); border-color:rgba(255,255,255,.3); transform:translateY(-1px); }
+/* Detail panel: cinematic backdrop card */
+#detail-wrap { padding:18px 26px 0; }
+#detail-panel { position:relative; padding:30px; border-radius:24px; border:1px solid rgba(255,255,255,.1); background:linear-gradient(160deg,#17172a,#0d0d17); background-size:cover; background-position:center 25%; box-shadow:0 30px 80px rgba(0,0,0,.6); overflow:hidden; }
+#detail-panel .d-top { gap:26px; }
+#detail-panel .d-poster { flex-basis:168px; width:168px; border-radius:16px; border:1px solid rgba(255,255,255,.16); box-shadow:0 24px 54px rgba(0,0,0,.65); }
+#detail-panel h2 { font-size:clamp(28px,3.4vw,42px); font-weight:900; letter-spacing:-.8px; line-height:1.08; text-shadow:0 2px 20px rgba(0,0,0,.65); }
+#detail-panel .meta { font-size:14px; color:#c6cddc; }
+#detail-panel .d-meta2 { color:#fbbf24; font-size:14px; }
+#detail-panel .desc { font-size:15px; color:#d7dbe5; max-width:760px; }
+#detail-panel .d-overview { font-size:15px; line-height:1.65; color:#e2e6f0; max-width:760px; margin:10px 0 4px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; text-shadow:0 1px 10px rgba(0,0,0,.6); }
+#detail-panel .d-cast { font-size:13px; color:#9aa1b2; margin-top:10px; max-width:760px; }
+#detail-panel .d-cast b { color:#fff; }
+#dl-btn,#watch-btn { padding:14px 32px !important; border-radius:999px !important; font-size:15px !important; font-weight:900 !important; border:0 !important; cursor:pointer; transition:transform .15s,filter .15s; }
+#dl-btn { background:linear-gradient(135deg,#ff3b3b,#ff5c5c) !important; color:#fff !important; box-shadow:0 14px 34px rgba(255,59,59,.4); }
+#watch-btn { background:linear-gradient(135deg,#22c55e,#16a34a) !important; color:#fff !important; box-shadow:0 14px 34px rgba(34,197,94,.35); }
+#dl-btn:hover,#watch-btn:hover { transform:translateY(-2px); filter:brightness(1.07); }
+#watch-wrap { margin-top:18px; }
+#watch-wrap iframe,#watch-wrap video { border-radius:18px; border:1px solid rgba(255,255,255,.1); box-shadow:0 30px 80px rgba(0,0,0,.65); }
+#watch-wrap .watch-srcs { flex-wrap:wrap; }
+#watch-wrap .wsrc { padding:9px 18px; border-radius:999px; background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.11); transition:all .15s; }
+#watch-wrap .wsrc:hover { color:#fff; border-color:rgba(255,255,255,.3); transform:translateY(-1px); }
+#watch-wrap .wsrc.active { background:linear-gradient(135deg,#22c55e,#16a34a); border-color:#22c55e; box-shadow:0 10px 26px rgba(34,197,94,.35); }
+#watch-wrap .race-list { border-radius:20px; background:linear-gradient(160deg,rgba(26,26,42,.95),rgba(13,13,22,.97)); border:1px solid rgba(255,255,255,.09); box-shadow:0 24px 60px rgba(0,0,0,.55); }
+#dl-note { padding:18px; border-radius:20px; background:linear-gradient(160deg,rgba(24,24,40,.92),rgba(12,12,20,.96)); border:1px solid rgba(255,255,255,.09); }
+footer { border-top:1px solid rgba(255,255,255,.07); margin-top:20px; }
+.foot-inner { padding:30px 26px 96px; }
+.skel { border-radius:18px; }
+@media (max-width:640px){
+  main{padding:10px 14px 40px !important;} .search-row{padding:12px 14px 10px !important;}
+  #hero{min-height:440px;border-radius:20px;} #hero .hero-content{padding:30px 22px;}
+  #detail-wrap{padding:12px 14px 0;} #detail-panel{padding:20px;} #detail-panel .d-poster{flex-basis:112px;width:112px;}
+  .page-head h2{font-size:24px;} .row-title{font-size:19px !important;}
+}
+</style>
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Movies — Aayush TV</h1>
@@ -1241,6 +1331,22 @@ function openMoviesMod(item) {
   cinemetaMetaCached(currentTitle, currentYear, series).then((m) => {
     if (!m || currentTitle !== (item.title || "")) return;
     renderDetailMeta(m);
+    // Modern detail (7 Dec 2026): backdrop photo + overview + cast
+    // fill the panel instead of empty navy.
+    const bgUrl = m.background || m.poster;
+    if (bgUrl) panel.style.backgroundImage =
+      "linear-gradient(90deg,rgba(7,7,13,.96) 0%,rgba(7,7,13,.84) 52%,rgba(7,7,13,.45) 100%)," +
+      "linear-gradient(0deg,rgba(10,10,18,.92),rgba(10,10,18,.25) 60%),url(" + JSON.stringify(String(bgUrl)) + ")";
+    if (m.description && !info.querySelector(".d-overview")) {
+      const ov = el("div", "d-overview", m.description);
+      info.insertBefore(ov, metaLine.nextSibling);
+    }
+    if (Array.isArray(m.cast) && m.cast.length && !info.querySelector(".d-cast")) {
+      const cast = el("div", "d-cast");
+      cast.appendChild(el("b", "", "Cast: "));
+      cast.appendChild(document.createTextNode(m.cast.slice(0, 5).join(", ")));
+      info.appendChild(cast);
+    }
     // A download site can mislabel a series as a movie (the
     // UHDMovies "Visionquest 2026" entry is really the Marvel
     // series): trust the resolved meta's type so Watch asks the
