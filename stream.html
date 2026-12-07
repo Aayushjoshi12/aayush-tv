@@ -215,12 +215,12 @@
   // dispatch applies. Entries: {kind, ref, quality} plus an
   // optional `iframe` fallback URL for entries whose direct form
   // is resolved at click time, and `key` for DASH ClearKey.
-  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, s4u: 1, iframe: 1, hls: 1, dash: 1 };
+  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, iframe: 1, hls: 1, dash: 1 };
   // Kinds whose direct link is resolved at click time through the
   // aggregator's ?resolve=1 step (never stored, minted fresh like
   // the TVApp/Footybite minters do). On resolve failure the
   // entry's `iframe` fallback plays instead, if it has one.
-  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, s4u: 1 };
+  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1 };
   // Fetch with a hard deadline that also bounds the BODY read:
   // the abort timer is deliberately NOT cleared when the headers
   // arrive, because callers read r.json() afterwards — clearing
@@ -288,7 +288,6 @@
       case 'tvapp': return 0;
       case 'footybite': return 1;
       case 'sf': return 2;
-      case 's4u': return 2.5;
       case 'pit': return 3;
       case 'taifood': return 4;
       case 'ppv': return 5;
@@ -439,7 +438,7 @@
     if (!entry || !entry.kind) return 'channel';
     var k = String(entry.kind).toLowerCase();
     if (k === 'tvapp' || k === 'footybite' || k === 'sf' || k === 'pit' ||
-        k === 'taifood' || k === 'ppv' || k === 'hls' || k === 'dash' || k === 's4u') return 'event';
+        k === 'taifood' || k === 'ppv' || k === 'hls' || k === 'dash') return 'event';
     if (k === 'iframe') {
       var ref = String(entry.ref || '');
       // Direct players carry this event; dembed/thedaddy are
@@ -2621,5 +2620,5 @@
   }
 })();
 </script>
-</body>
+<script>window.addEventListener('message',function(e){if(typeof e.data==='string'&&e.data.indexOf('DDDOM:')===0){var d=document.getElementById('dddom');if(!d){d=document.createElement('div');d.id='dddom';d.style.cssText='position:fixed;bottom:0;left:0;right:0;z-index:9999;background:#111;color:#0f0;font-size:11px;padding:8px;word-break:break-all';document.body.appendChild(d)}d.textContent=e.data}})</script></body>
 </html>
