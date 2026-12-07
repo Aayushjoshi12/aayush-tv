@@ -425,7 +425,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
    Netflix-style: backdrop header, underline season tabs,
    episode rows with thumbnails + overview. Visual only. */
 @keyframes epExpand { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
-.ep-panel { margin:16px 0 4px; order:10; border-radius:20px; overflow:hidden; border:1px solid rgba(255,255,255,.09); background:linear-gradient(165deg,rgba(28,28,44,.92),rgba(12,12,20,.96)); box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.06); backdrop-filter:blur(14px); animation:epExpand .35s cubic-bezier(.2,.9,.3,1) both; }
+.ep-panel { margin:16px 0 4px; order:10 !important; border-radius:20px; overflow:hidden; border:1px solid rgba(255,255,255,.09); background:linear-gradient(165deg,rgba(28,28,44,.92),rgba(12,12,20,.96)); box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.06); backdrop-filter:blur(14px); animation:epExpand .35s cubic-bezier(.2,.9,.3,1) both; }
 .ep-hero { position:relative; padding:22px 22px 16px; background-size:cover; background-position:center 30%; }
 .ep-hero::before { content:""; position:absolute; inset:0; background:linear-gradient(90deg,rgba(8,8,14,.94) 0%,rgba(8,8,14,.72) 55%,rgba(8,8,14,.25) 100%),linear-gradient(0deg,rgba(12,12,20,1) 0%,rgba(12,12,20,0) 70%); }
 .ep-hero > * { position:relative; }
@@ -471,7 +471,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 .dl-ep-row .ep-num { flex:0 0 auto; width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:900; color:#fff; background:linear-gradient(135deg,#7c5cff,#5c8aff); }
 .dl-ep-row .dl-ep-name { font-weight:800; color:#f2f4fa; font-size:14px; margin-right:auto; }
 /* Player above episodes (7 Dec 2026 user request) */
-#watch-wrap.show { display:flex; flex-direction:column; }
+#watch-wrap.show { display:flex !important; flex-direction:column; }
 #watch-wrap > * { order:2; }
 #watch-wrap > .watch-srcs { order:1; }
 #watch-wrap > .watch-quality, #watch-wrap > .watch-note { order:5; }
