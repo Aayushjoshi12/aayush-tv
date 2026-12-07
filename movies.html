@@ -2156,6 +2156,18 @@ function renderWatchPlayer() {
 // Watch open, so Direct failing + NetMirror 429 left the player
 // stuck on NetMirror — 17 Nov 2026.)
 function watchFallback() {
+  // A manually tapped embed server stays put (7 Dec 2026): the
+  // plain-embed render (Servers 4/5) has no failure signal of
+  // its own, so a fallback call while it is on screen can only
+  // come from a previous player's leftover handler — and it was
+  // instantly abandoning Server 5 taps ("couldn't play this
+  // title — switched to Server 6") even though the embed itself
+  // loaded fine in the same browser. Like the football player's
+  // manual mode: a tapped server plays alone; switching is the
+  // viewer's next tap. Auto (non-manual) flow is unchanged.
+  const curSrc = WATCH_SOURCES.find((x) => x.id === currentWatchSource);
+  if (watchManualSource === currentWatchSource && curSrc && curSrc.base &&
+      !curSrc.nm && !curSrc.nx && !curSrc.astra && !curSrc.cinesrc && !curSrc.filix && !curSrc.native) return;
   watchTriedSources.add(currentWatchSource);
   const idx = WATCH_SOURCES.findIndex((x) => x.id === currentWatchSource);
   for (let i = 1; i <= WATCH_SOURCES.length; i++) {
