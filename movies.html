@@ -1370,7 +1370,7 @@ const WATCH_SOURCES = [
   // lacks may still play. Only Nexus answered from this server
   // during the Skyflix check; the other three are verified live
   // in the user's browser instead. Order kept ahead of NetMirror.
-  { id: "aura", label: "Server 5", base: "https://vidgod.site", suffix: "?autoplay=true", dead: true }, // DNS-dead since 21 Nov 2026 — never probed, row is ✕ at once
+  { id: "aura", label: "Server 5", base: "https://embedwave.cc/embed", suffix: "?autoplay=true" }, // 7 Dec 2026: Aura/vidgod.site is gone (DNS-dead since 21 Nov, service never came back) — Server 5 points at EmbedWave (same /movie|tv/ URL shape; its player is the nxsha player, same family as Servers 1-2). NOTE: this fix (f99e998) was accidentally reverted by the Server 8 removal built on a stale file copy (24cd92e) and is restored here — the revert, not EmbedWave, caused the "Server 5 down again" reports that evening.
   // Nova (Server 6) is a NATIVE player now (21 Nov 2026), not an
   // iframe: its Astra API returns direct signed HLS links
   // (hscow/fcxmb, same pool as VidRift/Citadel), CORS *, no key —
