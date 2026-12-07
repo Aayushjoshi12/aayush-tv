@@ -105,7 +105,7 @@
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20261206y';
+  var STREAM_BUILD = '20261207a';
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -254,15 +254,11 @@
     // programme (Tottenham Server 1 showed FULL-TIME ARS 4-1
     // replay while the match was live at HT, 6 Dec 2026), so it
     // must never outrank or out-race an event source.
-    if (kind === "ppv" || kind === "taifood") {
-      var slug = String(e.ref || "").replace(/^https?:\/\/[^/]+\/embed\//, "");
-      if (!(/\d{4}-\d{2}-\d{2}/.test(slug) || /^f1\/\d{4}\//.test(slug))) return null;
-    }
-    if (kind === "iframe") {
-      var iref = String(e.ref || "");
-      var keepIframe = /dembed\.st\/premiumtv\/|thedaddy\.li\/stream\/|youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(iref);
-      if (!keepIframe) return null;
-    }
+    // Channel feeds kept, demoted last (7 Dec 2026): dropping
+    // channel-slug ppv/taifood and non-daddy iframes here removed
+    // whole server groups the aggregator now returns as Channel
+    // servers. sourceOrder/sourceClass already rank them last
+    // and keep them out of the race while an event source exists.
 
     var ref = String(e.ref == null ? '' : e.ref).trim();
     if (!ref) return null;
