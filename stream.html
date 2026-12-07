@@ -1039,7 +1039,12 @@
       el.removeAttribute('sandbox');
       return true;
     } else {
-      el.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+      // Ad removal (7 Dec 2026): NO allow-same-origin. Fake popup
+      // ads (Firefox/Attention boxes, gift overlay) inside Channel
+      // embeds use storage/cookies; opaque origin starves them
+      // while the player itself only needs scripts. Popups/modals/
+      // top-navigation stay blocked by omission.
+      el.setAttribute('sandbox', 'allow-scripts allow-presentation');
       // Shield even sandboxed wrappers (6 Dec 2026): in-embed
       // overlay links (heart icon) cover UNMUTE; first click is
       // absorbed by shield, second reaches unmute/play. Sandbox
