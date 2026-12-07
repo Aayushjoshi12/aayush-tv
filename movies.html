@@ -1370,7 +1370,7 @@ const WATCH_SOURCES = [
   // lacks may still play. Only Nexus answered from this server
   // during the Skyflix check; the other three are verified live
   // in the user's browser instead. Order kept ahead of NetMirror.
-  { id: "aura", label: "Server 5", base: "https://embedwave.cc/embed", suffix: "?autoplay=true" }, // 7 Dec 2026: Aura/vidgod.site is gone (DNS-dead since 21 Nov, service never came back) — Server 5 now points at EmbedWave (same /movie|tv/ URL shape; its player is the nxsha player, same family as Servers 1-2). dead flag removed so the row probes and plays again
+  { id: "aura", label: "Server 5", base: "https://vidgod.site", suffix: "?autoplay=true", dead: true }, // DNS-dead since 21 Nov 2026 — never probed, row is ✕ at once
   // Nova (Server 6) is a NATIVE player now (21 Nov 2026), not an
   // iframe: its Astra API returns direct signed HLS links
   // (hscow/fcxmb, same pool as VidRift/Citadel), CORS *, no key —
@@ -1382,11 +1382,12 @@ const WATCH_SOURCES = [
   // plays the direct link (no proxy in the play path).
   { id: "nova", label: "Server 6", native: true, astra: true },
   { id: "filix", label: "Server 7", filix: true, base: "https://nhdapi.com", suffix: "?autoPlay=true" }, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
-  // NetMirror (native <video>): HLS via hls.js when net52
-  // answers, otherwise the direct MP4 fallback. Falls back to
-  // the next source by itself when the title has no copy.
-  // Last since 21 Nov 2026 (was Server 2): its CDN is throttling.
-  { id: "netmirror", label: "Server 8", native: true, nm: true },
+  // Server 8 (NetMirror) REMOVED 7 Dec 2026 at the user's
+  // request: net52 is serving its throttle slate for every title,
+  // the Astro backup now demands a token, and pcmirror's CDN
+  // refuses connections — no working copy from any leg. The
+  // NetMirror resolver functions stay in the file (unused) so it
+  // can be re-added here + in RACE_SOURCES if net52 recovers.
 ];
 let currentWatchTmdb = null;
 let currentWatchSource = "direct";
@@ -2196,7 +2197,7 @@ function watchFallback() {
 // Astra's ?astra= fetch, which are not probed. If the race has a
 // bug, the worst case is it loses and the normal sequential
 // fallback takes over — the old renderers below are untouched.
-const RACE_SOURCES = ["direct", "skyflix", "netmirror", "nova", "cinesrc", "filix"];
+const RACE_SOURCES = ["direct", "skyflix", "nova", "cinesrc", "filix"];
 function raceLabel(id) {
   const s = WATCH_SOURCES.find((x) => x.id === id);
   return s ? s.label : id;
