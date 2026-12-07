@@ -419,6 +419,43 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 </style>
 <link rel="stylesheet" href="upgrade.css?v=1">
 <link rel="manifest" href="manifest.webmanifest">
+
+<style id="series-expand-2026">
+/* ===== Series expand redesign (7 Dec 2026) =====
+   Season pills + episode cards with a smooth expand, replacing
+   the plain dropdowns / text rows. Visual only: same handlers. */
+@keyframes epExpand { from { opacity:0; transform:translateY(-6px); } to { opacity:1; transform:none; } }
+.ep-panel { margin:0 0 14px; padding:14px; border:1px solid #23232e; border-radius:16px; background:linear-gradient(160deg,#12121c,#0c0c13); animation:epExpand .28s ease both; }
+.ep-panel .ep-head { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+.ep-panel .ep-head h3 { font-size:16px; font-weight:800; color:#fff; margin:0; }
+.ep-panel .ep-count { font-size:12px; font-weight:700; color:#9aa1b2; background:#1a1a26; border:1px solid #2a2a3a; padding:3px 9px; border-radius:999px; }
+.season-pills { display:flex; gap:8px; overflow-x:auto; padding-bottom:6px; margin-bottom:12px; scrollbar-width:none; }
+.season-pills::-webkit-scrollbar { display:none; }
+.season-pill { flex:0 0 auto; padding:8px 16px; border-radius:999px; border:1px solid #2a2a3a; background:#15151f; color:#cfd3dd; font-size:13px; font-weight:700; cursor:pointer; font-family:inherit; transition:all .15s; }
+.season-pill:hover { border-color:#ff3b3b; color:#fff; transform:translateY(-1px); }
+.season-pill.active { background:linear-gradient(135deg,#ff3b3b,#ff5c5c); border-color:#ff3b3b; color:#fff; box-shadow:0 6px 18px rgba(255,59,59,.35); }
+.ep-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:10px; max-height:340px; overflow-y:auto; padding:2px; scrollbar-width:thin; }
+.ep-grid::-webkit-scrollbar { width:6px; } .ep-grid::-webkit-scrollbar-thumb { background:#2a2a3a; border-radius:3px; }
+.ep-card { display:flex; align-items:center; gap:12px; text-align:left; padding:12px; border-radius:14px; border:1px solid #23232e; background:#14141e; color:#e8eaf0; cursor:pointer; font-family:inherit; transition:all .15s; animation:epExpand .3s ease both; }
+.ep-card:hover { border-color:rgba(255,59,59,.7); background:#1a1a28; transform:translateY(-2px); box-shadow:0 10px 24px rgba(0,0,0,.45); }
+.ep-card.active { border-color:#ff3b3b; background:linear-gradient(135deg,rgba(255,59,59,.18),rgba(255,59,59,.06)); box-shadow:0 0 0 1px rgba(255,59,59,.5),0 10px 24px rgba(0,0,0,.45); }
+.ep-num { flex:0 0 auto; width:42px; height:42px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:16px; font-weight:900; color:#fff; background:linear-gradient(135deg,#2a2a3e,#1a1a28); border:1px solid #33334a; }
+.ep-card.active .ep-num { background:linear-gradient(135deg,#ff3b3b,#ff5c5c); border-color:#ff3b3b; }
+.ep-info { flex:1; min-width:0; }
+.ep-title { font-size:13px; font-weight:700; line-height:1.35; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.ep-sub { font-size:11px; font-weight:700; color:#9aa1b2; margin-top:3px; letter-spacing:.4px; text-transform:uppercase; }
+.ep-card.active .ep-sub { color:#ff8a8a; }
+.ep-play { flex:0 0 auto; width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:12px; color:#fff; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.18); padding-left:2px; }
+.ep-card:hover .ep-play, .ep-card.active .ep-play { background:#ff3b3b; border-color:#ff3b3b; }
+/* Download expand: same language */
+#dl-note .season-pills { margin-bottom:4px; }
+#season-holder { animation:epExpand .28s ease both; }
+.dl-ep-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 12px; margin:8px 0; border:1px solid #23232e; border-radius:14px; background:#12121c; animation:epExpand .3s ease both; }
+.dl-ep-row:hover { border-color:rgba(124,92,255,.6); }
+.dl-ep-row .ep-num { width:38px; height:38px; font-size:14px; }
+.dl-ep-row .dl-ep-name { font-weight:800; color:#f2f4fa; font-size:14px; margin-right:auto; }
+@media (max-width:640px){ .ep-grid{grid-template-columns:1fr 1fr;} .ep-card{padding:10px;gap:9px;} .ep-num{width:36px;height:36px;font-size:14px;} .ep-play{display:none;} }
+</style>
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Movies — Aayush TV</h1>
@@ -2025,41 +2062,57 @@ function renderWatchEpisodePicker(wrap) {
   if (!seasons.includes(currentWatchSeason)) currentWatchSeason = seasons[0];
   const seasonEps = eps.filter((e) => e.season === currentWatchSeason);
   if (!seasonEps.some((e) => e.episode === currentWatchEpisode)) currentWatchEpisode = seasonEps[0].episode;
-  const row = el("div", "watch-eps");
-  const sSel = document.createElement("select");
-  sSel.setAttribute("aria-label", "Season");
-  seasons.forEach((s) => {
-    const o = document.createElement("option");
-    o.value = String(s);
-    o.textContent = s === 0 ? "Specials" : "Season " + s;
-    if (s === currentWatchSeason) o.selected = true;
-    sSel.appendChild(o);
+  // Series expand (7 Dec 2026): season pills + episode cards
+  // instead of two plain dropdowns. Same state + re-render.
+  const panel = el("div", "ep-panel");
+  const head = el("div", "ep-head");
+  head.appendChild(el("h3", "", "📺 Episodes"));
+  head.appendChild(el("span", "ep-count",
+    (currentWatchSeason === 0 ? "Specials" : "Season " + currentWatchSeason) +
+    " · " + seasonEps.length + " episode" + (seasonEps.length === 1 ? "" : "s")));
+  panel.appendChild(head);
+  if (seasons.length > 1) {
+    const pills = el("div", "season-pills");
+    seasons.forEach((sn) => {
+      const b = el("button", "season-pill" + (sn === currentWatchSeason ? " active" : ""),
+        sn === 0 ? "Specials" : "Season " + sn);
+      b.type = "button";
+      b.addEventListener("click", () => {
+        if (sn === currentWatchSeason) return;
+        currentWatchSeason = sn;
+        currentWatchEpisode = 1;
+        watchTriedSources = new Set();
+        renderWatchPlayer();
+      });
+      pills.appendChild(b);
+    });
+    panel.appendChild(pills);
+  }
+  const grid = el("div", "ep-grid");
+  seasonEps.forEach((e, i) => {
+    const active = e.episode === currentWatchEpisode;
+    const card = el("button", "ep-card" + (active ? " active" : ""));
+    card.type = "button";
+    card.style.animationDelay = Math.min(i * 25, 300) + "ms";
+    card.appendChild(el("span", "ep-num", String(e.episode)));
+    const info = el("span", "ep-info");
+    info.appendChild(el("span", "ep-title", e.name || ("Episode " + e.episode)));
+    info.appendChild(el("span", "ep-sub", active ? "▶ Playing now" : "Episode " + e.episode));
+    card.appendChild(info);
+    card.appendChild(el("span", "ep-play", "▶"));
+    card.addEventListener("click", () => {
+      if (e.episode === currentWatchEpisode) return;
+      currentWatchEpisode = e.episode;
+      watchTriedSources = new Set();
+      renderWatchPlayer();
+    });
+    grid.appendChild(card);
   });
-  sSel.addEventListener("change", () => {
-    currentWatchSeason = +sSel.value || 1;
-    currentWatchEpisode = 1;
-    watchTriedSources = new Set();
-    renderWatchPlayer();
-  });
-  const eSel = document.createElement("select");
-  eSel.setAttribute("aria-label", "Episode");
-  seasonEps.forEach((e) => {
-    const o = document.createElement("option");
-    o.value = String(e.episode);
-    o.textContent = "Episode " + e.episode + (e.name ? " — " + e.name : "");
-    if (e.episode === currentWatchEpisode) o.selected = true;
-    eSel.appendChild(o);
-  });
-  eSel.addEventListener("change", () => {
-    currentWatchEpisode = +eSel.value || 1;
-    watchTriedSources = new Set();
-    renderWatchPlayer();
-  });
-  row.appendChild(sSel);
-  row.appendChild(eSel);
-  wrap.appendChild(row);
+  panel.appendChild(grid);
+  wrap.appendChild(panel);
+  const activeCard = grid.querySelector(".ep-card.active");
+  if (activeCard) grid.scrollTop = Math.max(0, activeCard.offsetTop - grid.offsetTop - 8);
 }
-
 function renderWatchPlayer() {
   const wrap = $("watch-wrap");
   const tmdb = currentWatchTmdb;
@@ -4360,10 +4413,10 @@ function renderSeriesNote(note, d, title) {
   currentPageUrl = d.pageUrl || "";
   currentSeries = d;
   note.appendChild(el("div", "sec", "Pick a season"));
-  const picker = el("div", "");
+  const picker = el("div", "season-pills");
   seasons.forEach((s) => {
     const label = s.season === 0 ? "All seasons" : "Season " + s.season;
-    const b = el("button", "epq", label);
+    const b = el("button", "season-pill", label);
     b.addEventListener("click", () => pickSeason(s.season, b, title));
     picker.appendChild(b);
   });
@@ -4451,6 +4504,9 @@ function prefetchSeasonEpisodes(seasonNum, title) {
 }
 
 function pickSeason(seasonNum, btn, title) {
+  if (btn && btn.parentNode) {
+    btn.parentNode.querySelectorAll(".season-pill").forEach((x) => x.classList.toggle("active", x === btn));
+  }
   const holder = $("season-holder");
   if (!holder || !currentSeries) return;
   const s = (currentSeries.seasons || []).find((x) => x.season === seasonNum);
@@ -4506,13 +4562,11 @@ async function loadSeasonEpisodes(seasonNum, btn, title) {
     return;
   }
   btn.style.display = "none";
-  d.episodes.forEach((ep) => {
-    const row = el("div", "");
-    const tag = el("span", "", (ep.label || ("Ep " + ep.ep)) + "  ");
-    tag.style.fontWeight = "700";
-    tag.style.color = "#f2f4fa";
-    tag.style.marginRight = "4px";
-    row.appendChild(tag);
+  d.episodes.forEach((ep, i) => {
+    const row = el("div", "dl-ep-row");
+    row.style.animationDelay = Math.min(i * 25, 300) + "ms";
+    row.appendChild(el("span", "ep-num", String(ep.ep != null ? ep.ep : i + 1)));
+    row.appendChild(el("span", "dl-ep-name", ep.label || ("Episode " + ep.ep)));
     (ep.qualities || []).forEach((q) => row.appendChild(qualityLink(q, title)));
     holder.appendChild(row);
   });
