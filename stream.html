@@ -920,6 +920,12 @@
       host === 'player.twitch.tv' || /(^|\.)dailymotion\.com$/.test(host);
   }
   function embedUrlWithAutoplay(url){
+    // Channel ad-strip (7 Dec 2026): Daddy-family channel embeds
+    // go through our ddwrap cleaned player (ad script removed
+    // server-side); sandbox still blocks pop-under tabs.
+    var dd = String(url || '').match(/(?:dlhd\.st|thedaddy\.li)\/stream\/stream-(\d+)\.php/) ||
+             String(url || '').match(/dembed\.st\/premiumtv\/daddy\.php\?id=(\d+)/);
+    if (dd) return 'https://aayush-tv-minter.vercel.app/api/stream?ddwrap=' + dd[1];
     try {
       var u = new URL(url, location.href);
       var host = u.hostname.toLowerCase();
