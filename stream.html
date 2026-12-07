@@ -105,7 +105,7 @@
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20261207b';
+  var STREAM_BUILD = '20261207c';
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -1027,7 +1027,11 @@
     var sandboxRefusing = /(^|\.)taifood-blog\.asia$/.test(host) ||
       /(^|\.)strmfree\.st$/.test(host) ||
       /(^|\.)cdnlivetv\.tv$/.test(host) ||
-      (host === 'zicotv.cc' || host.endsWith('.zicotv.cc'));
+      (host === 'zicotv.cc' || host.endsWith('.zicotv.cc')) ||
+      // Proven sandbox refusal 7 Dec 2026 (Burgos tap-test:
+      // "NOT ALLOWED / Sandbox not allowed" on both hosts).
+      /(^|\.)zicotvhd\.xyz$/.test(host) ||
+      /(^|\.)sporrtsonline\.top$/.test(host);
     if (isSafeEmbedHost(host)) {
       el.removeAttribute('sandbox');
       return false;
