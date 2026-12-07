@@ -634,20 +634,15 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       // sf alone is not proven-live (Preston: embed stuck on
       // "Stream starting soon" while listed LIVE) — aggregator
       // probes the sf sources API; mirror here for stale lists.
-      var proven = ranked.some(function(s){
-        // Channel feeds never prove LIVE (replay/next programme
-        // risk); sf alone is not proven either (Preston). The
-        // known-good Sky F1 dembed id=60 is the one exception.
-        return (!isChannelSource(s) && s.kind !== "sf") ||
-          /dembed\.st\/premiumtv\/daddy\.php\?id=60\b/.test(s.ref);
-      });
-      if (!proven) return null;
+      // Channel-only live matches list live (7 Dec 2026): hiding
+      // them left 0 live shown while matches were playing and cut
+      // the list 426 -> 107. Their servers stay labelled Channel
+      // and ranked last; event sources still outrank/out-race them.
       card.streamAvailable = true; card.streamSoon = false;
       return card;
     }
-    // Upcoming: only within 12h, the same soon rule as the TVApp
-    // catalog leg. Anything further out is not listed yet.
-    if (!startTs || startTs <= nowSec || startTs > nowSec + 12 * 3600) return null;
+    // Upcoming within 24h (7 Dec 2026, matches aggregator window).
+    if (!startTs || startTs <= nowSec || startTs > nowSec + 24 * 3600) return null;
     card.status = "upcoming"; card.streamAvailable = false; card.streamSoon = true;
     card.openAt = startTs - 900;
     return card;
@@ -946,7 +941,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261207a&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261207b&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -959,7 +954,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261207a&m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261207b&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
