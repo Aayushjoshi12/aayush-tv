@@ -105,7 +105,7 @@
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20261207c';
+  var STREAM_BUILD = '20261208a';
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -920,12 +920,15 @@
       host === 'player.twitch.tv' || /(^|\.)dailymotion\.com$/.test(host);
   }
   function embedUrlWithAutoplay(url){
-    // Channel ad-strip (7 Dec 2026): Daddy-family channel embeds
-    // go through our ddwrap cleaned player (ad script removed
-    // server-side); sandbox still blocks pop-under tabs.
+    // Channel embeds (8 Dec 2026): embed the original player
+    // directly. The ddwrap cleaned proxy broke picture (its
+    // verification ticket is bound to the player origin/IP, so
+    // the manifest 403s from our origin: black playback error,
+    // proven bare/noclean/nocsp all fail while original plays).
+    // Sandbox + first-click shield still block ad tabs.
     var dd = String(url || '').match(/(?:dlhd\.st|thedaddy\.li)\/stream\/stream-(\d+)\.php/) ||
              String(url || '').match(/dembed\.st\/premiumtv\/daddy\.php\?id=(\d+)/);
-    if (dd) return 'https://aayush-tv-minter.vercel.app/api/stream?ddwrap=' + dd[1];
+    if (dd) return 'https://dlhd.st/stream/stream-' + dd[1] + '.php';
     try {
       var u = new URL(url, location.href);
       var host = u.hostname.toLowerCase();
