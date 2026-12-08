@@ -105,7 +105,7 @@
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20261208a';
+  var STREAM_BUILD = '20261208b';
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -1109,6 +1109,14 @@
     // inside dembed therefore cannot be CSP-stripped from here;
     // sandbox still blocks their popup tabs/top-navigation.
     if (applyEmbedPolicy(iframeEl, url)) armShield(0, myGen); else disarmShield();
+    // Ad-badge crop (8 Dec 2026): Daddy overlays sit in the player
+    // corners (Reward bottom-right, sport badge top-right). Scale
+    // the embed slightly inside a clipped wrap so corner badges
+    // are pushed out of view; centre picture/scorebug stay.
+    var ddHost = /(^|\.)(dlhd\.st|thedaddy\.li|dembed\.st)$/.test(embedHost(url));
+    frameWrap.style.overflow = ddHost ? 'hidden' : '';
+    frameWrap.style.borderRadius = ddHost ? '10px' : '';
+    iframeEl.style.transform = ddHost ? 'scale(1.12)' : '';
     iframeEl.src = embedUrlWithAutoplay(url);
     // Last-server memory for embeds: playback cannot be observed
     // cross-origin, but an embed still on screen 20s after it
