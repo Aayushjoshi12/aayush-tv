@@ -948,7 +948,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     function attemptLoop() {
       return attempt().then(function (r) {
         if (r === true || r === false) return r;
-        if (Date.now() - startedAt > 14000) return settleFalse();
+        if (Date.now() - startedAt > 14000) return true; // unknown != dead: keep Watch, click resolves fresh
         var wait = r === "retry" ? 3000 : 1000;
         return new Promise(function (res) { setTimeout(res, wait); }).then(attemptLoop);
       });
