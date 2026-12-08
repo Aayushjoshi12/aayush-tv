@@ -463,7 +463,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (!e || !e.guid) return;
       var key = String(e.show||"").trim().toLowerCase() + "|" + String(e.date||"") + "|" + (e.episode==null?"":e.episode);
       if (seen[key] || seen["g:"+e.guid]) return;
-      seen[key] = true; seen["g:"+e.guid] = true; out.push(e);
+      seen[key] = true; seen["g:"+e.guid] = true;
+      if (e.channel) e.channel = String(e.channel).replace(/^sab tv$/i, "SAB TV");
+      out.push(e);
     });
     out.sort(function(a,b){
       var da = Date.parse(a.pubDate || a.date || "") || 0;
@@ -1168,7 +1170,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     EPISODES.forEach(function(e){
       var nm = String(e.show || "").trim();
       if (!nm) return;
-      addRow({ slug: channelSlugFor(e.channel) + "/" + heroShowSlug(e), name: nm, channel: e.channel });
+      addRow({ slug: channelSlugFor(e.channel) + "/" + heroShowSlug(e), name: nm, channel: (e.channel||"").replace(/^sab tv$/i,"SAB TV") });
     });
     return rows;
   }
@@ -1584,7 +1586,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     }).join("");
     wrap.querySelectorAll(".partBtn").forEach(function(b){
       b.addEventListener("click", function(){
-        playEpisode(currentEp ? currentEp.guid : null, Number(b.getAttribute("data-part")));
+        var p = Number(b.getAttribute("data-part"));
+        if (p === currentPart && currentEp) return; // active part: keep position
+        playEpisode(currentEp ? currentEp.guid : null, p);
       });
     });
   }
