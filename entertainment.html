@@ -387,7 +387,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       <div id="playerTitle">Episode</div>
       <button id="playerClose" type="button">✕ Close</button>
     </div>
-    <video id="player" controls autoplay playsinline preload="metadata" referrerpolicy="no-referrer"></video>
+    <video id="player" controls autoplay playsinline preload="auto" referrerpolicy="no-referrer"></video>
     <div id="playerBar">
       <span id="playerStatus" role="status" aria-live="polite">Loading…</span>
       <span id="partBtns"></span>
@@ -410,7 +410,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   <section id="showView" aria-label="Show episodes">
     <button id="showBack" type="button">← All shows</button>
     <div id="showHeader">
-      <img id="showPoster" alt="" loading="lazy" onerror="this.style.display='none'">
+      <img id="showPoster" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'">
       <div class="show-info">
         <h2 id="showViewTitle">Show</h2>
         <div id="showMeta" class="show-meta"></div>
@@ -690,7 +690,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     document.getElementById("empty").hidden = list.length > 0;
     grid.innerHTML = list.map(function(e){
       var img = e.poster
-        ? '<img src="'+esc(e.poster)+'" alt="'+esc(e.show)+' poster" loading="lazy" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>📺</div>\'">'
+        ? '<img src="'+esc(e.poster)+'" alt="'+esc(e.show)+' poster" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>📺</div>\'">'
         : '<div class="noimg">📺</div>';
       var ep = e.episode ? " · Episode " + e.episode : "";
       return '<article class="card" tabindex="0" data-guid="'+esc(e.guid)+'" aria-label="Open '+esc(e.show)+' episodes">' + img +
@@ -960,7 +960,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
   var VERIFY_QUEUE = [], VERIFY_ACTIVE = 0, VERIFY_QUEUED = {}, VERIFY_WAITERS = {};
   function pumpVerifyQueue() {
-    while (VERIFY_ACTIVE < 10 && VERIFY_QUEUE.length) {
+    while (VERIFY_ACTIVE < 14 && VERIFY_QUEUE.length) {
       var job = VERIFY_QUEUE.shift();
       VERIFY_ACTIVE++;
       // Promise.resolve().then: a synchronous throw in verifyOne
@@ -1212,7 +1212,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     document.getElementById("showGrid").innerHTML = list.map(function(r){
       var poster = posterByShow[normShowName(r.name)] || "";
       var img = poster
-        ? '<img src="'+esc(poster)+'" alt="'+esc(r.name)+' poster" loading="lazy" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>📺</div>\'">'
+        ? '<img src="'+esc(poster)+'" alt="'+esc(r.name)+' poster" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>📺</div>\'">'
         : '<div class="noimg">📺</div>';
       return '<button class="showcard" type="button" data-slug="'+esc(r.slug)+'" data-name="'+esc(r.name)+'" data-ch="'+esc(r.channel)+'">' + img +
         '<div class="sbody"><div class="sname">'+esc(r.name)+'</div>' +
@@ -1427,7 +1427,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         document.getElementById("showStatus").textContent = "";
         if (st.page === 1 && eps.length) {
           st.latestGuid = eps[0].guid;
-          prefetchEpisode(eps[0].guid, 1); // warm latest before tap
+          eps.slice(0, 5).forEach(function (e, i) {
+            setTimeout(function () { prefetchEpisode(e.guid, 1); }, i * 400);
+          }); // warm first episodes before tap
           // Play-latest stays disabled until verification resolves
           // a playable episode (see verifyEpisodes callback below).
           var pl0 = document.getElementById("showPlayLatest");
@@ -1440,7 +1442,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         updateShowCount(st);
         grid.innerHTML += eps.filter(function(e){ return playableState(e.guid, e.url) !== false; }).map(function(e){
           var img = e.poster
-            ? '<img src="'+esc(e.poster)+'" alt="" loading="lazy" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>📺</div>\'">'
+            ? '<img src="'+esc(e.poster)+'" alt="" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>📺</div>\'">'
             : '<div class="noimg">📺</div>';
           var title = e.episode ? "Episode " + e.episode : "Full episode";
           return '<article class="ep-row" data-guid="'+esc(e.guid)+'">' + img +
