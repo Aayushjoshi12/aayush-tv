@@ -1427,6 +1427,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         document.getElementById("showStatus").textContent = "";
         if (st.page === 1 && eps.length) {
           st.latestGuid = eps[0].guid;
+          prefetchEpisode(eps[0].guid, 1); // warm latest before tap
           // Play-latest stays disabled until verification resolves
           // a playable episode (see verifyEpisodes callback below).
           var pl0 = document.getElementById("showPlayLatest");
@@ -1586,6 +1587,34 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     });
   }
 
+  // Prefetch (8 Dec 2026 speed): resolve + warm manifest before tap
+  // so Watch starts picture fast. Triggered on show open (latest),
+  // hover and touchstart on Watch buttons.
+  var PREFETCH = {};
+  function prefetchEpisode(guid, part) {
+    part = part || 1;
+    var key = guid + "|" + part;
+    if (PREFETCH[key]) return PREFETCH[key];
+    var ep = EP_MAP[guid]; if (!ep) return Promise.resolve(null);
+    PREFETCH[key] = fetch(RESOLVER + "?url=" + encodeURIComponent(ep.link) + "&part=" + part)
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (d && d.video && /megaplays|\.m3u8/.test(d.video)) {
+          // Warm the slow manifest proxy (2-4s) ahead of the tap.
+          fetch(d.video).then(function (r) { return r.text(); }).catch(function () {});
+        }
+        return d;
+      }).catch(function () { return null; });
+    return PREFETCH[key];
+  }
+  document.addEventListener("mouseover", function (e) {
+    var b = e.target.closest && e.target.closest("[data-guid] .watch, [data-guid] .ep-watch");
+    if (b) { var c = b.closest("[data-guid]"); if (c) prefetchEpisode(c.getAttribute("data-guid"), 1); }
+  });
+  document.addEventListener("touchstart", function (e) {
+    var b = e.target.closest && e.target.closest("[data-guid] .watch, [data-guid] .ep-watch");
+    if (b) { var c = b.closest("[data-guid]"); if (c) prefetchEpisode(c.getAttribute("data-guid"), 1); }
+  }, { passive: true });
   function playEpisode(guid, part){
     if (!guid) return;
     // Defence in depth: never resolve an episode that has not
@@ -1618,8 +1647,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     v.pause();
     document.getElementById("partBtns").innerHTML = "";
     setStatus("Loading Part " + currentPart + "…", false);
-    fetch(RESOLVER + "?url=" + encodeURIComponent(ep.link) + "&part=" + currentPart, { cache: "no-store" })
-      .then(function(r){ if (gen !== playGen) return null; return r.json().then(function(d){ return { ok: r.ok, status: r.status, d: d }; }); })
+    prefetchEpisode(guid, currentPart)
+      .then(function(d){ if (gen !== playGen) return null; return { ok: !!(d && d.video), status: d && d.video ? 200 : 502, d: d || {} }; })
       .then(function(res){
         if (gen !== playGen || !res) return; // closed or superseded while resolving: do not set src / autoplay
         if (!res.ok || !res.d.video) {
@@ -1669,6 +1698,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           if (p && p.catch) p.catch(function(){ /* autoplay blocked; user taps play */ });
         };
         v.addEventListener("canplay", doPlay, { once: true });
+        v.addEventListener("loadeddata", doPlay, { once: true });
         setTimeout(doPlay, 10000);
       })
       .catch(function(err){
