@@ -105,7 +105,7 @@
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20261208b';
+  var STREAM_BUILD = '20261208c';
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -1116,7 +1116,8 @@
     var ddHost = /(^|\.)(dlhd\.st|thedaddy\.li|dembed\.st)$/.test(embedHost(url));
     frameWrap.style.overflow = ddHost ? 'hidden' : '';
     frameWrap.style.borderRadius = ddHost ? '10px' : '';
-    iframeEl.style.transform = ddHost ? 'scale(1.12)' : '';
+    iframeEl.style.transform = ddHost ? 'scale(1.06)' : '';
+    iframeEl.style.transformOrigin = ddHost ? '50% 15%' : '';
     iframeEl.src = embedUrlWithAutoplay(url);
     // Last-server memory for embeds: playback cannot be observed
     // cross-origin, but an embed still on screen 20s after it
