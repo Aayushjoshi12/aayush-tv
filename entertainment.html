@@ -1055,6 +1055,21 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       } else {
         if (it.el && !it.el.getAttribute("data-check-since")) it.el.setAttribute("data-check-since", String(Date.now()));
         todo.push(it);
+        // Speed (8 Dec 2026): deep checks take 3-8s upstream; do not
+        // keep Watch disabled that long. After 2s enable Watch while
+        // the check finishes in background (dead ones still hide when
+        // the check returns false; a click resolves fresh anyway).
+        (function (guid) {
+          setTimeout(function () {
+            if (playableState(guid, EP_MAP[guid] && EP_MAP[guid].link) === undefined) {
+              document.querySelectorAll('[data-guid="' + guid + '"] .watch, [data-guid="' + guid + '"] .ep-watch').forEach(function (btn) {
+                btn.disabled = false; btn.removeAttribute("aria-disabled");
+                btn.textContent = btn.getAttribute("data-watch-label") || "▶ Watch";
+                btn.setAttribute("onclick", "playEpisode('" + guid + "', 1)");
+              });
+            }
+          }, 2000);
+        })(it.guid);
       }
     });
     if (!todo.length) { if (onDone) onDone(removed); return; }
