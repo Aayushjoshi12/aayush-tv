@@ -660,9 +660,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     });
     if (activeChannel !== "All" && !counts[activeChannel]) activeChannel = "All";
     var wrap = document.getElementById("channels");
-    var html = '<button class="chip'+(activeChannel==="All"?" on":"")+'" data-ch="All" aria-pressed="'+(activeChannel==="All")+'">All channels <small>'+listed+'</small></button>';
+    var html = '<button class="chip'+(activeChannel==="All"?" on":"")+'" data-ch="All" aria-pressed="'+(activeChannel==="All")+'">All channels</button>';
     Object.keys(counts).sort().forEach(function(ch){
-      html += '<button class="chip'+(activeChannel===ch?" on":"")+'" data-ch="'+esc(ch)+'" aria-pressed="'+(activeChannel===ch)+'">'+esc(ch)+' <small>'+counts[ch]+'</small></button>';
+      html += '<button class="chip'+(activeChannel===ch?" on":"")+'" data-ch="'+esc(ch)+'" aria-pressed="'+(activeChannel===ch)+'">'+esc(ch)+'</button>';
     });
     wrap.innerHTML = html;
     wrap.querySelectorAll(".chip").forEach(function(b){
@@ -692,8 +692,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     document.getElementById("empty").hidden = list.length > 0;
     grid.innerHTML = list.map(function(e){
       var img = e.poster
-        ? '<img src="'+esc(e.poster)+'" alt="'+esc(e.show)+' poster" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>📺</div>\'">'
-        : '<div class="noimg">📺</div>';
+        ? '<img src="'+esc(e.poster)+'" alt="'+esc(e.show)+' poster" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>▶</div>\'">'
+        : '<div class="noimg">'+esc((e.show||"S").trim().charAt(0).toUpperCase())+'</div>';
       var ep = e.episode ? " · Episode " + e.episode : "";
       return '<article class="card" tabindex="0" data-guid="'+esc(e.guid)+'" aria-label="Open '+esc(e.show)+' episodes">' + img +
         '<div class="body"><div class="show">'+esc(e.show)+'</div>' +
@@ -717,11 +717,6 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (removed > 0) {
         renderChannels();
         renderHero();
-        var u = document.getElementById("updated");
-        if (u && u.textContent.indexOf("hidden — not posted") === -1) {
-          var hiddenTotal = EPISODES.filter(function(e){ return playableState(e.guid, e.link) === false; }).length;
-          u.textContent = hiddenTotal + " episode" + (hiddenTotal === 1 ? "" : "s") + " hidden — not posted on any source yet. " + u.textContent;
-        }
       }
       document.getElementById("empty").hidden = grid.querySelectorAll(".card").length > 0;
     });
@@ -1172,7 +1167,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (!nm) return;
       addRow({ slug: channelSlugFor(e.channel) + "/" + heroShowSlug(e), name: nm, channel: (e.channel||"").replace(/^sab tv$/i,"SAB TV") });
     });
-    return rows;
+    var seen={}, out=[];
+    rows.forEach(function(r){ var k=normShowName(r.name); if(k && !seen[k]){seen[k]=1; out.push(r);} });
+    return out;
   }
   var showChannel = "All";
   var showMetaObserver = null; // disconnected when replaced (re-render/search) or when every card was seen
@@ -1214,8 +1211,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     document.getElementById("showGrid").innerHTML = list.map(function(r){
       var poster = posterByShow[normShowName(r.name)] || "";
       var img = poster
-        ? '<img src="'+esc(poster)+'" alt="'+esc(r.name)+' poster" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>📺</div>\'">'
-        : '<div class="noimg">📺</div>';
+        ? '<img src="'+esc(poster)+'" alt="'+esc(r.name)+' poster" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>▶</div>\'">'
+        : '<div class="noimg">'+esc((r.name||"S").trim().charAt(0).toUpperCase())+'</div>';
       return '<button class="showcard" type="button" data-slug="'+esc(r.slug)+'" data-name="'+esc(r.name)+'" data-ch="'+esc(r.channel)+'">' + img +
         '<div class="sbody"><div class="sname">'+esc(r.name)+'</div>' +
         '<div class="sch">'+esc(r.channel)+'</div></div></button>';
@@ -1247,7 +1244,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
             img.src = m.poster;
             img.alt = b.getAttribute("data-name") + " poster";
             img.loading = "lazy";
-            img.onerror = function(){ if (img.isConnected) img.outerHTML = '<div class="noimg">📺</div>'; };
+            img.onerror = function(){ if (img.isConnected) img.outerHTML = '<div class="noimg">'+esc((e.show||"S").trim().charAt(0).toUpperCase())+'</div>'; };
             noimg.replaceWith(img);
           }
         }
@@ -1444,8 +1441,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         updateShowCount(st);
         grid.innerHTML += eps.filter(function(e){ return playableState(e.guid, e.url) !== false; }).map(function(e){
           var img = e.poster
-            ? '<img src="'+esc(e.poster)+'" alt="" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>📺</div>\'">'
-            : '<div class="noimg">📺</div>';
+            ? '<img src="'+esc(e.poster)+'" alt="" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>▶</div>\'">'
+            : '<div class="noimg">▶</div>';
           var title = e.episode ? "Episode " + e.episode : "Full episode";
           return '<article class="ep-row" data-guid="'+esc(e.guid)+'">' + img +
             '<div class="ep-info"><div class="ep-title">'+esc(title)+'</div>' +
