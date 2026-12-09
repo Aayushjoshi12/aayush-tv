@@ -246,6 +246,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <link rel="stylesheet" href="upgrade.css?v=1">
 <script src="upgrade.js?v=1" defer></script>
 <link rel="manifest" href="manifest.webmanifest">
+<style id="desktop-layout-fix-20261209">
+/* Specificity fix: long language heading fits tile and clears badge. */
+.bb-card .poster { padding-top:34px; }
+.bb-card .poster .big { font-size:clamp(18px,2.2vw,28px); max-width:100%; padding:0 12px; overflow-wrap:break-word; text-wrap:balance; }
+.bb-card .live-dot { max-width:calc(100% - 16px); }
+</style>
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Bigg Boss — Aayush TV</h1>

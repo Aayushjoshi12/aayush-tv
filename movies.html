@@ -570,6 +570,12 @@ footer { border-top:1px solid rgba(255,255,255,.07); margin-top:20px; }
   .page-head h2{font-size:24px;} .row-title{font-size:19px !important;}
 }
 </style>
+<style id="desktop-layout-fix-20261209">
+/* Logo must not squeeze in collapsed rail; reserve Trending height so first paint does not shift. */
+.side-rail .rail-brand { flex:0 0 42px; }
+#trending-row-wrap { min-height:402px; }
+@media (max-width:640px){ #trending-row-wrap { min-height:356px; } }
+</style>
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Movies — Aayush TV</h1>
