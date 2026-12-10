@@ -244,6 +244,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 #frame-player { width:100%; height:auto; min-height:0; max-height:none; aspect-ratio:16 / 9; }
 #now-playing { margin:0 112px 10px 0; min-height:22px; line-height:1.4; }
 </style>
+
+<style>
+.search-clear-wrap{position:relative}
+.search-clear-wrap #search{padding-right:48px !important}
+.search-clear{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:30px;height:30px;border:none;border-radius:50%;background:#232838;color:#fff;font-size:18px;line-height:1;cursor:pointer;display:none;align-items:center;justify-content:center;z-index:2}
+.search-clear:hover{background:#2e364d}
+.search-clear.show{display:flex}
+</style>
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Aayush TV</h1>
@@ -304,7 +312,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     <button id="premium-top" type="button" style="margin-left:auto">⭐ Premium</button>
   </div>
   <div class="search-row">
-    <input id="search" type="text" placeholder="Search channels..." aria-label="Search channels">
+    <div class="search-clear-wrap"><input id="search" type="text" placeholder="Search channels..." aria-label="Search channels"></div>
   </div>
 </header>
   <div class="nav-overlay" id="navOverlay"></div>
@@ -1584,6 +1592,10 @@ init();
 <script>
 /* Rail 3-dot menu (2 Dec 2026): tap to expand the side panel with labels. */
 (function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function set(open){rail.classList.toggle('expanded',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});})();
+</script>
+
+<script>
+(function(){var i=document.getElementById('search');if(!i)return;var b=document.createElement('button');b.type='button';b.className='search-clear';b.setAttribute('aria-label','Clear search');b.textContent='\u00d7';i.parentNode.appendChild(b);function sync(){b.classList.toggle('show',!!i.value)}i.addEventListener('input',sync);b.addEventListener('click',function(){i.value='';sync();i.dispatchEvent(new Event('input',{bubbles:true}));i.focus()});sync()})();
 </script>
 </body>
 </html>

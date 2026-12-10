@@ -1414,6 +1414,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     });
     clearBtn.addEventListener("click", function(){
       input.value = ""; ssQuery = "";
+      if (ssTimer) { clearTimeout(ssTimer); ssTimer = null; }
+      ssToken++; ssRows = []; ssQueued = null;
       clearBtn.style.display = "none";
       ssHideDrop(); input.focus();
     });
