@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Live Sports — Aayush TV</title>
-<meta name="description" content="Live scores — Nepal Premier League and top matches from around the world, updated every few seconds.">
+<meta name="description" content="Live scores — top matches from around the world, updated every few seconds.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261206">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -265,13 +265,13 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Aayush TV">
 <meta property="og:title" content="Live Sports — Aayush TV">
-<meta property="og:description" content="Live scores — Nepal Premier League and top matches from around the world, updated every few seconds.">
+<meta property="og:description" content="Live scores — top matches from around the world, updated every few seconds.">
 <meta property="og:url" content="https://balenshah.tech/scoreboard.html">
 <meta property="og:image" content="https://balenshah.tech/favicon.svg">
 <meta property="og:image:alt" content="Aayush TV">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Live Sports — Aayush TV">
-<meta name="twitter:description" content="Live scores — Nepal Premier League and top matches from around the world, updated every few seconds.">
+<meta name="twitter:description" content="Live scores — top matches from around the world, updated every few seconds.">
 <meta name="twitter:image" content="https://balenshah.tech/favicon.svg">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
@@ -332,12 +332,6 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     <h3>Search results</h3>
     <div class="sub" id="searchSub"></div>
     <div class="games" id="searchGames"></div>
-  </section>
-
-  <section id="nplSec" style="display:none">
-    <h3>🇳🇵 Nepal Premier League <span class="count" id="nplCount"></span></h3>
-    <div class="sub">NPL scores, live first.</div>
-    <div class="games" id="nplGames"></div>
   </section>
 
   <section id="topSec" style="display:none">
@@ -482,7 +476,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   var LIVE_SCORE = "https://mret.balenshah.tech/onexbet-api/live-score";
   var POLL_MS = 5000, DETAIL_MS = 15000;
   var npl = [], top = [];
-  var nplLoaded = false, topLoaded = false;
+  var nplLoaded = true, topLoaded = false;
   var fetchedAt = 0, legFetchedAt = { npl: 0, top: 0 }, lastKey = "", pollTimer = null, tickTimer = null;
   // Last-good scores, kept in this browser so a fresh load never
   // opens on an empty board while the feed is down: the mirror
@@ -918,18 +912,6 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         ? " feed unavailable — showing the last known scores, retrying automatically…"
         : " scores unavailable right now — retrying automatically…") + "</div>";
     };
-    if (showNpl.length) {
-      $("nplSec").style.display = "";
-      $("nplCount").textContent = showNpl.length;
-      $("nplGames").innerHTML = (legFailed.npl ? legNote("NPL", true) : "") + showNpl.map(gameHtml).join("");
-    } else if (legFailed.npl && !heroQuery) {
-      $("nplSec").style.display = "";
-      $("nplCount").textContent = "";
-      $("nplGames").innerHTML = legNote("NPL", false);
-    } else {
-      $("nplSec").style.display = "none";
-      $("nplGames").innerHTML = "";
-    }
     if (showTop.length) {
       $("topSec").style.display = "";
       $("topCount").textContent = showTop.length;
@@ -967,7 +949,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (!c || !Array.isArray(c.npl) || !Array.isArray(c.top) || typeof c.savedAt !== "number") return;
       if (Date.now() - c.savedAt > CACHE_MAX_AGE) return;
       if (!c.npl.length && !c.top.length) return;
-      npl = c.npl; top = c.top; fetchedAt = c.savedAt; legFetchedAt = { npl: c.savedAt, top: c.savedAt }; cacheShown = true;
+      npl = []; top = c.top; fetchedAt = c.savedAt; legFetchedAt = { npl: c.savedAt, top: c.savedAt }; cacheShown = true;
       lastGoodAt = Date.now(); // the cached board counts as good now
       npl.concat(top).forEach(function(g){ syncClock(g, "list"); });
       renderLists();
@@ -1029,7 +1011,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function refreshLists(){
     if (document.hidden || _rlBusy) return;
     _rlBusy = true;
-    Promise.all([fetchLeg(API, "npl"), fetchLeg([VM_FEATURED, API + "?mode=featured"], "top")]).then(function(){ _rlBusy = false; });
+    Promise.all([fetchLeg([VM_FEATURED, API + "?mode=featured"], "top")]).then(function(){ _rlBusy = false; });
   }
   function fetchLeg(url, which){
     var t0 = Date.now();
