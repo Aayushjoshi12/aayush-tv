@@ -698,7 +698,17 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
   var $ = function(id){ return document.getElementById(id); };
 
-  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function decodeEntities(s){
+    var named = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+    var out = String(s == null ? "" : s);
+    for (var i = 0; i < 2; i++) {
+      out = out.replace(/&#(\d+);/g, function(m, n){ return String.fromCharCode(+n); })
+        .replace(/&#x([0-9a-fA-F]+);/g, function(m, n){ return String.fromCharCode(parseInt(n, 16)); })
+        .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, function(m, n){ return named[n]; });
+    }
+    return out;
+  }
+  function esc(s){ return decodeEntities(s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
   function mmss(sec){ sec = Math.max(0, Math.floor(sec)); return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0"); }
 
   // Kickoff time in Nepal time (the device clock may be set to
@@ -840,11 +850,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!g || isFinished(g)) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "") +
       "&name=" + encodeURIComponent(g.home + " vs " + g.away);
-    if (g.tvappId && g.tvappAvailable && streamFresh(g.tvappCheckedAt)) return "stream.html?v=20261206y&tvapp=" + encodeURIComponent(g.tvappId) + q;
-    if (g.fbId && g.fbAvailable && streamFresh(g.fbCheckedAt)) return "stream.html?v=20261206y&footybite=" + encodeURIComponent(g.fbId) + q;
+    if (g.tvappId && g.tvappAvailable && streamFresh(g.tvappCheckedAt)) return "stream.html?v=20261208d&tvapp=" + encodeURIComponent(g.tvappId) + q;
+    if (g.fbId && g.fbAvailable && streamFresh(g.fbCheckedAt)) return "stream.html?v=20261208d&footybite=" + encodeURIComponent(g.fbId) + q;
     if (g.streamSoon) {
-      if (g.tvappId && !(g.tvappAvailable === false && streamFresh(g.tvappCheckedAt))) return "stream.html?v=20261206y&tvapp=" + encodeURIComponent(g.tvappId) + q;
-      if (g.fbId && !(g.fbAvailable === false && streamFresh(g.fbCheckedAt))) return "stream.html?v=20261206y&footybite=" + encodeURIComponent(g.fbId) + q;
+      if (g.tvappId && !(g.tvappAvailable === false && streamFresh(g.tvappCheckedAt))) return "stream.html?v=20261208d&tvapp=" + encodeURIComponent(g.tvappId) + q;
+      if (g.fbId && !(g.fbAvailable === false && streamFresh(g.fbCheckedAt))) return "stream.html?v=20261208d&footybite=" + encodeURIComponent(g.fbId) + q;
     }
     return null;
   }
@@ -884,7 +894,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // matches first — the rest of the board comes back when it is cleared.
     var showNpl = heroQuery ? npl.filter(function(g){ return heroMatches(g, heroQuery); }).sort(heroSort) : npl;
     var showTop = heroQuery ? top.filter(function(g){ return heroMatches(g, heroQuery); }).sort(heroSort) : top;
-    var feedError = legFailed.npl || legFailed.top;
+    var feedError = legFailed.npl && legFailed.top; // banner only when ALL legs fail
+    var partialError = !feedError && (legFailed.npl || legFailed.top);
     var err = $("err");
     err.style.display = feedError ? "" : "none";
     if (feedError) err.textContent = (npl.length || top.length)
@@ -900,10 +911,21 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // While the cache is showing, say so with its time.
     var cacheTime = cacheShown ? new Date(fetchedAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit" }) : "";
     $("heroLine").textContent = (cacheShown && feedError) ? ("Last scores from " + cacheTime + " — feed unreachable, retrying…") : (cacheShown && (!nplLoaded || !topLoaded)) ? ("Last scores from " + cacheTime + " — updating…") : (!nplLoaded || !topLoaded) ? "Checking live matches…" : (liveCount ? (liveCount + " live match" + (liveCount === 1 ? "" : "es") + " right now — tap any match for details, stats and the stream.") : feedError ? "Could not reach the scores feed — retrying…" : "No live matches at the moment — the board updates itself.");
+    // One leg down = a note inside that section only; the other
+    // section (and the board) carry on as normal.
+    var legNote = function(label, hasGames){
+      return '<div class="empty" style="padding:18px">' + label + (hasGames
+        ? " feed unavailable — showing the last known scores, retrying automatically…"
+        : " scores unavailable right now — retrying automatically…") + "</div>";
+    };
     if (showNpl.length) {
       $("nplSec").style.display = "";
       $("nplCount").textContent = showNpl.length;
-      $("nplGames").innerHTML = showNpl.map(gameHtml).join("");
+      $("nplGames").innerHTML = (legFailed.npl ? legNote("NPL", true) : "") + showNpl.map(gameHtml).join("");
+    } else if (legFailed.npl && !heroQuery) {
+      $("nplSec").style.display = "";
+      $("nplCount").textContent = "";
+      $("nplGames").innerHTML = legNote("NPL", false);
     } else {
       $("nplSec").style.display = "none";
       $("nplGames").innerHTML = "";
@@ -911,19 +933,23 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (showTop.length) {
       $("topSec").style.display = "";
       $("topCount").textContent = showTop.length;
-      $("topGames").innerHTML = showTop.map(gameHtml).join("");
+      $("topGames").innerHTML = (legFailed.top ? legNote("Top Games", true) : "") + showTop.map(gameHtml).join("");
+    } else if (legFailed.top && !heroQuery) {
+      $("topSec").style.display = "";
+      $("topCount").textContent = "";
+      $("topGames").innerHTML = legNote("Top Games", false);
     } else {
       $("topSec").style.display = "none";
       $("topGames").innerHTML = "";
     }
     // The empty state is only for a genuine empty board — never
     // alongside a feed error.
-    $("emptyState").style.display = (nplLoaded && topLoaded && !feedError && !npl.length && !top.length) ? "" : "none";
+    $("emptyState").style.display = (nplLoaded && topLoaded && !feedError && !partialError && !npl.length && !top.length) ? "" : "none";
     updateUpdated();
     // Remember the last good board (live data only, never the cache
     // itself) so the next fresh load has something to show while
     // the feed is down.
-    if (nplLoaded && topLoaded && !feedError && (npl.length + top.length)) saveCache();
+    if (nplLoaded && topLoaded && !feedError && !partialError && (npl.length + top.length)) saveCache();
   }
 
   function saveCache(){
@@ -1551,7 +1577,13 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       else doSearch(v);
     } else if (e.key === "Escape") { heroDropClose(); }
   });
-  $("hqClear").addEventListener("click", function(){ $("hq").value = ""; heroQuery = ""; heroDropClose(); applyHeroFilter(); renderLists(); $("hq").focus(); });
+  $("hqClear").addEventListener("click", function(){
+    $("hq").value = ""; heroQuery = "";
+    heroDropToken++; mainSearchToken++; // cancel any in-flight dropdown/main/AI search
+    heroDropClose();
+    $("searchSec").style.display = "none"; $("searchGames").innerHTML = ""; $("searchSub").textContent = "";
+    applyHeroFilter(); renderLists(); $("hq").focus();
+  });
   $("heroDrop").addEventListener("click", function(e){
     var row = e.target.closest ? e.target.closest("[data-hd-id]") : null;
     if (!row) return;

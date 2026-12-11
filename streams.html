@@ -320,7 +320,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 
   <section id="streamsSec">
     <h3>📺 Live Streams <span class="count" id="streamsCount"></span></h3>
-    <div class="sub">Matches with a stream — live now, or opening soon. Tap Watch to play in a new tab. The list updates itself every 2 minutes.</div>
+    <div class="sub">Matches with a stream — live now, or opening soon. Tap Watch to play in a new tab. Scores update every 5 seconds and the stream list every 45 seconds.</div>
     <div class="stream-search" id="streamSearchWrap">
       <span class="ss-icon">🔍</span>
       <input id="streamSearch" type="search" placeholder="Search teams, leagues…" autocomplete="off" aria-label="Search streams" aria-controls="streamDrop" aria-expanded="false" aria-haspopup="listbox">
@@ -497,10 +497,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // listed reversed ("B vs A") by another catalog is the same
   // card, not a second one.
   var CLUB_TOKENS = { sc:1, fc:1, afc:1, cf:1, ac:1, as:1, ss:1, us:1, cd:1, sd:1,
-    rc:1, ca:1, sv:1, vfl:1, vfb:1, tsg:1, rb:1, nk:1, fk:1, sk:1, ifk:1, bk:1, de:1, club:1, stade:1 };
+    rc:1, ca:1, sv:1, vfl:1, vfb:1, tsg:1, rb:1, nk:1, fk:1, sk:1, ifk:1, bk:1, de:1, club:1, stade:1, al:1, el:1 };
   // Variants no prefix rule bridges: demonyms ("Stade Rennais" =
   // Rennes) and initialisms ("OB" = Odense). Mirror of aggregator.
-  var CORE_ALIASES = { rennais: "rennes", brestois: "brest", ob: "odense" };
+  var CORE_ALIASES = { rennais: "rennes", brestois: "brest", ob: "odense",
+    quadisiya: "qadsiah", qadisiya: "qadsiah", quadisiyah: "qadsiah", qadisiyah: "qadsiah" };
+  // Transliteration variants of one name (Quadisiya/Qadsiah,
+  // Mohammed/Muhammad class) share a consonant skeleton once
+  // vowels and trailing h/y are dropped.
+  function wordSkeleton(w){
+    return String(w || "").replace(/qu/g, "q").replace(/ph/g, "f")
+      .replace(/[aeiou]/g, "").replace(/[hy]+$/, "");
+  }
   function coreWords(name){
     return norm(name).split(" ").filter(function(w){ return w && !CLUB_TOKENS[w]; })
       .map(function(w){ return CORE_ALIASES[w] || w; });
@@ -513,8 +521,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
   function pairKey(g){
     if (!g || !g.home || !g.away) return "id:" + String(g && g.id);
-    var a = coreWords(g.home).join(" ") || norm(g.home);
-    var b = coreWords(g.away).join(" ") || norm(g.away);
+    var fold = function(words){ return words.map(function(w){ return w.length >= 6 ? wordSkeleton(w) : w; }).join(" "); };
+    var a = fold(coreWords(g.home)) || norm(g.home);
+    var b = fold(coreWords(g.away)) || norm(g.away);
     return a < b ? a + "|" + b : b + "|" + a;
   }
   function dedupeCards(list){
@@ -722,7 +731,17 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   var CLOCK_SPORTS = [1, 2, 3, 7, 8, 13, 14];
   var $ = function(id){ return document.getElementById(id); };
 
-  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function decodeEntities(s){
+    var named = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+    var out = String(s == null ? "" : s);
+    for (var i = 0; i < 2; i++) {
+      out = out.replace(/&#(\d+);/g, function(m, n){ return String.fromCharCode(+n); })
+        .replace(/&#x([0-9a-fA-F]+);/g, function(m, n){ return String.fromCharCode(parseInt(n, 16)); })
+        .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, function(m, n){ return named[n]; });
+    }
+    return out;
+  }
+  function esc(s){ return decodeEntities(s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
   function mmss(sec){ sec = Math.max(0, Math.floor(sec)); return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0"); }
   // Football period from the clock itself when the feed label
   // is stale: timer past 46:30 cannot be 1H (HT freezes ~45:00,
@@ -982,7 +1001,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // Normalise a team/title string the same way the minters do
   // (lowercase, strip accents, non-alphanumerics to spaces).
   function norm(s){
-    return String(s || "").replace(/[øØ]/g, "o").replace(/[æÆ]/g, "ae").replace(/[œŒ]/g, "oe").replace(/[ðÐđĐ]/g, "d").replace(/[þÞ]/g, "th").replace(/[łŁ]/g, "l").replace(/ß/g, "ss").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+    return decodeEntities(s || "").replace(/[øØ]/g, "o").replace(/[æÆ]/g, "ae").replace(/[œŒ]/g, "oe").replace(/[ðÐđĐ]/g, "d").replace(/[þÞ]/g, "th").replace(/[łŁ]/g, "l").replace(/ß/g, "ss").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
   }
   // Find a scoreboard game in a minter catalog: both team names in
   // the title wins outright; otherwise the word-score fallback
@@ -1046,6 +1065,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // both sides must match, so pair context keeps this safe.
     if (w.length === 3 && v.length > 3 && v.indexOf(w) === 0) return true;
     if (v.length === 3 && w.length > 3 && w.indexOf(v) === 0) return true;
+    if (w.length >= 5 && v.length >= 5) {
+      var sw = wordSkeleton(w), sv = wordSkeleton(v);
+      if (sw.length >= 3 && sw === sv) return true; // quadisiya~qadsiah
+    }
     var i = 0;
     while (i < w.length && i < v.length && w[i] === v[i]) i++;
     return i >= 4 && i >= Math.min(w.length, v.length) - 1; // inter~internazionale, milan~milano; NOT kansas~arkansas
@@ -1095,7 +1118,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       // is how the card kept showing 45:00 · 1H).
       g._halfTime = isHalfTimeFeed(feed) || frozenHalfTime(g);
     });
-    // The probe re-renders this list every 2 minutes — rebuilding
+    // The probe re-renders this list every 45 seconds — rebuilding
     // 49 cards' innerHTML while the user scrolls is what made
     // the page stutter. Skip the rebuild when nothing shown
     // actually changed.

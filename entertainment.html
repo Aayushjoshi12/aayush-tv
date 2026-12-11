@@ -53,6 +53,8 @@
   .chip small { color: #9aa7bd; margin-left: 4px; }
   .chip.on small { color: #ffe1e1; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
+  /* BUGFIX 2026-12-11: 2 columns on phones instead of 1 huge card */
+  @media (max-width:640px){ .grid,.showgrid{grid-template-columns:repeat(2,1fr);gap:10px} .card .show,.showcard .sname{font-size:.85rem} .card .meta,.showcard .sch{font-size:.75rem} }
   .card { background: #131a28; border: 1px solid #232d42; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; cursor: pointer; }
   .card:hover { transform: translateY(-4px); border-color: rgba(255,59,59,.7); box-shadow: 0 18px 44px rgba(0,0,0,.5), 0 0 0 1px rgba(255,59,59,.25); }
   .card img { width: 100%; aspect-ratio: 16/9; object-fit: cover; background: #1c2536; display: block; }
@@ -724,8 +726,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // AUDIT-FIX 2026-12-05 (BUG-13): label from newest episode actually shown, not snapshot build time
     try { var _eps = (typeof EPISODES !== "undefined" && EPISODES && EPISODES.length) ? EPISODES : (SNAPSHOT.episodes || []); _eps.forEach(function (ep) { var d = ep && ep.date ? new Date(ep.date) : null; if (d && !isNaN(d) && (!stamp || d > stamp)) stamp = d; }); } catch (err) {}
     if (!stamp && SNAPSHOT.generated_at) stamp = new Date(SNAPSHOT.generated_at);
+    // BUGFIX 2026-12-11: if live refresh has not applied, say the
+    // listings may be a saved copy and date it, instead of implying fresh.
     document.getElementById("updated").textContent = stamp
-      ? "Listings updated " + stamp.toLocaleString() + " · source: Desi Tashan RSS feed (50 latest episodes)."
+      ? (window.__serialsLiveApplied
+          ? "Listings updated " + stamp.toLocaleString() + " · source: Desi Tashan RSS feed (50 latest episodes)."
+          : "Saved listings from " + stamp.toLocaleDateString() + " — checking for fresh episodes…")
       : "Source: Desi Tashan RSS feed.";
     renderHero();
   }
@@ -1398,6 +1404,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     fetch(RESOLVER + "?show=" + encodeURIComponent(st.slug) + "&page=" + requestedPage, { cache: "no-store" })
       .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
       .then(function(res){
+        // BUGFIX 2026-12-11: bare slugs (no channel/) 502 on the API;
+        // retry once channel-qualified from the catalog when possible.
+        if ((res.ok && res.d && res.d.episodes) || st.slug.indexOf("/") > -1 || st.__bareRetried) return res;
+        var tail = st.slug.split("/").pop();
+        var match = null;
+        try { allShows().forEach(function(r){ if (r.slug && r.slug.split("/").pop() === tail && r.slug.indexOf("/") > -1) match = r; }); } catch (e) {}
+        if (!match) return res;
+        st.__bareRetried = true; st.slug = match.slug;
+        return fetch(RESOLVER + "?show=" + encodeURIComponent(st.slug) + "&page=" + requestedPage, { cache: "no-store" })
+          .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); });
+      })
+      .then(function(res){
         if (showState !== st) return; // a newer show replaced this one while loading
         if (!res.ok || !res.d.episodes) throw new Error((res.d && res.d.error) || "no episodes found");
         var eps = res.d.episodes;
@@ -1760,12 +1778,23 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         // episode-date stamp instead of claiming otherwise. Set it
         // AFTER render(), which resets the stamp (27 Nov 2026).
         if (applied) {
+          window.__serialsLiveApplied = true;
           var u = document.getElementById("updated");
           if (u) u.textContent = "Listings updated " + new Date().toLocaleString() + " · source: Desi Tashan RSS feed (50 latest episodes).";
         }
       })
       .catch(function(){ /* keep the cached list */ })
-      .finally(function(){ settleFresh(); });
+      .finally(function(){
+        settleFresh();
+        // BUGFIX 2026-12-11: live check finished without fresh data
+        // -> date-label the saved fallback honestly.
+        if (!window.__serialsLiveApplied) {
+          var u2 = document.getElementById("updated");
+          var newest = null;
+          EPISODES.forEach(function(e){ var d = e && e.date ? new Date(e.date) : null; if (d && !isNaN(d) && (!newest || d > newest)) newest = d; });
+          if (u2 && newest) u2.textContent = "Saved listings from " + newest.toLocaleDateString() + " — live update unavailable right now.";
+        }
+      });
   }
   setTimeout(settleFresh, 8000); // never leave the loading state stuck
 </script>
@@ -1788,14 +1817,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 })();
 </script>
 
-<script id="site-redesign-js">
-(function(){
-  document.addEventListener('DOMContentLoaded', function(){
-    var rs = document.getElementById('rail-search');
-    if(rs) rs.addEventListener('click', function(e){ e.preventDefault(); var s=document.getElementById('search')||document.getElementById('searchGames'); if(s){ s.focus(); s.scrollIntoView({behavior:'smooth', block:'center'}); } });
-  });
-})();
-</script>
+<!-- BUGFIX 2026-12-11: dead rail-search handler removed (no such element) -->
 
 <script>
 /* Rail 3-dot menu (2 Dec 2026): tap to expand the side panel with labels. */

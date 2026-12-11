@@ -51,6 +51,12 @@
 
   .row-title { font-size: 19px; font-weight: 800; letter-spacing: -.3px; margin: 26px 0 14px; display: flex; align-items: center; gap: 10px; } .row-title::before { content: ""; width: 4px; height: 20px; border-radius: 4px; background: linear-gradient(180deg, #ff3b3b, #ff8a5c); flex-shrink: 0; }
   .grid-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+  /* BUGFIX 2026-12-11: page search + 2-col mobile grid */
+  .page-search { width:100%; max-width:520px; padding:11px 14px; font-size:1rem; border-radius:10px; border:1px solid #2a3448; background:#131a28; color:#e8ecf3; margin:14px 0 4px; font-family:inherit; display:block; }
+  .page-search:focus { outline:2px solid #ff5a5a; outline-offset:1px; }
+  .search-none { color:#9aa1b2; padding:18px 4px; display:none; }
+  @media (max-width:640px){ .grid-row{grid-template-columns:repeat(2,1fr);gap:10px} .bb-card .name{font-size:12.5px} .bb-card .sub{font-size:11px} .bb-card .poster .big{font-size:15px} }
+
 
   .bb-card { cursor: pointer; }
   .bb-card:focus-visible { outline: 2px solid #ff3b3b; outline-offset: 3px; border-radius: 14px; }
@@ -332,6 +338,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     <p>The live watchparty streams (Mogambo, Neyoo Gaming and KaashPlays) and the live TV channels that air the daily episode, plus the five language 24/7 feeds — Tamil, Telugu, Malayalam, Kannada and Hindi — which may be frozen (upstream stopped 30 Nov). Tap a card and it plays here.</p>
     <div class="ep-time">🕘 New episode every day at 9:15 PM</div>
   </div>
+  <input class="page-search" id="page-search" type="search" placeholder="Search Bigg Boss — Mogambo, Hindi, Colors…" aria-label="Search Bigg Boss — Mogambo, Hindi, Colors…" autocomplete="off">
+  <div class="search-none" id="search-none" role="status">No matches.</div>
 
   <div class="row-title">🔴 Watchparty &amp; Live TV · 24/7 feeds may be frozen</div>
   <div class="grid-row" id="live-grid"></div>
@@ -792,18 +800,40 @@ renderTiles();
 })();
 </script>
 
-<script id="site-redesign-js">
-(function(){
-  document.addEventListener('DOMContentLoaded', function(){
-    var rs = document.getElementById('rail-search');
-    if(rs) rs.addEventListener('click', function(e){ e.preventDefault(); var s=document.getElementById('search')||document.getElementById('searchGames'); if(s){ s.focus(); s.scrollIntoView({behavior:'smooth', block:'center'}); } });
-  });
-})();
-</script>
+<!-- BUGFIX 2026-12-11: dead rail-search handler removed (no such element) -->
 
 <script>
 /* Rail 3-dot menu (2 Dec 2026): tap to expand the side panel with labels. */
 (function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function set(open){rail.classList.toggle('expanded',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});})();
+</script>
+
+<script>
+/* BUGFIX 2026-12-11: filter tiles/cards by text; hide empty section titles */
+(function(){
+  var input=document.getElementById('page-search'); if(!input) return;
+  var none=document.getElementById('search-none');
+  function apply(){
+    var q=input.value.trim().toLowerCase().replace(/\s+/g,' ');
+    var visible=0;
+    document.querySelectorAll('.bb-card').forEach(function(c){
+      var hit=!q || c.textContent.toLowerCase().replace(/\s+/g,' ').indexOf(q)>-1;
+      c.style.display=hit?'':'none'; if(hit) visible++;
+    });
+    document.querySelectorAll('.grid-row').forEach(function(row){
+      var any=false;
+      row.querySelectorAll('.bb-card').forEach(function(c){ if(c.style.display!=='none') any=true; });
+      row.style.display=any?'':'none';
+      var title=row.previousElementSibling;
+      while(title && !title.classList.contains('row-title')) title=title.previousElementSibling;
+      if(title) title.style.display=any?'':'none';
+    });
+    if(none) none.style.display=(q && !visible)?'block':'none';
+  }
+  input.addEventListener('input',apply);
+  // Bigg Boss tiles render async: re-apply when grid changes
+  var grid=document.getElementById('live-grid');
+  if(grid && window.MutationObserver) new MutationObserver(function(){ if(input.value.trim()) apply(); }).observe(grid,{childList:true});
+})();
 </script>
 </body>
 </html>

@@ -430,7 +430,7 @@
   // fallback/advance -- failure shows error + Retry same server.
   var manualMode = false;   // user clicked a server (or opened via a server pill)
   var raceAllowed = true;   // initial race window; closes when a winner is promoted or manual click
-  var attemptLock = false;  // current attempt is a LOCKED manual choice (pill tap inside the player, or the Retry-server button): its failure stops at the retry prompt. A pill OPEN's first attempt, a race winner and every auto attempt leave it false, so their failures keep falling back to the other servers.
+  var attemptLock = false;  // current attempt is a LOCKED manual choice (pill open from the list, pill tap inside the player, or the Retry-server button): its failure stops at the retry prompt — manual click plays only that server. A race winner and every auto attempt leave it false, so their failures keep falling back to the other servers.
   // isReload is detected at the top of the script (navigation
   // entry + legacy fallback + ETag intent marker).
   function noAutoAdvance(){ return manualMode || !raceAllowed; }
@@ -1625,7 +1625,7 @@
     if (!entry) return;
     opts = opts || {};
     if (opts.manual) { manualOverride = true; manualMode = true; raceAllowed = false; }
-    if (!opts.reconnect) attemptLock = !!opts.manual && !opts.pillOpen; // pill tap / Retry-server locks; a pill open's first try does not
+    if (!opts.reconnect) attemptLock = !!opts.manual; // manual choice (pill open, pill tap, Retry-server) always locks: only that server, no auto-advance
     // Auto path only: FT + channel-feed never auto-plays (rolled
     // channel = wrong match). Manual tap / event source plays.
     if (!opts.manual && ftConfirmed && !feedSaysLive && !manualOverride &&
@@ -2559,7 +2559,7 @@
         if (!explicitPillFor(startIdx, isReload) && ftBlocksAuto(rankedSources)) { renderSourceButtons(); showFinishedManual(); return; }
         var idx = Math.min(startIdx, rankedSources.length - 1);
         if (!explicitPillFor(startIdx, isReload) && startRace(rankedSources, { rememberedIdx: rememberedServerIdx(rankedSources) })) return;
-        if (explicitPillFor(startIdx, isReload)) { playSource(rankedSources[idx], idx, { manual: true, pillOpen: true }); return; }
+        if (explicitPillFor(startIdx, isReload)) { playSource(rankedSources[idx], idx, { manual: true }); return; } // only that server, same as stored-list pill open
         playSource(rankedSources[idx], idx);
       } else if ((res && res.status === 'finished') || ftConfirmed) {
         // No servers at all + FT confirmed: honest finished.

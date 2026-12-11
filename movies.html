@@ -976,9 +976,9 @@ async function runSearch(q) {
     // and is not in the modlist index, so searching for it finds
     // nothing. Show it anyway — one tap opens Watch at S2 E1.
     if (/dhindora/i.test(q)) {
-      items.unshift({ title: "Dhindora 2", year: "2026", series: true, poster: DHINDORA_POSTER, siteName: "Season 2 • Netflix", rating: "8.8", dhindora2: true });
+      items.unshift({ title: "Dhindora 2", year: "2026", series: true, poster: DHINDORA_POSTER, siteName: "Season 2 • Netflix", rating: "8.7", dhindora2: true });
       // Live IMDb rating (26 Nov 2026) when the browse fetch has
-      // already run — otherwise the hardcoded 8.8 stands until
+      // already run — otherwise the hardcoded 8.7 stands until
       // the detail panel corrects it on tap.
       const dhLive = liveRating("tt14650074");
       if (dhLive !== null) items[0].rating = String(dhLive);
@@ -1071,8 +1071,8 @@ async function runSearch(q) {
           });
           // Live IMDb ratings (26 Nov 2026): override the Cinemeta
           // rating where our service has one. The live batch
-          // takes the whole need list (fetchLiveRatings caps at
-          // 100 itself) so no enriched title is left behind.
+          // takes the whole need list (fetchLiveRatings batches
+          // 100 at a time internally) so no title is left behind.
           await fetchLiveRatings(need.map((m) => m.imdb_id));
           need.forEach((m) => {
             const lr = liveRating(m.imdb_id);
@@ -1105,11 +1105,25 @@ async function runSearch(q) {
               poster: m.poster || "",
               series: m.type === "series",
               rating: ratingByKey[key] || "",
+              imdb: m.imdb_id || "",
               siteName: "",
             });
           });
         }
       } catch { /* Cinemeta down: modlist results still stand */ }
+    }
+    // BUGFIX 2026-12-11: dedupe identical search cards (same title
+    // listed by two download sites, e.g. Inception mm+uhd) by IMDb
+    // id when known, else title|year|type. First copy wins.
+    {
+      const seenKeys = new Set();
+      const deduped = items.filter((it) => {
+        const keys = ["t:" + (it.title || "").toLowerCase().trim() + "|" + (it.year || "") + "|" + (it.series ? "s" : "m")];
+        if (it.imdb) keys.push("imdb:" + it.imdb);
+        if (keys.some((k) => seenKeys.has(k))) return false;
+        keys.forEach((k) => seenKeys.add(k)); return true;
+      });
+      items.length = 0; items.push(...deduped);
     }
     // An IMDb code resolves to a title — show what it meant.
     if (gen !== searchGen) return; // a newer search started while this one enriched
@@ -4768,19 +4782,23 @@ async function fetchLiveRatings(ids) {
   const want = [...new Set((ids || []).filter(Boolean))]
     .filter((id) => /^tt\d+$/.test(id) && liveRatings[id] === undefined);
   if (!want.length) return liveRatings;
-  // Request at most 100 at a time — and mark ONLY the ids actually
-  // requested. Ids past the cap stay unfetched (undefined) so a
-  // later call can still get them, instead of wrongly reading as
-  // "the service has no rating for this title".
-  const batch = want.slice(0, 100);
-  try {
-    const ctrl = new AbortController();
-    const to = setTimeout(() => ctrl.abort(), 5000);
-    const r = await fetch(IMDB_API + "/ratings?ids=" + batch.join(","), { signal: ctrl.signal });
-    clearTimeout(to);
-    const d = await r.json();
-    for (const id of batch) liveRatings[id] = (d && d.ratings && d.ratings[id]) ? d.ratings[id].rating : null;
-  } catch (_) { for (const id of batch) liveRatings[id] = null; }
+  // BUGFIX 2026-12-11: request in batches of 100 and loop until
+  // every wanted id is fetched (browse passes ~168 ids; the old
+  // single slice(0,100) left 68 titles on fallback ratings).
+  // Batches run in parallel, each with its own 5s cap; a failed
+  // batch marks only its own ids null.
+  const batches = [];
+  for (let i = 0; i < want.length; i += 100) batches.push(want.slice(i, i + 100));
+  await Promise.all(batches.map(async (batch) => {
+    try {
+      const ctrl = new AbortController();
+      const to = setTimeout(() => ctrl.abort(), 5000);
+      const r = await fetch(IMDB_API + "/ratings?ids=" + batch.join(","), { signal: ctrl.signal });
+      clearTimeout(to);
+      const d = await r.json();
+      for (const id of batch) liveRatings[id] = (d && d.ratings && d.ratings[id]) ? d.ratings[id].rating : null;
+    } catch (_) { for (const id of batch) liveRatings[id] = null; }
+  }));
   return liveRatings;
 }
 function liveRating(id) {
@@ -5167,7 +5185,7 @@ function fillCardRating(card, item) {
 // detail panel. Dots/arrows jump manually and reset the timer;
 // hovering pauses it. If the catalogs fail, the hero stays on
 // Dhindora 2 alone (no rotation, no controls).
-const FEATURED_ITEM = { title: "Dhindora", year: "2021", series: true, poster: DHINDORA_POSTER, rating: "8.8", imdb: "tt14650074" };
+const FEATURED_ITEM = { title: "Dhindora", year: "2021", series: true, poster: DHINDORA_POSTER, rating: "8.7", imdb: "tt14650074" };
 const HERO_ROTATE_MS = 8000;
 const HERO_DESC_FALLBACK = "One of the highest-rated titles on IMDb — tap Play to watch it now.";
 let heroSlides = [];   // { item, display, kicker, rating, yearLabel }
@@ -5480,6 +5498,7 @@ function renderBrowseRows() {
   const list = (browseTab === "series" ? browseSeries
     : browseTab === "top" ? browseTop
     : browseMovies).filter(match).filter((m) => !/dhindora/i.test(m.name || ""));
+  wrap.dataset.total = String(list.length); // BUGFIX 2026-12-11: count line shows loaded total, not rendered slice
   wrap.innerHTML = "";
   if (!list.length) {
     wrap.appendChild(el("div", "row-title", "No titles in this genre yet."));
@@ -5644,7 +5663,7 @@ loadBrowse();
     var genres = document.getElementById('browse-genres');
     if(!wrap || !genres) return;
     if(!countEl){ countEl = document.createElement('div'); countEl.id='browse-count'; genres.after(countEl); }
-    var n = wrap.querySelectorAll('.card').length;
+    var n = parseInt(wrap.dataset.total || '', 10); if(!(n>=0)) n = wrap.querySelectorAll('.card').length; // loaded total, not rendered 20
     if(!n){ countEl.textContent=''; return; }
     var tab = document.querySelector('#browse-tabs .tab.active');
     var word = tab && tab.dataset.tab==='series' ? 'series found' : tab && tab.dataset.tab==='top' ? 'titles found' : 'movies found';
@@ -5656,8 +5675,7 @@ loadBrowse();
     fixAll(document); updateCount();
     var main = document.getElementById('main');
     if(main) obs.observe(main, {childList:true, subtree:true});
-    var rs = document.getElementById('rail-search');
-    if(rs) rs.addEventListener('click', function(e){ e.preventDefault(); var s=document.getElementById('search'); if(s){ s.focus(); s.scrollIntoView({behavior:'smooth', block:'center'}); } });
+    /* BUGFIX 2026-12-11: dead rail-search handler removed */
   });
 })();
 </script>

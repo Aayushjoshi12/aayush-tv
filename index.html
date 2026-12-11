@@ -6,7 +6,7 @@
 <title>Aayush TV — Live TV, Movies & Shows</title>
 <meta name="description" content="Aayush TV — free live TV channels, movies, series and shows. Switch between Channels, Movies, TV Serials, Bigg Boss, India's Got Latent, Live Streams and Live Sports.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
-<meta name="theme-color" content="#090c12"><link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyklEQVR4nM2XSw6DMAxE7agLKrHjMNyjB+09OBFLunIEaaR8PHYyyxAxj8GxHF7WjTK6cosAcbrwcjJO3x9BgqN5DiQCeJo/IEJpl7UCjfl60TVFAkWdn30sgEBYgDT/AjREVw0g01AVIQIEcgo0ELBj2JsGvA+0gpg1oloI005Yk0Y6D0D1/h7FPSYANcYmAC3GUIAeY5G6CDXmRIoEtMbdACjjZgC0sYiXdRs5E84xFf9dlxzFUyRANCYFvgN4Q0Sv9BjKA7fr+Q+z6y+ezHZymQAAAABJRU5ErkJggg==">
+<meta name="theme-color" content="#0b0e14"><link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyklEQVR4nM2XSw6DMAxE7agLKrHjMNyjB+09OBFLunIEaaR8PHYyyxAxj8GxHF7WjTK6cosAcbrwcjJO3x9BgqN5DiQCeJo/IEJpl7UCjfl60TVFAkWdn30sgEBYgDT/AjREVw0g01AVIQIEcgo0ELBj2JsGvA+0gpg1oloI005Yk0Y6D0D1/h7FPSYANcYmAC3GUIAeY5G6CDXmRIoEtMbdACjjZgC0sYiXdRs5E84xFf9dlxzFUyRANCYFvgN4Q0Sv9BjKA7fr+Q+z6y+ezHZymQAAAABJRU5ErkJggg==">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -182,7 +182,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   .rail-fab { display:flex !important; position:fixed; top:10px; left:10px; z-index:1000; width:44px; height:44px; border-radius:12px; background:rgba(10,10,16,.85); border:1px solid rgba(255,255,255,.14); color:#fff; font-size:22px; line-height:1; align-items:center; justify-content:center; cursor:pointer; font-family:inherit; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
   .rail-fab .rail-dots { flex:0 0 auto; text-align:center; font-size:22px; line-height:1; }
 }
-@media (hover:hover){ .rail-fab { display:none !important; } }
+@media (hover:hover) and (min-width:641px){ .rail-fab { display:none !important; } }
 </style>
 <link rel="preconnect" href="https://aayush-tv-minter.vercel.app" crossorigin>
 <link rel="preconnect" href="https://mret.balenshah.tech" crossorigin>
@@ -239,7 +239,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <main>
   <div class="hero">
     <h2>What do you want to <em>watch?</em></h2>
-    <p>Pick a section and start watching — switch between them any time from the menu above.</p>
+    <p>Pick a section and start watching — switch between them any time from the menu on the side.</p>
   </div>
 
   <div class="switcher" aria-label="Switch section">
@@ -278,7 +278,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     <a class="tile t-bb" href="biggboss.html">
       <div class="icon">🏠</div>
       <h3>Bigg Boss</h3>
-      <p>Bigg Boss 19 — 24x7 live feeds in every language.</p>
+      <p>Bigg Boss 19 — language feeds and watchparty streams.</p>
       <span class="open">Open Bigg Boss →</span>
     </a>
 
@@ -327,7 +327,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 
 <script>
 /* Rail 3-dot menu (2 Dec 2026): tap to expand the side panel with labels. */
-(function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function set(open){rail.classList.toggle('expanded',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});})();
+(function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function syncA11y(){var hidden=window.innerWidth<=640&&!rail.classList.contains('expanded');try{rail.inert=hidden;}catch(e){}rail.setAttribute('aria-hidden',hidden?'true':'false');}function set(open){rail.classList.toggle('expanded',open);syncA11y();btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});window.addEventListener('resize',syncA11y);syncA11y();})();
 </script>
 </body>
 </html>
