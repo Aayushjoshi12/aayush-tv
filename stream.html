@@ -738,7 +738,8 @@
      [/\bpsg\b/g, 'paris saint germain'],
      [/\b(?:real racing(?: club)?|r racing(?: club)?|racing de santander|racing santander)\b/g, 'racing santander'],
      [/\bvitoria (?:guimaraes|sport clube)\b/g, 'vitoria'],
-     [/\bbenfica lisboa\b/g, 'benfica']].forEach(function(p){ out = out.replace(p[0], p[1]); });
+     [/\bbenfica lisboa\b/g, 'benfica'],
+     [/\b(?:bordo sportif|bordo bandirma|bandirma bordo(?: spor)?|bordo spor)\b/g, 'bordo bandirma']].forEach(function(p){ out = out.replace(p[0], p[1]); });
     return out.trim();
   }
   function teamNamesMatch(a, b){
@@ -1889,6 +1890,20 @@
   var bintvFetchAt = 0, bintvFetching = false;
   function bintvTrim(api){
     var out = [];
+    // Qualifier-stripped duplicate guard (mirror aggregator/list):
+    // skip no-start/no-tourney Others rows matching a started
+    // row once qualifiers strip (South Africa vs India dup).
+    var QUAL = { women:1, woman:1, female:1, ladies:1, ii:1, iii:1, u15:1, u16:1, u17:1, u18:1, u19:1, u20:1, u21:1, u23:1, reserve:1, reserves:1, youth:1, academy:1 };
+    var coreNoQual = function(name){ return phraseAlias(normStr(name)).split(" ").filter(function(w){ return w && !QUAL[w]; }); };
+    var sideEq = function(x, y){ return x.length && y.length && x.join(" ") === y.join(" "); };
+    var startedPairs = [];
+    ((api && api.matches) || []).forEach(function(m){
+      if (!m || !Array.isArray(m.streams) || !m.streams.length) return;
+      if (!isFinite(Date.parse(String(m.startTime || "")))) return;
+      var a = m.teamA && m.teamA.name ? String(m.teamA.name).trim() : "";
+      var b = m.teamB && m.teamB.name ? String(m.teamB.name).trim() : "";
+      if (a && b) startedPairs.push([coreNoQual(a), coreNoQual(b)]);
+    });
     ((api && api.matches) || []).forEach(function(m){
       if (!m || !Array.isArray(m.streams) || !m.streams.length) return;
       var home = m.teamA && m.teamA.name ? String(m.teamA.name).trim() : "";
@@ -1898,6 +1913,12 @@
       if (!home || !away || home === away) return;
       var appLive = /^live$/i.test(String(m.status || "").trim());
       var startMs = Date.parse(String(m.startTime || ""));
+      if (!isFinite(startMs) && appLive && home && away && !tourney &&
+          /^(others|sports)$/i.test(String(m.category || "").trim()) &&
+          startedPairs.some(function(pr){
+            var a = coreNoQual(home), b = coreNoQual(away);
+            return (sideEq(a, pr[0]) && sideEq(b, pr[1])) || (sideEq(a, pr[1]) && sideEq(b, pr[0]));
+          })) return; // qualifier-stripped duplicate
       var startTs = isFinite(startMs) ? Math.floor(startMs / 1000) : null;
       var noStart = !startTs;
       if (!startTs && appLive) startTs = Math.floor(Date.now() / 1000) - 60;
