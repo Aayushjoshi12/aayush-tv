@@ -215,12 +215,12 @@
   // dispatch applies. Entries: {kind, ref, quality} plus an
   // optional `iframe` fallback URL for entries whose direct form
   // is resolved at click time, and `key` for DASH ClearKey.
-  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, s4u: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, iframe: 1, hls: 1, dash: 1 }; // s4u was missing here, so every s4u entry was dropped (12 Dec 2026)
+  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, iframe: 1, hls: 1, dash: 1 };
   // Kinds whose direct link is resolved at click time through the
   // aggregator's ?resolve=1 step (never stored, minted fresh like
   // the TVApp/Footybite minters do). On resolve failure the
   // entry's `iframe` fallback plays instead, if it has one.
-  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, s4u: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1 };
+  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1 };
   // Fetch with a hard deadline that also bounds the BODY read:
   // the abort timer is deliberately NOT cleared when the headers
   // arrive, because callers read r.json() afterwards — clearing
@@ -290,7 +290,6 @@
       case 'sf': return 2;
       case 'pit': return 3;
       case 'bintv': return 4; // event-specific native (12 Dec 2026)
-      case 's4u': return 4.2; // event-specific native HLS, aggregator rank 3.5: after bintv, before taifood (12 Dec 2026)
       case 'taifood': return 4.5;
       case 'ppv': return 5;
       case 'hls': return 6;
@@ -439,7 +438,7 @@
     if (!entry || !entry.kind) return 'channel';
     var k = String(entry.kind).toLowerCase();
     if (k === 'tvapp' || k === 'footybite' || k === 'sf' || k === 'pit' ||
-        k === 'taifood' || k === 'ppv' || k === 'bintv' || k === 's4u' ||
+        k === 'taifood' || k === 'ppv' || k === 'bintv' ||
         k === 'hls' || k === 'dash') return 'event';
     if (k === 'iframe') {
       var ref = String(entry.ref || '');
@@ -1418,121 +1417,13 @@
   // stream, {kind:'iframe', url} when only the embed exists, or
   // null when it cannot be resolved at all.
 
-  // Browser-side s4u (12 Dec 2026, round 18b): the aggregator's
-  // server-side s4u leg/resolve is refused from Vercel datacentre
-  // IPs, but the public API is CORS-open (ACAO *) and answers the
-  // viewer's browser. Resolve therefore goes direct first
-  // (watch endpoint -> best native HLS, minted fresh per tap,
-  // never stored), aggregator resolve as fallback. The match
-  // lookup below merges an s4u server into the ranked list the
-  // same way, so a direct player open gets it too.
-  var S4U_API = 'https://sports4u.st/api';
-  function resolveS4uDirect(entry){
-    return fetchTimed(S4U_API + '/events/' + encodeURIComponent(entry.ref) + '/watch', null, 8000)
-      .then(function(r){ return r.ok ? r.json() : null; })
-      .then(function(j){
-        var d = j && (j.data || j);
-        if (!d || d.ended) return null;
-        var opts = [];
-        if (d.best) opts.push(d.best);
-        (Array.isArray(d.options) ? d.options : []).forEach(function(o){ if (o && o !== d.best) opts.push(o); });
-        var pick = null;
-        for (var i = 0; i < opts.length && !pick; i++) {
-          var o = opts[i];
-          if (o && typeof o.streamUrl === 'string' && o.streamUrl && !o.hevc &&
-              (!o.health || o.health.status !== 'bad')) pick = o;
-        }
-        if (!pick) {
-          for (var k = 0; k < opts.length && !pick; k++) {
-            var o2 = opts[k];
-            if (o2 && typeof o2.streamUrl === 'string' && o2.streamUrl) pick = o2;
-          }
-        }
-        if (!pick) return null;
-        var url = pick.streamUrl;
-        if (url.charAt(0) === '/') url = 'https://sports4u.st' + url;
-        return {kind: 'hls', url: url};
-      }).catch(function(){ return null; });
-  }
-  function s4uNameMatch(a, b){
-    var x = normStr(a), y = normStr(b);
-    if (!x || !y) return false;
-    if (x === y) return true;
-    var strip = function(s){ return s.replace(/\b(fc|sc|cf|ac|afc|cd|sd|rc|sv|vfl|vfb|club|de)\b/g, ' ').replace(/\s+/g, ' ').trim(); };
-    x = strip(x); y = strip(y);
-    return x === y || x.indexOf(y) !== -1 || y.indexOf(x) !== -1;
-  }
-  function s4uQueryName(name){
-    // Search is literal: "Málaga CF vs FC Barcelona" finds nothing,
-    // "malaga vs barcelona" finds the fixture. Strip accents/club tokens.
-    return normStr(name).replace(/\b(fc|sc|cf|ac|afc|cd|sd|rc|sv|vfl|vfb|club|de)\b/g, ' ').replace(/\s+/g, ' ').trim();
-  }
-  function s4uMarker(name){
-    var n = ' ' + normStr(name) + ' ';
-    if (/ (women|woman|w|femeni|femenino|ladies) /.test(n)) return 'w';
-    var m = n.match(/ (u1[5-9]|u2[0-3]) /);
-    return m ? m[1] : '';
-  }
-  // Find this match's s4u event ref, or null. Uses the list page's
-  // trimmed sessionStorage cache when present; otherwise a targeted
-  // search query + watchable check. Fail-open: any error = no s4u.
-  function s4uLookup(home, away){
-    try {
-      var raw = window.sessionStorage && sessionStorage.getItem('aayush-s4u-events');
-      if (raw) {
-        var j = JSON.parse(raw);
-        if (j && Array.isArray(j.events) && Date.now() - (j.ts || 0) < 300000) {
-          for (var i = 0; i < j.events.length; i++) {
-            var ev = j.events[i];
-            if (s4uMarker(ev.home + ' ' + ev.away) !== s4uMarker(home + ' ' + away)) continue;
-            if ((s4uNameMatch(ev.home, home) && s4uNameMatch(ev.away, away)) ||
-                (s4uNameMatch(ev.home, away) && s4uNameMatch(ev.away, home))) {
-              return Promise.resolve({ ref: ev.id, startTs: ev.startTs || null,
-                status: ev.state === 'live' ? 'live' : '' });
-            }
-          }
-          return Promise.resolve(null); // fresh cache, no such event
-        }
-      }
-    } catch (e) {}
-    return Promise.all([
-      fetchTimed(S4U_API + '/events?q=' + encodeURIComponent(s4uQueryName(home) + ' vs ' + s4uQueryName(away)) + '&limit=10', null, 8000)
-        .then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
-      fetchTimed(S4U_API + '/events/watchable', null, 8000)
-        .then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; })
-    ]).then(function(rs){
-      var watch = {};
-      (((rs[1] && rs[1].data) || [])).forEach(function(w){ if (w && w.id) watch[w.id] = 1; });
-      var rows = (rs[0] && rs[0].data) || [];
-      for (var i = 0; i < rows.length; i++) {
-        var e = rows[i];
-        if (!e || !watch[e.id]) continue;
-        if (e.status && e.status.state === 'finished') continue;
-        var h = null, a = null;
-        (e.competitors || []).forEach(function(c){
-          if (c && c.role === 'home') h = c.name;
-          if (c && c.role === 'away') a = c.name;
-        });
-        if (!h || !a) continue;
-        if (s4uMarker(h + ' ' + a) !== s4uMarker(home + ' ' + away)) continue;
-        if ((s4uNameMatch(h, home) && s4uNameMatch(a, away)) ||
-            (s4uNameMatch(h, away) && s4uNameMatch(a, home))) {
-          return { ref: e.id,
-            startTs: e.start ? Math.floor(Date.parse(e.start) / 1000) : null,
-            status: (e.status && e.status.state === 'live') ? 'live' : '' };
-        }
-      }
-      return null;
-    }).catch(function(){ return null; });
-  }
+  // s4u removed 12 Dec 2026 (round 19): its manifests are gated
+  // behind the provider's anti-scrape browser check (proof-of-work
+  // + automation signals, explicit gate_failed for scrapers, no
+  // CORS on the gate/watch POST, frame-ancestors 'self'), so no
+  // server offered from here can play. Do not re-add without a
+  // playback route that does not defeat that gate.
   function resolveSource(entry){
-    if (entry.kind === 's4u' && !entry._s4uAgg) {
-      return resolveS4uDirect(entry).then(function(r){
-        if (r) return r;
-        var aggEntry = Object.assign({}, entry, {_s4uAgg: 1});
-        return resolveSource(aggEntry);
-      });
-    }
     var url = SOURCES_API + '?resolve=1&kind=' + encodeURIComponent(entry.kind) + '&ref=' + encodeURIComponent(entry.ref);
     return Promise.race([
       fetchTimed(url, null, 12000).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
@@ -1935,21 +1826,7 @@
         startTs: (typeof j.startTs === 'number' && j.startTs > 0) ? j.startTs : null,
         status: String(j.status || '') };
     }).catch(function(){ return null; });
-    // Browser-side s4u merge (round 18b): aggregator leg is refused
-    // from Vercel, so add the s4u server from the viewer's browser.
-    return Promise.all([aggP, s4uLookup(m[0].trim(), m[1].trim())]).then(function(rs){
-      var res = rs[0], s4u = rs[1];
-      if (!s4u) return res;
-      var src = {kind: 's4u', ref: s4u.ref, quality: ''};
-      if (res && res.sources && res.sources.length) {
-        if (!res.sources.some(function(e){ return e.kind === 's4u'; })) {
-          res.sources = dedupeSources(res.sources.concat([src]));
-        }
-        return res;
-      }
-      if (res && res.status === 'finished') return res;
-      return { sources: [src], startTs: s4u.startTs, status: s4u.status || '' };
-    }).catch(function(){ return aggP; });
+    return aggP;
   }
   function playUrl(url, opts){
     opts = opts || {};
@@ -2156,7 +2033,7 @@
     if (sourceClass(entry) === 'channel') return 9;
     if (entry.kind === 'tvapp' || entry.kind === 'footybite' || entry.kind === 'sf') return 0;
     if (entry.kind === 'pit' || entry.kind === 'taifood' || entry.kind === 'ppv' ||
-        entry.kind === 'bintv' || entry.kind === 's4u' ||
+        entry.kind === 'bintv' ||
         entry.kind === 'hls' || entry.kind === 'dash') return 1;
     return 2; // direct-player embed (youtube/vimeo/twitch/dailymotion)
   }
