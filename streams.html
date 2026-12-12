@@ -636,7 +636,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (s.kind === "footybite" && !card.fbId) card.fbId = s.ref;
     });
     if (m.status === "live" && !(startTs && startTs > nowSec)) {
-      if (liveExpired(startTs, m.sport || m.league)) return null; // stale list: match already finished
+      // BINTV app-LIVE long matches (cricket) outlive the cap:
+      // keep while <12h from kickoff (merge/status already bound it).
+      var bintvOnly = ranked.length && ranked.every(function(x){ return x.kind === "bintv"; });
+      if (liveExpired(startTs, m.sport || m.league) &&
+          !(bintvOnly && startTs && nowSec - startTs < 12 * 3600)) return null;
       // Daddy-only gate (6 Dec 2026): dembed-only matches served
       // "Not allowed to stream" on every sampled lowercase row;
       // not LIVE unless a proven kind or known-good dembed id=60
@@ -657,6 +661,127 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     card.openAt = startTs - 900;
     return card;
   }
+  // BINTV browser leg (12 Dec 2026): every BINTV live match
+  // must show, but the aggregator leg flaps when its upstream
+  // API (2.6-4.4s) hits the leg cap on a cold instance. The
+  // app API is CORS-open (ACAO *), so the browser fetches it
+  // in parallel and merges: BINTV-only matches get cards,
+  // matches other sources cover get BINTV added as Server(s),
+  // deduped by kind+ref against aggregator copies. Fail-open.
+  var BINTV_API = "https://bintvappss.lovable.app/api/public/streams";
+  var bintvMatches = null; // trimmed [{home,away,league,sport,startTs,noStart,appLive,sources}]
+  var bintvFetchAt = 0, bintvFetching = false;
+  function bintvTrim(api){
+    var out = [];
+    ((api && api.matches) || []).forEach(function(m){
+      if (!m || !Array.isArray(m.streams) || !m.streams.length) return;
+      var home = m.teamA && m.teamA.name ? String(m.teamA.name).trim() : "";
+      var away = m.teamB && m.teamB.name ? String(m.teamB.name).trim() : "";
+      var tourney = m.tournament && m.tournament.name ? String(m.tournament.name).trim() : "";
+      if (!home || !away) { home = String(m.title || "").trim(); away = tourney || String(m.category || "").trim(); }
+      if (!home || !away || home === away) return;
+      var appLive = /^live$/i.test(String(m.status || "").trim());
+      var startMs = Date.parse(String(m.startTime || ""));
+      var startTs = isFinite(startMs) ? Math.floor(startMs / 1000) : null;
+      var noStart = !startTs;
+      if (!startTs && appLive) startTs = Math.floor(Date.now() / 1000) - 60;
+      if (!startTs) return;
+      var sources = [];
+      m.streams.forEach(function(st){
+        if (sources.length >= 2) return;
+        var ref = String((st && st.url) || "").trim();
+        var nm = String((st && st.name) || "");
+        if (!/^https:\/\/bintvapps\.pages\.dev\/embed\/[^/]+\/[^/?#]+$/.test(ref)) {
+          // Rare non-embed stream (Nepal v Jersey Fancode iframe,
+          // 12 Dec 2026): keep it as an embed server so the live
+          // match still shows; dead-removal drops it if it fails.
+          if (/^https:\/\//i.test(ref) && /iframe/i.test(String((st && st.type) || "")))
+            sources.push({ kind: "iframe", ref: ref, quality: "" });
+          return;
+        }
+        sources.push({ kind: "bintv", ref: ref,
+          quality: /fhd/i.test(nm) ? "FHD" : /\bhd\b|\baq\b/i.test(nm) ? "HD" : "" });
+      });
+      if (!sources.length) return;
+      out.push({ home: home, away: away, league: tourney || String(m.category || ""),
+        sport: String(m.category || ""), startTs: startTs, noStart: noStart,
+        appLive: appLive, sources: sources });
+    });
+    return out;
+  }
+  function bintvStatus(m){
+    var now = Math.floor(Date.now() / 1000);
+    if (m.appLive && m.startTs <= now + 900 && now - m.startTs < 12 * 3600)
+      return m.startTs > now ? "upcoming" : "live";
+    if (m.startTs > now) return m.startTs <= now + 24 * 3600 ? "upcoming" : null;
+    var cap = liveCapSec((m.sport || "") + " " + (m.league || "")) || 3 * 3600;
+    return now - m.startTs < cap ? "live" : null;
+  }
+  function bintvMarker(s){
+    s = " " + String(s || "").toLowerCase() + " ";
+    var w = /\b(women|woman|female|ladies|w)\b/.test(s) ? "w" : "";
+    var y = (s.match(/\bu(1[5-9]|2[0-3])\b/) || [])[0] || "";
+    return w + y;
+  }
+  function bintvSameMatch(m, home, away, startTs){
+    if (bintvMarker(m.home + " " + m.away) !== bintvMarker(home + " " + away)) return false;
+    if (!m.noStart && startTs && Math.abs(m.startTs - startTs) >= 4 * 3600) return false;
+    return (teamNamesMatch(m.home, home) && teamNamesMatch(m.away, away)) ||
+           (teamNamesMatch(m.home, away) && teamNamesMatch(m.away, home));
+  }
+  function bintvCacheLoad(){
+    try {
+      var j = JSON.parse(localStorage.getItem("aayush-bintv-matches") || "null");
+      if (j && Array.isArray(j.matches) && Date.now() - j.ts < 5 * 60000) bintvMatches = j.matches;
+    } catch (e) {}
+  }
+  function bintvFetch(){
+    if (bintvFetching || Date.now() - bintvFetchAt < 30000) return Promise.resolve(bintvMatches);
+    bintvFetching = true; bintvFetchAt = Date.now();
+    return fetchJson(BINTV_API, 9000).then(function(api){
+      var trimmed = bintvTrim(api);
+      if (trimmed.length) {
+        bintvMatches = trimmed;
+        try { localStorage.setItem("aayush-bintv-matches",
+          JSON.stringify({ ts: Date.now(), matches: trimmed })); } catch (e) {}
+      }
+      return bintvMatches;
+    }).catch(function(){ return bintvMatches; })
+      .then(function(v){ bintvFetching = false; return v; });
+  }
+  function mergeBintvCards(cards){
+    if (!bintvMatches || !bintvMatches.length) return cards;
+    bintvMatches.forEach(function(m){
+      var status = bintvStatus(m);
+      if (!status) return;
+      var card = null;
+      for (var i = 0; i < cards.length; i++) {
+        if (bintvSameMatch(m, cards[i].home, cards[i].away, cards[i].startTs)) { card = cards[i]; break; }
+      }
+      if (card) {
+        // Cap 2 BINTV servers per card total: aggregator feed-leg
+        // direct refs + app embed refs are the same channels in
+        // two forms — 4 buttons for 2 channels is duplication.
+        var haveBintv = (card.sources || []).filter(function(x){ return x.kind === "bintv"; }).length;
+        var addSrc = m.sources.filter(function(x){
+          if (x.kind !== "bintv") return true;
+          if (haveBintv >= 2) return false;
+          haveBintv++; return true;
+        });
+        card.sources = dedupeSources((card.sources || []).concat(addSrc));
+        card.sources.sort(function(a, b){ return sourceRank(a) - sourceRank(b); });
+        if (status === "live" && card.status !== "live") {
+          card.status = "live"; card.streamAvailable = true; card.streamSoon = false;
+        }
+        if (!card.startTs) card.startTs = m.startTs;
+      } else {
+        var c = aggMatchToCard({ home: m.home, away: m.away, league: m.league,
+          sport: m.sport, startTs: m.startTs, status: status, sources: m.sources });
+        if (c) cards.push(c);
+      }
+    });
+    return dedupeCards(cards);
+  }
   function rebuildAggCards(){
     // One consistent snapshot (6 Dec 2026 stale-flip fix): the
     // new aggregator list REPLACES the old one. Retaining live
@@ -665,7 +790,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // the live count flipped between polls.
     var next = [];
     (aggMatches || []).forEach(function(m){ var c = aggMatchToCard(m); if (c) next.push(c); });
-    aggCards = dedupeCards(next);
+    aggCards = mergeBintvCards(dedupeCards(next));
     aggCards.sort(function(a, b){
       var av = function(g){ return g.streamAvailable ? 0 : 1; };
       if (av(a) !== av(b)) return av(a) - av(b);
@@ -1480,6 +1605,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function probeStreams(){
     var now = Date.now();
     if (document.hidden) return;
+    // BINTV browser leg in parallel with the aggregator probe:
+    // whichever lands first renders, the merge re-runs on both.
+    bintvFetch().then(function(){
+      if (aggMatches) { rebuildAggCards(); renderStreams(); }
+      else if (bintvMatches && bintvMatches.length) {
+        rebuildAggCards(); streamProbed = true; renderStreams(); stampUpdated();
+      }
+    });
     if (streamProbing || now - streamProbeAt < 45000) return;
     streamProbing = true; streamProbeAt = now;
     var myProbe = ++probeGen;
@@ -1689,6 +1822,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
 
   ssInitSearch();
+  bintvCacheLoad();
   loadScoresCache();
   refreshFeed(); probeStreams(); // parallel: list must not wait on scores
   setInterval(refreshFeed, FEED_MS);
