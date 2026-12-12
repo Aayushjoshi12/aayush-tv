@@ -539,9 +539,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       var kept = null;
       for (var i = 0; i < out.length; i++) {
         var k = out[i];
-        if (pairKey(k) === pairKey(g) ||
+        if (bintvMarker(k.home + " " + k.away) === bintvMarker(g.home + " " + g.away) &&
+            (pairKey(k) === pairKey(g) ||
             ((teamNamesMatch(k.home, g.home) && teamNamesMatch(k.away, g.away)) ||
-             (teamNamesMatch(k.home, g.away) && teamNamesMatch(k.away, g.home)))) {
+             (teamNamesMatch(k.home, g.away) && teamNamesMatch(k.away, g.home))))) {
           // Same pair far apart in time = different fixture.
           if (k.startTs && g.startTs && Math.abs(k.startTs - g.startTs) >= 6 * 3600) continue;
           kept = k; break;
