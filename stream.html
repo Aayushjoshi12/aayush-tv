@@ -289,6 +289,7 @@
       case 'footybite': return 1;
       case 'sf': return 2;
       case 'pit': return 3;
+      case 'bintv': return 4; // event-specific native (12 Dec 2026)
       case 'taifood': return 4;
       case 'ppv': return 5;
       case 'hls': return 6;
@@ -298,7 +299,6 @@
       case 'livetv': return 21;
       case 'cdnlivetv': return 22;
       case 'zico': return 23;
-      case 'bintv': return 24;
       case 'fly': return 25;
       default: return 30;
     }
@@ -438,7 +438,8 @@
     if (!entry || !entry.kind) return 'channel';
     var k = String(entry.kind).toLowerCase();
     if (k === 'tvapp' || k === 'footybite' || k === 'sf' || k === 'pit' ||
-        k === 'taifood' || k === 'ppv' || k === 'hls' || k === 'dash') return 'event';
+        k === 'taifood' || k === 'ppv' || k === 'bintv' ||
+        k === 'hls' || k === 'dash') return 'event';
     if (k === 'iframe') {
       var ref = String(entry.ref || '');
       // Direct players carry this event; dembed/thedaddy are
