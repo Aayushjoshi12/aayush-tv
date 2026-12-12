@@ -215,12 +215,12 @@
   // dispatch applies. Entries: {kind, ref, quality} plus an
   // optional `iframe` fallback URL for entries whose direct form
   // is resolved at click time, and `key` for DASH ClearKey.
-  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, iframe: 1, hls: 1, dash: 1 };
+  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, s4u: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, iframe: 1, hls: 1, dash: 1 }; // s4u was missing here, so every s4u entry was dropped (12 Dec 2026)
   // Kinds whose direct link is resolved at click time through the
   // aggregator's ?resolve=1 step (never stored, minted fresh like
   // the TVApp/Footybite minters do). On resolve failure the
   // entry's `iframe` fallback plays instead, if it has one.
-  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1 };
+  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, s4u: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1 };
   // Fetch with a hard deadline that also bounds the BODY read:
   // the abort timer is deliberately NOT cleared when the headers
   // arrive, because callers read r.json() afterwards — clearing
@@ -290,6 +290,7 @@
       case 'sf': return 2;
       case 'pit': return 3;
       case 'bintv': return 4; // event-specific native (12 Dec 2026)
+      case 's4u': return 4; // event-specific native HLS, aggregator rank 3.5 (12 Dec 2026)
       case 'taifood': return 4;
       case 'ppv': return 5;
       case 'hls': return 6;
@@ -438,7 +439,7 @@
     if (!entry || !entry.kind) return 'channel';
     var k = String(entry.kind).toLowerCase();
     if (k === 'tvapp' || k === 'footybite' || k === 'sf' || k === 'pit' ||
-        k === 'taifood' || k === 'ppv' || k === 'bintv' ||
+        k === 'taifood' || k === 'ppv' || k === 'bintv' || k === 's4u' ||
         k === 'hls' || k === 'dash') return 'event';
     if (k === 'iframe') {
       var ref = String(entry.ref || '');
@@ -2025,6 +2026,7 @@
     if (sourceClass(entry) === 'channel') return 9;
     if (entry.kind === 'tvapp' || entry.kind === 'footybite' || entry.kind === 'sf') return 0;
     if (entry.kind === 'pit' || entry.kind === 'taifood' || entry.kind === 'ppv' ||
+        entry.kind === 'bintv' || entry.kind === 's4u' ||
         entry.kind === 'hls' || entry.kind === 'dash') return 1;
     return 2; // direct-player embed (youtube/vimeo/twitch/dailymotion)
   }

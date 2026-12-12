@@ -382,8 +382,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // pit / fly / bintv / livetv / cdnlivetv (resolved to a direct
   // link at click time, iframe as fallback), iframe (embed only,
   // incl. ZicoTV), hls / dash (already-resolved direct links).
-  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1 };
-  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, iframe: 1, hls: 1, dash: 1 }; // taifood was missing here, so every taifood entry was dropped from the handoff list
+  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, s4u: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1 };
+  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, s4u: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, iframe: 1, hls: 1, dash: 1 }; // taifood, then s4u, were missing here, so those entries were dropped from the handoff list
   function normaliseAggSource(e){
     if (!e || typeof e !== "object") return null;
     var kind = String(e.kind || "").toLowerCase();
@@ -424,6 +424,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       return !/youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(String(e.ref || ""));
     return !(e.kind === "tvapp" || e.kind === "footybite" || e.kind === "sf" ||
       e.kind === "pit" || e.kind === "taifood" || e.kind === "ppv" ||
+      e.kind === "bintv" || e.kind === "s4u" ||
       e.kind === "hls" || e.kind === "dash");
   }
   // Canonical server order (6 Dec 2026, Tottenham replay):
@@ -438,6 +439,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       case "footybite": return 1;
       case "sf": return 2;
       case "pit": return 3;
+      case "bintv": return 4; // event-specific native (12 Dec 2026)
+      case "s4u": return 4; // event-specific native HLS, aggregator rank 3.5 (12 Dec 2026)
       case "taifood": return 4;
       case "ppv": return 5;
       case "hls": return 6;
@@ -446,7 +449,6 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       case "livetv": return 21;
       case "cdnlivetv": return 22;
       case "zico": return 23;
-      case "bintv": return 24;
       case "fly": return 25;
       default: return 30;
     }
