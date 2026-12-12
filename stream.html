@@ -397,7 +397,13 @@
     if (/basketball|nba|nbl/i.test(h)) return 2.5 * 3600;
     if (/american[- ]football|nfl|ncaa football/i.test(h)) return 3.75 * 3600;
     if (/hockey|nhl/i.test(h)) return 3 * 3600;
-    if (/cricket|tennis|golf|baseball|mlb/i.test(h)) return null;
+    if (/cricket|test international|big bash|qualifier playoff|one[- ]day|\bodi\b/i.test(h)) {
+      if (/\btest\b|trans[- ]tasman|ashes/i.test(h)) return 9 * 3600;
+      if (/t20|big bash|twenty20/i.test(h)) return 4 * 3600;
+      return 6 * 3600;
+    }
+    if (/tennis|golf/i.test(h)) return 8 * 3600;
+    if (/baseball|mlb/i.test(h)) return 5 * 3600;
     if (/football|soccer|laliga|premier|serie|bundesliga|ligue|fa cup|eerste|eredivisie|championship|league one|league two|champions league|europa|conference league|primeira|super lig|ekstraklasa|allsvenskan|eliteserien|a-league|mls|liga mx|brasileir|copa/i.test(h)) return 2.5 * 3600;
     return 3 * 3600;
   }
@@ -726,9 +732,18 @@
     }
     return !teamHit(parts[0]) && !teamHit(parts[1]);
   }
+  function phraseAlias(s){
+    var out = ' ' + s + ' ';
+    [[/\bmelbourne tigers\b/g, 'melbourne united'],
+     [/\bpsg\b/g, 'paris saint germain'],
+     [/\b(?:real racing(?: club)?|r racing(?: club)?|racing de santander|racing santander)\b/g, 'racing santander'],
+     [/\bvitoria (?:guimaraes|sport clube)\b/g, 'vitoria'],
+     [/\bbenfica lisboa\b/g, 'benfica']].forEach(function(p){ out = out.replace(p[0], p[1]); });
+    return out.trim();
+  }
   function teamNamesMatch(a, b){
-    var aw = normStr(a).split(' ').filter(function(w){ return w.length > 2; });
-    var bw = normStr(b).split(' ').filter(function(w){ return w.length > 2; });
+    var aw = phraseAlias(normStr(a)).split(' ').filter(function(w){ return w.length > 2; });
+    var bw = phraseAlias(normStr(b)).split(' ').filter(function(w){ return w.length > 2; });
     if (!aw.length || !bw.length) return false;
     var qual=['women','woman','ii','iii','b','u17','u18','u19','u20','u21','u23','reserve','reserves','youth','academy'];
     var aq=qual.filter(function(q){return normStr(a).split(' ').indexOf(q)>=0;}).join(',');
@@ -1854,7 +1869,8 @@
   }
   function bintvStatus(m){
     var now = Math.floor(Date.now() / 1000);
-    if (m.appLive && m.startTs <= now + 900 && now - m.startTs < 12 * 3600)
+    if (m.appLive && m.startTs <= now + 900 &&
+        now - m.startTs < (liveCapSec((m.sport || "") + " " + (m.league || "")) || 3 * 3600))
       return m.startTs > now ? "upcoming" : "live";
     if (m.startTs > now) return m.startTs <= now + 24 * 3600 ? "upcoming" : null;
     var cap = liveCapSec((m.sport || "") + " " + (m.league || "")) || 3 * 3600;
@@ -1947,7 +1963,11 @@
         startTs: bin.startTs, status: bin.status };
       var merged = dedupeSources((agg.sources || []).concat(bin.sources));
       var status = agg.status;
-      if (bin.status === "live" && status !== "live") status = "live";
+      // Aggregator finished is truth (Nepal v Jersey, 12 Dec
+      // 2026): the BINTV app flag stays LIVE hours after FT and
+      // must not resurrect the match in the player either.
+      if (bin.status === "live" && status !== "live" &&
+          status !== "finished" && status !== "FT") status = "live";
       return { sources: merged,
         startTs: agg.startTs || bin.startTs, status: status };
     }).catch(function(){ return aggP; });

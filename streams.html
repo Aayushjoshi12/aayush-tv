@@ -498,7 +498,21 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // listed reversed ("B vs A") by another catalog is the same
   // card, not a second one.
   var CLUB_TOKENS = { sc:1, fc:1, afc:1, cf:1, ac:1, as:1, ss:1, us:1, cd:1, sd:1,
-    rc:1, ca:1, sv:1, vfl:1, vfb:1, tsg:1, rb:1, nk:1, fk:1, sk:1, ifk:1, bk:1, de:1, club:1, stade:1, al:1, el:1 };
+    rc:1, ca:1, sv:1, vfl:1, vfb:1, tsg:1, rb:1, nk:1, fk:1, sk:1, ifk:1, bk:1, de:1, club:1, stade:1, al:1, el:1, sport:1, clube:1 };
+  // Whole-name aliases (12 Dec 2026 duplicate cards): former
+  // names / initialisms / city suffixes. Mirror of aggregator.
+  var PHRASE_ALIASES = [
+    [/\bmelbourne tigers\b/g, "melbourne united"],
+    [/\bpsg\b/g, "paris saint germain"],
+    [/\b(?:real racing(?: club)?|r racing(?: club)?|racing de santander|racing santander)\b/g, "racing santander"],
+    [/\bvitoria (?:guimaraes|sport clube)\b/g, "vitoria"],
+    [/\bbenfica lisboa\b/g, "benfica"]
+  ];
+  function phraseAlias(s){
+    var out = " " + s + " ";
+    PHRASE_ALIASES.forEach(function(p){ out = out.replace(p[0], p[1]); });
+    return out.trim();
+  }
   // Variants no prefix rule bridges: demonyms ("Stade Rennais" =
   // Rennes) and initialisms ("OB" = Odense). Mirror of aggregator.
   var CORE_ALIASES = { rennais: "rennes", brestois: "brest", ob: "odense",
@@ -511,7 +525,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       .replace(/[aeiou]/g, "").replace(/[hy]+$/, "");
   }
   function coreWords(name){
-    return norm(name).split(" ").filter(function(w){ return w && !CLUB_TOKENS[w]; })
+    return phraseAlias(norm(name)).split(" ").filter(function(w){ return w && !CLUB_TOKENS[w]; })
       .map(function(w){ return CORE_ALIASES[w] || w; });
   }
   function titleRichness(home, away){
@@ -544,16 +558,24 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
             ((teamNamesMatch(k.home, g.home) && teamNamesMatch(k.away, g.away)) ||
              (teamNamesMatch(k.home, g.away) && teamNamesMatch(k.away, g.home))))) {
           // Same pair far apart in time = different fixture.
-          if (k.startTs && g.startTs && Math.abs(k.startTs - g.startTs) >= 6 * 3600) continue;
+          if (k.startTs && g.startTs && Math.abs(k.startTs - g.startTs) > 6 * 3600) continue;
           kept = k; break;
         }
       }
       if (kept) {
         seenId[idk] = true;
+        var keptProven = (kept.sources || []).some(function(x){
+          return ["tvapp","footybite","sf","pit","bintv","taifood","ppv","hls","dash"].indexOf(x.kind) !== -1; });
         if (g.sources && g.sources.length) {
           kept.sources = dedupeSources((kept.sources || []).concat(g.sources));
           kept.sources.sort(function(a, b){ return sourceRank(a) - sourceRank(b); });
         }
+        // Start consensus: channel-feed rows carry wrong kickoffs
+        // (Betis 14:00 vs real 20:00); a card with proven event
+        // sources owns the start time over an iframe/channel card.
+        var proven = function(c){ return (c.sources || []).some(function(x){
+          return ["tvapp","footybite","sf","pit","bintv","taifood","ppv","hls","dash"].indexOf(x.kind) !== -1; }); };
+        if (g.startTs && (!kept.startTs || (proven(g) && !keptProven))) kept.startTs = g.startTs;
         if (!kept.tvappId && g.tvappId) kept.tvappId = g.tvappId;
         if (!kept.fbId && g.fbId) kept.fbId = g.fbId;
         if (g.streamAvailable && !kept.streamAvailable) {
@@ -590,7 +612,15 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (/basketball|nba|nbl/i.test(h)) return 2.5 * 3600;
     if (/american[- ]football|nfl|ncaa football/i.test(h)) return 3.75 * 3600;
     if (/hockey|nhl/i.test(h)) return 3 * 3600;
-    if (/cricket|tennis|golf|baseball|mlb/i.test(h)) return null; // long sports uncapped
+    // Format caps (12 Dec 2026): uncapped cricket kept finished
+    // Nepal v Jersey LIVE at 6.2h. Test 9h, one-day 6h, T20 4h.
+    if (/cricket|test international|big bash|qualifier playoff|one[- ]day|\bodi\b/i.test(h)) {
+      if (/\btest\b|trans[- ]tasman|ashes/i.test(h)) return 9 * 3600;
+      if (/t20|big bash|twenty20/i.test(h)) return 4 * 3600;
+      return 6 * 3600;
+    }
+    if (/tennis|golf/i.test(h)) return 8 * 3600;
+    if (/baseball|mlb/i.test(h)) return 5 * 3600;
     if (/football|soccer|laliga|premier|serie|bundesliga|ligue|fa cup|eerste|eredivisie|championship|league one|league two|champions league|europa|conference league|primeira|super lig|ekstraklasa|allsvenskan|eliteserien|a-league|mls|liga mx|brasileir|copa/i.test(h)) return 2.5 * 3600;
     return 3 * 3600; // unknown: padded slot length, no longer
   }
@@ -639,9 +669,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (m.status === "live" && !(startTs && startTs > nowSec)) {
       // BINTV app-LIVE long matches (cricket) outlive the cap:
       // keep while <12h from kickoff (merge/status already bound it).
-      var bintvOnly = ranked.length && ranked.every(function(x){ return x.kind === "bintv"; });
-      if (liveExpired(startTs, m.sport || m.league) &&
-          !(bintvOnly && startTs && nowSec - startTs < 12 * 3600)) return null;
+      if (liveExpired(startTs, m.sport || m.league)) return null;
       // Daddy-only gate (6 Dec 2026): dembed-only matches served
       // "Not allowed to stream" on every sampled lowercase row;
       // not LIVE unless a proven kind or known-good dembed id=60
@@ -712,7 +740,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
   function bintvStatus(m){
     var now = Math.floor(Date.now() / 1000);
-    if (m.appLive && m.startTs <= now + 900 && now - m.startTs < 12 * 3600)
+    if (m.appLive && m.startTs <= now + 900 &&
+        now - m.startTs < (liveCapSec((m.sport || "") + " " + (m.league || "")) || 3 * 3600))
       return m.startTs > now ? "upcoming" : "live";
     if (m.startTs > now) return m.startTs <= now + 24 * 3600 ? "upcoming" : null;
     var cap = liveCapSec((m.sport || "") + " " + (m.league || "")) || 3 * 3600;
@@ -771,7 +800,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         });
         card.sources = dedupeSources((card.sources || []).concat(addSrc));
         card.sources.sort(function(a, b){ return sourceRank(a) - sourceRank(b); });
-        if (status === "live" && card.status !== "live") {
+        if (status === "live" && card.status !== "live" &&
+            !(card.startTs && card.startTs > Math.floor(Date.now() / 1000) + 900)) {
           card.status = "live"; card.streamAvailable = true; card.streamSoon = false;
         }
         if (!card.startTs) card.startTs = m.startTs;
@@ -1042,8 +1072,16 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (sec >= 5400) return "90+'";
     return "~" + Math.max(1, Math.ceil(sec / 60)) + "'";
   }
+  function isCricketCard(g){
+    return !!g && (!!g.cricket ||
+      /cricket|test international|big bash|qualifier playoff/i.test(String(g.sport || "") + " " + String(g.league || "")));
+  }
   function clockHtml(g){
     if (g.status === "FT") return '<span class="g-clock">Full-time</span>';
+    // Cricket never shows a football minute clock (South Africa
+    // Women test showed ~72', 12 Dec 2026): overs or plain Live.
+    if (g.status === "live" && isCricketCard(g) && !g.cricket)
+      return '<span class="g-clock"><b>Live</b></span>';
     if (isHalfTimeFeed(g) || frozenHalfTime(g)) return '<span class="g-clock"><b>Half-time</b></span>';
     if (g.cricket) {
       if (g.cricket.isBreak) return '<span class="g-clock">Innings break</span>';
@@ -1066,6 +1104,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       // wins when it disagrees — the feed timer/period are
       // frozen behind (Rennes/Elversberg/Tottenham, 6 Dec).
       var feedAge = fetchedAt ? Math.floor((Date.now() - fetchedAt) / 1000) : 0;
+      // Scores feed stale >120s (upstream down, 12 Dec 2026):
+      // never present a frozen/estimated timer as live truth.
+      if (feedAge > 120) return '<span class="g-clock"><b>Live</b></span>';
       if (feedAge > 60 && g.startTs) {
         var derived2 = kickoffClockSec(g.startTs);
         if (derived2 != null && Math.abs(derived2 - sec) > 90) { sec = derived2; koFirst = true; }
@@ -1077,7 +1118,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (koFirst && sec === 2700 && (g.sportId == null || g.sportId === 1)) return '<span class="g-clock"><b>Half-time</b></span>';
       return '<span class="g-clock"><b class="js-clock" data-clock-id="' + esc(cid) + '" data-period="' + esc(period) + '"' + (koFirst ? ' data-kickoff-first="1"' : "") + (g.startTs ? ' data-kickoff="' + g.startTs + '"' : "") + '>' + clockText(sec, period) + '</b>' + (period ? ' · <span class="period">' + esc(period) + '</span>' : "") + '</span>';
     }
-    if (g.status === "live" && g.startTs) {
+    if (g.status === "live" && g.startTs &&
+        !/cricket|basketball|hockey|tennis|baseball|nfl|nba|nbl|nhl/i.test(String(g.sport || "") + " " + String(g.league || ""))) {
       var dsec = kickoffClockSec(g.startTs);
       if (dsec != null) return '<span class="g-clock"><b class="js-clock" data-approx="1" data-kickoff="' + g.startTs + '">' + approxClockText(dsec) + '</b></span>';
     }
@@ -1233,6 +1275,19 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // list between polls. Scores below only enrich matching
     // aggregator cards — they never add or remove a live card.
     var cards = aggCards.slice();
+    // Finished truth from the scores feed removes the card from
+    // LIVE at once (Nepal v Jersey, 12 Dec 2026): enrichment used
+    // to attach only live/HT rows, so a finished match stayed
+    // LIVE on the aggregator/BINTV flag alone.
+    cards = cards.filter(function(g){
+      if (!g || g.status !== "live") return true;
+      var done = top.some(function(x){
+        if (!(x.status === "FT" || x.status === "finished" || x.status === "fulltime")) return false;
+        return (teamNamesMatch(g.home, x.home) && teamNamesMatch(g.away, x.away)) ||
+               (teamNamesMatch(g.home, x.away) && teamNamesMatch(g.away, x.home));
+      });
+      return !done;
+    });
     cards.forEach(function(g){ storeSources(g); });
     lastCards = cards; // current merged list, for the search dropdown
     // Aggregator-only cards never went through the feed mapping
@@ -1240,6 +1295,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // league — and the search rows built from it looked just as
     // empty. Attach the live score, clock and league from the
     // featured feed by team names (scores only, never invented).
+    // Stale scores (>120s, upstream down): attach league/sport
+    // identity only — no score/clock presented as live truth.
+    var scoresFresh = fetchedAt && (Date.now() - fetchedAt < 120000) && !scoresStale;
     cards.forEach(function(g){
       if (!g || g.status !== "live") return;
       var feed = null, reversed = false;
@@ -1249,6 +1307,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         else if (teamNamesMatch(g.home, x.away) && teamNamesMatch(g.away, x.home)) { feed = x; reversed = true; }
       });
       if (!feed) return;
+      if (!scoresFresh) {
+        g.cricket = feed.cricket; g.sportId = feed.sportId;
+        if (!g.league && feed.league) g.league = feed.league;
+        g.homeScore = null; g.awayScore = null; g.timerSec = null; g.clock = "";
+        return;
+      }
       g.homeScore = reversed ? feed.awayScore : feed.homeScore;
       g.awayScore = reversed ? feed.homeScore : feed.awayScore;
       g.period = feed.period; g.clock = feed.clock; g.timerSec = feed.timerSec;
@@ -1285,8 +1349,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         : streamProbeFailed ? "Couldn't check for streams yet — still trying, check back in a moment."
         : "Checking for streams…";
     }
+    // Header count = visible Watch-live cards exactly (12 Dec
+    // 2026: header said 18, 16 Watch-live cards showed — live
+    // cards without a playable href were counted).
     var liveCount = 0;
-    cards.forEach(function(g){ if (g.status === "live" && g.streamAvailable) liveCount++; });
+    cards.forEach(function(g){ if (g.streamAvailable && !g.streamSoon && streamHref(g)) liveCount++; });
     $("heroLine").textContent = liveCount ? (liveCount + " live stream" + (liveCount === 1 ? "" : "s") + " right now — tap Watch to play.")
       : streamProbed ? "No live streams right now — matches opening soon are listed below."
       : streamProbeFailed ? "Stream check is slow — still trying…"
