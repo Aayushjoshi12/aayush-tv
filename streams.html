@@ -372,6 +372,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // when it has not answered yet / is down. Kept across probes so
   // a card can be re-attached to it as soon as the probe rebuilds.
   var aggMatches = null;
+  var aggMatchesRaw = null; // aggregator list before the browser-side s4u merge
   var aggSnapshotAt = 0; // newest aggregator snapshot accepted (builtAt)
   var aggServedAt = 0;   // servedAt of the accepted snapshot
   var aggStaleFlag = false;
@@ -440,8 +441,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       case "sf": return 2;
       case "pit": return 3;
       case "bintv": return 4; // event-specific native (12 Dec 2026)
-      case "s4u": return 4; // event-specific native HLS, aggregator rank 3.5 (12 Dec 2026)
-      case "taifood": return 4;
+      case "s4u": return 4.2; // event-specific native HLS, aggregator rank 3.5: after bintv, before taifood (12 Dec 2026)
+      case "taifood": return 4.5;
       case "ppv": return 5;
       case "hls": return 6;
       case "dash": return 7;
@@ -673,6 +674,133 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       return (a.startTs || 0) - (b.startTs || 0);
     });
     streams = aggCards.slice(); // alias for search/prefetch lookups only
+  }
+
+  // Browser-side s4u leg (12 Dec 2026, round 18b): the aggregator's
+  // server-side s4u collector is refused from Vercel datacentre IPs
+  // (403/502, leg zeroed), but the same public API is CORS-open
+  // (ACAO *) and answers residential browsers fine. So the list page
+  // fetches it directly, joins watchable x today's events, and merges
+  // one native s4u server onto matching aggregator cards (plus cards
+  // for matches only s4u carries). Trimmed join cached 5 min in
+  // sessionStorage (shared with the player); fail-open throughout --
+  // if s4u is down the aggregator list renders exactly as before.
+  // Deduped by kind, so if the aggregator leg recovers there is
+  // still only one s4u server per match.
+  var S4U_API = "https://sports4u.st/api";
+  var s4uEvents = null, s4uFetchedAt = 0, s4uFetching = false;
+  function s4uLoadCache(){
+    if (s4uEvents) return;
+    try {
+      var raw = window.sessionStorage && sessionStorage.getItem("aayush-s4u-events");
+      if (!raw) return;
+      var j = JSON.parse(raw);
+      if (j && Array.isArray(j.events) && typeof j.ts === "number" && Date.now() - j.ts < 300000) {
+        s4uEvents = j.events; s4uFetchedAt = j.ts;
+      }
+    } catch (e) {}
+  }
+  function s4uFetch(){
+    s4uLoadCache();
+    if (s4uFetching || (s4uEvents && Date.now() - s4uFetchedAt < 300000)) return Promise.resolve(false);
+    s4uFetching = true;
+    return Promise.all([
+      fetchJson(S4U_API + "/events/watchable", 12000),
+      fetchJson(S4U_API + "/events?date=today&limit=1200", 12000)
+    ]).then(function(rs){
+      var watch = {};
+      ((rs[0] && rs[0].data) || []).forEach(function(w){ if (w && w.id) watch[w.id] = 1; });
+      var out = [];
+      ((rs[1] && rs[1].data) || []).forEach(function(e){
+        if (!e || !watch[e.id]) return;
+        var state = e.status && e.status.state;
+        if (state === "finished") return;
+        var home = null, away = null;
+        (e.competitors || []).forEach(function(c){
+          if (c && c.role === "home") home = c.name;
+          if (c && c.role === "away") away = c.name;
+        });
+        if (!home || !away) {
+          var parts = String(e.name || "").split(/\s+vs\.?\s+/i);
+          if (parts.length !== 2) return;
+          home = parts[0]; away = parts[1];
+        }
+        var startTs = e.start ? Math.floor(Date.parse(e.start) / 1000) : null;
+        out.push({ id: e.id, home: home, away: away, startTs: startTs || null,
+          state: state || "", sport: e.sport || "", league: (e.league && e.league.name) || "" });
+      });
+      if (!out.length) return false;
+      s4uEvents = out; s4uFetchedAt = Date.now();
+      try { if (window.sessionStorage) sessionStorage.setItem("aayush-s4u-events", JSON.stringify({ ts: s4uFetchedAt, events: out })); } catch (e) {}
+      return true;
+    }).catch(function(){ return false; }).then(function(changed){ s4uFetching = false; return changed; });
+  }
+  // Women/youth/reserve markers must agree on both sides, or a men's
+  // fixture fuzzy-matches the women's card of the same clubs.
+  function s4uMarker(name){
+    var n = " " + norm(name) + " ";
+    if (/ (women|woman|w|femeni|femenino|ladies) /.test(n)) return "w";
+    var m = n.match(/ (u1[5-9]|u2[0-3]) /);
+    if (m) return m[1];
+    return "";
+  }
+  function mergeS4u(matches){
+    s4uLoadCache();
+    if (!s4uEvents || !s4uEvents.length || !Array.isArray(matches)) return matches;
+    var out = matches.map(function(m){
+      var c = Object.assign({}, m);
+      c.sources = Array.isArray(m.sources) ? m.sources.slice() : [];
+      return c;
+    });
+    var byPair = {}, byWord = {};
+    out.forEach(function(m, i){
+      byPair[norm(m.home) + "|" + norm(m.away)] = i;
+      byPair[norm(m.away) + "|" + norm(m.home)] = i;
+      coreWords(m.home).concat(coreWords(m.away)).forEach(function(w){
+        if (w.length > 2) (byWord[w] = byWord[w] || []).push(i);
+      });
+    });
+    var nowSec = Math.floor(Date.now() / 1000);
+    s4uEvents.forEach(function(ev){
+      var cand = byPair[norm(ev.home) + "|" + norm(ev.away)];
+      var tried = {};
+      var tryIdx = function(i){
+        if (i == null || tried[i]) return null;
+        tried[i] = 1;
+        var m = out[i];
+        if (s4uMarker(ev.home + " " + ev.away) !== s4uMarker(m.home + " " + m.away)) return null;
+        if (ev.startTs && m.startTs && Math.abs(ev.startTs - m.startTs) > 4 * 3600) return null;
+        if ((teamNamesMatch(ev.home, m.home) && teamNamesMatch(ev.away, m.away)) ||
+            (teamNamesMatch(ev.home, m.away) && teamNamesMatch(ev.away, m.home))) return m;
+        return null;
+      };
+      var hit = tryIdx(cand);
+      if (!hit) {
+        var words = coreWords(ev.home).concat(coreWords(ev.away));
+        for (var wi = 0; wi < words.length && !hit; wi++) {
+          var idxs = byWord[words[wi]] || [];
+          for (var ii = 0; ii < idxs.length && !hit; ii++) hit = tryIdx(idxs[ii]);
+        }
+      }
+      var src = { kind: "s4u", ref: ev.id, quality: "" };
+      if (hit) {
+        if (!hit.sources.some(function(s){ return s.kind === "s4u"; })) hit.sources.push(src);
+      } else {
+        out.push({ home: ev.home, away: ev.away, league: ev.league, sport: ev.sport,
+          startTs: ev.startTs,
+          status: (ev.state === "live" || (ev.startTs && ev.startTs <= nowSec)) ? "live" : "upcoming",
+          sources: [src] });
+      }
+    });
+    return out;
+  }
+  function refreshS4u(){
+    s4uFetch().then(function(changed){
+      if (!changed || !aggMatchesRaw) return;
+      aggMatches = mergeS4u(aggMatchesRaw);
+      rebuildAggCards();
+      renderStreams();
+    });
   }
   // Hand the player each card's ranked list before it opens, so
   // the player can start instantly instead of waiting on its own
@@ -1510,10 +1638,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (!isNaN(snapAt)) aggSnapshotAt = snapAt;
       aggServedAt = isNaN(servedAt) ? Date.now() : servedAt;
       aggStaleFlag = !!j.stale;
-      aggMatches = j.matches;
+      aggMatchesRaw = j.matches;
+      aggMatches = mergeS4u(aggMatchesRaw);
       rebuildAggCards();
       streamProbed = true; streamProbeFailed = false; probeBust = false;
       renderStreams(); stampUpdated();
+      refreshS4u(); // browser-side s4u leg, cached 5 min, fail-open
     }).catch(function(){
       // Keep the previous snapshot whole; retry in 10s with
       // cache-bust (not the 45s poll).
