@@ -754,7 +754,51 @@
   }
   function escHtml(s){ return String(s == null ? '' : s).replace(/[&<>\"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function mmss(s){ s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  // Sport-aware scorebar labels (round 21): cricket is Live /
+  // Innings break / Stumps, never Half time and never a minute
+  // clock; an unknown sport gets no invented minute clock
+  // either. aggSport is the aggregator/handoff sport for this
+  // match; the feed row's own sport/league/cricket object win.
+  var CLOCK_SPORT_IDS = [1, 2, 3, 7, 8, 13, 14];
+  function scoreSportText(g){
+    return String((g && g.sport) || '') + ' ' + String(aggSport || '') + ' ' + String((g && g.league) || '');
+  }
+  function isCricketScore(g){
+    return !!g && (!!g.cricket ||
+      /cricket|test international|big bash|qualifier playoff|one[- ]day|\bodi\b|trans[- ]tasman/i.test(scoreSportText(g)));
+  }
+  function isFootballScore(g){
+    return !!g && !isCricketScore(g) && (g.sportId === 1 ||
+      /\b(soccer|football)\b/i.test(String(g.sport || '') + ' ' + String(aggSport || '')) ||
+      /laliga|premier league|serie a|bundesliga|ligue|eredivisie|championship|champions league|europa league|conference league|fa cup|a-league|\bmls\b|copa|liga mx|primeira|super lig|ekstraklasa|allsvenskan|eliteserien|brasileir/i.test(String(g.league || '')));
+  }
+  function isClockScore(g){
+    return !!g && !isCricketScore(g) &&
+      (isFootballScore(g) || CLOCK_SPORT_IDS.indexOf(g.sportId) !== -1);
+  }
+  function cricketBreakLabel(g){
+    if (!g) return '';
+    var t = String(g.period || '') + ' ' + String(g.currentPeriodName || '') + ' ' + String(g.clock || '');
+    if (/stumps/i.test(t)) return 'Stumps';
+    if (/lunch/i.test(t)) return 'Lunch';
+    if (/\btea\b/i.test(t)) return 'Tea';
+    if (/drinks/i.test(t)) return 'Drinks break';
+    if ((g.cricket && g.cricket.isBreak) || g.status === 'HT' || /break|half|innings/i.test(t))
+      return 'Innings break';
+    return '';
+  }
   function scoreClock(g){
+    if (isCricketScore(g)) {
+      var cb = cricketBreakLabel(g);
+      if (cb) return cb;
+      if (g.cricket && g.cricket.overStr) return g.cricket.overStr + ' ov';
+      if (g.clock && !/half|\d+\s*:\s*\d+|^~?\d+'$/i.test(String(g.clock))) return g.clock;
+      return 'Live';
+    }
+    if (!isClockScore(g)) {
+      var lab = g.currentPeriodName || g.period || g.clock || 'Live';
+      return /half|^~?\d+'$|\d+\s*:\s*\d+/i.test(String(lab)) ? 'Live' : lab;
+    }
     if (g.clock) return g.clock;
     if (typeof g.timerSec === 'number' && g.timerSec > 0) return mmss(g.timerSec);
     if (g.currentPeriodName) return g.currentPeriodName;
@@ -840,16 +884,30 @@
         if (g.status === 'live' || g.status === 'HT') {
           feedSaysLive = true; ftConfirmed = false; // live confirmed
           if (g.id) liveGameId = String(g.id);
-          var sec, clockTxt;
-          if (g.status === 'HT') {
+          var sec, clockTxt, liveTag;
+          if (isCricketScore(g)) {
+            // Feed HT/half for cricket is an innings break.
+            scoreAnchor = null;
+            clockTxt = scoreClock(g);
+            var cb = cricketBreakLabel(g);
+            liveTag = '<span class="sb-live">' + escHtml(cb || '● LIVE') + '</span>';
+            if (cb) clockTxt = (g.cricket && g.cricket.overStr) ? g.cricket.overStr + ' ov' : 'Live';
+          } else if (g.status === 'HT' && isClockScore(g)) {
             sec = htClockSec(g);
             scoreAnchor = { sec: sec, at: Date.now(), half: true };
             clockTxt = mmss(sec);
-          } else {
+            liveTag = '<span class="sb-live">Half time</span>';
+          } else if (isClockScore(g)) {
             sec = liveClockSec(g);
             clockTxt = sec != null ? mmss(sec) : scoreClock(g);
+            liveTag = '<span class="sb-live">● LIVE</span>';
+          } else {
+            // Unknown / non-clock sport: no minute clock, no
+            // Half time — plain Live or a safe period label.
+            scoreAnchor = null;
+            clockTxt = scoreClock(g);
+            liveTag = '<span class="sb-live">● LIVE</span>';
           }
-          var liveTag = g.status === 'HT' ? '<span class="sb-live">Half time</span>' : '<span class="sb-live">● LIVE</span>';
           scoreBar.innerHTML = liveTag + '<span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span><span class="sb-clock">' + escHtml(clockTxt) + '</span>' + league;
           scoreBar.style.display = '';
         } else if (g.status === 'upcoming') {
@@ -864,7 +922,7 @@
           // servers exist (manual tap played = auto must too).
           ftConfirmed = true;
           enforceFtGate();
-          scoreBar.innerHTML = '<span class="sb-league">Full time</span><span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span>' + league;
+          scoreBar.innerHTML = '<span class="sb-league">' + (isCricketScore(g) ? 'Finished' : 'Full time') + '</span><span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span>' + league;
           scoreBar.style.display = '';
         } else {
           scoreBar.style.display = 'none'; scoreAnchor = null; liveGameId = null;
@@ -1920,7 +1978,7 @@
         if (bintvSameMatch(m, parts[0].trim(), parts[1].trim(), aggStartTs)) {
           var status = bintvStatus(m);
           if (!status) return null;
-          return { sources: m.sources, startTs: m.startTs, status: status };
+          return { sources: m.sources, startTs: m.startTs, status: status, sport: ((m.sport || '') + ' ' + (m.league || '')).trim() };
         }
       }
       return null;
@@ -1950,7 +2008,7 @@
       if (!list.length) return null;
       return { sources: dedupeSources(list),
         startTs: (typeof j.startTs === 'number' && j.startTs > 0) ? j.startTs : null,
-        status: String(j.status || '') };
+        status: String(j.status || ''), sport: (String(j.sport || '') + ' ' + String(j.league || '')).trim() };
     }).catch(function(){ return null; });
     // Merge BINTV browser leg before the race starts (parallel
     // fetch, dedupe by kind+ref): BINTV is a Server on this
@@ -1960,7 +2018,7 @@
       var agg = rs[0], bin = rs[1];
       if (!bin || !bin.sources.length) return agg;
       if (!agg) return { sources: dedupeSources(bin.sources),
-        startTs: bin.startTs, status: bin.status };
+        startTs: bin.startTs, status: bin.status, sport: bin.sport || '' };
       var merged = dedupeSources((agg.sources || []).concat(bin.sources));
       var status = agg.status;
       // Aggregator finished is truth (Nepal v Jersey, 12 Dec
@@ -1969,7 +2027,8 @@
       if (bin.status === "live" && status !== "live" &&
           status !== "finished" && status !== "FT") status = "live";
       return { sources: merged,
-        startTs: agg.startTs || bin.startTs, status: status };
+        startTs: agg.startTs || bin.startTs, status: status,
+        sport: agg.sport || bin.sport || '' };
     }).catch(function(){ return aggP; });
   }
   function playUrl(url, opts){
@@ -2724,7 +2783,7 @@
     fetchRankedSources().then(function(res){
       if (res && res.sources && res.sources.length) {
         rankedSources = res.sources;
-        aggStartTs = res.startTs; aggStatus = res.status;
+        aggStartTs = res.startTs; aggStatus = res.status; if (res.sport) aggSport = res.sport;
         if (res.status === 'finished' || res.status === 'FT') ftConfirmed = true;
         syncSourcesUrl();
         if (!explicitPillFor(startIdx, isReload) && ftBlocksAuto(rankedSources)) { renderSourceButtons(); showFinishedManual(); return; }
@@ -2755,7 +2814,7 @@
       }
       if (res.status === 'finished' || res.status === 'FT') ftConfirmed = true;
       if (raceActive) { enforceFtGate(); return; } // never re-order under a race; FT gate may stop channel racers
-      aggStartTs = res.startTs; aggStatus = res.status;
+      aggStartTs = res.startTs; aggStatus = res.status; if (res.sport) aggSport = res.sport;
       var fresh = res.sources;
       // The entry currently playing. Prefer the stored playing
       // entry over the index: the ranked list can re-order

@@ -542,7 +542,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     return a < b ? a + "|" + b : b + "|" + a;
   }
   function dedupeCards(list){
-    var seenId = {}, out = [];
+    // Cached pair keys / core words / markers per kept card:
+    // renderStreams re-dedupes the full ~630-card list on every
+    // render (round 21), and recomputing pairKey+coreWords for
+    // every pair made that quadratic in string work.
+    var seenId = {}, out = [], outKey = [], outHome = [], outAway = [], outMark = [];
     (list || []).forEach(function(g){
       if (!g) return;
       var idk = String(g.id);
@@ -550,16 +554,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       // Title variants of one match ("Heerenveen vs Cambuur" +
       // "Heerenveen vs SC Cambuur" from different legs) are ONE
       // card: merge sources/ids into the kept card.
-      var kept = null;
+      var gKey = pairKey(g), gHome = coreWords(g.home), gAway = coreWords(g.away);
+      var gMark = bintvMarker(g.home + " " + g.away);
+      var kept = null, keptIdx = -1;
       for (var i = 0; i < out.length; i++) {
         var k = out[i];
-        if (bintvMarker(k.home + " " + k.away) === bintvMarker(g.home + " " + g.away) &&
-            (pairKey(k) === pairKey(g) ||
-            ((teamNamesMatch(k.home, g.home) && teamNamesMatch(k.away, g.away)) ||
-             (teamNamesMatch(k.home, g.away) && teamNamesMatch(k.away, g.home))))) {
+        if (outMark[i] === gMark &&
+            (outKey[i] === gKey ||
+            ((teamNamesMatchWords(outHome[i], gHome) && teamNamesMatchWords(outAway[i], gAway)) ||
+             (teamNamesMatchWords(outHome[i], gAway) && teamNamesMatchWords(outAway[i], gHome))))) {
           // Same pair far apart in time = different fixture.
           if (k.startTs && g.startTs && Math.abs(k.startTs - g.startTs) > 6 * 3600) continue;
-          kept = k; break;
+          kept = k; keptIdx = i; break;
         }
       }
       if (kept) {
@@ -588,10 +594,16 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           kept.home = g.home; kept.away = g.away;
         }
         if (g.league && String(g.league).length > String(kept.league || "").length) kept.league = g.league;
+        if (!kept.sport && g.sport) kept.sport = g.sport;
+        // Title may have been upgraded above: refresh the cache.
+        outKey[keptIdx] = pairKey(kept);
+        outHome[keptIdx] = coreWords(kept.home);
+        outAway[keptIdx] = coreWords(kept.away);
+        outMark[keptIdx] = bintvMarker(kept.home + " " + kept.away);
         return;
       }
       seenId[idk] = true;
-      out.push(g);
+      out.push(g); outKey.push(gKey); outHome.push(gHome); outAway.push(gAway); outMark.push(gMark);
     });
     return out;
   }
@@ -635,7 +647,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var kept = [];
     (prev || []).forEach(function(g){
       if (!g || g.status !== "live" || !g.streamAvailable) return;
-      if (liveExpired(g.startTs, g.sport || g.league)) return; // finished: never retain
+      if (liveExpired(g.startTs, (g.sport || "") + " " + (g.league || ""))) return; // finished: never retain
       var k = pairKey(g);
       if (nextKeys[k] || nextKeys["id:" + String(g.id)]) { misses[k] = 0; return; }
       misses[k] = (misses[k] || 0) + 1;
@@ -659,7 +671,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (!ranked.length || m.status === "finished" || m.status === "FT") return null;
     var nowSec = Math.floor(Date.now() / 1000);
     var startTs = (typeof m.startTs === "number" && m.startTs > 0) ? m.startTs : null;
-    var card = { id: "agg-" + norm(m.home) + "|" + norm(m.away), league: m.league || "", home: m.home, away: m.away,
+    var card = { id: "agg-" + norm(m.home) + "|" + norm(m.away), league: m.league || "", sport: m.sport || "", home: m.home, away: m.away,
       homeScore: null, awayScore: null, status: "live", startTs: startTs, sources: ranked,
       tvappId: null, fbId: null };
     ranked.forEach(function(s){
@@ -669,7 +681,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (m.status === "live" && !(startTs && startTs > nowSec)) {
       // BINTV app-LIVE long matches (cricket) outlive the cap:
       // keep while <12h from kickoff (merge/status already bound it).
-      if (liveExpired(startTs, m.sport || m.league)) return null;
+      if (liveExpired(startTs, (m.sport || "") + " " + (m.league || ""))) return null;
       // Daddy-only gate (6 Dec 2026): dembed-only matches served
       // "Not allowed to stream" on every sampled lowercase row;
       // not LIVE unless a proven kind or known-good dembed id=60
@@ -805,6 +817,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           card.status = "live"; card.streamAvailable = true; card.streamSoon = false;
         }
         if (!card.startTs) card.startTs = m.startTs;
+        if (!card.sport && m.sport) card.sport = m.sport;
+        if (!card.league && m.league) card.league = m.league;
       } else {
         var c = aggMatchToCard({ home: m.home, away: m.away, league: m.league,
           sport: m.sport, startTs: m.startTs, status: status, sources: m.sources });
@@ -867,13 +881,13 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       var key = "aayush-srcs:" + norm(g.home) + "|" + norm(g.away);
       var body = JSON.stringify({ sources: g.sources,
         startTs: (typeof g.startTs === "number" && g.startTs > 0) ? g.startTs : null,
-        status: g.status || "", sport: g.sport || g.league || "" });
+        status: g.status || "", sport: ((g.sport || "") + " " + (g.league || "")).trim() });
       if (!force && lastStoredPayload[key] === body && Date.now() - (lastStoredAt[key] || 0) < 60000) return; // unchanged + fresh — skip both writes
       lastStoredPayload[key] = body;
       lastStoredAt[key] = Date.now();
       var payload = JSON.stringify({ ts: Date.now(), sources: g.sources,
         startTs: (typeof g.startTs === "number" && g.startTs > 0) ? g.startTs : null,
-        status: g.status || "", sport: g.sport || g.league || "" });
+        status: g.status || "", sport: ((g.sport || "") + " " + (g.league || "")).trim() });
       if (window.sessionStorage) { try { sessionStorage.setItem(key, payload); } catch (e) {} }
       if (window.localStorage) { try { localStorage.setItem(key, payload); } catch (e) {} }
     } catch (e) {}
@@ -886,6 +900,17 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   var streams = [];
   var streamProbeAt = 0, streamProbing = false, probeBust = false;
   var streamProbed = false; // first probe finished (else "Checking…", not "No streams")
+  // Round 21 settled state: the BINTV browser leg used to render
+  // alone as if final (9 live / 80 total / alias duplicate /
+  // "Streams not updated yet") for ~15s until the aggregator
+  // landed (17 / 628). Partial lists are held back, then shown
+  // only as a labelled updating fallback; numeric counts are
+  // shown only once aggregator + browser merge have settled.
+  var aggAnswered = false;   // aggregator ?list=1 answered at least once
+  var bintvSettled = false;  // first BINTV browser fetch settled (ok or fail-open)
+  var fallbackShown = false; // grace/failure fallback: BINTV-only list, labelled updating
+  var fallbackTimer = null;
+  function listSettled(){ return aggAnswered && bintvSettled; }
   var streamProbeFailed = false; // first probe failed / is taking too long — show that, not "Checking…" forever
   var probeGen = 0;
   var fetchedAt = 0;
@@ -963,8 +988,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // the tracker, so a live 45+ cannot trip this.
   var halfSeen = {};
   function frozenHalfTime(g){
-    if (!g || g.status !== "live" || g.cricket) return false;
-    if (!(g.sportId == null || g.sportId === 1)) return false;
+    if (!g || g.status !== "live" || isCricketCard(g)) return false;
+    // Known football only (round 21): an unknown-sport card
+    // pinned at the 45-60 min window is not half-time — that
+    // labelled a women's U19 cricket match HALF-TIME.
+    if (!isFootballCard(g)) return false;
     var t = (typeof g.timerSec === "number") ? g.timerSec : null;
     if (t == null && g.startTs) {
       var d = kickoffClockSec(g.startTs);
@@ -982,18 +1010,35 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     return Date.now() - seen.since >= 20000;
   }
   function badge(g){
-    if (isHalfTimeFeed(g) || frozenHalfTime(g)) return '<span class="badge ht">HALF-TIME</span>';
-    if (g.status === "live") return '<span class="badge live">● LIVE</span>';
+    // Cricket first (round 21): the scores feed maps an innings
+    // break to HT/half labels, and the aggregator sport was
+    // dropped from the card, so Bangladesh W v Sri Lanka W
+    // (ACC Women's U19 Asia Cup, sport Cricket) showed
+    // HALF-TIME. Cricket is Live / Innings break / Stumps.
+    if (isCricketCard(g)) {
+      if (g.status === "FT" || g.status === "finished") return '<span class="badge ft">FINISHED</span>';
+      if (g.status === "live" || g.status === "HT") {
+        var cb = cricketBreakLabel(g);
+        return cb ? '<span class="badge ht">' + esc(cb.toUpperCase()) + '</span>'
+                  : '<span class="badge live">● LIVE</span>';
+      }
+      return '<span class="badge up">' + esc(kickoff(g.startTs) || "UPCOMING") + '</span>';
+    }
+    if (isHalfTimeCard(g)) return '<span class="badge ht">HALF-TIME</span>';
+    if (g.status === "live" || g.status === "HT") return '<span class="badge live">● LIVE</span>';
     if (g.status === "FT") return '<span class="badge ft">FULL-TIME</span>';
-    if (g.status === "HT") return '<span class="badge ht">HALF-TIME</span>';
     return '<span class="badge up">' + esc(kickoff(g.startTs) || "UPCOMING") + '</span>';
   }
   function isClockSport(g){
-    if (!g || g.sportId == null) return true;
-    return CLOCK_SPORTS.indexOf(g.sportId) !== -1;
+    if (!g || isCricketCard(g)) return false;
+    if (g.sportId != null) return CLOCK_SPORTS.indexOf(g.sportId) !== -1;
+    // No feed sportId: only a known-football card gets a minute
+    // clock. Unknown sport (round 21: South Africa v India,
+    // category Others, no start) showed a fake ~2' clock.
+    return isFootballCard(g);
   }
   function syncClock(g, src, fresh){
-    if (!g || g.status !== "live" || g.cricket || typeof g.timerSec !== "number" || g.timerSec <= 0 || !isClockSport(g)) return;
+    if (!g || g.status !== "live" || isCricketCard(g) || typeof g.timerSec !== "number" || g.timerSec <= 0 || !isClockSport(g)) return;
     // Anchored clock (6 Dec 2026): timerSec is true as of the
     // feed's fetchedAt; display = timerSec + age since fetchedAt.
     // The old max()+1s-tick accumulation double-counted age on
@@ -1013,9 +1058,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // Frozen at ~45:00 across fresh polls is half-time whether
     // the feed still labels it 1H or already flipped to 2H —
     // requiring 2H left cards showing "45:00 · 1H" all break.
-    g._halfTime = ((g.sportId == null || g.sportId === 1) &&
+    g._halfTime = !isCricketCard(g) && ((isFootballCard(g) &&
       (g.period === "1H" || g.period === "2H" || !g.period || /half/i.test(String(g.period))) &&
-      g.timerSec >= 2695 && g.timerSec <= 2715 && frozen >= 3) || hasHalfLabel(g);
+      g.timerSec >= 2695 && g.timerSec <= 2715 && frozen >= 3) ||
+      ((isFootballCard(g) || isClockSport(g)) && hasHalfLabel(g)));
     // Same logic as Live Sports (scoreboard.html, working):
     // display = timerSec + age since fetchedAt, and a server
     // clock ahead of the display catches up AT ONCE. The old
@@ -1045,7 +1091,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function pruneClocks(){
     var keep = {};
     top.forEach(function(g){
-      if (g.status === "live" && !g.cricket && typeof g.timerSec === "number" && g.timerSec > 0 && isClockSport(g)) keep[g.id] = true;
+      if (g.status === "live" && !isCricketCard(g) && typeof g.timerSec === "number" && g.timerSec > 0 && isClockSport(g)) keep[g.id] = true;
     });
     Object.keys(clockState).forEach(function(id){ if (!keep[id]) delete clockState[id]; });
     Object.keys(halfState).forEach(function(k){ if (!keep[k.split(":")[0]]) delete halfState[k]; });
@@ -1074,22 +1120,71 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
   function isCricketCard(g){
     return !!g && (!!g.cricket ||
-      /cricket|test international|big bash|qualifier playoff/i.test(String(g.sport || "") + " " + String(g.league || "")));
+      /cricket|test international|big bash|qualifier playoff|one[- ]day|\bodi\b|trans[- ]tasman/i.test(String(g.sport || "") + " " + String(g.league || "")));
+  }
+  function isFootballCard(g){
+    return !!g && !isCricketCard(g) && (g.sportId === 1 ||
+      /\b(soccer|football)\b/i.test(String(g.sport || "")) ||
+      /laliga|premier league|serie a|bundesliga|ligue|eredivisie|championship|champions league|europa league|conference league|fa cup|a-league|\bmls\b|copa|liga mx|primeira|super lig|ekstraklasa|allsvenskan|eliteserien|brasileir/i.test(String(g.league || "")));
+  }
+  // Cricket break wording from whatever the feed called it:
+  // its HT/half label for an innings break becomes Innings
+  // break; stumps/lunch/tea/drinks keep their own names.
+  function cricketBreakLabel(g){
+    if (!g) return "";
+    var t = String(g.period || "") + " " + String(g.currentPeriodName || "") + " " + String(g.clock || "");
+    if (/stumps/i.test(t)) return "Stumps";
+    if (/lunch/i.test(t)) return "Lunch";
+    if (/\btea\b/i.test(t)) return "Tea";
+    if (/drinks/i.test(t)) return "Drinks break";
+    if ((g.cricket && g.cricket.isBreak) || g.status === "HT" || /break|half|innings/i.test(t))
+      return "Innings break";
+    return "";
+  }
+  function isHalfTimeCard(g){
+    if (!g || isCricketCard(g)) return false;
+    if ((isFootballCard(g) || isClockSport(g)) &&
+        (isHalfTimeFeed(g) || frozenHalfTime(g))) return true;
+    // No feed timer and kickoff 45-60 min ago: the approx clock
+    // already says Half-time, so the badge must agree.
+    if (isFootballCard(g) && g.status === "live" &&
+        typeof g.timerSec !== "number" && g.startTs) {
+      var elapsed = Math.floor(Date.now() / 1000) - g.startTs;
+      if (elapsed > 2700 && elapsed <= 3600) return true;
+    }
+    return false;
+  }
+  // A period/clock label safe to show for this sport: half and
+  // minute-clock labels only survive on sports that have them.
+  function safePeriodLabel(g, label){
+    var t = String(label || "").trim();
+    if (!t) return "Live";
+    if (isCricketCard(g)) return cricketBreakLabel(g) || (/half|^ht$|\d+\s*:\s*\d+|^~?\d+'$/i.test(t) ? "Live" : t);
+    if (/half/i.test(t) && !isHalfTimeCard(g)) return "Live";
+    if (/^~?\d+'$/.test(t) && !isFootballCard(g)) return "Live";
+    return t;
   }
   function clockHtml(g){
-    if (g.status === "FT") return '<span class="g-clock">Full-time</span>';
-    // Cricket never shows a football minute clock (South Africa
-    // Women test showed ~72', 12 Dec 2026): overs or plain Live.
-    if (g.status === "live" && isCricketCard(g) && !g.cricket)
-      return '<span class="g-clock"><b>Live</b></span>';
-    if (isHalfTimeFeed(g) || frozenHalfTime(g)) return '<span class="g-clock"><b>Half-time</b></span>';
-    if (g.cricket) {
-      if (g.cricket.isBreak) return '<span class="g-clock">Innings break</span>';
-      var oc = g.clock || (g.cricket.overStr ? g.cricket.overStr + " ov" : "");
-      return '<span class="g-clock"><b>' + esc(oc || "Live") + '</b>' + (g.cricket.runRate ? ' · RR ' + esc(g.cricket.runRate) : "") + '</span>';
+    if (g.status === "FT" || g.status === "finished")
+      return '<span class="g-clock">' + (isCricketCard(g) ? "Finished" : "Full-time") + '</span>';
+    // Cricket first, before any half-time test (round 21):
+    // never Half-time, never a football minute clock (South
+    // Africa Women test showed ~72', Bangladesh W showed
+    // Half-time, 12 Dec 2026) — overs, break label, or Live.
+    if ((g.status === "live" || g.status === "HT") && isCricketCard(g)) {
+      var cb = cricketBreakLabel(g);
+      if (cb) return '<span class="g-clock"><b>' + esc(cb) + '</b></span>';
+      var oc = "";
+      if (g.cricket && g.cricket.overStr) oc = g.cricket.overStr + " ov";
+      else if (g.clock && !/half|\d+\s*:\s*\d+|^~?\d+'$/i.test(String(g.clock))) oc = g.clock;
+      return '<span class="g-clock"><b>' + esc(oc || "Live") + '</b>' +
+        (g.cricket && g.cricket.runRate ? ' · RR ' + esc(g.cricket.runRate) : "") + '</span>';
     }
-    if (g.status === "live" && !isClockSport(g)) {
-      var label = g.currentPeriodName || g.clock || "Live";
+    if (isHalfTimeCard(g)) return '<span class="g-clock"><b>Half-time</b></span>';
+    if ((g.status === "live" || g.status === "HT") && !isClockSport(g)) {
+      // Unknown / non-clock sport: plain Live or a safe period
+      // label — never an invented minute clock.
+      var label = safePeriodLabel(g, g.currentPeriodName || g.clock || "Live");
       return '<span class="g-clock"><b>' + esc(label) + '</b></span>';
     }
     if (g.status === "live" && typeof g.timerSec === "number") {
@@ -1111,19 +1206,23 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         var derived2 = kickoffClockSec(g.startTs);
         if (derived2 != null && Math.abs(derived2 - sec) > 90) { sec = derived2; koFirst = true; }
       }
-      if (g.sportId == null || g.sportId === 1) period = footballPeriod(sec, period);
+      if (isFootballCard(g)) period = footballPeriod(sec, period);
+      else if (/half/i.test(String(period))) period = "";
       // Kickoff-derived clock pinned at exactly 45:00 means we
       // are inside the half-time window (elapsed 45-60 min):
       // label it Half-time, never "45:00 · 1H".
-      if (koFirst && sec === 2700 && (g.sportId == null || g.sportId === 1)) return '<span class="g-clock"><b>Half-time</b></span>';
+      if (koFirst && sec === 2700 && isFootballCard(g)) return '<span class="g-clock"><b>Half-time</b></span>';
       return '<span class="g-clock"><b class="js-clock" data-clock-id="' + esc(cid) + '" data-period="' + esc(period) + '"' + (koFirst ? ' data-kickoff-first="1"' : "") + (g.startTs ? ' data-kickoff="' + g.startTs + '"' : "") + '>' + clockText(sec, period) + '</b>' + (period ? ' · <span class="period">' + esc(period) + '</span>' : "") + '</span>';
     }
-    if (g.status === "live" && g.startTs &&
-        !/cricket|basketball|hockey|tennis|baseball|nfl|nba|nbl|nhl/i.test(String(g.sport || "") + " " + String(g.league || ""))) {
+    // Kickoff-derived approximate minute: known football only.
+    // Unknown sport got ~2' from a synthetic no-start time
+    // (South Africa v India, Others, round 21).
+    if (g.status === "live" && g.startTs && isFootballCard(g)) {
       var dsec = kickoffClockSec(g.startTs);
       if (dsec != null) return '<span class="g-clock"><b class="js-clock" data-approx="1" data-kickoff="' + g.startTs + '">' + approxClockText(dsec) + '</b></span>';
     }
-    if (g.status === "live") return '<span class="g-clock"><b>' + esc(g.clock || "Live") + '</b></span>';
+    if (g.status === "live" || g.status === "HT")
+      return '<span class="g-clock"><b>' + esc(safePeriodLabel(g, g.clock || "Live")) + '</b></span>';
     return '<span class="g-clock">' + esc(kickoff(g.startTs)) + '</span>';
   }
   function scoreHtml(g){
@@ -1257,8 +1356,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     while (i < w.length && i < v.length && w[i] === v[i]) i++;
     return i >= 4 && i >= Math.min(w.length, v.length) - 1; // inter~internazionale, milan~milano; NOT kansas~arkansas
   }
-  function teamNamesMatch(a, b){
-    var aw = coreWords(a), bw = coreWords(b);
+  function teamNamesMatchWords(aw, bw){
     if (!aw.length || !bw.length) return false;
     function sideMatch(short, long){
       return short.every(function(w){
@@ -1267,8 +1365,57 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     }
     return sideMatch(aw, bw) || sideMatch(bw, aw);
   }
+  function teamNamesMatch(a, b){
+    return teamNamesMatchWords(coreWords(a), coreWords(b));
+  }
   var lastStreamsKey = "";
+  // Header + total, recounted from the RENDERED DOM on every
+  // render (round 21: header said 17, 11 Watch-live cards at
+  // the top — the old count was computed from the card array
+  // before the skey early-return, so a skipped rebuild left
+  // header and DOM describing different lists; the key also
+  // omitted title/league/sport/clock, so label changes never
+  // re-rendered). Counting the actual Watch-live links the
+  // user can tap makes header == rendered cards by construction,
+  // half-time live cards included. While the list is still
+  // settling, no numeric count is shown at all.
+  function updateHeroCounts(cardTotal){
+    var settled = listSettled();
+    var count = $("streamsCount");
+    if (count) count.textContent = (settled && cardTotal) ? cardTotal : "";
+    var hero = $("heroLine"); if (!hero) return;
+    if (!settled) {
+      hero.textContent = cardTotal
+        ? "Updating streams — matches below are ready to watch…"
+        : (streamProbeFailed ? "Stream check is slow — still trying…" : "Checking for streams…");
+      return;
+    }
+    var liveCount = 0;
+    document.querySelectorAll("#streamsGames a.watch-inline").forEach(function(a){
+      if (/Watch live/.test(a.textContent || "")) liveCount++;
+    });
+    hero.textContent = liveCount ? (liveCount + " live stream" + (liveCount === 1 ? "" : "s") + " right now — tap Watch to play.")
+      : streamProbed ? "No live streams right now — matches opening soon are listed below."
+      : streamProbeFailed ? "Stream check is slow — still trying…"
+      : "Checking for streams…";
+  }
   function renderStreams(){
+    // Hold the partial BINTV-only list back until the
+    // aggregator answers (or the grace/failure fallback in
+    // probeStreams releases it, labelled updating): rendering
+    // it as final showed wrong counts and alias duplicates
+    // for ~15s on reload (round 21).
+    if (!aggAnswered && !fallbackShown) {
+      lastCards = aggCards.slice(); // search can still use what is known
+      lastStreamsKey = "";
+      var g0 = $("streamsGames"), n0 = $("streamsNone");
+      if (g0) g0.innerHTML = "";
+      if (n0) { n0.style.display = ""; n0.textContent = streamProbeFailed
+        ? "Couldn't check for streams yet — still trying, check back in a moment."
+        : "Checking for streams…"; }
+      updateHeroCounts(0);
+      return;
+    }
     // Aggregator ?list=1 is the ONLY authoritative list
     // (6 Dec 2026): Phase 1/2 TVApp/Footybite catalog cards
     // re-added finished Schalke/Luton/ADO and flickered the
@@ -1287,6 +1434,21 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
                (teamNamesMatch(g.home, x.away) && teamNamesMatch(g.away, x.home));
       });
       return !done;
+    });
+    // Final dedupe + live-first sort on EVERY render, whatever
+    // path built the list (aggregator, browser merge, fallback):
+    // alias duplicates (Melbourne Tigers/United) cannot reach
+    // the DOM, and every Watch-live card sits above the first
+    // upcoming card, so the header count is the top-of-list count.
+    cards = dedupeCards(cards);
+    cards.sort(function(a, b){
+      var rank = function(g){
+        if (g.streamAvailable && !g.streamSoon && streamHref(g)) return 0;
+        if (g.streamSoon) return 1;
+        return 2;
+      };
+      var d = rank(a) - rank(b);
+      return d || ((a.startTs || 0) - (b.startTs || 0));
     });
     cards.forEach(function(g){ storeSources(g); });
     lastCards = cards; // current merged list, for the search dropdown
@@ -1309,20 +1471,28 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       if (!feed) return;
       if (!scoresFresh) {
         g.cricket = feed.cricket; g.sportId = feed.sportId;
+        if (!g.sport && feed.sport) g.sport = feed.sport;
+        if (feed.cricket && !g.sport) g.sport = "Cricket";
         if (!g.league && feed.league) g.league = feed.league;
         g.homeScore = null; g.awayScore = null; g.timerSec = null; g.clock = "";
+        g.period = ""; g.currentPeriodName = ""; g._halfTime = false;
         return;
       }
       g.homeScore = reversed ? feed.awayScore : feed.homeScore;
       g.awayScore = reversed ? feed.homeScore : feed.awayScore;
       g.period = feed.period; g.clock = feed.clock; g.timerSec = feed.timerSec;
+      g.currentPeriodName = feed.currentPeriodName || "";
       g._clockId = feed.id; // clockState is keyed by feed id; agg-/tv- card ids froze the clock (Troyes 82:07)
       g.cricket = feed.cricket; g.sportId = feed.sportId;
+      if (!g.sport && feed.sport) g.sport = feed.sport;
+      if (feed.cricket && !g.sport) g.sport = "Cricket";
       if (!g.league && feed.league) g.league = feed.league;
       // Feed says half-time: carry it onto the aggregator card
       // (its own status stays "live" through the break, which
-      // is how the card kept showing 45:00 · 1H).
-      g._halfTime = isHalfTimeFeed(feed) || frozenHalfTime(g);
+      // is how the card kept showing 45:00 · 1H) — but never
+      // onto a cricket card: its HT label is an innings break.
+      g._halfTime = !isCricketCard(g) && (isFootballCard(g) || isClockSport(g)) &&
+        (isHalfTimeFeed(feed) || frozenHalfTime(g));
     });
     // The probe re-renders this list every 45 seconds — rebuilding
     // 49 cards' innerHTML while the user scrolls is what made
@@ -1331,16 +1501,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // Probe state is part of the key: otherwise the unchanged-list
     // early return below would also skip the "Checking…" -> error
     // text update when the first probe fails with the same (empty) list.
-    var skey = JSON.stringify([streamProbed, streamProbeFailed, cards.map(function(g){ return [g.id, g.homeScore, g.awayScore, g.timerSec, g.period, g.status, g._halfTime ? 1 : 0, g.streamAvailable, g.streamSoon, g.openAt, JSON.stringify(g.sources || [])]; })]);
-    if (skey === lastStreamsKey) return;
+    var skey = JSON.stringify([streamProbed, streamProbeFailed, listSettled(), fallbackShown,
+      cards.map(function(g){ return [g.id, g.home, g.away, g.league, g.sport, g.sportId,
+        g.homeScore, g.awayScore, g.timerSec, g.period, g.currentPeriodName, g.clock,
+        g.cricket ? JSON.stringify(g.cricket) : "", g.status, g._halfTime ? 1 : 0,
+        g.streamAvailable, g.streamSoon, g.openAt, JSON.stringify(g.sources || [])]; })]);
+    if (skey === lastStreamsKey) { updateHeroCounts(cards.length); return; }
     lastStreamsKey = skey;
-    var count = $("streamsCount"), games = $("streamsGames"), none = $("streamsNone");
+    var games = $("streamsGames"), none = $("streamsNone");
     if (cards.length) {
-      count.textContent = cards.length;
       games.innerHTML = cards.map(streamCardHtml).join("");
       none.style.display = "none";
     } else {
-      count.textContent = "";
       games.innerHTML = "";
       none.style.display = "";
       // Until the first probe finishes, say so — "No streams"
@@ -1349,15 +1521,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         : streamProbeFailed ? "Couldn't check for streams yet — still trying, check back in a moment."
         : "Checking for streams…";
     }
-    // Header count = visible Watch-live cards exactly (12 Dec
-    // 2026: header said 18, 16 Watch-live cards showed — live
-    // cards without a playable href were counted).
-    var liveCount = 0;
-    cards.forEach(function(g){ if (g.streamAvailable && !g.streamSoon && streamHref(g)) liveCount++; });
-    $("heroLine").textContent = liveCount ? (liveCount + " live stream" + (liveCount === 1 ? "" : "s") + " right now — tap Watch to play.")
-      : streamProbed ? "No live streams right now — matches opening soon are listed below."
-      : streamProbeFailed ? "Stream check is slow — still trying…"
-      : "Checking for streams…";
+    updateHeroCounts(cards.length);
   }
   // Search bar (1xBet-style): type a team or league, get a
   // dropdown of matches like 1xBet's own search — league, teams,
@@ -1673,14 +1837,31 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function probeStreams(){
     var now = Date.now();
     if (document.hidden) return;
-    // BINTV browser leg in parallel with the aggregator probe:
-    // whichever lands first renders, the merge re-runs on both.
+    // BINTV browser leg in parallel with the aggregator probe;
+    // the merge re-runs on both. Round 21: whichever lands
+    // first does NOT render as final — a BINTV-only list is
+    // held until the aggregator answers, or released by the
+    // grace/failure fallback below, labelled updating with
+    // no numeric counts.
     bintvFetch().then(function(){
-      if (aggMatches) { rebuildAggCards(); renderStreams(); }
-      else if (bintvMatches && bintvMatches.length) {
-        rebuildAggCards(); streamProbed = true; renderStreams(); stampUpdated();
-      }
+      // A throttled call resolves instantly while the real
+      // first fetch is still in flight: only a genuine settle
+      // (bintvFetching cleared by bintvFetch itself) counts.
+      if (!bintvFetching) bintvSettled = true;
+      if (aggMatches) { rebuildAggCards(); renderStreams(); stampUpdated(); }
+      else if (fallbackShown && bintvMatches && bintvMatches.length) {
+        rebuildAggCards(); renderStreams(); stampUpdated();
+      } else { renderStreams(); stampUpdated(); } // still checking: loading state only
     });
+    if (!aggAnswered && !fallbackTimer) {
+      fallbackTimer = setTimeout(function(){
+        fallbackTimer = null;
+        if (!aggAnswered && bintvMatches && bintvMatches.length) {
+          fallbackShown = true; streamProbed = true;
+          rebuildAggCards(); renderStreams(); stampUpdated();
+        }
+      }, 12000);
+    }
     if (streamProbing || now - streamProbeAt < 45000) return;
     streamProbing = true; streamProbeAt = now;
     var myProbe = ++probeGen;
@@ -1712,12 +1893,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       // Never go backwards: an older snapshot (stale edge) must
       // not replace a newer one already on screen.
       if (!isNaN(snapAt) && aggSnapshotAt && snapAt < aggSnapshotAt - 5000) {
+        aggAnswered = true;
         renderStreams(); stampUpdated(); return;
       }
       if (!isNaN(snapAt)) aggSnapshotAt = snapAt;
       aggServedAt = isNaN(servedAt) ? Date.now() : servedAt;
       aggStaleFlag = !!j.stale;
       aggMatches = j.matches;
+      aggAnswered = true; fallbackShown = false;
       rebuildAggCards();
       streamProbed = true; streamProbeFailed = false; probeBust = false;
       renderStreams(); stampUpdated();
@@ -1729,6 +1912,12 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       streamProbeAt = Date.now() - 35000;
       setTimeout(function(){ probeStreams(); }, 10000);
       if (!streamProbed) streamProbeFailed = true;
+      // Aggregator failed before ever answering: release the
+      // BINTV-only fallback now (labelled updating, no counts)
+      // instead of holding a blank list through every retry.
+      if (!aggAnswered && bintvMatches && bintvMatches.length) {
+        fallbackShown = true; streamProbed = true; rebuildAggCards();
+      }
       renderStreams(); stampUpdated();
     });
   }
@@ -1802,10 +1991,17 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   var scoresStale = false;
   function stampUpdated(){
     var el = $("updated"); if (!el) return;
-    if (!aggServedAt) { el.textContent = "Streams not updated yet — retrying…"; return; }
+    if (!aggServedAt) {
+      el.textContent = fallbackShown
+        ? "Updating streams — showing matches found so far…"
+        : "Updating streams…";
+      return;
+    }
     var snapAge = aggSnapshotAt ? Math.max(0, Math.round((Date.now() - aggSnapshotAt) / 1000)) : 0;
     el.textContent = "Updated " + new Date(aggServedAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " NPT" +
-      (snapAge > 90 ? " · stale " + snapAge + "s — retrying" : " · refreshes every 45s");
+      (snapAge > 90 ? " · stale " + snapAge + "s — retrying"
+        : !listSettled() ? " · updating…"
+        : " · refreshes every 45s");
   }
   function loadScoresCache(){
     try {
