@@ -424,7 +424,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       return !/youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(String(e.ref || ""));
     return !(e.kind === "tvapp" || e.kind === "footybite" || e.kind === "sf" ||
       e.kind === "pit" || e.kind === "taifood" || e.kind === "ppv" ||
-      e.kind === "bintv" || e.kind === "hls" || e.kind === "dash");
+      e.kind === "hls" || e.kind === "dash");
   }
   // Canonical server order (6 Dec 2026, Tottenham replay):
   // event sources first -- tvapp, footybite, sf, pit, then
@@ -438,7 +438,6 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       case "footybite": return 1;
       case "sf": return 2;
       case "pit": return 3;
-      case "bintv": return 4; // event-specific native (12 Dec 2026)
       case "taifood": return 4;
       case "ppv": return 5;
       case "hls": return 6;
@@ -447,6 +446,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       case "livetv": return 21;
       case "cdnlivetv": return 22;
       case "zico": return 23;
+      case "bintv": return 24;
       case "fly": return 25;
       default: return 30;
     }
@@ -501,7 +501,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // Variants no prefix rule bridges: demonyms ("Stade Rennais" =
   // Rennes) and initialisms ("OB" = Odense). Mirror of aggregator.
   var CORE_ALIASES = { rennais: "rennes", brestois: "brest", ob: "odense",
-    quadisiya: "qadsiah", qadisiya: "qadsiah", quadisiyah: "qadsiah", qadisiyah: "qadsiah" };
+    quadisiya: "qadsiah", qadisiya: "qadsiah", quadisiyah: "qadsiah", qadisiyah: "qadsiah", w: "women" };
   // Transliteration variants of one name (Quadisiya/Qadsiah,
   // Mohammed/Muhammad class) share a consonant skeleton once
   // vowels and trailing h/y are dropped.
@@ -900,6 +900,14 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (elapsed <= 3600) return 2700;
     return elapsed - 900;
   }
+  // No feed timer = kickoff-derived guess only. Same-kickoff
+  // matches showed identical fake-exact clocks (90:00+11:55 x3,
+  // 12 Dec) — show approximate minute, never fake seconds.
+  function approxClockText(sec){
+    if (sec === 2700) return "Half-time";
+    if (sec >= 5400) return "90+'";
+    return "~" + Math.max(1, Math.ceil(sec / 60)) + "'";
+  }
   function clockHtml(g){
     if (g.status === "FT") return '<span class="g-clock">Full-time</span>';
     if (isHalfTimeFeed(g) || frozenHalfTime(g)) return '<span class="g-clock"><b>Half-time</b></span>';
@@ -937,7 +945,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     }
     if (g.status === "live" && g.startTs) {
       var dsec = kickoffClockSec(g.startTs);
-      if (dsec != null) return '<span class="g-clock"><b class="js-clock" data-kickoff="' + g.startTs + '">' + mmss(dsec) + '</b></span>';
+      if (dsec != null) return '<span class="g-clock"><b class="js-clock" data-approx="1" data-kickoff="' + g.startTs + '">' + approxClockText(dsec) + '</b></span>';
     }
     if (g.status === "live") return '<span class="g-clock"><b>' + esc(g.clock || "Live") + '</b></span>';
     return '<span class="g-clock">' + esc(kickoff(g.startTs)) + '</span>';
@@ -1668,7 +1676,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         return;
       }
       var derived = ko ? kickoffClockSec(ko) : null;
-      if (derived != null) el.textContent = clockText(derived, footballPeriod(derived, ""));
+      if (derived != null) el.textContent = el.getAttribute("data-approx") ? approxClockText(derived) : clockText(derived, footballPeriod(derived, ""));
     });
   }
 
