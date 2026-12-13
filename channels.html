@@ -1180,20 +1180,32 @@ async function playChannel(id, name, opts) {
     // exists for these Nepali channels; their official YouTube
     // channels stream live programmes. Embed plays while live.
     const YT_LIVE = {
-      "ap1": "UCFlPB2adH_uHaJfUCODTdrQ",
-      "himalayatv": "UCMfaYYxCFLfNKA-6ZKC323g",
-      "nepaltv": "UCbaZAawPdKjgSbOZZYLmoVg",
-      "primetimes": "UCL1Zr3XniRSwZOcqnpAKtfg",
-      "image": "UCDeNjdARlhMEO-EbfzD6I9Q",
-      "avenues": "UCMDzPE_7fcZSRJgpwIVor_A",
-      "mountaintv": "UCbpZ2cu74MjsOJbiuiwRzlg"
+      "ap1": "ap1hdtelevision",
+      "himalayatv": "himalayatvnepal",
+      "nepaltv": "nepaltelevision",
+      "primetimes": "PrimeTelevisionHD",
+      "image": "imagetvchannel",
+      "avenues": "avenueskhabar",
+      "mountaintv": "mountaintvofficial"
     };
     const ytKey = String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(hd|tv|television|channel)$/, "");
     const ytFallback = () => {
-      const cid = YT_LIVE[ytKey];
-      if (!cid) return false;
-      premiumEmbeds = [{ url: "https://www.youtube.com/embed/live_stream?channel=" + cid + "&autoplay=1" }];
-      showPremiumEmbed(premiumEmbeds[0].url, name);
+      const handle = YT_LIVE[ytKey];
+      if (!handle) return false;
+      // Resolve current live video id (channel embed fails with
+      // multiple lives); offline shows honest message.
+      fetch("https://aayush-tv-minter.vercel.app/api/stream?ytlive=" + encodeURIComponent(handle), { cache: "no-store" })
+        .then(r => r.json())
+        .then(d => {
+          if (myPlay !== playToken) return;
+          if (d && d.live && d.videoId) {
+            premiumEmbeds = [{ url: "https://www.youtube.com/embed/" + d.videoId + "?autoplay=1" }];
+            showPremiumEmbed(premiumEmbeds[0].url, name);
+          } else {
+            $("now-playing").textContent = name + " is not live right now on its official channel. Try again during a live programme.";
+          }
+        })
+        .catch(() => { if (myPlay === playToken) $("now-playing").textContent = "Could not check " + name + " live status."; });
       return true;
     };
     const entry = allChannels.find(c => c.id === id) || {};
