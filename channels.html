@@ -1333,7 +1333,12 @@ async function playChannel(id, name, opts) {
     const candidates = premiumHls.length
       ? premiumHls.map(u => ({ url: u }))
       : [{ url }];
-    if (!premiumHls.length && altUrl) candidates.push({ url: altUrl });
+    if (!premiumHls.length && altUrl) {
+      // https alternate first: minted http links 403 since 13 Dec 2026,
+      // the independent https copy is proven playing.
+      if (altUrl.startsWith("https:")) candidates.unshift({ url: altUrl });
+      else candidates.push({ url: altUrl });
+    }
     const directAllowed = (u) => u.startsWith("https:") || location.protocol === "http:";
     // Proxy route: the Nepal proxy only (GitHub Pages has no server
     // proxy of its own). Callers only reach here when NEPAL_PROXY_URL
@@ -1499,7 +1504,10 @@ async function init() {
       const DEAD_INDIE = ["streaming.tvnepal.com:19360/", "truestreamz.com/broadcaster/INDIGENOUS", "ktvmax2025/", "103.148.210.190:8000/"];
       for (const ch of indieList) {
         if (DEAD_INDIE.some(d => String(ch.url || "").includes(d))) continue;
-        const hit = byNorm.get(norm(ch.name));
+        // Alias: indie "Kantipur TV" is techjail "Kantipur HD" (13 Dec 2026:
+        // minted techjail links now 403, indie https copy plays live).
+        const ALIAS = { kantipurtv: "kantipur" };
+        const hit = byNorm.get(ALIAS[norm(ch.name)] || norm(ch.name));
         if (hit) { if (!hit.altUrl) hit.altUrl = ch.url; }
         else merged.push({ ...ch, source: "indie" });
       }
