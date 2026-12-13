@@ -1175,6 +1175,27 @@ async function playChannel(id, name, opts) {
       }
       return false;
     };
+    // Official YouTube live fallback (13 Dec 2026): techjail service
+    // is dead (homepage says "dead", minted links 403), no free HLS
+    // exists for these Nepali channels; their official YouTube
+    // channels stream live programmes. Embed plays while live.
+    const YT_LIVE = {
+      "ap1": "UCFlPB2adH_uHaJfUCODTdrQ",
+      "himalayatv": "UCMfaYYxCFLfNKA-6ZKC323g",
+      "nepaltv": "UCbaZAawPdKjgSbOZZYLmoVg",
+      "primetimes": "UCL1Zr3XniRSwZOcqnpAKtfg",
+      "image": "UCDeNjdARlhMEO-EbfzD6I9Q",
+      "avenues": "UCMDzPE_7fcZSRJgpwIVor_A",
+      "mountaintv": "UCbpZ2cu74MjsOJbiuiwRzlg"
+    };
+    const ytKey = String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(hd|tv|television|channel)$/, "");
+    const ytFallback = () => {
+      const cid = YT_LIVE[ytKey];
+      if (!cid) return false;
+      premiumEmbeds = [{ url: "https://www.youtube.com/embed/live_stream?channel=" + cid + "&autoplay=1" }];
+      showPremiumEmbed(premiumEmbeds[0].url, name);
+      return true;
+    };
     const entry = allChannels.find(c => c.id === id) || {};
     if (entry.source === "premium") {
       let sources = null;
@@ -1304,6 +1325,7 @@ async function playChannel(id, name, opts) {
           clearWatchdog();
           if (premiumEmbed) { showPremiumEmbed(premiumEmbed.url, name); return; }
           if (retryFreshOnce()) return;
+          if (ytFallback()) return;
           showError(`Could not play ${name}: stream did not respond.`);
           return;
         }
@@ -1383,6 +1405,7 @@ async function playChannel(id, name, opts) {
             } else {
               if (retryFreshOnce()) return;
               clearCachedStream(id);
+              if (ytFallback()) return;
             }
             showError(`Could not play ${name}: all sources failed.`);
             return;
@@ -1399,6 +1422,7 @@ async function playChannel(id, name, opts) {
             } else {
               if (retryFreshOnce()) return;
               clearCachedStream(id);
+              if (ytFallback()) return;
             }
             showError(`Could not play ${name}: all sources failed.`);
             return;
