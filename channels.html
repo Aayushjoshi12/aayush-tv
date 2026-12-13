@@ -1202,7 +1202,7 @@ async function playChannel(id, name, opts) {
             premiumEmbeds = [{ url: "https://www.youtube.com/embed/" + d.videoId + "?autoplay=1" }];
             showPremiumEmbed(premiumEmbeds[0].url, name);
           } else {
-            $("now-playing").textContent = name + " is not live right now on its official channel. Try again during a live programme.";
+            $("now-playing").innerHTML = esc(name) + ' is not live right now on its official channel. <a href="https://webtv.nettv.com.np/livetv" target="_blank" rel="noopener" style="color:#ff5252;font-weight:700">Watch on NetTV \u2197</a>';
           }
         })
         .catch(() => { if (myPlay === playToken) $("now-playing").textContent = "Could not check " + name + " live status."; });
@@ -1304,7 +1304,11 @@ async function playChannel(id, name, opts) {
     let watchdog = null;
     let liveAttempt = 0;
     const clearWatchdog = () => { if (watchdog) { clearTimeout(watchdog); watchdog = null; } };
-    const showError = (msg) => { if (myPlay !== playToken) return; clearWatchdog(); $("now-playing").textContent = msg; };
+    const showError = (msg) => { if (myPlay !== playToken) return; clearWatchdog();
+      // Dead regular channel: offer NetTV (user signed in there,
+      // embedding blocked by NetTV, so open in new tab).
+      $("now-playing").innerHTML = esc(msg) + ' <a href="https://webtv.nettv.com.np/livetv" target="_blank" rel="noopener" style="color:#ff5252;font-weight:700">Watch on NetTV \u2197</a>';
+    };
     // LIVE only once playback actually advances. A parsed manifest
     // is not playback: the watchdog stays armed until the 'playing'
     // event with currentTime > 0, so a stream that loads a playlist
