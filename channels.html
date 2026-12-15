@@ -870,7 +870,7 @@ function clearCachedPremium(id) {
 async function fetchPremium(id) {
   const entry = PREMIUM_CHANNELS.find(c => c.id === id);
   if (!entry) throw new Error("Unknown premium channel");
-  const res = await fetch(`${RESOLVER_URL}?ch=${encodeURIComponent(entry.key)}`);
+  const res = await fetch(`${RESOLVER_URL}?ch=${encodeURIComponent(entry.key)}&cb=${Date.now()}`);
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "Resolver failed");
   // Normalise: older responses carry only {url}; new ones carry the
