@@ -1885,7 +1885,7 @@
   // in parallel and merges: BINTV-only matches get cards,
   // matches other sources cover get BINTV added as Server(s),
   // deduped by kind+ref against aggregator copies. Fail-open.
-  var BINTV_API = "https://bintvappss.lovable.app/api/public/streams";
+  var BINTV_API = SOURCES_API + "?bintv=1"; // new host has no CORS API; aggregator serves trimmed list
   var bintvMatches = null; // trimmed [{home,away,league,sport,startTs,noStart,appLive,sources}]
   var bintvFetchAt = 0, bintvFetching = false;
   function bintvTrim(api){
@@ -1928,7 +1928,8 @@
         if (sources.length >= 2) return;
         var ref = String((st && st.url) || "").trim();
         var nm = String((st && st.name) || "");
-        if (!/^https:\/\/bintvapps\.pages\.dev\/embed\/[^/]+\/[^/?#]+$/.test(ref)) {
+        if (!/^https:\/\/bintvapps\.pages\.dev\/embed\/[^/]+\/[^/?#]+$/.test(ref) &&
+            !/^https:\/\/[^\s]+\.(m3u8|mpd)($|\?)/i.test(ref)) {
           // Rare non-embed stream (Nepal v Jersey Fancode iframe,
           // 12 Dec 2026): keep it as an embed server so the live
           // match still shows; dead-removal drops it if it fails.
