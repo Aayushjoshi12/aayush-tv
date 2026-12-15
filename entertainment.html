@@ -463,7 +463,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var seen = {}, out = [];
     (list || []).forEach(function(e){
       if (!e || !e.guid) return;
-      var key = String(e.show||"").trim().toLowerCase() + "|" + String(e.date||"") + "|" + (e.episode==null?"":e.episode);
+      var key = String(e.show||"").trim().toLowerCase() + "|" + String(e.date||"");
       if (seen[key] || seen["g:"+e.guid]) return;
       seen[key] = true; seen["g:"+e.guid] = true;
       if (e.channel) e.channel = String(e.channel).replace(/^sab tv$/i, "SAB TV");
@@ -1019,6 +1019,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   }
   var CHECK_DEADLINE_MS = 25000;
   setInterval(function () {
+    if (showState) updatePlayLatest(showState);
     var now = Date.now();
     document.querySelectorAll("[data-guid][data-check-since]").forEach(function (el) {
       var g = el.getAttribute("data-guid");
@@ -1659,7 +1660,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     currentPart = part || 1;
     var wrap = document.getElementById("playerWrap");
     var v = document.getElementById("player");
-    document.getElementById("playerTitle").textContent = ep.show + " — " + ep.date;
+    document.getElementById("playerTitle").textContent = ep.show + (ep.episode ? " · Episode " + ep.episode : "") + " — " + ep.date;
     wrap.classList.add("open");
     wrap.scrollIntoView({ behavior: "smooth", block: "start" });
     // Do NOT clear the src / call load() here (27 Nov 2026):
@@ -1673,8 +1674,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // Native iframe stream immediately (15 Dec): resolve-first path failed in Chrome for IP-bound sources.
     v.pause(); v.removeAttribute("src"); v.style.display = "none";
     var fr0 = document.getElementById("playerFrame");
-    fr0.src = RESOLVER + "?stream=" + encodeURIComponent(ep.link) + "&part=" + currentPart;
-    fr0.style.display = "block"; setStatus("Part " + currentPart, false); return;
+    var streamUrl = RESOLVER + "?stream=" + encodeURIComponent(ep.link) + "&part=" + currentPart;
+    setStatus("Loading Part " + currentPart + "…", false);
+    (function tryStream(n){ fetch(streamUrl, { headers: { Range: "bytes=0-1" } }).then(function(r){ var ct=r.headers.get("content-type")||""; if(r.body&&r.body.cancel)r.body.cancel(); if((r.ok||r.status===206)&&/video|mpegurl/.test(ct)){ if(gen!==playGen)return; fr0.src=streamUrl; fr0.style.display="block"; setStatus("Part "+currentPart,false); } else if(n<1) tryStream(n+1); else { fr0.style.display="none"; setStatus("Could not play this episode yet — tap Watch to retry.", true); markUnplayable(guid); } }).catch(function(){ if(n<1)tryStream(n+1); else setStatus("Could not play this episode yet — tap Watch to retry.", true); }); })(0);
+    return;
     prefetchEpisode(guid, currentPart)
       .then(function(d){ if (gen !== playGen) return null; return { ok: !!(d && d.video), status: d && d.video ? 200 : 502, d: d || {} }; })
       .then(function(res){
