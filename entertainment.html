@@ -885,24 +885,33 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var key = epKeyFromLink(link || (ep && ep.link), guid);
     return PLAYABLE[key];
   }
+  // 15 Dec 2026 poison fix: V1 persisted false AND refreshed every
+  // timestamp on each write, so a transient false never expired and
+  // newest episodes stayed hidden. V2 persists ONLY verified true
+  // (with its original timestamp); false/unknown recheck each visit.
+  var PLAYABLE_AT = {};
   function persistPlayable() {
     try {
       var out = {};
-      Object.keys(PLAYABLE).forEach(function (k) { out[k] = [PLAYABLE[k], Date.now()]; });
-      sessionStorage.setItem("serialPlayableV1", JSON.stringify(out));
+      Object.keys(PLAYABLE).forEach(function (k) { if (PLAYABLE[k] === true && PLAYABLE_AT[k]) out[k] = [true, PLAYABLE_AT[k]]; });
+      sessionStorage.setItem("serialPlayableV2", JSON.stringify(out));
     } catch (e) {}
   }
-  function setPlayable(guid, link, val) {
+  function setPlayable(guid, link, val, persist) {
     PLAYABLE[guid] = val;
     PLAYABLE[epKeyFromLink(link, guid)] = val;
+    if (val === true && persist !== false) {
+      PLAYABLE_AT[guid] = Date.now();
+      PLAYABLE_AT[epKeyFromLink(link, guid)] = PLAYABLE_AT[guid];
+    }
     persistPlayable();
   }
   try {
-    var savedPlayable = JSON.parse(sessionStorage.getItem("serialPlayableV1") || "{}");
+    sessionStorage.removeItem("serialPlayableV1");
+    var savedPlayable = JSON.parse(sessionStorage.getItem("serialPlayableV2") || "{}");
     Object.keys(savedPlayable).forEach(function (k) {
       var v = savedPlayable[k];
-      var ttl = v && v[0] === true ? 30 * 60 * 1000 : 3 * 60 * 1000;
-      if (v && Date.now() - v[1] < ttl) PLAYABLE[k] = v[0];
+      if (v && v[0] === true && Date.now() - v[1] < 30 * 60 * 1000) { PLAYABLE[k] = true; PLAYABLE_AT[k] = v[1]; }
     });
   } catch (e) {}
   var VERIFY_INFLIGHT = {}; // guid -> Promise<true|false|null>: overlapping renders share ONE check per episode
@@ -928,7 +937,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       // visits settle from cache instead of re-probing every source.
       var opts = {};
       if (ctrl) opts.signal = ctrl.signal;
-      return fetch(RESOLVER + "?check=1&url=" + encodeURIComponent(it.link), opts)
+      return fetch(RESOLVER + "?check=1&url=" + encodeURIComponent(it.link) + "&cb=" + Date.now(), opts)
         .then(function (r) {
           if (r.status === 429) return "retry";
           return r.ok ? r.json() : null;
@@ -951,7 +960,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     function attemptLoop() {
       return attempt().then(function (r) {
         if (r === true || r === false) return r;
-        if (Date.now() - startedAt > 14000) return true; // unknown != dead: keep Watch, click resolves fresh
+        if (Date.now() - startedAt > 14000) { setPlayable(it.guid, it.link, true, false); return true; } // unknown != dead: keep, click resolves fresh
         var wait = r === "retry" ? 3000 : 1000;
         return new Promise(function (res) { setTimeout(res, wait); }).then(attemptLoop);
       });
@@ -977,8 +986,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           delete VERIFY_WAITERS[job.it.guid];
         })
         .catch(function () {
-          try { job.finish(false); } catch (e) {}
-          (VERIFY_WAITERS[job.it.guid] || []).forEach(function (f) { try { f(false); } catch (e) {} });
+          try { job.finish(true); } catch (e) {}
+          (VERIFY_WAITERS[job.it.guid] || []).forEach(function (f) { try { f(true); } catch (e) {} });
           delete VERIFY_WAITERS[job.it.guid];
         })
         .finally(function () {
@@ -1025,14 +1034,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       var g = el.getAttribute("data-guid");
       var knownState = playableState(g, EP_MAP[g] && EP_MAP[g].link); if (knownState === true || knownState === false) { settleCards(g, knownState); return; }
       if (now - Number(el.getAttribute("data-check-since") || now) > CHECK_DEADLINE_MS) {
-        // Never infinite "Checking…": hide the card and record a
-        // short-TTL negative (session cache, 3m) so returning to
-        // the grid does not re-show it as Checking; it returns on
-        // a later visit if the failure was transient.
-        setPlayable(g, EP_MAP[g] && EP_MAP[g].link, false);
-        if (el.parentNode) el.parentNode.removeChild(el);
-        if (showState) updatePlayLatest(showState);
-        if (typeof renderChannels === "function") renderChannels();
+        // Unknown != dead (15 Dec 2026): keep the card, enable Watch
+        // optimistically (not persisted); the click resolves fresh.
+        // Only a definitive playable:false from the server hides.
+        setPlayable(g, EP_MAP[g] && EP_MAP[g].link, true, false);
+        settleCards(g, true);
       }
     });
   }, 2000);
@@ -1289,10 +1295,10 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // card for it and re-point Play-latest (6 Dec 2026 — check had
   // said playable, resolve 502'd, card stayed enabled).
   function markUnplayable(guid) {
-    setPlayable(guid, EP_MAP[guid] && EP_MAP[guid].link, false);
-    document.querySelectorAll('[data-guid="' + guid + '"]').forEach(function (el) {
-      if (el.parentNode) el.parentNode.removeChild(el);
-    });
+    // 15 Dec 2026: a failed stream preflight/resolve is transient
+    // (IP-bound host, slow upstream), not proof the episode is dead.
+    // Keep the card so Watch can retry; only definitive check=false hides.
+    void guid;
     // Keep in EPISODES/EP_MAP like settleFalse: channel/count
     // info must survive hiding (6 Dec 2026).
     if (typeof renderChannels === "function") renderChannels();
@@ -1644,7 +1650,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     // Defence in depth: never resolve an episode that has not
     // verified playable (buttons are disabled until then too).
     // Part autoplay reuses the same verified guid.
-    if (playableState(guid, EP_MAP[guid] && EP_MAP[guid].link) !== true) return;
+    if (playableState(guid, EP_MAP[guid] && EP_MAP[guid].link) === false) return;
     var ep = EP_MAP[guid] || null;
     if (!ep) {
       playGen++; // invalidate any in-flight resolve
