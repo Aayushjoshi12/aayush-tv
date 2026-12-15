@@ -739,16 +739,26 @@
      [/\b(?:real racing(?: club)?|r racing(?: club)?|racing de santander|racing santander)\b/g, 'racing santander'],
      [/\bvitoria (?:guimaraes|sport clube)\b/g, 'vitoria'],
      [/\bbenfica lisboa\b/g, 'benfica'],
-     [/\b(?:bordo sportif|bordo bandirma|bandirma bordo(?: spor)?|bordo spor)\b/g, 'bordo bandirma']].forEach(function(p){ out = out.replace(p[0], p[1]); });
+     [/\b(?:bordo sportif|bordo bandirma|bandirma bordo(?: spor)?|bordo spor)\b/g, 'bordo bandirma'],
+     [/\bthanh pho manchester\b/g, 'manchester city'],
+     [/\bdelaware state hornets\b/g, 'delaware state'],
+     [/\b(?:uconn|connecticut) huskies\b/g, 'uconn'],
+     [/\b(?:abu|abo) (?:qir|qair)(?: fertilizers| semads?)?\b/g, 'abu qir']].forEach(function(p){ out = out.replace(p[0], p[1]); });
     return out.trim();
   }
   function teamNamesMatch(a, b){
-    var aw = phraseAlias(normStr(a)).split(' ').filter(function(w){ return w.length > 2; });
-    var bw = phraseAlias(normStr(b)).split(' ').filter(function(w){ return w.length > 2; });
+    var clean = function(x){ return phraseAlias(normStr(String(x || '').replace(/\([^)]*\)/g, ' ')
+      .replace(/\b(?:u|under)[-\s]?(1[5-9]|2[0-3])\b/gi, 'u$1'))
+      .replace(/^cau lac bo (?:bong da|football) /, ''))
+      .split(' ').map(function(w){ return ({abo:'abu',qair:'qir',gounah:'gouna',olympiakos:'olympiacos',connecticut:'uconn'})[w] || w; })
+      .filter(function(w){ return w.length > 2 && ['bc','basketball','volley','football'].indexOf(w) === -1; }); };
+    var aw = clean(a);
+    var bw = clean(b);
     if (!aw.length || !bw.length) return false;
     var qual=['women','woman','ii','iii','b','u17','u18','u19','u20','u21','u23','reserve','reserves','youth','academy'];
-    var aq=qual.filter(function(q){return normStr(a).split(' ').indexOf(q)>=0;}).join(',');
-    var bq=qual.filter(function(q){return normStr(b).split(' ').indexOf(q)>=0;}).join(',');
+    var qnorm=function(x){return normStr(String(x||'').replace(/\b(?:u|under)[-\s]?(1[5-9]|2[0-3])\b/gi,'u$1')).split(' ');};
+    var aq=qual.filter(function(q){return qnorm(a).indexOf(q)>=0;}).join(',');
+    var bq=qual.filter(function(q){return qnorm(b).indexOf(q)>=0;}).join(',');
     if (aq!==bq) return false;
     function sideMatch(short, long){ return short.every(function(w){ return long.some(function(v){ return v.indexOf(w) !== -1 || w.indexOf(v) !== -1; }); }); }
     return sideMatch(aw, bw) || sideMatch(bw, aw);
@@ -1928,7 +1938,7 @@
         if (sources.length >= 2) return;
         var ref = String((st && st.url) || "").trim();
         var nm = String((st && st.name) || "");
-        if (!/^https:\/\/bintvapps\.pages\.dev\/embed\/[^/]+\/[^/?#]+$/.test(ref) &&
+        if (!/^https:\/\/[^\s/]+\/embed\/[^/]+\/[^/?#]+$/.test(ref) &&
             !/^https:\/\/[^\s]+\.(m3u8|mpd)($|\?)/i.test(ref)) {
           // Rare non-embed stream (Nepal v Jersey Fancode iframe,
           // 12 Dec 2026): keep it as an embed server so the live
@@ -1959,7 +1969,7 @@
   function bintvMarker(s){
     s = " " + String(s || "").toLowerCase() + " ";
     var w = /\b(women|woman|female|ladies|w)\b/.test(s) ? "w" : "";
-    var y = (s.match(/\bu(1[5-9]|2[0-3])\b/) || [])[0] || "";
+    var y = (s.replace(/\b(?:u|under)[-\s]?(1[5-9]|2[0-3])\b/g, "u$1").match(/\bu(1[5-9]|2[0-3])\b/) || [])[0] || "";
     return w + y;
   }
   function bintvSameMatch(m, home, away, startTs){

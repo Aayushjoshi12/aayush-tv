@@ -498,7 +498,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // listed reversed ("B vs A") by another catalog is the same
   // card, not a second one.
   var CLUB_TOKENS = { sc:1, fc:1, afc:1, cf:1, ac:1, as:1, ss:1, us:1, cd:1, sd:1,
-    rc:1, ca:1, sv:1, vfl:1, vfb:1, tsg:1, rb:1, nk:1, fk:1, sk:1, ifk:1, bk:1, de:1, club:1, stade:1, al:1, el:1, sport:1, clube:1 };
+    rc:1, ca:1, sv:1, vfl:1, vfb:1, tsg:1, rb:1, nk:1, fk:1, sk:1, ifk:1, bk:1, de:1, club:1, stade:1, al:1, el:1, sport:1, clube:1, bc:1, basketball:1, volley:1, football:1 };
   // Whole-name aliases (12 Dec 2026 duplicate cards): former
   // names / initialisms / city suffixes. Mirror of aggregator.
   var PHRASE_ALIASES = [
@@ -507,7 +507,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     [/\b(?:real racing(?: club)?|r racing(?: club)?|racing de santander|racing santander)\b/g, "racing santander"],
     [/\bvitoria (?:guimaraes|sport clube)\b/g, "vitoria"],
     [/\bbenfica lisboa\b/g, "benfica"],
-    [/\b(?:bordo sportif|bordo bandirma|bandirma bordo(?: spor)?|bordo spor)\b/g, "bordo bandirma"]
+    [/\b(?:bordo sportif|bordo bandirma|bandirma bordo(?: spor)?|bordo spor)\b/g, "bordo bandirma"],
+    [/\bthanh pho manchester\b/g, "manchester city"],
+    [/\bdelaware state hornets\b/g, "delaware state"],
+    [/\b(?:uconn|connecticut) huskies\b/g, "uconn"],
+    [/\b(?:abu|abo) (?:qir|qair)(?: fertilizers| semads?)?\b/g, "abu qir"]
   ];
   function phraseAlias(s){
     var out = " " + s + " ";
@@ -517,7 +521,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   // Variants no prefix rule bridges: demonyms ("Stade Rennais" =
   // Rennes) and initialisms ("OB" = Odense). Mirror of aggregator.
   var CORE_ALIASES = { rennais: "rennes", brestois: "brest", ob: "odense",
-    quadisiya: "qadsiah", qadisiya: "qadsiah", quadisiyah: "qadsiah", qadisiyah: "qadsiah", hazem: "hazm", w: "women" };
+    quadisiya: "qadsiah", qadisiya: "qadsiah", quadisiyah: "qadsiah", qadisiyah: "qadsiah", hazem: "hazm", w: "women", abo: "abu", qair: "qir", gounah: "gouna", olympiakos: "olympiacos", connecticut: "uconn" };
   // Transliteration variants of one name (Quadisiya/Qadsiah,
   // Mohammed/Muhammad class) share a consonant skeleton once
   // vowels and trailing h/y are dropped.
@@ -526,7 +530,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       .replace(/[aeiou]/g, "").replace(/[hy]+$/, "");
   }
   function coreWords(name){
-    return phraseAlias(norm(name)).split(" ").filter(function(w){ return w && !CLUB_TOKENS[w]; })
+    // Strip "(Bra)"/"(English)" suffixes, join U-23 -> u23,
+    // drop Vietnamese club prefix (15 Dec 2026 duplicate cards).
+    var cleaned = String(name || "").replace(/\([^)]*\)/g, " ")
+      .replace(/\b(?:u|under)[-\s]?(1[5-9]|2[0-3])\b/gi, "u$1");
+    return phraseAlias(norm(cleaned).replace(/^cau lac bo (?:bong da|football) /, "")).split(" ").filter(function(w){ return w && !CLUB_TOKENS[w]; })
       .map(function(w){ return CORE_ALIASES[w] || w; });
   }
   function titleRichness(home, away){
@@ -755,7 +763,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         if (sources.length >= 2) return;
         var ref = String((st && st.url) || "").trim();
         var nm = String((st && st.name) || "");
-        if (!/^https:\/\/bintvapps\.pages\.dev\/embed\/[^/]+\/[^/?#]+$/.test(ref) &&
+        if (!/^https:\/\/[^\s/]+\/embed\/[^/]+\/[^/?#]+$/.test(ref) &&
             !/^https:\/\/[^\s]+\.(m3u8|mpd)($|\?)/i.test(ref)) {
           // Rare non-embed stream (Nepal v Jersey Fancode iframe,
           // 12 Dec 2026): keep it as an embed server so the live
@@ -786,7 +794,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
   function bintvMarker(s){
     s = " " + String(s || "").toLowerCase() + " ";
     var w = /\b(women|woman|female|ladies|w)\b/.test(s) ? "w" : "";
-    var y = (s.match(/\bu(1[5-9]|2[0-3])\b/) || [])[0] || "";
+    var y = (s.replace(/\b(?:u|under)[-\s]?(1[5-9]|2[0-3])\b/g, "u$1").match(/\bu(1[5-9]|2[0-3])\b/) || [])[0] || "";
     return w + y;
   }
   function bintvSameMatch(m, home, away, startTs){
