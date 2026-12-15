@@ -1694,7 +1694,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           tr.default = true;
           v.appendChild(tr);
         }
-        setStatus("Part " + currentPart, false); // resolver title can name wrong episode
+        setStatus("Part " + currentPart + " · " + (d.source||"?") + " · " + String(d.video||"").split("/")[2], false);
         // Yandex URLs go through the resolver's ?video= Range proxy, NOT
         // the raw URL: that host marks the file Content-Disposition:
         // attachment (and 403s on any Referer), which makes a <video>
