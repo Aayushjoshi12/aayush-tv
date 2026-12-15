@@ -1561,12 +1561,13 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     if (errTimer) clearTimeout(errTimer);
     var genAtError = playGen;
     errTimer = setTimeout(function(){
-      if (genAtError !== playGen) return; // closed/switched since the error
+      if (genAtError !== playGen) return;
       var v = document.getElementById("player");
       if (v.paused && !v.ended && v.readyState < 2) {
+        if (!v._retried) { v._retried = true; var src = v.src; v.src = src; v.load(); v.play().catch(function(){}); return; }
         setStatus("Could not play this part. Try tapping it again.", true);
       }
-    }, 5000);
+    }, 8000);
   });
   document.getElementById("player").addEventListener("playing", function(){
     if (errTimer) { clearTimeout(errTimer); errTimer = null; }
@@ -1709,7 +1710,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         } else {
           v.src = d.video;
         }
-        v.load();
+        v._retried = false; v.load();
         // Wait until the video has buffered enough to play before
         // starting it, so it does not flash an error while the first
         // chunk is still loading. Fall back to playing after 10s.
