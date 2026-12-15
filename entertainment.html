@@ -1619,7 +1619,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var key = guid + "|" + part;
     if (PREFETCH[key]) return PREFETCH[key];
     var ep = EP_MAP[guid]; if (!ep) return Promise.resolve(null);
-    PREFETCH[key] = fetch(RESOLVER + "?url=" + encodeURIComponent(ep.link) + "&part=" + part)
+    PREFETCH[key] = fetch(RESOLVER + "?url=" + encodeURIComponent(ep.link) + "&part=" + part + "&cb=" + Date.now())
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
         if (d && d.video && /megaplays|\.m3u8/.test(d.video)) {
