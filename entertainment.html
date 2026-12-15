@@ -1670,6 +1670,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     v.pause();
     document.getElementById("partBtns").innerHTML = "";
     setStatus("Loading Part " + currentPart + "…", false);
+    // Native iframe stream immediately (15 Dec): resolve-first path failed in Chrome for IP-bound sources.
+    v.pause(); v.removeAttribute("src"); v.style.display = "none";
+    var fr0 = document.getElementById("playerFrame");
+    fr0.src = RESOLVER + "?stream=" + encodeURIComponent(ep.link) + "&part=" + currentPart;
+    fr0.style.display = "block"; setStatus("Part " + currentPart, false); return;
     prefetchEpisode(guid, currentPart)
       .then(function(d){ if (gen !== playGen) return null; return { ok: !!(d && d.video), status: d && d.video ? 200 : 502, d: d || {} }; })
       .then(function(res){
