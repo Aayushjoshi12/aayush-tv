@@ -389,7 +389,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
       <div id="playerTitle">Episode</div>
       <button id="playerClose" type="button">✕ Close</button>
     </div>
-    <video id="player" controls autoplay playsinline preload="auto" referrerpolicy="no-referrer"></video>
+    <video id="player" controls autoplay playsinline preload="auto" referrerpolicy="no-referrer"></video><iframe id="playerFrame" title="Episode player" allow="autoplay; fullscreen" allowfullscreen style="display:none;width:100%;aspect-ratio:16/9;max-height:80vh;border:0;background:#000"></iframe>
     <div id="playerBar">
       <span id="playerStatus" role="status" aria-live="polite">Loading…</span>
       <span id="partBtns"></span>
@@ -1588,7 +1588,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     var v = document.getElementById("player");
     v.pause();
     v.removeAttribute("src");
-    v.load();
+    v.load(); v.style.display = "block";
+    var fr2 = document.getElementById("playerFrame"); fr2.removeAttribute("src"); fr2.style.display = "none";
     document.getElementById("playerWrap").classList.remove("open");
     currentEp = null;
   }
@@ -1679,6 +1680,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           throw err;
         }
         var d = res.d;
+        if (d.source !== "vkspeed") { document.getElementById("playerFrame").style.display = "none"; document.getElementById("playerFrame").removeAttribute("src"); v.style.display = "block"; }
         currentParts = d.parts || [1];
         renderParts(currentParts, d.part || currentPart);
         // Remove old subtitle tracks, then add the fresh one (proxied for CORS).
@@ -1704,7 +1706,11 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         // exactly why playback broke when the fallback went live
         // (30 Nov 2026: "Unable to play media" on every part).
         if (d.source === "vkspeed") {
-          v.src = RESOLVER + "?stream=" + encodeURIComponent(ep.link) + "&part=" + currentPart;
+          // Native-player iframe: direct stream plays in Chrome, site <video> fails on these.
+          v.pause(); v.removeAttribute("src"); v.style.display = "none";
+          var fr = document.getElementById("playerFrame");
+          fr.src = RESOLVER + "?stream=" + encodeURIComponent(ep.link) + "&part=" + currentPart;
+          fr.style.display = "block"; setStatus("Part " + currentPart, false); return;
         } else if (/^https:\/\/mds\.storage\.yandex\.net\//.test(d.video)) {
           v.src = RESOLVER + "?video=" + encodeURIComponent(d.video);
         } else {
