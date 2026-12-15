@@ -1680,7 +1680,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           throw err;
         }
         var d = res.d;
-        if (d.source !== "vkspeed") { document.getElementById("playerFrame").style.display = "none"; document.getElementById("playerFrame").removeAttribute("src"); v.style.display = "block"; }
+        if (d.source !== "vkspeed" && !/vkcdn5\.com/.test(d.video || "")) { document.getElementById("playerFrame").style.display = "none"; document.getElementById("playerFrame").removeAttribute("src"); v.style.display = "block"; }
         currentParts = d.parts || [1];
         renderParts(currentParts, d.part || currentPart);
         // Remove old subtitle tracks, then add the fresh one (proxied for CORS).
@@ -1705,7 +1705,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         // only accepts Yandex URLs and 400s on anything else, which is
         // exactly why playback broke when the fallback went live
         // (30 Nov 2026: "Unable to play media" on every part).
-        if (d.source === "vkspeed") {
+        if (d.source === "vkspeed" || /vkcdn5\.com/.test(d.video || "")) {
           // Native-player iframe: direct stream plays in Chrome, site <video> fails on these.
           v.pause(); v.removeAttribute("src"); v.style.display = "none";
           var fr = document.getElementById("playerFrame");
