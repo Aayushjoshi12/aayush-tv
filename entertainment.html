@@ -1702,7 +1702,9 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
         // only accepts Yandex URLs and 400s on anything else, which is
         // exactly why playback broke when the fallback went live
         // (30 Nov 2026: "Unable to play media" on every part).
-        if (/^https:\/\/(mds\.storage\.yandex\.net|[^/]+\.vkcdn5\.com)\//.test(d.video)) {
+        if (d.source === "vkspeed") {
+          v.src = RESOLVER + "?stream=" + encodeURIComponent(ep.link) + "&part=" + currentPart;
+        } else if (/^https:\/\/mds\.storage\.yandex\.net\//.test(d.video)) {
           v.src = RESOLVER + "?video=" + encodeURIComponent(d.video);
         } else {
           v.src = d.video;
