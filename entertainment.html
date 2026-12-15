@@ -1679,7 +1679,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     setStatus("Loading Part " + currentPart + "…", false);
     // Native iframe stream immediately (15 Dec): resolve-first path failed in Chrome for IP-bound sources.
     v.pause(); v.removeAttribute("src"); v.style.display = "none";
-    var fr0 = document.getElementById("playerFrame");
+    var fr0 = document.getElementById("playerFrame"); fr0.style.display="none"; fr0.removeAttribute("src");
     var streamUrl = RESOLVER + "?stream=" + encodeURIComponent(ep.link) + "&part=" + currentPart;
     setStatus("Loading Part " + currentPart + "…", false);
     (function tryStream(n){ fetch(streamUrl, { headers: { Range: "bytes=0-1023" } }).then(function(r){ var ct=r.headers.get("content-type")||""; if(r.body&&r.body.cancel)r.body.cancel(); if((r.ok||r.status===206)&&/video|mpegurl/.test(ct)){ if(gen!==playGen)return; fr0.src=streamUrl; fr0.style.display="block"; setStatus("Part "+currentPart,false); } else if(n<1) tryStream(n+1); else { fr0.style.display="none"; setStatus("Could not play this episode yet — tap Watch to retry.", true); markUnplayable(guid); } }).catch(function(){ if(n<1)tryStream(n+1); else setStatus("Could not play this episode yet — tap Watch to retry.", true); }); })(0);
