@@ -435,7 +435,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
     <strong>About this section:</strong> episode listings come from Desi Tashan's public RSS feed
     (<code>desitashan.su/feed.xml</code>, 50 latest) and its public category pages — every channel
     (Star Plus, Colors, Zee TV, Sony, SAB, &amp;TV, Dangal, Star Bharat, MTV, Netflix, Prime Video
-    and more) and every show, 233 in all. Tapping an episode plays it right here on Aayush TV —
+    and more) and every show. Tapping an episode plays it right here on Aayush TV —
     the video is resolved fresh at tap time and never stored. Aayush TV does not host any video.
     Episodes are third-party content; shows can be removed on request. If the main domain ever
     stops working, the section falls back to the mirrors desitashan.com.in and desitashantv.net.
@@ -1691,7 +1691,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
           tr.default = true;
           v.appendChild(tr);
         }
-        setStatus(d.title ? d.title : ("Part " + currentPart), false);
+        setStatus("Part " + currentPart, false); // resolver title can name wrong episode
         // Yandex URLs go through the resolver's ?video= Range proxy, NOT
         // the raw URL: that host marks the file Content-Disposition:
         // attachment (and 403s on any Referer), which makes a <video>
