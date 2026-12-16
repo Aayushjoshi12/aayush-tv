@@ -167,6 +167,31 @@
     .ep-row img, .ep-row .noimg { width: 110px; flex-basis: 110px; }
     .ep-watch { padding: 8px 14px; }
   }
+
+/* ===== Serials redesign v3 (16 Dec 2026) ===== */
+body{background:#07090f;background-image:radial-gradient(1000px 420px at 15% -120px,rgba(255,45,85,.16),transparent 65%),radial-gradient(900px 400px at 95% -60px,rgba(124,58,237,.14),transparent 65%)}
+main{max-width:1240px;padding:20px 20px 70px}
+h1{font-size:clamp(2rem,5vw,3.2rem);letter-spacing:-.03em}
+.sub{font-size:1.02rem}
+#hero{border-radius:26px!important;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.07)}
+.search{max-width:640px;padding:15px 20px;border-radius:999px;background:rgba(19,26,40,.85);border:1px solid rgba(255,255,255,.12);box-shadow:0 12px 34px rgba(0,0,0,.35);outline:none}
+.search:focus{border-color:#ff2d55;box-shadow:0 0 0 4px rgba(255,45,85,.18)}
+h2{font-size:1.45rem;letter-spacing:-.02em;margin:34px 0 16px}
+.chip{padding:9px 17px;background:rgba(24,33,52,.8)}
+.chip.on{background:linear-gradient(135deg,#ff2d55,#ff7a45);border-color:transparent;box-shadow:0 8px 24px rgba(255,45,85,.35)}
+.grid{gap:18px}
+.card,.showcard{background:linear-gradient(180deg,#141c2e,#0e1422);border:1px solid rgba(255,255,255,.08);border-radius:20px;box-shadow:0 14px 36px rgba(0,0,0,.35)}
+.card:hover,.showcard:hover{transform:translateY(-6px) scale(1.01);border-color:rgba(255,45,85,.55)}
+.card img,.showcard img{transition:transform .35s ease}
+.card:hover img,.showcard:hover img{transform:scale(1.05)}
+.card .body,.showcard .sbody{padding:14px 16px 16px}
+.card .watch{color:#fff;background:linear-gradient(135deg,#ff2d55,#ff7a45);border-radius:999px;padding:9px 16px;text-align:center;box-shadow:0 8px 22px rgba(255,45,85,.32)}
+.card .watch:hover{text-decoration:none;filter:brightness(1.08)}
+.ep-row{background:linear-gradient(180deg,#131b2c,#0e1422);border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:12px}
+.ep-watch{background:linear-gradient(135deg,#ff2d55,#ff7a45);padding:11px 22px;box-shadow:0 8px 22px rgba(255,45,85,.32)}
+#playerWrap{border-radius:24px;border:1px solid rgba(255,255,255,.1);box-shadow:0 34px 90px rgba(0,0,0,.6),0 0 60px rgba(255,45,85,.12)}
+#showPoster{border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+@media(max-width:640px){main{padding:14px 12px 56px}.grid,.showgrid{gap:12px}.card,.showcard{border-radius:16px}.ep-row img,.ep-row .noimg{width:104px;flex-basis:104px}#showHeader{flex-direction:column}#showPoster{width:100%;flex:none}}
 </style>
 <link rel="stylesheet" href="upgrade.css?v=1">
 
@@ -1878,7 +1903,11 @@ footer{border-top:1px solid var(--sm-line)}
     var fr0 = document.getElementById("playerFrame"); fr0.style.display="none"; fr0.removeAttribute("src");
     var streamUrl = RESOLVER + "?stream=" + encodeURIComponent(ep.link) + "&part=" + currentPart;
     setStatus("Loading Part " + currentPart + "…", false);
-    (function tryStream(n){ fetch(streamUrl, { headers: { Range: "bytes=0-1023" } }).then(function(r){ var ct=r.headers.get("content-type")||""; if(r.body&&r.body.cancel)r.body.cancel(); if((r.ok||r.status===206)&&/video|mpegurl/.test(ct)){ if(gen!==playGen)return; fr0.src=streamUrl; fr0.style.display="block"; setStatus("Part "+currentPart,false); } else if(n<1) tryStream(n+1); else { fr0.style.display="none"; setStatus("Could not play this episode yet — tap Watch to retry.", true); markUnplayable(guid); } }).catch(function(){ if(n<1)tryStream(n+1); else setStatus("Could not play this episode yet — tap Watch to retry.", true); }); })(0);
+    // Single load (16 Dec): no preflight double-resolve. Iframe src
+    // immediately; server pipes first bytes. Slow/fail -> retry button.
+    fr0.style.display="block"; fr0.src=streamUrl;
+    var loadTimer=setTimeout(function(){ if(gen!==playGen)return; setStatus("Still loading — tap Retry if it does not start.", true); var pb=document.getElementById("partBtns"); pb.innerHTML=""; var rb=document.createElement("button"); rb.className="part-btn"; rb.textContent="↻ Retry"; rb.onclick=function(){ playEpisode(guid,currentPart); }; pb.appendChild(rb); },20000);
+    fr0.onload=function(){ if(gen!==playGen)return; clearTimeout(loadTimer); setStatus("Part "+currentPart,false); };
     return;
     prefetchEpisode(guid, currentPart)
       .then(function(d){ if (gen !== playGen) return null; return { ok: !!(d && d.video), status: d && d.video ? 200 : 502, d: d || {} }; })
