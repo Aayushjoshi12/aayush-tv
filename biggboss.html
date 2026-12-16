@@ -258,6 +258,24 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 .bb-card .poster .big { font-size:clamp(18px,2.2vw,28px); max-width:100%; padding:0 12px; overflow-wrap:break-word; text-wrap:balance; }
 .bb-card .live-dot { max-width:calc(100% - 16px); }
 </style>
+<style id="perf-20261216">
+/* Perf pass 16 Dec 2026: cheaper glass, transform-only hover
+   transitions, pause animations in hidden tabs, honour
+   reduced motion everywhere, no fixed-attachment repaint on
+   touch/small screens. No layout or behaviour change. */
+.side-rail{backdrop-filter:blur(10px) saturate(1.25);-webkit-backdrop-filter:blur(10px) saturate(1.25)}
+.rail-fab{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.card,.bb-card,.showcard{transition:transform .28s cubic-bezier(.22,1,.36,1)!important}
+.card .poster img,.bb-card img,.showcard img{transition:transform .4s cubic-bezier(.22,1,.36,1)!important}
+html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animation-play-state:paused!important}
+@media (hover:none),(max-width:760px){body{background-attachment:scroll}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}html{scroll-behavior:auto!important}main{animation:none!important}}
+header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px) saturate(1.25)}
+.grid-row{contain:layout style}
+.bb-card{content-visibility:auto;contain-intrinsic-size:auto 190px}
+.bb-card:hover .poster{transform:none}
+.bb-card .live-dot{backdrop-filter:none;-webkit-backdrop-filter:none}
+</style>
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Bigg Boss — Aayush TV</h1>
@@ -673,7 +691,7 @@ function initSeekBar(v, frozen, myHls) {
     }
   }
   v.addEventListener("timeupdate", tick);
-  seekTimer = setInterval(tick, 1000);
+  seekTimer = setInterval(function(){ if (!document.hidden) tick(); }, 1000);
   tick();
 }
 
@@ -834,6 +852,11 @@ renderTiles();
   var grid=document.getElementById('live-grid');
   if(grid && window.MutationObserver) new MutationObserver(function(){ if(input.value.trim()) apply(); }).observe(grid,{childList:true});
 })();
+</script>
+<script>
+/* Perf pass 16 Dec 2026: pause CSS animations while the tab is
+   hidden (see html.perf-hidden in the perf style block). */
+(function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
 </body>
 </html>

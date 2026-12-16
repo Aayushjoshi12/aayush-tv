@@ -584,6 +584,28 @@ footer { border-top:1px solid rgba(255,255,255,.07); margin-top:20px; }
 .search-clear:hover{background:#2e364d}
 .search-clear.show{display:flex}
 </style>
+<style id="perf-20261216">
+/* Perf pass 16 Dec 2026: cheaper glass, transform-only hover
+   transitions, pause animations in hidden tabs, honour
+   reduced motion everywhere, no fixed-attachment repaint on
+   touch/small screens. No layout or behaviour change. */
+.side-rail{backdrop-filter:blur(10px) saturate(1.25);-webkit-backdrop-filter:blur(10px) saturate(1.25)}
+.rail-fab{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.card,.bb-card,.showcard{transition:transform .28s cubic-bezier(.22,1,.36,1)!important}
+.card .poster img,.bb-card img,.showcard img{transition:transform .4s cubic-bezier(.22,1,.36,1)!important}
+html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animation-play-state:paused!important}
+@media (hover:none),(max-width:760px){body{background-attachment:scroll}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}html{scroll-behavior:auto!important}main{animation:none!important}}
+header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px) saturate(1.25)}
+.grid-row,.row{contain:layout style;overscroll-behavior-x:contain}
+.card{content-visibility:auto;contain-intrinsic-size:auto 300px}
+.card:hover .poster{transform:none}
+.card .badge,.card .poster .rating-badge{backdrop-filter:none;-webkit-backdrop-filter:none}
+.ep-panel{backdrop-filter:none;-webkit-backdrop-filter:none}
+.ep-row{content-visibility:auto;contain-intrinsic-size:auto 118px}
+.dl-ep-row{content-visibility:auto;contain-intrinsic-size:auto 64px}
+.chips,.season-pills{overscroll-behavior-x:contain}
+</style>
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Movies — Aayush TV</h1>
@@ -880,6 +902,7 @@ function makeCard(item, onTap) {
     const img = document.createElement("img");
     img.alt = item.title || "";
     img.loading = "lazy";
+    img.decoding = "async";
     // Handlers before src (a fast-failing host can error before a
     // later-attached handler runs), plus a 4s load timeout: a
     // hanging poster host (MoviesMod drops the connection) never
@@ -914,6 +937,7 @@ function makeCard(item, onTap) {
     const img = document.createElement("img");
     img.alt = item.title || "";
     img.loading = "lazy";
+    img.decoding = "async";
     fetchPosterUrl(item.title, item.year, series).then((url) => {
       if (url) {
         img.onerror = () => { img.remove(); showNoImg(); };
@@ -1309,6 +1333,7 @@ function openMoviesMod(item) {
   if (item.poster) {
     const img = document.createElement("img");
     img.alt = currentTitle;
+    img.decoding = "async";
     // Handlers before src, plus a 4s load timeout (same as the
     // card grid — a hanging poster host never fires onerror).
     let posterSettled = false;
@@ -1325,6 +1350,7 @@ function openMoviesMod(item) {
     // No site poster — try Cinemeta's before the 🎬 tile.
     const img = document.createElement("img");
     img.alt = currentTitle;
+    img.decoding = "async";
     fetchPosterUrl(currentTitle, currentYear, series).then((url) => {
       if (url) {
         img.onerror = showPosterFallback;
@@ -2260,7 +2286,7 @@ function renderWatchEpisodePicker(wrap) {
     const thumb = el("span", "ep-thumb");
     if (e.thumb) {
       const img = document.createElement("img");
-      img.src = e.thumb; img.alt = ""; img.loading = "lazy";
+      img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.src = e.thumb;
       img.addEventListener("error", () => { img.remove(); thumb.appendChild(el("span", "ep-noimg", String(e.episode))); });
       thumb.appendChild(img);
     } else {
@@ -5687,6 +5713,11 @@ loadBrowse();
 
 <script>
 (function(){var i=document.getElementById('search');if(!i)return;var b=document.createElement('button');b.type='button';b.className='search-clear';b.setAttribute('aria-label','Clear search');b.textContent='\u00d7';i.parentNode.appendChild(b);function sync(){b.classList.toggle('show',!!i.value)}i.addEventListener('input',sync);b.addEventListener('click',function(){i.value='';sync();i.dispatchEvent(new Event('input',{bubbles:true}));i.focus()});sync()})();
+</script>
+<script>
+/* Perf pass 16 Dec 2026: pause CSS animations while the tab is
+   hidden (see html.perf-hidden in the perf style block). */
+(function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
 </body>
 </html>
