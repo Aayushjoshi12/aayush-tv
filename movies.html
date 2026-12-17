@@ -2722,8 +2722,30 @@ async function raceNativePlayers(wrap, tmdb) {
       // the embed in parallel, iframe load wins like other embeds.
       embedRaceIds.push(s.id);
       (async () => {
-        const url = await fetchHollyEmbed().catch(() => "");
+        const got = await fetchHolly().catch(() => null);
         if (!alive() || winner) return;
+        if (!got) { fail(s.id); return; }
+        if (got.kind === "hls" && got.hls) {
+          const video = document.createElement("video");
+          video.controls = true; video.playsInline = true; video.preload = "metadata";
+          video.muted = true; video.title = "Watch " + currentTitle;
+          video.style.display = "none";
+          wrap.appendChild(video);
+          const racer = { id: s.id, iframe: null, video, hls: null, blobUrl: null };
+          racers.push(racer);
+          video.addEventListener("playing", () => { if (alive() && !winner) win(racer); }, { once: true });
+          video.addEventListener("error", () => { if (alive() && !winner) fail(s.id); }, { once: true });
+          if (window.Hls && Hls.isSupported()) {
+            const hls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 12, maxMaxBufferLength: 20, maxBufferSize: 20 * 1000 * 1000 });
+            racer.hls = hls; hls.loadSource(got.hls); hls.attachMedia(video);
+            hls.on(Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); });
+            hls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal && alive() && !winner) fail(s.id); });
+          } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+            video.src = got.hls; video.play().catch(() => {});
+          } else fail(s.id);
+          return;
+        }
+        const url = got.embed;
         if (!url) { fail(s.id); return; }
         const f = document.createElement("iframe");
         f.src = url;
@@ -4361,36 +4383,56 @@ async function renderNexusPlayer(wrap, tmdb) {
 
 // Server 8 (17 Dec 2026): embed resolved by title+year through
 // the minter (?holly=). Movies only — series have no copy here.
-async function fetchHollyEmbed() {
-  if (currentIsSeries) return "";
+async function fetchHolly() {
+  if (currentIsSeries) return null;
   const qs = "?holly=" + encodeURIComponent(baseTitle(currentTitle)) +
     "&year=" + encodeURIComponent(currentYear || "");
   let d = null;
   for (const base of [HOLLY_WORKER, MOVIE_RESOLVER_FALLBACK, MOVIE_RESOLVER]) {
     d = await getJSON(base + qs).catch(() => null);
-    if (d && d.ok && d.embed) break;
+    if (d && d.ok && (d.hls || d.embed)) break;
   }
-  // Worker title carries year suffix ("Inception (2010)") — strip before match.
   const gotTitle = d && d.title ? String(d.title).replace(/\s*\(\d{4}\)\s*$/, "") : "";
-  return d && d.ok && d.embed && titleMatches(gotTitle, currentTitle) ? d.embed : "";
+  if (!d || !d.ok || !titleMatches(gotTitle, currentTitle)) return null;
+  if (d.kind === "hls" && d.hls) return { kind: "hls", hls: d.hls, embed: d.embed || "" };
+  return d.embed ? { kind: "embed", embed: d.embed, hls: "" } : null;
 }
+async function fetchHollyEmbed() { const g = await fetchHolly(); return g ? (g.hls || g.embed) : ""; }
 async function renderHollyPlayer(wrap, manualPick) {
   const myGen = watchRenderGen;
   const loading = el("div", "watch-note", "Loading Server 8…");
   wrap.appendChild(loading);
-  const url = await fetchHollyEmbed().catch(() => "");
+  const got = await fetchHolly().catch(() => null);
   if (myGen !== watchRenderGen) return;
   if (loading.parentNode) loading.parentNode.removeChild(loading);
-  if (!url) {
-    if (manualPick) {
-      wrap.appendChild(el("div", "watch-note", "Server 8 has no copy of this title — tap another server above."));
-    } else {
-      watchFallback();
-    }
+  if (!got) {
+    if (manualPick) wrap.appendChild(el("div", "watch-note", "Server 8 has no copy of this title — tap another server above."));
+    else watchFallback();
+    return;
+  }
+  if (got.kind === "hls" && got.hls) {
+    const video = document.createElement("video");
+    video.controls = true; video.playsInline = true; video.preload = "metadata";
+    video.muted = true; video.title = "Watch " + currentTitle;
+    wrap.appendChild(video);
+    loadWatchSubtitles(video); attachSkipButtons(video);
+    watchWatchdog = setTimeout(() => { if (!manualPick) watchFallback(); }, 20000);
+    video.addEventListener("playing", () => { if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; } }, { once: true });
+    const onErr = () => { if (manualPick) { if (video.isConnected) wrap.appendChild(el("div", "watch-note", "Server 8 could not start — tap another server above.")); } else watchFallback(); };
+    if (window.Hls && Hls.isSupported()) {
+      watchHls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 60 });
+      watchHls.loadSource(got.hls); watchHls.attachMedia(video);
+      watchHls.on(Hls.Events.MANIFEST_PARSED, () => { if (watchHls.levels && watchHls.levels.length > 1) watchHls.nextLevel = watchHls.levels.length - 1; video.play().catch(() => {}); });
+      watchHls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal) onErr(); });
+    } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = got.hls;
+      video.addEventListener("error", onErr, { once: true });
+      video.play().catch(() => {});
+    } else onErr();
     return;
   }
   const f = document.createElement("iframe");
-  f.src = url;
+  f.src = got.embed;
   f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
   f.allowFullscreen = true;
   f.title = "Watch " + currentTitle;
