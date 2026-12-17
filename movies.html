@@ -607,7 +607,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .dl-ep-row{content-visibility:auto;contain-intrinsic-size:auto 64px}
 .chips,.season-pills{overscroll-behavior-x:contain}
 </style>
-<link rel="stylesheet" href="redesign.css?v=21">
+<link rel="stylesheet" href="redesign.css?v=20">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -1444,6 +1444,11 @@ function openMoviesMod(item) {
   const wrap = $("detail-wrap");
   const panel = $("detail-panel");
   wrap.classList.add("open");
+  // Rescue singleton Download/Watch buttons (17 Dec fix): they are
+  // moved into the panel on first open, so panel.innerHTML="" on a
+  // title switch destroyed them and the next title (e.g. Endgame)
+  // showed no Watch button at all.
+  for (const id of ["dl-btn", "watch-btn"]) { const b = $(id); if (b && panel.contains(b)) wrap.insertBefore(b, $("dl-note")); }
   panel.innerHTML = "";
   panel.style.backgroundImage = "";
   const top = el("div", "d-top");
@@ -1585,12 +1590,15 @@ function openMoviesMod(item) {
   const moreWrap = el("div", "d-more");
   panel.appendChild(moreWrap);
   renderMoreLikeThis(moreWrap, item);
-  const dlBtn = $("dl-btn");
+  let dlBtn = $("dl-btn");
+  if (!dlBtn) { dlBtn = el("button", "", "⬇ Download"); dlBtn.id = "dl-btn"; dlBtn.type = "button"; }
+  let watchBtnEl = $("watch-btn");
+  if (!watchBtnEl) { watchBtnEl = el("button", "", "▶ Watch"); watchBtnEl.id = "watch-btn"; watchBtnEl.type = "button"; }
   dlBtn.disabled = false;
   dlBtn.classList.add("show");
   dlBtn.textContent = series ? "⬇ Get season / episodes" : "⬇ Download";
   dlBtn.onclick = downloadTitle;
-  const watchBtn = $("watch-btn");
+  const watchBtn = watchBtnEl;
   watchBtn.classList.add("show");
   watchBtn.disabled = false;
   watchBtn.textContent = "▶ Watch";
@@ -4533,9 +4541,27 @@ async function renderHollyPlayer(wrap, manualPick) {
     video.muted = true; video.title = "Watch " + currentTitle;
     wrap.appendChild(video);
     loadWatchSubtitles(video); attachSkipButtons(video);
-    watchWatchdog = setTimeout(() => { if (!manualPick) watchFallback(); }, 20000);
+    watchWatchdog = setTimeout(() => { if (!manualPick) watchFallback(); }, 45000); // Server 8 playlist probe can take ~30s on a cold title
     video.addEventListener("playing", () => { if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; } }, { once: true });
-    const onErr = () => { if (manualPick) { if (video.isConnected) wrap.appendChild(el("div", "watch-note", "Server 8 could not start — tap another server above.")); } else watchFallback(); };
+    let hollyFellBack = false;
+    const onErr = () => {
+      // HLS host probe can miss some titles (Ultimate Avengers
+      // 17 Dec: segments not on the usual CDN pattern, playlist
+      // 502) — fall back to the Server 8 embed player once
+      // instead of dead-ending, manual pick included.
+      if (!hollyFellBack && got.embed && video.isConnected) {
+        hollyFellBack = true;
+        if (watchHls) { try { watchHls.destroy(); } catch {} watchHls = null; }
+        const f = document.createElement("iframe");
+        f.src = got.embed;
+        f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+        f.allowFullscreen = true;
+        f.title = "Watch " + currentTitle;
+        video.replaceWith(f);
+        return;
+      }
+      if (manualPick) { if (video.isConnected) wrap.appendChild(el("div", "watch-note", "Server 8 could not start — tap another server above.")); } else watchFallback();
+    };
     if (window.Hls && Hls.isSupported()) {
       watchHls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 60 });
       watchHls.loadSource(got.hls); watchHls.attachMedia(video);
@@ -5975,7 +6001,7 @@ loadBrowse();
 /* Rail 3-dot menu (2 Dec 2026): tap to expand the side panel with labels. */
 (function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function set(open){rail.classList.toggle('expanded',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});})();
 </script>
-<script src="upgrade.js?v=2" defer></script>
+<script src="upgrade.js?v=1" defer></script>
 
 <script>
 (function(){var i=document.getElementById('search');if(!i)return;var b=document.createElement('button');b.type='button';b.className='search-clear';b.setAttribute('aria-label','Clear search');b.textContent='\u00d7';i.parentNode.appendChild(b);function sync(){b.classList.toggle('show',!!i.value)}i.addEventListener('input',sync);b.addEventListener('click',function(){i.value='';sync();i.dispatchEvent(new Event('input',{bubbles:true}));i.focus()});sync()})();
@@ -5985,7 +6011,7 @@ loadBrowse();
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=21" defer></script>
+<script src="deeplink.js?v=20" defer></script>
 <script>
 /* v16 movies fixes: row arrows, plain-nav reset, My List row. */
 (function(){
