@@ -547,6 +547,7 @@ document.addEventListener("click",function(e){
   // board keeps its last good list and says the feed is down instead
   // of presenting the failure as an empty "No live matches" board.
   var legFailed = { npl: false, top: false };
+  var topFallbackHtml = "", topFallbackAt = 0;
   // One display clock per live game id, shared by the list and the
   // detail panel. It only ever moves forward: the feed's timer
   // can sit still (half-time) or jitter a second backwards, and
@@ -971,7 +972,12 @@ document.addEventListener("click",function(e){
     } else if (legFailed.top && !heroQuery) {
       $("topSec").style.display = "";
       $("topCount").textContent = "";
-      $("topGames").innerHTML = legNote("Top Games", false);
+      // Scores feed down and no last-good board: never leave Top
+      // Games blank-unavailable — show real live matches from the
+      // streams aggregator (no scores/clocks, never faked) while
+      // the scores legs keep retrying (17 Dec 2026).
+      $("topGames").innerHTML = legNote("Top Games", false) + topFallbackHtml;
+      loadTopFallback();
     } else {
       $("topSec").style.display = "none";
       $("topGames").innerHTML = "";
@@ -1064,6 +1070,27 @@ document.addEventListener("click",function(e){
     if (document.hidden || _rlBusy) return;
     _rlBusy = true;
     Promise.all([fetchLeg([VM_FEATURED, API + "?mode=featured"], "top")]).then(function(){ _rlBusy = false; });
+  }
+  function loadTopFallback(){
+    if (Date.now() - topFallbackAt < 30000) return;
+    topFallbackAt = Date.now();
+    fetchJson("https://aayush-tv-minter.vercel.app/api/sources?list=1", 15000).then(function(r){
+      if (!r || !Array.isArray(r.matches) || top.length || !legFailed.top) return;
+      var seen = {}, cards = [];
+      r.matches.forEach(function(m){
+        if (!m || m.status !== "live" || !m.home || !m.away || cards.length >= 12) return;
+        var k = (m.home + "|" + m.away).toLowerCase();
+        if (seen[k]) return; seen[k] = 1;
+        cards.push('<a class="game" style="display:block;text-decoration:none;color:inherit" href="streams.html">' +
+          '<div class="g-league"><span>' + esc(m.league || m.sport || "Live") + '</span>' +
+          '<span class="badge live">\u25cf LIVE</span></div>' +
+          '<div class="g-main"><span class="g-team">' + esc(m.home) + '</span>' +
+          '<span class="g-score">vs</span>' +
+          '<span class="g-team away">' + esc(m.away) + '</span></div>' +
+          '<div class="g-clock">' + esc(m.sport || "Live now") + ' \u00b7 \u25b6 Watch</div></a>');
+      });
+      if (cards.length) { topFallbackHtml = cards.join(""); lastKey = ""; renderLists(); }
+    }).catch(function(){});
   }
   function fetchLeg(url, which){
     var t0 = Date.now();
@@ -1696,6 +1723,6 @@ document.addEventListener("click",function(e){
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=8" defer></script>
+<script src="deeplink.js?v=7" defer></script>
 </body>
 </html>
