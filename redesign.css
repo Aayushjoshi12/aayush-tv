@@ -960,3 +960,103 @@ footer{color:var(--rd-muted)}
  .rd-poster:hover,.rd-livecard:hover,.card:hover,.game:hover,
  .rd-btn:hover{transform:none!important}
  .app-shimmer .sk,.rd-skel .sk-line,.rd-skel .sk-pill{animation:none}}
+
+/* ===== visual polish round 2 (17 Dec 2026) — CSS only ===== */
+/* 1) Sticky search header (Movies/Channels, embed + standalone):
+   near-opaque glass + soft shadow + fade strip below, so section
+   subtitles pass cleanly underneath instead of half-clipping. */
+header:has(.search-row){position:sticky;top:0;z-index:80;
+ background:rgba(5,5,10,.96)!important;
+ backdrop-filter:blur(18px) saturate(1.4);
+ -webkit-backdrop-filter:blur(18px) saturate(1.4);
+ border-bottom:1px solid rgba(255,255,255,.09)!important;
+ box-shadow:0 18px 38px rgba(0,0,0,.55)!important}
+header:has(.search-row)::after{content:"";position:absolute;left:0;right:0;
+ top:100%;height:20px;pointer-events:none;
+ background:linear-gradient(180deg,rgba(5,5,10,.55),transparent)}
+html.embed header:has(.search-row){background:rgba(5,5,10,.96)!important;
+ box-shadow:0 18px 38px rgba(0,0,0,.55)!important;z-index:80}
+
+/* 2) One hover play style everywhere: large centered red circle
+   over a dimmed poster (Home rows now match Movies cards). */
+.rd-poster .rd-img::after{content:"";position:absolute;inset:0;
+ background:rgba(8,8,16,.45);opacity:0;transition:opacity .25s;
+ pointer-events:none}
+.rd-poster:hover .rd-img::after,
+.rd-poster:focus-visible .rd-img::after{opacity:1}
+.rd-poster .rd-play{top:50%;right:auto;left:50%;width:52px;height:52px;
+ font-size:19px;padding-left:3px;z-index:2;
+ background:linear-gradient(140deg,#e83232,#ff7a45);
+ box-shadow:0 12px 32px rgba(255,59,59,.55),inset 0 1px 0 rgba(255,255,255,.45);
+ transform:translate(-50%,-50%) scale(.8)}
+.rd-poster:hover .rd-play,.rd-poster:focus-visible .rd-play{
+ opacity:1;transform:translate(-50%,-50%) scale(1)}
+.card .watch-overlay{background:rgba(8,8,16,.45)}
+.card .watch-overlay span{width:52px;height:52px;font-size:19px;
+ background:linear-gradient(140deg,#e83232,#ff7a45);
+ box-shadow:0 12px 32px rgba(255,59,59,.55),inset 0 1px 0 rgba(255,255,255,.45);
+ transform:scale(.8);transition:transform .25s var(--rd-ease)}
+.card:hover .watch-overlay span,.card:focus-visible .watch-overlay span{
+ transform:scale(1)}
+.card:focus-visible .watch-overlay{opacity:1}
+@media(prefers-reduced-motion:reduce){
+ .rd-poster .rd-img::after,.card .watch-overlay span{transition:none}}
+
+/* 3) Even poster-card rhythm: fixed 2-line title + 1-line meta
+   reserved whether the title is short or year/rating is missing. */
+.rd-poster h4{height:2.6em;min-height:2.6em}
+.rd-poster p{height:1.35em;min-height:1.35em;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rd-poster:not(:has(>p))::after{content:"";height:calc(1.35em + 2px)}
+.card{display:flex;flex-direction:column}
+.card .name{height:2.6em;min-height:2.6em}
+.card .year,.card .sub,.bb-card .sub,.showcard .meta{
+ min-height:1.5em;line-height:1.5!important;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card:not(:has(.year,.sub))::after{content:"";height:calc(1.5em + 5px)}
+.bb-card .name,.showcard .name{height:2.6em;min-height:2.6em}
+#browse-grid-wrap .grid-row,#featured-row-wrap .grid-row,
+#trending-row-wrap .grid-row,#new-row-wrap .grid-row,
+#topshows-row-wrap .grid-row{align-items:stretch}
+
+/* 4) Hero artwork: narrower, centred art box on Home (closer to
+   poster ratio = less crop); section heroes bias art right of the
+   copy with the readable gradient kept. */
+.rd-banner-art{width:min(46%,520px);object-position:50% 20%!important;
+ -webkit-mask-image:linear-gradient(90deg,transparent,#000 26%);
+ mask-image:linear-gradient(90deg,transparent,#000 26%)}
+#hero .hero-bg,.hero-bg{background-position:68% 22%!important}
+@media(max-width:640px){
+ .rd-banner-art{width:100%;object-position:center 18%!important}}
+
+/* 5) Live Sports hero: decorative glow + ring on the empty right,
+   live-count line as a stat chip (real count already in DOM). */
+.hero:has(#hq){position:relative;overflow:hidden;isolation:isolate}
+.hero:has(#hq)::before{content:"";position:absolute;inset:0;z-index:-1;
+ pointer-events:none;background:
+ radial-gradient(520px 300px at 88% 18%,rgba(255,59,59,.22),transparent 62%),
+ radial-gradient(420px 260px at 72% 96%,rgba(124,92,255,.2),transparent 62%)}
+.hero:has(#hq)::after{content:"";position:absolute;z-index:-1;
+ width:340px;height:340px;border-radius:50%;right:-90px;top:-140px;
+ border:1px solid rgba(255,122,92,.28);
+ box-shadow:0 0 0 46px rgba(255,59,59,.05),0 0 0 96px rgba(124,92,255,.04);
+ pointer-events:none}
+.hero:has(#hq) .hero-text,.hero:has(#hq) .hero-search,
+.hero:has(#hq) .streams-btn{position:relative;z-index:1}
+.hero:has(#hq) .hero-text p{display:inline-flex;align-items:center;gap:8px;
+ width:fit-content;padding:8px 16px;border-radius:999px;
+ background:rgba(255,59,59,.12);border:1px solid rgba(255,122,92,.38);
+ color:#ffd9cc!important;font-weight:750}
+@media(max-width:640px){.hero:has(#hq)::after{width:220px;height:220px;
+ right:-80px;top:-110px}}
+
+/* 6) Live Now / game cards: league label truncates with clear
+   breathing room before the LIVE pill. */
+.rd-livecard .rd-league{gap:14px;padding-right:2px}
+.rd-livecard .rd-league>span:first-child{flex:1 1 auto;min-width:0;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rd-livecard .rd-badge{flex:0 0 auto;margin-left:auto}
+.game .g-league{display:flex;align-items:center;gap:12px;min-width:0}
+.game .g-league>*:first-child{flex:1 1 auto;min-width:0;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.game .badge{flex:0 0 auto;margin-left:auto}
