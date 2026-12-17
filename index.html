@@ -218,7 +218,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .tiles{contain:layout style}
 .fresh{transition:transform .15s}
 </style>
-<link rel="stylesheet" href="redesign.css?v=3">
+<link rel="stylesheet" href="redesign.css?v=4">
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Aayush TV — Live TV, Movies & Shows</h1>
@@ -386,9 +386,16 @@ try{
 /* TV Serials + Bigg Boss — same episodes.json entertainment.html uses */
 try{
  getJSON("episodes.json?v=1").then(function(d){
-  var eps=(d&&d.episodes)||[],seen={},serials=[],bb=[];
+  var eps=(d&&d.episodes)||[],seen={},serials=[],bb=[],posterUse={};
+  eps.forEach(function(e){if(e&&e.poster)posterUse[e.poster]=(posterUse[e.poster]||0)+1;});
   eps.forEach(function(e){
    if(!e||!e.poster||!e.show)return;
+   /* Never show wrong/generic artwork: skip site banners, logos,
+      placeholders, and any poster shared by more than one show
+      (e.g. a generic banner standing in for a Bigg Boss season). */
+   if(posterUse[e.poster]>1)return;
+   if(/banner|logo|placeholder|default|no[-_]?image/i.test(e.poster))return;
+   if(!/\/media-cache\//i.test(e.poster))return;
    var isBB=/bigg boss/i.test(e.show);
    var key=(isBB?"bb:":"s:")+e.show.toLowerCase();
    if(seen[key])return;seen[key]=1;
@@ -482,19 +489,24 @@ function renderLive(games){
   });
  },1000);
 }
+var liveRenderedAt=0;
 function loadLive(){
+ /* Same two featured-feed legs Live Sports uses. Render from
+    whichever leg answers first with fresh data, then upgrade if
+    the other leg returns something fresher — a dead leg must
+    never block a working one. */
  var legs=["https://mret.balenshah.tech/onexbet-api/featured",
            "https://aayush-tv-minter.vercel.app/api/onexbet?mode=featured"];
- Promise.all(legs.map(function(u){
-  return getJSON(u,8000).then(function(r){return (r&&!r.error&&r.games)?r:null;}).catch(function(){return null;});
- })).then(function(rs){
-  rs=rs.filter(Boolean);
-  if(!rs.length)return;
-  rs.sort(function(a,b){return (Date.parse(b.fetchedAt||"")||0)-(Date.parse(a.fetchedAt||"")||0);});
-  var best=rs[0],age=Date.now()-(Date.parse(best.fetchedAt||"")||0);
-  if(age>180000)return; /* stale feed: keep fallback, never fake live */
-  renderLive(best.games||[]);
- }).catch(function(){});
+ legs.forEach(function(u){
+  getJSON(u,8000).then(function(r){
+   if(!r||r.error||!r.games)return;
+   var at=Date.parse(r.fetchedAt||"")||0;
+   if(Date.now()-at>180000)return; /* stale: keep fallback, never fake live */
+   if(at<liveRenderedAt)return;
+   liveRenderedAt=at;
+   renderLive(r.games||[]);
+  }).catch(function(){});
+ });
 }
 try{
  loadLive();

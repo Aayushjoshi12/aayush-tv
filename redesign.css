@@ -194,3 +194,29 @@ h1,h2,.row-title{letter-spacing:-.5px}
  box-shadow:0 8px 24px rgba(255,59,59,.35)}
 @media(max-width:640px){.rd-poster{flex-basis:138px}.rd-poster.wide{flex-basis:208px}.rd-livecard{flex-basis:262px}}
 @media(prefers-reduced-motion:reduce){.rd-poster,.rd-poster img,.rd-livecard{transition:none}}
+
+/* ===== v4 polish (17 Dec 2026): channel tiles, embed spacing, footer gap ===== */
+/* Channels: wide dark glass logo tiles, logo large — no tall white cards */
+.rd-poster.logo{flex-basis:248px}
+.rd-poster.logo .rd-img{aspect-ratio:16/9;padding:14px;
+ background:radial-gradient(120% 140% at 50% 0%,#1d2739,#101623 55%,#0b0f18);
+ border:1px solid rgba(255,255,255,.12)}
+.rd-poster.logo img{width:auto;height:auto;max-width:88%;max-height:82%;object-fit:contain;
+ background:#f4f5f8;border-radius:12px;padding:8px 12px;box-shadow:0 10px 26px rgba(0,0,0,.45)}
+.rd-poster.logo:hover img{transform:scale(1.05)}
+/* Embedded Live Streams inside Live Sports: no repeated heading, no clipped top */
+.rd-streams-frame{display:block;box-sizing:border-box}
+html.embed main{padding:22px 16px 48px!important}
+html.embed #streamsSec{margin-top:0!important}
+html.embed #streamsSec>h3,html.embed #streamsSec>.sub{display:none!important}
+html.embed .err:empty{display:none!important;margin:0!important}
+html.embed .stream-search{margin-top:2px}
+/* Footer: comfortable spacing, bottom still fully visible */
+main{padding-bottom:56px!important}
+footer{padding-bottom:36px}
+.foot-inner{padding-bottom:20px!important}
+@media(max-width:640px){
+ main{padding-bottom:88px!important}
+ .rd-poster.logo{flex-basis:208px}
+ html.embed main{padding:18px 12px 44px!important}
+}
