@@ -269,7 +269,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 #cats{overscroll-behavior-x:contain}
 .card{content-visibility:auto;contain-intrinsic-size:auto 150px}
 </style>
-<link rel="stylesheet" href="redesign.css?v=20">
+<link rel="stylesheet" href="redesign.css?v=21">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -642,8 +642,18 @@ let playToken = 0;
 
 const $ = (id) => document.getElementById(id);
 
+function cleanName(name) {
+  return String(name || "")
+    .replace(/Telivision/g, "Television")
+    .replace(/Indegenous/g, "Indigenous")
+    .replace(/Sahara Shamay/g, "Sahara Samaya");
+}
 function classify(name) {
-  const n = name.toLowerCase().trim();
+  const n = cleanName(name).toLowerCase().trim();
+  if (/france 24/.test(n)) return "📰 News";
+  if (/kantipur|national gold|indigenous television/.test(n)) return "🇳🇵 Nepali TV";
+  if (/disney international/.test(n)) return "🎭 Entertainment";
+  if (/^(wow|smile)$/.test(n) || /wwe/.test(n)) return "🎭 Entertainment";
   const has = (...ws) => ws.some(w => n.includes(w));
   if (has("sport", "espn", "ten 1", "ten 2", "ten 3", "ten 5", "1 sport", "setanta",
     "dd sports", "ptv sports", "action sports", "a sports", "npl live")) return "🏏 Sports";
@@ -682,7 +692,7 @@ function classify(name) {
     "mountain tv", "galaxy 4k", "prime times", "janata", "makalu", "metv", "yoho",
     "ntv", "image hd", "gandaki", "itv nepal", "trishuli", "nice television",
     "bagmati", "everest tv", "mithila", "deuti", "kisan tv", "paryawaran", "rajya",
-    "kalika", "fewa", "kastamandap", "indegenous", "education tv", "krishi",
+    "kalika", "fewa", "kastamandap", "indigenous", "education tv", "krishi",
     "newa", "bhadgaun", "channel 4 nepal", "tharu", "sajha tv", "team tv",
     "moonlight", "namaste tv", "buddha", "bhairahawa", "tv 1 hd", "lumbini",
     "tv birgunj", "janakpur", "zee nepal", "bhojpuri", "suryodaya", "aam nepali",
@@ -701,8 +711,8 @@ function renderCats() {
   const pt = $("premium-top");
   if (pt) pt.classList.toggle("active", activeCat === PREMIUM_CAT);
   const countFor = (c) => c === CATS[0] ? allChannels.length
-    : c === PREMIUM_CAT ? (allChannels.length ? allChannels.filter(ch => ch.category === PREMIUM_CAT).length : PREMIUM_CHANNELS.length)
-    : allChannels.filter(ch => ch.category === c).length;
+    : c === PREMIUM_CAT && !allChannels.length ? PREMIUM_CHANNELS.length
+    : allChannels.filter(ch => (ch.cats || [ch.category]).includes(c)).length;
   $("cats").innerHTML = CATS.map(c => {
     const n = countFor(c);
     return `<button data-cat="${c}" class="${c === activeCat ? "active" : ""}" aria-pressed="${c === activeCat}">${c}${n ? ` (${n})` : ""}</button>`;
@@ -774,23 +784,32 @@ const SEARCH_ALIASES = { epl: "premierleague", ucl: "championsleague", laliga: "
 function normSearch(s) {
   return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
 }
+function displayName(name) {
+  return String(name || "").replace(/\s*[\(\[](?:1080p|720p|576p|480p|360p|4k|uhd|fhd|hd|sd|geo-blocked)[\)\]]/gi, "").replace(/\s{2,}/g, " ").trim();
+}
 function renderGrid() {
   const q = $("search").value.toLowerCase().trim();
   const qNorm = normSearch(SEARCH_ALIASES[normSearch(q)] || q);
   const qTokens = q.split(/\s+/).filter(Boolean);
   const list = allChannels.filter(ch => {
-    if (activeCat !== CATS[0] && ch.category !== activeCat) return false;
+    if (activeCat !== CATS[0] && !(ch.cats || [ch.category]).includes(activeCat)) return false;
     if (!q) return true;
-    const nameLower = ch.name.toLowerCase();
-    return nameLower.includes(q) || normSearch(ch.name).includes(qNorm) ||
-      qTokens.every(t => nameLower.includes(t) || normSearch(ch.name).includes(normSearch(t)));
+    const hay = (ch.name + " " + (ch.cats || []).join(" ") + " " + (ch.variants || []).map(v => v.name).join(" ")).toLowerCase();
+    if (qNorm && normSearch(hay).includes(qNorm)) return true;
+    return qTokens.every(t => hay.includes(t) || (normSearch(t) && normSearch(hay).includes(normSearch(t))));
+  }).sort((a, b) => {
+    if (!q) return 0;
+    const rank = (ch) => { const n = ch.name.toLowerCase(); return n === q ? 0 : n.startsWith(q) ? 1 : normSearch(n).startsWith(qNorm) ? 2 : 3; };
+    return rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true });
   });
-  $("status").textContent = list.length ? `${list.length} ${activeCat === PREMIUM_CAT ? "Premium " : ""}channels` : "No channels match.";
+  if (!window._chLoaded) $("status").textContent = "Loading channels…";
+  else $("status").textContent = list.length ? `${list.length} ${activeCat === PREMIUM_CAT ? "Premium " : ""}channels${window._chLoadNote ? " · " + window._chLoadNote : ""}` : "No channels match.";
   const _sig = activeCat + "|" + q;
   if (_sig !== window._chSig) { window._chSig = _sig; window._chShowAll = false; }
   const _view = window._chShowAll ? list : list.slice(0, 80); // AUDIT-FIX BUG-12 render cap
   $("grid").innerHTML = _view.map(ch => {
-    const srcInfo = ch.altUrl ? ["2 sources", "src-multi"] : (ch.source === "indie" ? ["independent", "src-indie"] : (ch.source === "premium" ? ["Premium", "src-premium"] : (ch.source === "free" ? ["Free • direct", "src-free"] : null)));
+    const vcount = (ch.variants || []).length;
+    const srcInfo = vcount > 1 ? [`${vcount} servers`, "src-multi"] : (ch.altUrl || (ch.altUrls || []).length ? ["2 servers", "src-multi"] : (ch.source === "premium" ? ["Premium", "src-premium"] : (/\bHD\b/i.test(ch.name) ? ["HD", "src-free"] : null)));
     // Channels without a logo (or whose logo fails to load) get a
     // big initial-letter tile instead of an empty box, so every
     // card looks finished.
@@ -798,7 +817,7 @@ function renderGrid() {
     const initials = !words.length ? "?" : (words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[1][0]).toUpperCase();
     return `<div class="card" tabindex="0" role="button" aria-label="Play ${esc(ch.name)}" data-id="${esc(ch.id)}" data-name="${esc(ch.name)}">
       <div class="logo-box"><div class="logo-fallback">${initials}</div>${ch.logo ? `<img src="${esc(ch.logo)}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'">` : ""}</div>
-      <div class="name">${esc(ch.name)}</div>
+      <div class="name">${esc(displayName(ch.name))}</div>
       ${srcInfo ? `<div class="src ${srcInfo[1]}">${srcInfo[0]}</div>` : ""}
     </div>`;
   }).join("") + (list.length > _view.length ? `<button id="ch-show-all" style="grid-column:1/-1;margin:14px auto;padding:10px 22px;border-radius:10px;border:1px solid #232838;background:#12151d;color:#e8eaf0;cursor:pointer;font-size:14px">Show all ${list.length} channels</button>` : "");
@@ -807,7 +826,7 @@ function renderGrid() {
   document.querySelectorAll(".card").forEach(card => {
     card.addEventListener("click", () => playChannel(card.dataset.id, card.dataset.name));
     card.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); playChannel(card.dataset.id, card.dataset.name); }
+      if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); playChannel(card.dataset.id, card.dataset.name); }
     });
     // Warm the link cache while the user is still deciding: a hover
     // on desktop (or the touch before a tap on mobile) starts the
@@ -868,7 +887,27 @@ function resolveStream(id) {
   return p;
 }
 function prefetchStream(id) {
-  const entry = allChannels.find(c => c.id === id) || {};
+  const group = allChannels.find(c => c.id === id || (c.variants || []).some(v => String(v.id) === String(id))) || {};
+    window._chTryNextVariant = tryNextVariant;
+    const entry = (group.variants || []).find(v => String(v.id) === String(id)) || group;
+    const triedIds = new Set((opts && opts.triedIds) || []);
+    triedIds.add(String(id));
+    const nextVariant = () => (group.variants || []).find(v => !triedIds.has(String(v.id)));
+    const tryNextVariant = () => {
+      const nv = nextVariant();
+      if (!nv) return false;
+      $("now-playing").innerHTML = `Server failed for <b>${esc(name)}</b> — trying next server…`;
+      playChannel(nv.id, nv.name, { triedIds: [...triedIds], force: true });
+      return true;
+    };
+    if ((group.variants || []).length > 1) {
+      const sw = $("source-switch");
+      sw.style.display = "block";
+      sw.innerHTML = `<span style="margin-right:6px">Server:</span>` + group.variants.map((v, i) =>
+        `<button data-variant="${esc(v.id)}" aria-pressed="${String(v.id) === String(id)}" style="padding:7px 13px;margin:2px;border-radius:14px;border:1px solid ${String(v.id) === String(id) ? "#22c55e" : "#2a3040"};background:${String(v.id) === String(id) ? "rgba(34,197,94,.18)" : "#151a26"};color:#e8eaf0;cursor:pointer;font-size:12.5px;font-weight:700">Server ${i + 1}${/\bHD\b/i.test(v.name) ? " · HD" : /\bSD\b/i.test(v.name) ? " · SD" : ""}</button>`).join("");
+      sw.querySelectorAll("[data-variant]").forEach(b => b.addEventListener("click", () =>
+        playChannel(b.dataset.variant, name, { force: true })));
+    }
   if (entry.source === "premium") { resolvePremium(id).catch(() => {}); return; }
   if (entry.url) return; // independent source: already a direct link
   if (!NEPAL_PROXY_URL && !MINTER_URL) return; // no minter: nothing to prefetch
@@ -980,7 +1019,7 @@ let premiumEmbedGen = 0;
 function premiumShieldStatus(text) {
   const np = $("now-playing");
   if (!np || !premiumEmbedName) return;
-  np.innerHTML = `Now playing: <b>${esc(premiumEmbedName)}</b> <span style="color:#9aa1b2">● EMBED — ${text}</span>`;
+  np.innerHTML = `Now playing: <b>${esc(premiumEmbedName)}</b> <span style="color:#9aa1b2">● Server — ${text}</span>`;
 }
 function armPremiumShield(clicksAlready) {
   premiumShieldArmed = true;
@@ -1017,10 +1056,10 @@ function schedulePremiumBusyWatchdog(name, url) {
     if (premiumShieldClicks === 0 || premiumShieldRearmed) return;
     if (idx >= 0 && idx + 1 < premiumEmbeds.length) {
       premiumEmbedIndex = idx + 1;
-      premiumShieldStatus("source busy — trying next source…");
+      premiumShieldStatus("server busy — trying next server…");
       showPremiumEmbed(premiumEmbeds[premiumEmbedIndex].url, name);
     } else if (idx >= 0) {
-      premiumShieldStatus("source busy — retrying…");
+      premiumShieldStatus("server busy — retrying…");
       showPremiumEmbed(url, name);
     }
   }, 35000);
@@ -1090,8 +1129,11 @@ function showPremiumEmbed(url, name) {
           $("frame-player").classList.remove("open");
           video.style.display = "";
           disarmPremiumShield();
-          $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#4ade80">● LIVE</span>`;
-          const fail = () => { if (myGen !== premiumPlayGen) return; showPremiumEmbed._nativeTried = null; showPremiumEmbed(url, name); };
+          $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#9aa1b2">● loading…</span>`;
+          let _mintDone = false;
+          const fail = () => { if (_mintDone || myGen !== premiumPlayGen) return; _mintDone = true; showPremiumEmbed(url, name); };
+          setTimeout(() => { if (myGen === premiumPlayGen && !(video.currentTime > 0)) fail(); }, 8000);
+          video.addEventListener("playing", () => { if (myGen === premiumPlayGen && video.currentTime > 0) { _mintDone = true; $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#ff5252">● LIVE</span>`; } }, { once: true });
           if (window.Hls && Hls.isSupported()) {
             if (hls) { hls.destroy(); }
             hls = new Hls({ maxBufferLength: 60 });
@@ -1101,8 +1143,8 @@ function showPremiumEmbed(url, name) {
           } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
             video.src = d.url; video.onerror = fail; video.play().catch(() => {});
           } else fail();
-        } else { showPremiumEmbed._nativeTried = null; showPremiumEmbed(url, name); }
-      }).catch(() => { showPremiumEmbed._nativeTried = null; if (myGen === premiumPlayGen && premiumEmbedName === name) showPremiumEmbed(url, name); });
+        } else { showPremiumEmbed(url, name); }
+      }).catch(() => { if (myGen === premiumPlayGen && premiumEmbedName === name) showPremiumEmbed(url, name); });
     $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#9aa1b2">● loading…</span>`;
     return;
   }
@@ -1115,16 +1157,11 @@ function showPremiumEmbed(url, name) {
   frame.classList.add("open");
   setFrameSrc(frame, url);
   // Cross-origin embed cannot report playback, so do not claim LIVE.
-  $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#9aa1b2">● EMBED</span>` +
+  $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#9aa1b2">● Server</span>` +
     (premiumShieldArmed ? ` <span style="color:#9aa1b2">— tap the player (ad shield), then tap play to start</span>` : "");
   const idx = premiumEmbeds.findIndex(e => e.url === url);
-  if (premiumEmbeds.length > 1 && idx >= 0) {
-    premiumEmbedIndex = idx;
-    sw.style.display = "block";
-    updateSourceSwitch(name);
-  } else {
-    sw.style.display = "none";
-  }
+  premiumEmbedIndex = idx >= 0 ? idx : premiumEmbeds.length;
+  updateSourceSwitch(name);
   schedulePremiumBusyWatchdog(name, url);
 }
 
@@ -1147,22 +1184,23 @@ function showPremiumOffline(name) {
 }
 function updateSourceSwitch(name) {
   const sw = $("source-switch");
-  const total = premiumEmbeds.length;
+  const total = premiumEmbeds.length + (premiumWatchUrl ? 1 : 0);
   const idx = premiumEmbedIndex;
-  sw.innerHTML = `Source ${idx + 1} of ${total} — not playing? <button id="next-source" style="padding:4px 10px;border-radius:14px;border:1px solid #2a3040;background:#151a26;color:#e8eaf0;cursor:pointer;font-size:12px">Try next source</button>`;
-  $("next-source").addEventListener("click", () => {
-    if (premiumEmbedIndex + 1 < total) {
-      premiumEmbedIndex++;
-      showPremiumEmbed(premiumEmbeds[premiumEmbedIndex].url, name);
-    } else if (premiumWatchUrl) {
-      sw.style.display = "none";
-      showPremiumEmbed(premiumWatchUrl, name);
-    }
-  });
+  sw.style.display = "block";
+  sw.innerHTML = `<span style="margin-right:6px">Server:</span>` +
+    Array.from({ length: total }, (_, i) =>
+      `<button data-server="${i}" aria-pressed="${i === idx}" style="padding:7px 13px;margin:2px;border-radius:14px;border:1px solid ${i === idx ? "#22c55e" : "#2a3040"};background:${i === idx ? "rgba(34,197,94,.18)" : "#151a26"};color:#e8eaf0;cursor:pointer;font-size:12.5px;font-weight:700">Server ${i + 1}</button>`).join("");
+  sw.querySelectorAll("[data-server]").forEach(b => b.addEventListener("click", () => {
+    const i = Number(b.dataset.server);
+    premiumEmbedIndex = i;
+    showPremiumEmbed._nativeTried = null;
+    showPremiumEmbed(i < premiumEmbeds.length ? premiumEmbeds[i].url : premiumWatchUrl, name);
+  }));
 }
 
 // AUDIT-FIX 2026-12-05 (BUG-12): player close button
 $("player-close").addEventListener("click", () => {
+  window._chPlayingId = "";
   playToken++; // invalidate any in-flight playChannel await (checked after each await below)
   premiumPlayGen++; // invalidate any in-flight Premium native mint
   premiumEmbedName = "";
@@ -1173,12 +1211,16 @@ $("player-close").addEventListener("click", () => {
   if (hls) { hls.destroy(); hls = null; }
   try { video.pause(); } catch (e) {}
   video.removeAttribute("src"); try { video.load(); } catch (e) {}
-  fr.removeAttribute("src");
+  fr.src = "about:blank"; fr.classList.remove("open");
   clearPremiumEmbedTimer();
   disarmPremiumShield();
   wrap.classList.remove("open");
 });
 async function playChannel(id, name, opts) {
+  if (window._chPlayingId === String(id) && $("player-wrap").classList.contains("open") && !(opts && opts.force)) {
+    $("player-wrap").scrollIntoView({ behavior: "smooth", block: "start" }); return;
+  }
+  window._chPlayingId = String(id);
   const myPlay = ++playToken;
   premiumPlayGen++;
   premiumEmbedName = "";
@@ -1256,12 +1298,17 @@ async function playChannel(id, name, opts) {
         .catch(() => { if (myPlay === playToken) $("now-playing").textContent = "Could not check " + name + " live status."; });
       return true;
     };
-    const entry = allChannels.find(c => c.id === id) || {};
+    const entry = (allChannels.flatMap(c => c.variants || [c]).find(c => String(c.id) === String(id))) || {};
     if (entry.source === "premium") {
       let sources = null;
       try {
-        const resp = await resolvePremium(id);
+        let resp = await resolvePremium(id);
         sources = resp && resp.sources ? resp.sources : null;
+        if ((!sources || !sources.length) && cachedPremium(id)) {
+          clearCachedPremium(id);
+          resp = await resolvePremium(id);
+          sources = resp && resp.sources ? resp.sources : null;
+        }
       } catch (e) { sources = null; }
       if (myPlay !== playToken) return; // closed or a newer channel won while resolving
       if (!sources) {
@@ -1291,15 +1338,18 @@ async function playChannel(id, name, opts) {
         // and not the provider's watch page. (The watch page stays
         // as the last resort only when the resolver itself could
         // not be reached, above.)
+        if (tryNextVariant()) return;
         showPremiumOffline(name);
         return;
       }
+    } else if (opts && opts._altOnly) {
+      url = opts._altOnly;
     } else if (entry.url) {
       // Independent source: the link is already direct, no resolver
       // round trip needed.
       url = entry.url;
     } else {
-      altUrl = entry.altUrl || null;
+      altUrl = entry.altUrl || (entry.altUrls || [])[0] || null;
       // Shared with the hover prefetch: if a prefetch is already in
       // flight for this channel, this awaits it instead of firing a
       // second identical resolver call.
@@ -1331,8 +1381,9 @@ async function playChannel(id, name, opts) {
       if (altUrl && altUrl.startsWith("https:")) {
         // The independent copy of this channel is https, so it plays
         // on this page even though the techjail copy cannot.
+        const _minted = url;
         url = altUrl;
-        altUrl = null;
+        altUrl = _minted; // retained as later Server candidate via proxy
       } else if (!NEPAL_PROXY_URL) {
         $("now-playing").innerHTML = "This channel's stream is only available over plain http, which your browser blocks on this secure page. Please try another channel."; // AUDIT-FIX 2026-12-05: removed instruction telling users to disable Automatic HTTPS / use the http site. Real fix: set NEPAL_PROXY_URL to an https proxy.
         return;
@@ -1353,9 +1404,14 @@ async function playChannel(id, name, opts) {
     let liveAttempt = 0;
     const clearWatchdog = () => { if (watchdog) { clearTimeout(watchdog); watchdog = null; } };
     const showError = (msg) => { if (myPlay !== playToken) return; clearWatchdog();
-      // Dead regular channel: offer NetTV (user signed in there,
-      // embedding blocked by NetTV, so open in new tab).
-      $("now-playing").innerHTML = esc(msg) + ' <a href="https://webtv.nettv.com.np/livetv" target="_blank" rel="noopener" style="color:#ff5252;font-weight:700">Watch on NetTV \u2197</a>';
+      if (tryNextVariant()) return;
+      if (hls) { hls.destroy(); hls = null; }
+      video.style.display = "none";
+      try { video.pause(); } catch (_) {}
+      const note = $("offline-note");
+      note.textContent = `${name} isn't playing right now (all servers failed). Try again in a bit or pick another channel.`;
+      note.style.display = "block";
+      $("now-playing").innerHTML = `<b>${esc(name)}</b> <span style="color:#ff5252">● OFFLINE</span>`;
     };
     // LIVE only once playback actually advances. A parsed manifest
     // is not playback: the watchdog stays armed until the 'playing'
@@ -1419,6 +1475,11 @@ async function playChannel(id, name, opts) {
     const candidates = premiumHls.length
       ? premiumHls.map(u => ({ url: u }))
       : [{ url }];
+    if (!premiumHls.length) {
+      for (const u of (entry.altUrls || [])) {
+        if (u && u !== url && u !== altUrl) candidates.push({ url: u });
+      }
+    }
     if (!premiumHls.length && altUrl) {
       // https alternate first: minted http links 403 since 13 Dec 2026,
       // the independent https copy is proven playing.
@@ -1497,8 +1558,7 @@ async function playChannel(id, name, opts) {
       }
       attemptCount++;
       if (attemptCount > 1) {
-        const label = candMode === "proxy" ? "proxy stream" : "alternate source";
-        $("now-playing").innerHTML = `First attempt failed for <b>${esc(name)}</b>, trying ${label}...`;
+        $("now-playing").innerHTML = `Server ${attemptCount - 1} failed for <b>${esc(name)}</b> — trying Server ${attemptCount}…`;
       }
       const cand = candidates[candIndex];
       startHls(candMode === "proxy" ? proxiedFor(cand.url) : cand.url);
@@ -1549,7 +1609,24 @@ async function playChannel(id, name, opts) {
     };
     advance();
   } catch (e) {
-    if (myPlay === playToken) $("now-playing").textContent = `Could not load ${name}: ${e.message}`;
+    if (myPlay !== playToken) return;
+    // Mint/resolver failure: official-live + next Server variant
+    // before giving up (previously unreachable on mint failure).
+    try {
+      const entry2 = allChannels.flatMap(c => c.variants || [c]).find(c => String(c.id) === String(id)) || {};
+      const alt = entry2.altUrl || (entry2.altUrls || [])[0];
+      if (alt && !(opts && opts.altTried)) {
+        playChannel(id, name, { ...(opts || {}), force: true, altTried: true, _altOnly: alt });
+        return;
+      }
+    } catch (_) {}
+    if (window._chYtFallback && window._chYtFallback()) return;
+    if (window._chTryNextVariant && window._chTryNextVariant()) return;
+    $("player").style.display = "none";
+    const note = $("offline-note");
+    note.textContent = `${name} isn't playing right now (all servers failed). Try again in a bit or pick another channel.`;
+    note.style.display = "block";
+    $("now-playing").innerHTML = `<b>${esc(name)}</b> <span style="color:#ff5252">● OFFLINE</span>`;
   }
 }
 
@@ -1596,7 +1673,7 @@ async function init() {
         // minted techjail links now 403, indie https copy plays live).
         const ALIAS = { kantipurtv: "kantipur" };
         const hit = byNorm.get(ALIAS[norm(ch.name)] || norm(ch.name));
-        if (hit) { if (!hit.altUrl) hit.altUrl = ch.url; }
+        if (hit) { hit.altUrls = hit.altUrls || (hit.altUrl ? [hit.altUrl] : []); if (!hit.altUrls.includes(ch.url)) hit.altUrls.push(ch.url); hit.altUrl = hit.altUrls[0]; }
         else merged.push({ ...ch, source: "indie" });
       }
     }
@@ -1630,12 +1707,6 @@ async function init() {
 // ("Telivision", "Indegenous", "Shamay"). Fix them once at load
 // so search, cards and the player all show the correct name,
 // even if a future cache refresh re-introduces the typos.
-function cleanName(name) {
-  return String(name || "")
-    .replace(/Telivision/g, "Television")
-    .replace(/Indegenous/g, "Indigenous")
-    .replace(/Sahara Shamay/g, "Sahara Samaya");
-}
     allChannels = merged.map(ch => ({ ...ch, name: cleanName(ch.name), category: ch.category || classify(ch.name) }))
       .filter(ch => !/^test\d*$/i.test((ch.name || "").trim())); // AUDIT-FIX 2026-12-05 (BUG-12): drop test entries
     // Dedupe exact duplicates only (first wins): same id, same direct
@@ -1658,6 +1729,36 @@ function cleanName(name) {
         return true;
       });
     }
+    // Group HD/SD twins + cross-source same-name tiles into one
+    // card with Server options (variants). Premium sports also
+    // appear under Sports. Preferred variant: HD first, then
+    // regular, then Premium (fallback server), then indie.
+    {
+      const groups = new Map();
+      const score = (ch) => (/\bHD\b/i.test(ch.name) ? 0 : 2) + (ch.source === "premium" ? 1 : 0);
+      for (const ch of allChannels) {
+        const key = norm(ch.name) || String(ch.id);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(ch);
+      }
+      allChannels = [...groups.values()].map(variants => {
+        variants.sort((a, b) => score(a) - score(b));
+        const main = { ...variants[0], variants };
+        const cats = new Set();
+        for (const v of variants) {
+          cats.add(v.category);
+          if (v.source === "premium") cats.add(classify(v.name));
+        }
+        main.cats = [...cats];
+        if (/^npl live$/i.test(main.name.trim())) main.logo = "";
+        return main;
+      });
+      const prio = ["🇳🇵 Nepali TV", "🏏 Sports", "⭐ Premium", "📰 News", "🎭 Entertainment", "🎬 Movies", "🧸 Kids", "🎵 Music", "🌿 Discovery", "🕉 Religious", "🌍 International", "📺 Other"];
+      allChannels.sort((a, b) =>
+        (prio.indexOf(a.category) - prio.indexOf(b.category)) ||
+        displayName(a.name).localeCompare(displayName(b.name), undefined, { numeric: true }));
+    }
+    window._chLoaded = (techList !== null || window._chTechFailed) && (indieList !== null || window._chIndieFailed);
     renderCats(); // refresh chip counts now channels are loaded
     renderGrid();
   };
@@ -1669,9 +1770,10 @@ function cleanName(name) {
   // headers) and parsed here with the same rules the old server
   // function used.
   const fetchTechList = async () => {
-    const r = await fetchT("channels-cache.json?v=1", 12000); // bump ?v= when the snapshot is refreshed
+    const r = await fetchT("channels-cache.json?v=2", 12000);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const d = await r.json();
-    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    if (!d || !Array.isArray(d.channels)) throw new Error("Bad channel list");
     return d.channels;
   };
   const parsePlaylist = (text) => {
@@ -1710,20 +1812,46 @@ function cleanName(name) {
     return channels;
   };
   const onFail = () => {
+    window._chLoadNote = "some channels failed to load";
     if (++failed === 2) {
       techList = techList || []; indieList = indieList || [];
+      window._chLoaded = true;
       mergeAndRender(); // static Premium/free tiles must still show
-      $("status").textContent = "Regular channels failed to load — Premium channels are still available.";
     }
   };
   mergeAndRender(); // Premium/free tiles render immediately, lists merge in when they arrive
   fetchTechList().then(
-    (list) => { techList = list; mergeAndRender(); }, onFail);
+    (list) => { techList = list; mergeAndRender(); },
+    () => { window._chTechFailed = true; onFail(); mergeAndRender(); });
   fetchIndieList().then(
-    (list) => { indieList = list; mergeAndRender(); }, onFail);
+    (list) => { indieList = list; mergeAndRender(); },
+    () => { window._chIndieFailed = true; onFail(); mergeAndRender(); });
 }
 
-$("search").addEventListener("input", renderGrid);
+let _searchDeb = null;
+$("search").addEventListener("input", () => { clearTimeout(_searchDeb); _searchDeb = setTimeout(renderGrid, 120); });
+$("search").addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && e.target.value) { e.target.value = ""; e.target.dispatchEvent(new Event("input", { bubbles: true })); }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("player-wrap").classList.contains("open") && document.activeElement !== $("search")) $("player-close").click();
+});
+window.addEventListener("message", (e) => {
+  if (e.origin !== location.origin || !e.data) return;
+  if (e.data.type === "aayush:pause") {
+    playToken++; premiumPlayGen++;
+    const v = $("player"), fr = $("frame-player");
+    if (hls) { hls.destroy(); hls = null; }
+    try { v.pause(); } catch (_) {}
+    v.removeAttribute("src"); try { v.load(); } catch (_) {}
+    fr.src = "about:blank"; fr.classList.remove("open");
+    try { if (document.pictureInPictureElement) document.exitPictureInPicture(); } catch (_) {}
+  }
+  if (e.data.type === "aayush:reset-plain") {
+    if ($("player-wrap").classList.contains("open")) $("player-close").click();
+    $("search").value = ""; activeCat = CATS[0]; renderCats(); renderGrid(); window.scrollTo(0, 0);
+  }
+});
 init();
 </script>
 
@@ -1767,6 +1895,6 @@ init();
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=20" defer></script>
+<script src="deeplink.js?v=21" defer></script>
 </body>
 </html>

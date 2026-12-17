@@ -47,7 +47,7 @@
       if (typeof window.__aatvJumpToMatch === "function") {
         window.__aatvJumpToMatch(mh2, ma2, ml2); return;
       }
-      location.replace("streams.html?embed=1&sv=20&mh=" +
+      location.replace("streams.html?embed=1&sv=21&mh=" +
         encodeURIComponent(mh2) + "&ma=" + encodeURIComponent(ma2) +
         (ml2 ? "&ml=" + encodeURIComponent(ml2) : ""));
       return;
@@ -106,6 +106,7 @@
     if (!cid && !cname) return;
     var ctries = 0;
     poll(function () {
+      if (paused || document.visibilityState !== "visible") return false;
       ctries++;
       var card = cid && document.querySelector('.card[data-id="' + escSel(cid) + '"]');
       if (card) { card.scrollIntoView({ block: "center" }); card.click(); return true; }
@@ -114,6 +115,7 @@
          carry their source data. allChannels is a lexical global. */
       try {
         var entry = (typeof allChannels !== "undefined" && allChannels || [])
+          .flatMap(function (c) { return c.variants || [c]; })
           .filter(function (c) { return String(c.id) === String(cid); })[0];
         if (entry && typeof window.playChannel === "function") {
           window.playChannel(entry.id, entry.name);
@@ -124,7 +126,7 @@
         window.playChannel(cid, cname || "Channel");
         return true;
       }
-      if (cname) {
+      if (cname && (!cid || ctries > 50)) {
         var cards = document.querySelectorAll(".card[data-name]");
         if (norm(cname)) for (var i = 0; i < cards.length; i++)
           if (norm(cards[i].getAttribute("data-name")) === norm(cname)) { cards[i].click(); return true; }
@@ -211,7 +213,7 @@
     if (!mh || !ma || q.get("game")) return;
     var frame = document.querySelector(".rd-streams-frame, #liveStreams iframe");
     if (frame) {
-      var src = "streams.html?embed=1&sv=20&mh=" + encodeURIComponent(mh) +
+      var src = "streams.html?embed=1&sv=21&mh=" + encodeURIComponent(mh) +
                 "&ma=" + encodeURIComponent(ma) +
                 (ml ? "&ml=" + encodeURIComponent(ml) : "");
       if (frame.getAttribute("src") !== src) frame.src = src;
