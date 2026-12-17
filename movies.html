@@ -551,6 +551,8 @@ main { padding:14px 26px 48px !important; }
 #watch-btn { background:linear-gradient(135deg,#22c55e,#16a34a) !important; color:#fff !important; box-shadow:0 14px 34px rgba(34,197,94,.35); }
 #dl-btn:hover,#watch-btn:hover { transform:translateY(-2px); filter:brightness(1.07); }
 #watch-wrap { margin-top:18px; }
+.clean-embed{clip-path:inset(52px 0 0 0);margin-top:-52px !important;height:calc(min(100%,calc((100dvh - 120px)*16/9))*9/16 + 52px) !important;max-height:none !important;aspect-ratio:auto !important}
+.fs-btn{position:relative;z-index:3;display:block;margin:8px auto 0;padding:10px 22px;border:0;border-radius:999px;background:#fff;color:#000;font-weight:800;cursor:pointer}
 #watch-wrap iframe,#watch-wrap video { border-radius:18px; border:1px solid rgba(255,255,255,.1); box-shadow:0 30px 80px rgba(0,0,0,.65); }
 #watch-wrap .watch-srcs { flex-wrap:wrap; }
 #watch-wrap .wsrc { padding:9px 18px; border-radius:999px; background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.11); transition:all .15s; }
@@ -2603,6 +2605,7 @@ function renderWatchPlayer() {
     f.allowFullscreen = true;
     f.title = "Watch " + currentTitle;
     wrap.appendChild(f);
+    if (currentWatchSource === "aura") cleanEmbed(f);
   }
   wrap.appendChild(el("div", "watch-note", watchFallbackNote || "If a source doesn't load, the next one opens by itself — or tap Download for the file instead."));
   wrap.classList.add("show");
@@ -3003,6 +3006,7 @@ async function raceNativePlayers(wrap, tmdb) {
       // iframe) and no "no ads" note — embeds carry their own ads.
       currentWatchSource = racer.id;
       racer.iframe.style.display = "";
+      if (racer.id === "aura") cleanEmbed(racer.iframe);
       if (list.parentNode) list.parentNode.removeChild(list);
       // The winner stays exactly where it loaded: moving an iframe
       // in the DOM reloads it, so the embed that just won used to
@@ -4529,6 +4533,18 @@ async function renderNexusPlayer(wrap, tmdb) {
   }
 }
 
+
+// Server 5 clean embed (18 Dec): crop its top label bar, own
+// fullscreen button (phone: in-player fullscreen was blocked).
+function cleanEmbed(f){
+  f.classList.add("clean-embed");
+  f.setAttribute("allowfullscreen","");
+  f.setAttribute("webkitallowfullscreen","");
+  const b=el("button","fs-btn","⛶ Fullscreen"); b.type="button";
+  b.addEventListener("click",()=>{const t=f; if(t.requestFullscreen)t.requestFullscreen().catch(()=>{}); else if(t.webkitRequestFullscreen)t.webkitRequestFullscreen();});
+  if(f.parentNode)f.parentNode.insertBefore(b,f.nextSibling);
+  return b;
+}
 // Server 8 (17 Dec 2026): embed resolved by title+year through
 // the minter (?holly=). Movies only — series have no copy here.
 async function fetchHolly() {
