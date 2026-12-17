@@ -288,6 +288,8 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
 .overlay{backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
 .games{contain:layout style}
 </style>
+<link rel="stylesheet" href="redesign.css?v=1">
+<script>if(new URLSearchParams(location.search).get("embed")==="1")document.documentElement.classList.add("embed");</script>
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">📺 Live Streams — Aayush TV</h1>
@@ -366,7 +368,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // no-store, and if the ETag changed since last visit reload
   // once with a cache-bust query so fixes land immediately.
   try {
-    fetch(location.pathname, { method: "HEAD", cache: "no-store" }).then(function(r){
+    if (!document.documentElement.classList.contains("embed")) fetch(location.pathname, { method: "HEAD", cache: "no-store" }).then(function(r){
       var et = r.headers.get("etag"); if (!et) return;
       var prev = localStorage.getItem("streams-etag");
       localStorage.setItem("streams-etag", et);

@@ -4,7 +4,7 @@
 <meta charset="UTF-8"><meta name="google-site-verification" content="Fl9y20jEYewwJ5K_o-S1b-05ZLuFgdTXqJFYUsViC-s">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Aayush TV — Live TV, Movies & Shows</title>
-<meta name="description" content="Aayush TV — free live TV channels, movies, series and shows. Switch between Channels, Movies, TV Serials, Bigg Boss, India's Got Latent, Live Streams and Live Sports.">
+<meta name="description" content="Aayush TV — free live TV channels, movies, series and shows. Switch between Channels, Movies, TV Serials, Bigg Boss, India's Got Latent and Live Sports.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
 <meta name="theme-color" content="#0b0e14"><link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyklEQVR4nM2XSw6DMAxE7agLKrHjMNyjB+09OBFLunIEaaR8PHYyyxAxj8GxHF7WjTK6cosAcbrwcjJO3x9BgqN5DiQCeJo/IEJpl7UCjfl60TVFAkWdn30sgEBYgDT/AjREVw0g01AVIQIEcgo0ELBj2JsGvA+0gpg1oloI005Yk0Y6D0D1/h7FPSYANcYmAC3GUIAeY5G6CDXmRIoEtMbdACjjZgC0sYiXdRs5E84xFf9dlxzFUyRANCYFvgN4Q0Sv9BjKA7fr+Q+z6y+ezHZymQAAAABJRU5ErkJggg==">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -218,6 +218,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .tiles{contain:layout style}
 .fresh{transition:transform .15s}
 </style>
+<link rel="stylesheet" href="redesign.css?v=1">
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Aayush TV — Live TV, Movies & Shows</h1>
@@ -231,7 +232,6 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
   <a class="rail-item" href="biggboss.html"  title="Bigg Boss"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/></svg><span class="rail-label">Bigg Boss</span></a>
   <a class="rail-item" href="india.html"  title="India's Got Latent"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span class="rail-label">India's Got Latent</span></a>
   <div class="rail-spacer"></div>
-  <a class="rail-item" href="streams.html"  title="Live Streams"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 12h16M4 19h10"/><path d="m17 16 5 3-5 3z"/></svg><span class="rail-label">Live Streams</span></a>
   <a class="rail-item" href="scoreboard.html"  title="Live Sports"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7l3 2.2-1.1 3.6h-3.8L9 9.2zM12 3v4M20.5 9.5 17 9.2M17.5 19.5l-2.4-2.9M6.5 19.5 8.9 16.6M3.5 9.5 7 9.2"/></svg><span class="rail-label">Live Sports</span></a>
 </aside>
 
@@ -246,87 +246,47 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
       <a href="entertainment.html">📺 TV Serials</a>
       <a href="biggboss.html">🏠 Bigg Boss</a>
       <a href="india.html">🇮🇳 India's Got Latent</a>
-      <a href="streams.html">📺 Live Streams</a>
-      <a href="scoreboard.html">🏏 Live Sports</a>
+            <a href="scoreboard.html">🏏 Live Sports</a>
     </nav>
   </div>
 </header>
 
 
 <main>
-  <div class="hero">
-    <h2>What do you want to <em>watch?</em></h2>
-    <p>Pick a section and start watching — switch between them any time from the menu on the side.</p>
-  </div>
+  <section class="rd-banner">
+    <div class="rd-kicker">Featured · Finale week</div>
+    <h2>Bigg Boss 20</h2>
+    <p>The grand finale is almost here. Watch the language feeds and watchparty streams, plus everything else on Aayush TV.</p>
+    <div class="rd-actions">
+      <a class="rd-btn primary" href="biggboss.html">▶ Watch Bigg Boss</a>
+      <a class="rd-btn ghost" href="scoreboard.html">Live Sports</a>
+    </div>
+  </section>
 
-  <div class="switcher" aria-label="Switch section">
-    <a href="channels.html">📺 Channels</a>
-    <a href="movies.html">🎬 Movies</a>
-    <a href="entertainment.html">📺 TV Serials</a>
-    <a href="biggboss.html">🏠 Bigg Boss</a>
-    <a href="india.html">🇮🇳 India's Got Latent</a>
-    <a href="streams.html">📺 Live Streams</a>
-    <a href="scoreboard.html">🏏 Live Sports</a>
-  </div>
+  <section class="rd-row">
+    <div class="rd-row-head"><h3><span class="rd-dot"></span>Live Now</h3><a href="scoreboard.html">See all →</a></div>
+    <div class="rd-track">
+      <a class="rd-card rd-live" href="scoreboard.html"><div class="rd-icon">🏏</div><h4>Live Sports</h4><p>Live scores and live streams together — search a team, league or game ID.</p></a>
+      <a class="rd-card rd-channels" href="channels.html"><div class="rd-icon">📺</div><h4>Channels</h4><p>500+ live TV channels, plus the ⭐ Premium sports section.</p></a>
+      <a class="rd-card rd-bb" href="biggboss.html"><div class="rd-icon">🏠</div><h4>Bigg Boss 20</h4><p>Finale week — language feeds and watchparty streams.</p></a>
+    </div>
+  </section>
 
-  <div class="tiles">
-    <a class="tile t-channels" href="channels.html">
-      <div class="icon">📺</div>
-      <h3>Channels</h3>
-      <p>500+ live TV channels, plus the ⭐ Premium sports section.</p>
-      <span class="open">Open Channels →</span>
-    </a>
-
-    <a class="tile t-movies" href="movies.html">
-      <div class="icon">🎬</div>
-      <h3>Movies / Series</h3>
-      <p>31,000+ movies &amp; series to watch, with new titles added every day.</p>
-      <span class="open">Open Movies →</span>
-    </a>
-
-
-    <a class="tile t-tv" href="entertainment.html">
-      <div class="icon">📺</div>
-      <h3>TV Serials</h3>
-      <p>Daily Hindi TV serials &amp; reality shows — Anupama, Yeh Rishta, Bigg Boss 19 and more, fresh every day.</p>
-      <span class="open">Open TV Serials →</span>
-    </a>
-
-    <a class="tile t-bb" href="biggboss.html">
-      <div class="icon">🏠</div>
-      <h3>Bigg Boss</h3>
-      <p>Bigg Boss 19 — language feeds and watchparty streams.</p>
-      <span class="open">Open Bigg Boss →</span>
-    </a>
-
-    <a class="tile t-igl" href="india.html">
-      <div class="icon">🇮🇳</div>
-      <h3>India's Got Latent</h3>
-      <p>All 44 episodes — Bonus, Specials, Season 1 &amp; Season 2.</p>
-      <span class="open">Open Episodes →</span>
-    </a>
-
-    <a class="tile t-streams" href="streams.html">
-      <div class="icon">📺</div>
-      <h3>Live Streams</h3>
-      <p>Live sports streams happening right now — tap a match and watch it play in this page.</p>
-      <span class="open">Open Live Streams →</span>
-    </a>
-
-    <a class="tile t-score" href="scoreboard.html">
-      <div class="icon">🏏</div>
-      <h3>Live Sports</h3>
-      <p>Live scores — Nepal Premier League and the top matches from around the world, updated every few seconds.</p>
-      <span class="open">Open Live Sports →</span>
-    </a>
-
-  </div>
+  <section class="rd-row">
+    <div class="rd-row-head"><h3>Movies &amp; Shows</h3><a href="movies.html">See all →</a></div>
+    <div class="rd-track">
+      <a class="rd-card rd-movies" href="movies.html"><div class="rd-icon">🎬</div><h4>Movies / Series</h4><p>31,000+ movies &amp; series, new titles added every day.</p></a>
+      <a class="rd-card rd-tv" href="entertainment.html"><div class="rd-icon">📺</div><h4>TV Serials</h4><p>Daily Hindi TV serials &amp; reality shows, fresh every day.</p></a>
+      <a class="rd-card rd-igl" href="india.html"><div class="rd-icon">🇮🇳</div><h4>India's Got Latent</h4><p>All 44 episodes — Bonus, Specials, Season 1 &amp; Season 2.</p></a>
+      <a class="rd-card rd-channels" href="channels.html"><div class="rd-icon">📡</div><h4>Channels</h4><p>Live TV channels across sports, news, movies and more.</p></a>
+    </div>
+  </section>
 </main>
 
 <footer>
   <div class="foot-inner">
     <div><b>▶ Aayush TV</b> — free live TV, sports &amp; movies.</div>
-    <nav><a href="channels.html">Channels</a><a href="movies.html">Movies</a><a href="entertainment.html">TV Serials</a><a href="biggboss.html">Bigg Boss</a><a href="india.html">India's Got Latent</a><a href="streams.html">Live Streams</a><a href="scoreboard.html">Live Sports</a></nav>
+    <nav><a href="channels.html">Channels</a><a href="movies.html">Movies</a><a href="entertainment.html">TV Serials</a><a href="biggboss.html">Bigg Boss</a><a href="india.html">India's Got Latent</a><a href="scoreboard.html">Live Sports</a></nav>
     <div>© 2026 Aayush TV</div>
   </div>
 </footer>

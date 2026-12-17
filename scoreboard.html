@@ -290,6 +290,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
 .overlay{backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
 .games{contain:layout style}
 </style>
+<link rel="stylesheet" href="redesign.css?v=1">
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Live Sports — Aayush TV</h1>
@@ -337,7 +338,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       <button id="hqClear" type="button" title="Clear search">✕</button>
       <div class="hero-drop" id="heroDrop" style="display:none"></div>
     </div>
-    <a id="streamsBtn" class="streams-btn open" href="streams.html">📺 Live Stream</a>
+    <a id="streamsBtn" class="streams-btn open" href="#liveStreams">📺 Live Streams ↓</a>
   </div>
   <p class="hero-filter-note" id="heroFilterNote"></p>
 
@@ -360,6 +361,12 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   </div>
 
   <p class="updated" id="updated"></p>
+  <section class="rd-streams" id="liveStreams">
+    <h3>📺 Live Streams</h3>
+    <p class="rd-sub">Matches with a stream — live now, or opening soon. Search teams and leagues, then tap Watch to play.</p>
+    <iframe class="rd-streams-frame" src="streams.html?embed=1" title="Live Streams" loading="lazy"></iframe>
+  </section>
+
 </main>
 
 <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-label="Match details">

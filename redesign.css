@@ -1,0 +1,66 @@
+/* Aayush TV redesign — 17 Dec 2026. Frontend presentation only.
+   No backend, playback, search or data logic lives here. */
+html{scroll-behavior:smooth}
+body{background:#050508!important}
+main{padding-bottom:130px!important}
+footer{padding-bottom:70px}
+.foot-inner{padding-bottom:34px!important}
+/* Live Streams now lives inside Live Sports: hide it as a separate
+   section in rails/navs/footers (streams.html itself still works). */
+.side-rail a[href="streams.html"],nav.main-nav a[href="streams.html"],
+.foot-inner nav a[href="streams.html"],.switcher a[href="streams.html"]{display:none!important}
+/* Smooth modern polish */
+.tile,.game,.card,.bb-card,.showcard{border-radius:18px!important}
+a,button{transition:transform .25s cubic-bezier(.22,1,.36,1),border-color .25s,background .25s,color .25s}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:#26262f;border-radius:99px}
+/* ---- Homepage: featured banner + poster rows ---- */
+.rd-banner{position:relative;border-radius:26px;overflow:hidden;padding:clamp(28px,6vw,64px);
+ background:linear-gradient(120deg,rgba(124,92,255,.34),rgba(255,59,59,.22) 55%,rgba(5,5,8,.2)),linear-gradient(150deg,#241a3d,#160f24 60%,#0a0a12);
+ border:1px solid rgba(255,255,255,.1);margin-top:18px}
+.rd-banner .rd-kicker{font-size:12px;font-weight:800;letter-spacing:1.6px;color:#ffb199;text-transform:uppercase}
+.rd-banner h2{font-size:clamp(34px,6vw,58px);font-weight:900;letter-spacing:-1.5px;line-height:1.04;color:#fff;margin:12px 0}
+.rd-banner p{color:#c9cbd6;font-size:16px;line-height:1.65;max-width:560px}
+.rd-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+.rd-btn{display:inline-flex;align-items:center;gap:8px;padding:13px 26px;border-radius:999px;font-weight:800;font-size:15px;text-decoration:none}
+.rd-btn.primary{background:linear-gradient(135deg,#ff3b3b,#ff5c5c);color:#fff;box-shadow:0 10px 30px rgba(255,59,59,.4)}
+.rd-btn.ghost{background:rgba(255,255,255,.09);color:#fff;border:1px solid rgba(255,255,255,.18)}
+.rd-btn:hover{transform:translateY(-2px)}
+.rd-row{margin-top:38px}
+.rd-row-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:14px}
+.rd-row-head h3{font-size:21px;font-weight:850;color:#f2f4fa;letter-spacing:-.4px}
+.rd-row-head a{color:#ff7a5c;font-size:13.5px;font-weight:800;text-decoration:none;white-space:nowrap}
+.rd-track{display:flex;gap:14px;overflow-x:auto;padding:4px 2px 14px;scroll-snap-type:x proximity;scrollbar-width:none}
+.rd-track::-webkit-scrollbar{display:none}
+.rd-card{flex:0 0 218px;scroll-snap-align:start;text-decoration:none;border-radius:20px;padding:22px 20px;min-height:168px;
+ border:1px solid rgba(255,255,255,.09);display:flex;flex-direction:column;justify-content:flex-end;gap:6px}
+.rd-card:hover{transform:translateY(-5px);border-color:rgba(255,92,92,.65)}
+.rd-card .rd-icon{font-size:34px;line-height:1;margin-bottom:auto}
+.rd-card h4{font-size:18px;font-weight:850;color:#fff}
+.rd-card p{font-size:13px;line-height:1.55;color:#a7adbd}
+.rd-live{background:linear-gradient(155deg,#3a1218,#1c0d18 65%,#0d0d16)}
+.rd-movies{background:linear-gradient(155deg,#2b1424,#1a1024 65%,#0d0d16)}
+.rd-channels{background:linear-gradient(155deg,#122336,#0f1729 65%,#0d0d16)}
+.rd-tv{background:linear-gradient(155deg,#0f2b33,#0e1d27 65%,#0d0d16)}
+.rd-bb{background:linear-gradient(155deg,#33240f,#211809 65%,#0d0d16)}
+.rd-igl{background:linear-gradient(155deg,#12301e,#0f2117 65%,#0d0d16)}
+.rd-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff3b3b;margin-right:7px;animation:rdPulse 1.4s infinite;vertical-align:1px}
+@keyframes rdPulse{0%{box-shadow:0 0 0 0 rgba(255,59,59,.55)}70%{box-shadow:0 0 0 8px rgba(255,59,59,0)}100%{box-shadow:0 0 0 0 rgba(255,59,59,0)}}
+@media(max-width:640px){.rd-card{flex-basis:178px;min-height:152px}.rd-banner{border-radius:20px}}
+/* ---- Live Sports: search full-width below the title, streams inside ---- */
+.hero{flex-direction:column!important;align-items:stretch!important}
+.hero-text{text-align:left!important}
+.hero-search{flex:1 1 auto!important;width:100%;max-width:720px}
+.hero-search input{padding:15px 20px!important;font-size:16px!important;background:#101017!important;border:1px solid #262633!important}
+.hero-search input:focus{border-color:#7c5cff!important;box-shadow:0 0 0 4px rgba(124,92,255,.2);outline:none}
+.hero .streams-btn{align-self:flex-start}
+.rd-streams{margin-top:44px}
+.rd-streams h3{font-size:23px;font-weight:850;color:#f2f4fa;letter-spacing:-.4px}
+.rd-streams .rd-sub{color:#9aa1b2;font-size:14px;line-height:1.6;margin:8px 0 16px}
+.rd-streams-frame{width:100%;height:min(86dvh,920px);border:1px solid rgba(255,255,255,.1);border-radius:22px;background:#050508}
+/* ---- streams.html embedded inside Live Sports ---- */
+html.embed body{padding-left:0!important}
+html.embed .side-rail,html.embed header,html.embed footer,html.embed .rail-fab,
+html.embed main>.hero,html.embed .nav-overlay{display:none!important}
+html.embed main{padding:14px 14px 60px!important;max-width:none!important}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.rd-dot{animation:none}}
