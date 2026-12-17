@@ -282,7 +282,6 @@ main { max-width:none; padding:10px 22px 40px; }
 .card .name { font-size:15px !important; font-weight:700 !important; margin-top:10px !important; }
 .card .year { color:#8b8b96 !important; font-size:13px !important; margin-top:3px; }
 .card .badge, .card .site { display:none !important; }
-.card .server8 { display:inline-block !important; font-size:11px; font-weight:800; color:#c4b5fd; background:rgba(124,92,255,.16); border:1px solid rgba(124,92,255,.45); padding:2px 7px; border-radius:999px; margin-top:5px; } /* Server 8-only search badge: own class so the .site hide rule above does not hide it (17 Dec) */
 .card .poster .rating-badge { position:absolute; top:10px; right:10px; z-index:3; background:rgba(0,0,0,.78); color:#ffc531; font-size:13px; font-weight:800; padding:5px 9px; border-radius:9px; backdrop-filter:blur(4px); margin:0 !important; }
 .row-title { color:#fff; font-size:20px; font-weight:800; }
 footer { border-top:1px solid #13131a; }
@@ -843,7 +842,7 @@ let currentSite = "";
 let currentSlug = "";
 let currentPageUrl = "";
 let currentSeries = null;
-let currentOnlyServer = ""; // "holly" = Server 8-only search title (17 Dec): Watch must not require a TMDB id
+let currentOnlyServer = ""; // legacy: no title is single-server any more (18 Dec) — Watch races all 8
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -997,10 +996,10 @@ function makeCard(item, onTap) {
   const yearLine = el("div", "year", item.year || (item.season ? "Season " + item.season : "") + (item.quality === "hdts" ? " · CAM" : ""));
   if (item.rating) yearLine.appendChild(el("span", "rating", "★ " + item.rating));
   if (item.year || item.season || item.rating) card.appendChild(yearLine);
-  if (item.siteName) {
-    const isServer8 = item.onlyServer === "holly" || item.siteName === "Server 8";
-    const pill = el("span", isServer8 ? "server8" : "site", item.siteName);
-    card.appendChild(pill);
+  // No server badge on cards (18 Dec): titles added from any
+  // server's catalogue are normal cards; Watch races all servers.
+  if (item.siteName && item.siteName !== "Server 8" && item.onlyServer !== "holly") {
+    card.appendChild(el("span", "site", item.siteName));
   }
   card.addEventListener("click", () => onTap(item, card));
   card.addEventListener("keydown", (e) => {
@@ -1010,8 +1009,8 @@ function makeCard(item, onTap) {
 }
 
 
-// Latest auto row (18 Dec): newest movies + series from Server 8
-// catalogue, refreshed every page load. No source name shown.
+// Latest auto row (18 Dec): newest movies + series added
+// automatically, refreshed every page load. Normal cards, no badge.
 async function loadLatestRow(){
   const wrap=$("latest-row-wrap"); if(!wrap) return;
   try{
@@ -1250,8 +1249,8 @@ async function runSearch(q) {
         fillCardRating(card, it);
       });
       resEl.appendChild(rowEl);
-      // All-sources search (17 Dec): async add Server 8 catalogue
-      // titles modlist lacks; race plays available servers.
+      // All-sources search (17 Dec): async add catalogue
+      // titles modlist lacks; race checks all 8 servers.
       (async()=>{try{
         let d=null; for(const base of [HOLLY_WORKER,MOVIE_RESOLVER_FALLBACK,MOVIE_RESOLVER]){try{d=await getJSON(base+"?hollysearch="+encodeURIComponent(q));if(d&&d.items&&d.items.length)break;}catch{}}
         if(gen!==searchGen||!d||!d.items)return;
@@ -1430,7 +1429,7 @@ function openMoviesMod(item) {
   watchProbes = null; watchEmbedAlive = {};
   currentWatchMeta = null; currentWatchMetaTitle = "";
   lastWatchTitleKey = "";
-  currentOnlyServer = (item && (item.onlyServer === "holly" || item.siteName === "Server 8")) ? "holly" : "";
+  currentOnlyServer = ""; // catalogue titles are normal titles: all 8 servers race (18 Dec)
   detailScrollY = window.scrollY;
   if (typeof stopHeroTimer === "function") stopHeroTimer();
   currentTitle = decodeEntities(item.title || "");
@@ -2140,14 +2139,9 @@ async function watchTitle() {
     }
   } catch { tmdb = null; }
   if (title !== currentTitle) { btn.disabled = false; btn.textContent = "▶ Watch"; return; }
-  if (!tmdb && currentOnlyServer !== "holly") {
-    wrap.innerHTML = "";
-    wrap.appendChild(el("div", "watch-note", "No stream found for this title yet. Try another one."));
-    wrap.classList.add("show");
-    btn.disabled = false;
-    btn.textContent = "▶ Watch";
-    return;
-  }
+  // No TMDB id is not a dead end (18 Dec): every server still
+  // gets checked in the race — title-based Server 8 can play,
+  // id-based servers fail their row. Never block Watch here.
   currentWatchTmdb = tmdb;
   // Only reset season/episode when the title changes: re-tapping
   // Watch after picking Season 2 (21 Nov 2026) used to reset the
@@ -2318,7 +2312,7 @@ function startWatchProbes(tmdb) {
   })();
   const embeds = {};
   watchEmbedAlive = {};
-  WATCH_SOURCES.filter((s) => currentOnlyServer !== "holly" || s.id === "holly").forEach((s) => {
+  WATCH_SOURCES.forEach((s) => {
     if (!s.base) return;
     // Known-dead host (24 Nov 2026): no probe at all — its row
     // is ✕ at once instead of hanging on a timeout.
@@ -2515,12 +2509,12 @@ function renderWatchEpisodePicker(wrap) {
 function renderWatchPlayer() {
   const wrap = $("watch-wrap");
   const tmdb = currentWatchTmdb;
-  if (!tmdb && currentOnlyServer !== "holly") return;
+  // No tmdb: still render all server buttons + race (18 Dec).
   // Start every source's probe at once (see startWatchProbes):
   // a fresh open loads them in parallel, a re-render reuses the
   // probes for this title+episode, and an episode change restarts
   // them because the URLs changed.
-  if (tmdb && currentOnlyServer !== "holly") startWatchProbes(tmdb);
+  if (tmdb) startWatchProbes(tmdb);
   // A manual server tap is consumed here: it bypasses the dead-host
   // skip below, so the tapped server renders even if its probe
   // said dead. Auto-fallback renders are not manual picks.
@@ -2530,7 +2524,7 @@ function renderWatchPlayer() {
   stopWatchPlayer();
   wrap.innerHTML = "";
   const row = el("div", "watch-srcs");
-  WATCH_SOURCES.filter((s) => currentOnlyServer !== "holly" || s.id === "holly").forEach((s) => {
+  WATCH_SOURCES.forEach((s) => {
     const b = el("button", "wsrc" + (s.id === currentWatchSource ? " active" : ""), s.label);
     b.type = "button";
     b.addEventListener("click", () => {
@@ -2546,6 +2540,12 @@ function renderWatchPlayer() {
   wrap.appendChild(row);
   renderWatchEpisodePicker(wrap);
   const src = WATCH_SOURCES.find((x) => x.id === currentWatchSource) || WATCH_SOURCES[0];
+  if (!tmdb && !src.holly && manualPick) {
+    wrap.appendChild(el("div", "watch-note", src.label + " has no copy of this title — tap another server above."));
+    wrap.classList.add("show");
+    return;
+  }
+  if (!tmdb && !src.holly && !manualPick && src.id !== "direct") { watchFallback(); return; }
   if (src.dead) {
     // Known-dead host (3 Dec 2026: Aura/vidgod.site is DNS-dead) —
     // never render it, not even on a manual tap. A manual tap
@@ -2621,7 +2621,6 @@ function renderWatchPlayer() {
 // Watch open, so Direct failing + NetMirror 429 left the player
 // stuck on NetMirror — 17 Nov 2026.)
 function watchFallback() {
-  if (currentOnlyServer === "holly") return; // Server 8-only title: no other server has it
   // A manually tapped embed server stays put (7 Dec 2026): the
   // plain-embed render (Servers 4/5) has no failure signal of
   // its own, so a fallback call while it is on screen can only
@@ -2687,6 +2686,7 @@ function raceLabel(id) {
 // renderNetMirrorPlayer, just returning the answer instead of
 // playing it. Returns null when the source has no copy.
 async function raceResolve(id, tmdb, gen) {
+  if (!tmdb) return null; // id-based native checked, nothing to resolve without an id
   const type = currentIsSeries ? "tv" : "movie";
   const probes = watchProbes && watchProbes.key === watchProbeKey(tmdb) ? watchProbes : null;
   const stale = () => gen !== raceGen;
@@ -2822,7 +2822,7 @@ async function raceNativePlayers(wrap, tmdb) {
   // a host the probe already said has no copy never joins the
   // race). A row shows … while its server is still being checked,
   // a spinner while it is racing, ✕ if it failed, ✓ if it won.
-  WATCH_SOURCES.filter((s) => currentOnlyServer !== "holly" || s.id === "holly").forEach((s) => {
+  WATCH_SOURCES.forEach((s) => {
     const row = el("div", "race-row");
     // A server races if it is a native, or an embed whose probe
     // has not already said it has no copy. A known-dead embed
@@ -2861,7 +2861,7 @@ async function raceNativePlayers(wrap, tmdb) {
   // whose probe came back dead while the race was running fails
   // instead of winning on a 404 page.
   const embedRaceIds = [];
-  WATCH_SOURCES.filter((s) => currentOnlyServer !== "holly" || s.id === "holly").forEach((s) => {
+  WATCH_SOURCES.forEach((s) => {
     // Server 3 (25 Nov 2026) races native-only: its embed iframe
     // would win on 'load' while the native is still resolving,
     // and the video inside it takes 45-60s to start. Its embed
@@ -2915,6 +2915,7 @@ async function raceNativePlayers(wrap, tmdb) {
       return;
     }
     if (!s.base || s.dead || s.id === "cinesrc" || s.id === "filix" || watchEmbedAlive[s.id] === false) return; // known-dead host never joins, probe or no probe
+    if (!tmdb) { embedRaceIds.push(s.id); setTimeout(() => fail(s.id), 0); return; } // checked, but id-based embed has no id to check with
     embedRaceIds.push(s.id);
     const f = document.createElement("iframe");
     const directUrl = watchSourceUrl(s.id, tmdb);
@@ -2960,7 +2961,7 @@ async function raceNativePlayers(wrap, tmdb) {
   // asynchronously as they resolve, so racers.length grows —
   // fail() must compare against the total expected, not the
   // current count, or it would end the race early.
-  const raceTotal = (currentOnlyServer === "holly" ? 0 : RACE_SOURCES.length) + embedRaceIds.length;
+  const raceTotal = RACE_SOURCES.length + embedRaceIds.length; // all 8 checked, every title (18 Dec)
   // A re-render (server tap, episode change) aborts the race
   // through abortRace(); this is the cleanup it runs, so no
   // hidden player keeps downloading after the race is gone.
@@ -2975,13 +2976,13 @@ async function raceNativePlayers(wrap, tmdb) {
     // some have no racer object yet; marking only racers[] let the
     // fallback retry a source that had just failed. Known-dead
     // sources are tried too, so they are never picked here either.
-    if (currentOnlyServer !== "holly") RACE_SOURCES.forEach((id) => watchTriedSources.add(id));
+    RACE_SOURCES.forEach((id) => watchTriedSources.add(id));
     embedRaceIds.forEach((id) => watchTriedSources.add(id));
     WATCH_SOURCES.forEach((s) => { if (s.dead || watchEmbedAlive[s.id] === false) watchTriedSources.add(s.id); });
     const idx = WATCH_SOURCES.findIndex((x) => x.id === currentWatchSource);
     for (let i = 1; i <= WATCH_SOURCES.length; i++) {
       const next = WATCH_SOURCES[(idx + i) % WATCH_SOURCES.length];
-      if (next && !next.dead && !watchTriedSources.has(next.id) && (currentOnlyServer !== "holly" || next.id === "holly")) {
+      if (next && !next.dead && !watchTriedSources.has(next.id)) {
         currentWatchSource = next.id;
         renderWatchPlayer();
         return;
@@ -3106,7 +3107,7 @@ async function raceNativePlayers(wrap, tmdb) {
     });
   });
 
-  (currentOnlyServer === "holly" ? [] : RACE_SOURCES).forEach((id) => {
+  RACE_SOURCES.forEach((id) => {
     (async () => {
       const ans = await raceResolve(id, tmdb, gen);
       if (!alive() || winner) return;
