@@ -606,7 +606,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .dl-ep-row{content-visibility:auto;contain-intrinsic-size:auto 64px}
 .chips,.season-pills{overscroll-behavior-x:contain}
 </style>
-<link rel="stylesheet" href="redesign.css?v=18">
+<link rel="stylesheet" href="redesign.css?v=19">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -5932,10 +5932,15 @@ loadBrowse();
     if(!wrap || !genres) return;
     if(!countEl){ countEl = document.createElement('div'); countEl.id='browse-count'; genres.after(countEl); }
     var n = parseInt(wrap.dataset.total || '', 10); if(!(n>=0)) n = 0;
-    if(!n){ countEl.textContent=''; return; }
     var tab = document.querySelector('#browse-tabs .tab.active');
     var word = tab && tab.dataset.tab==='series' ? 'series found' : tab && tab.dataset.tab==='top' ? 'titles found' : 'movies found';
-    countEl.textContent = n.toLocaleString('en-IN') + ' ' + word;
+    var txt = n ? n.toLocaleString('en-IN') + ' ' + word : '';
+    /* Only write on change: countEl lives inside the observed
+       #main subtree, so assigning textContent unconditionally
+       retriggers the MutationObserver -> schedule -> updateCount
+       in an infinite microtask loop that froze the Movies tab
+       once the catalog loaded (17 Dec). */
+    if(countEl.textContent !== txt) countEl.textContent = txt;
   }
   function schedule(){ updateCount(); clearTimeout(countTimer); countTimer=setTimeout(function(){ fixAll(document); updateCount(); }, 120); }
   var obs = new MutationObserver(schedule);
@@ -5961,7 +5966,7 @@ loadBrowse();
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=18" defer></script>
+<script src="deeplink.js?v=19" defer></script>
 <script>
 /* v16 movies fixes: row arrows, plain-nav reset, My List row. */
 (function(){
@@ -5980,7 +5985,8 @@ loadBrowse();
     title.appendChild(nav);
   }
   function scan(){['trending-row-wrap','featured-row-wrap','new-row-wrap','topshows-row-wrap','mylist-row-wrap'].forEach(function(id){arrows(document.getElementById(id));});}
-  new MutationObserver(function(){scan();}).observe(document.getElementById('main'),{childList:true,subtree:true});
+  var scanTimer=null;
+  new MutationObserver(function(){clearTimeout(scanTimer);scanTimer=setTimeout(scan,150);}).observe(document.getElementById('main'),{childList:true,subtree:true});
   scan(); setTimeout(scan,1500); setTimeout(scan,4000);
   if(typeof renderMyListRow==='function')renderMyListRow();
   window.addEventListener('message',function(e){
