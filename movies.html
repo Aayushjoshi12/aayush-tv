@@ -138,10 +138,10 @@
      red glow. Tabs, genre chips and "Show more" are untouched
      (they re-render the same .grid-row; only its layout changes).
      The Featured row (#featured-row-wrap) keeps the grid above. */
-  #new-row-wrap .grid-row, #browse-grid-wrap .grid-row, #featured-row-wrap .grid-row, #topshows-row-wrap .grid-row, #trending-row-wrap .grid-row { display: flex; gap: 14px; overflow-x: auto; overflow-y: hidden; padding: 6px 2px 20px; scroll-snap-type: x proximity; scrollbar-width: none; -ms-overflow-style: none; }
+  #new-row-wrap .grid-row, #browse-grid-wrap .grid-row, #featured-row-wrap .grid-row, #topshows-row-wrap .grid-row, #latest-row-wrap .grid-row, #trending-row-wrap .grid-row { display: flex; gap: 14px; overflow-x: auto; overflow-y: hidden; padding: 6px 2px 20px; scroll-snap-type: x proximity; scrollbar-width: none; -ms-overflow-style: none; }
   #new-row-wrap .grid-row::-webkit-scrollbar, #browse-grid-wrap .grid-row::-webkit-scrollbar, #trending-row-wrap .grid-row::-webkit-scrollbar { display: none; }
-  #new-row-wrap .grid-row .card, #browse-grid-wrap .grid-row .card, #trending-row-wrap .grid-row .card { flex: 0 0 auto; width: 160px; scroll-snap-align: start; }
-  #new-row-wrap .grid-row .card .poster, #browse-grid-wrap .grid-row .card .poster, #trending-row-wrap .grid-row .card .poster { width: 160px; }
+  #new-row-wrap .grid-row .card, #browse-grid-wrap .grid-row .card, #trending-row-wrap .grid-row .card, #latest-row-wrap .grid-row .card { flex: 0 0 auto; width: 160px; scroll-snap-align: start; }
+  #new-row-wrap .grid-row .card .poster, #browse-grid-wrap .grid-row .card .poster, #trending-row-wrap .grid-row .card .poster, #latest-row-wrap .grid-row .card .poster { width: 160px; }
   #trending-row-wrap .row-sub { color: #9aa3b8; font-size: 13px; margin: -6px 0 4px; }
   #new-row-wrap .card:hover .poster, #browse-grid-wrap .card:hover .poster { transform: translateY(-4px) scale(1.05); border-color: rgba(255,59,59,.85); box-shadow: 0 18px 38px rgba(0,0,0,.6), 0 0 0 1px rgba(255,59,59,.45), 0 0 24px rgba(255,59,59,.25); }
   .card { flex: 0 0 auto; width: 150px; cursor: pointer; }
@@ -607,7 +607,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .dl-ep-row{content-visibility:auto;contain-intrinsic-size:auto 64px}
 .chips,.season-pills{overscroll-behavior-x:contain}
 </style>
-<link rel="stylesheet" href="redesign.css?v=23">
+<link rel="stylesheet" href="redesign.css?v=20">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -731,6 +731,7 @@ document.addEventListener("click",function(e){
         <p>Tap a poster to watch or download.</p>
       </div>
     </div>
+    <div id="latest-row-wrap"></div>
     <div id="trending-row-wrap"></div>
     <div id="featured-row-wrap"></div>
     <div id="new-row-wrap"><div class="row-title" id="new-loading" role="status" aria-live="polite">New on Aayush TV — loading…</div></div>
@@ -989,9 +990,9 @@ function makeCard(item, onTap) {
   poster.appendChild(overlay);
   card.appendChild(poster);
   card.appendChild(el("div", "name", decodeEntities(item.title || "…")));
-  const yearLine = el("div", "year", item.year || "");
+  const yearLine = el("div", "year", item.year || (item.season ? "Season " + item.season : "") + (item.quality === "hdts" ? " · CAM" : ""));
   if (item.rating) yearLine.appendChild(el("span", "rating", "★ " + item.rating));
-  if (item.year || item.rating) card.appendChild(yearLine);
+  if (item.year || item.season || item.rating) card.appendChild(yearLine);
   if (item.siteName) {
     const isServer8 = item.onlyServer === "holly" || item.siteName === "Server 8";
     const pill = el("span", isServer8 ? "server8" : "site", item.siteName);
@@ -1003,6 +1004,28 @@ function makeCard(item, onTap) {
   });
   return card;
 }
+
+
+// Latest auto row (18 Dec): newest movies + series from Server 8
+// catalogue, refreshed every page load. No source name shown.
+async function loadLatestRow(){
+  const wrap=$("latest-row-wrap"); if(!wrap) return;
+  try{
+    const [m,t]=await Promise.all([
+      getJSON(HOLLY_WORKER+"?hollylatest=1").catch(()=>null),
+      getJSON(HOLLY_WORKER+"?hollylatest=1&type=tvshows").catch(()=>null)]);
+    const items=[...((m&&m.items)||[]).slice(0,14),...((t&&t.items)||[]).slice(0,10)];
+    if(!items.length) return;
+    wrap.innerHTML="";
+    wrap.appendChild(el("div","row-title","Latest Added"));
+    const row=el("div","grid-row");
+    const seen=new Set();
+    items.forEach(it=>{const k=normTitle(it.title||"")+"|"+(it.year||it.season||"");if(seen.has(k))return;seen.add(k);
+      row.appendChild(makeCard(it,(item)=>openMoviesMod(item)));});
+    wrap.appendChild(row);
+  }catch{}
+}
+loadLatestRow();
 
 /* ---------- search (whole modlist network) ---------- */
 
@@ -1228,8 +1251,8 @@ async function runSearch(q) {
       (async()=>{try{
         let d=null; for(const base of [HOLLY_WORKER,MOVIE_RESOLVER_FALLBACK,MOVIE_RESOLVER]){try{d=await getJSON(base+"?hollysearch="+encodeURIComponent(q));if(d&&d.items&&d.items.length)break;}catch{}}
         if(gen!==searchGen||!d||!d.items)return;
-        const seen=new Set(items.map(it=>normTitle(baseTitle(decodeEntities(it.title||"")))));
-        d.items.forEach(it=>{const k=normTitle(baseTitle(decodeEntities(it.title||"")));if(!k||seen.has(k))return;seen.add(k);const card=makeCard(it,(item)=>openMoviesMod(item));rowEl.appendChild(card);});
+        const seen=new Set(items.map(it=>normTitle(baseTitle(decodeEntities(it.title||"")))+"|"+(it.year||it.season||"")+"|"+(it.series?"s":"m")));
+        d.items.forEach(it=>{const k=normTitle(baseTitle(decodeEntities(it.title||"")))+"|"+(it.year||it.season||"")+"|"+(it.series?"s":"m");if(!k||seen.has(k))return;seen.add(k);const card=makeCard(it,(item)=>openMoviesMod(item));rowEl.appendChild(card);});
       }catch{}})();
     }
   } catch {
@@ -4509,15 +4532,15 @@ async function renderNexusPlayer(wrap, tmdb) {
 // Server 8 (17 Dec 2026): embed resolved by title+year through
 // the minter (?holly=). Movies only — series have no copy here.
 async function fetchHolly() {
-  if (currentIsSeries) return null;
   const qs = "?holly=" + encodeURIComponent(baseTitle(currentTitle)) +
-    "&year=" + encodeURIComponent(currentYear || "");
+    (currentIsSeries ? "&season=" + (currentWatchSeason || 1) + "&episode=" + (currentWatchEpisode || 1)
+                     : "&year=" + encodeURIComponent(currentYear || ""));
   let d = null;
   for (const base of [HOLLY_WORKER, MOVIE_RESOLVER_FALLBACK, MOVIE_RESOLVER]) {
     d = await getJSON(base + qs).catch(() => null);
     if (d && d.ok && (d.hls || d.embed)) break;
   }
-  const gotTitle = d && d.title ? String(d.title).replace(/\s*\(\d{4}\)\s*$/, "") : "";
+  const gotTitle = d && d.title ? String(d.title).replace(/\s*\(\d{4}\)\s*$/, "").replace(/\s+Season\s+\d+\s*$/i, "") : "";
   if (!d || !d.ok || !titleMatches(gotTitle, currentTitle)) return null;
   if (d.kind === "hls" && d.hls) return { kind: "hls", hls: d.hls, embed: d.embed || "" };
   return d.embed ? { kind: "embed", embed: d.embed, hls: "" } : null;
@@ -6011,7 +6034,7 @@ loadBrowse();
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=23" defer></script>
+<script src="deeplink.js?v=20" defer></script>
 <script>
 /* v16 movies fixes: row arrows, plain-nav reset, My List row. */
 (function(){
