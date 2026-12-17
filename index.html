@@ -490,6 +490,38 @@ function renderLive(games){
  },1000);
 }
 var liveRenderedAt=0;
+function renderLiveFallback(){
+ /* Featured feed down (both legs 502, 17 Dec 2026): populate
+    Live Now from the streams aggregator list that Live Streams
+    already loads successfully. Real live matches only — it has
+    no scores/clocks, so none are shown (never fake). Watch goes
+    to Live Sports, where the streams section lives. Featured
+    feed rendering above always wins when it recovers. */
+ if(liveRenderedAt)return;
+ getJSON("https://aayush-tv-minter.vercel.app/api/sources?list=1",15000).then(function(r){
+  if(liveRenderedAt||!r||!Array.isArray(r.matches))return;
+  var live=r.matches.filter(function(m){return m&&m.status==="live"&&m.home&&m.away&&String(m.home).toLowerCase()!==String(m.away).toLowerCase();});
+  /* drop abbreviated duplicates (SA vs ENG beside South Africa
+     vs England, same league + start) */
+  live=live.filter(function(m){
+   if(String(m.home).length>3)return true;
+   return !live.some(function(o){return o!==m&&o.league===m.league&&o.startTs===m.startTs&&String(o.home).length>3;});
+  });
+  var seen={},cards=[];
+  live.forEach(function(m){
+   var k=(m.home+"|"+m.away).toLowerCase();
+   if(seen[k]||cards.length>=10)return; seen[k]=1;
+   cards.push('<a class="rd-livecard" href="scoreboard.html">'+
+    '<div class="rd-league"><span>'+esc(m.league||m.sport||"Live")+'</span>'+
+    '<span class="rd-badge">\u25cf LIVE</span></div>'+
+    '<div class="rd-teams">'+esc(m.home)+'<br>'+esc(m.away)+'</div>'+
+    '<div class="rd-score">vs</div>'+
+    '<div class="rd-clock">'+esc(m.sport||"Live now")+'</div>'+
+    '<span class="rd-watch">&#9654; Watch</span></a>');
+  });
+  if(cards.length)fill("live",cards);
+ }).catch(function(){});
+}
 function loadLive(){
  /* Same two featured-feed legs Live Sports uses. Render from
     whichever leg answers first with fresh data, then upgrade if
@@ -507,6 +539,9 @@ function loadLive(){
    renderLive(r.games||[]);
   }).catch(function(){});
  });
+ /* if neither featured leg rendered fresh data, fall back to
+    the streams aggregator list (see renderLiveFallback) */
+ setTimeout(renderLiveFallback,9000);
 }
 try{
  loadLive();
