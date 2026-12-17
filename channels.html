@@ -269,7 +269,13 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 #cats{overscroll-behavior-x:contain}
 .card{content-visibility:auto;contain-intrinsic-size:auto 150px}
 </style>
-<link rel="stylesheet" href="redesign.css?v=22">
+<link rel="stylesheet" href="redesign.css?v=23">
+<style id="channels-v23">
+.card .name{height:auto!important;min-height:2.6em;display:block!important;-webkit-line-clamp:unset!important;overflow:visible!important;overflow-wrap:anywhere}
+#now-playing{overflow-wrap:anywhere}
+.logo-box .logo-fallback{z-index:0}
+.logo-box img{z-index:1}
+</style>
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -808,10 +814,12 @@ function renderGrid() {
   // Count = grouped cards actually in list; note the render cap so
   // the number never disagrees with what is on screen.
   if (!window._chLoaded) $("status").textContent = "Loading channels…";
-  else $("status").textContent = list.length ? `${list.length} ${activeCat === PREMIUM_CAT ? "Premium " : ""}channels${_view.length < list.length ? ` · showing ${_view.length}` : ""}${window._chLoadNote ? " · " + window._chLoadNote : ""}` : "No channels match.";
+  else $("status").textContent = list.length ? `${list.length} ${activeCat === PREMIUM_CAT ? "Premium " : ""}channel${list.length === 1 ? "" : "s"}${_view.length < list.length ? ` · showing ${_view.length}` : ""}${window._chLoadNote ? " · " + window._chLoadNote : ""}` : "No channels match.";
   $("grid").innerHTML = _view.map(ch => {
-    const vcount = (ch.variants || []).length;
-    const srcInfo = vcount > 1 ? [`${vcount} servers`, "src-multi"] : (ch.altUrl || (ch.altUrls || []).length ? ["2 servers", "src-multi"] : (ch.source === "premium" ? ["Premium", "src-premium"] : (/\bHD\b/i.test(ch.name) ? ["HD", "src-free"] : null)));
+    // Card server count = player server buttons (variants + alt
+    // copies), so the badge never disagrees with the player.
+    const vcount = serverOptions(ch.id).length;
+    const srcInfo = vcount > 1 ? [`${vcount} servers`, "src-multi"] : (ch.source === "premium" ? ["Premium", "src-premium"] : (/\bHD\b/i.test(ch.name) ? ["HD", "src-free"] : null));
     // Channels without a logo (or whose logo fails to load) get a
     // big initial-letter tile instead of an empty box, so every
     // card looks finished.
@@ -819,11 +827,11 @@ function renderGrid() {
     const words = ch.name.replace(/[^A-Za-z0-9 ]/g, " ").split(" ").filter(Boolean);
     const initials = !words.length ? "?" : (words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[1][0]).toUpperCase();
     return `<div class="card" tabindex="0" role="button" aria-label="Play ${esc(ch.name)}" data-id="${esc(ch.id)}" data-name="${esc(ch.name)}">
-      <div class="logo-box"><div class="logo-fallback">${initials}</div>${logoUrl ? `<img src="${esc(logoUrl)}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'">` : ""}</div>
-      <div class="name">${esc(displayName(ch.name))}</div>
+      <div class="logo-box"><div class="logo-fallback" ${logoUrl ? 'style="display:none"' : ""}>${initials}</div>${logoUrl ? `<img src="${esc(logoUrl)}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none';this.previousElementSibling.style.display='flex'">` : ""}</div>
+      <div class="name" title="${esc(displayName(ch.name))}">${esc(displayName(ch.name))}</div>
       ${srcInfo ? `<div class="src ${srcInfo[1]}">${srcInfo[0]}</div>` : ""}
     </div>`;
-  }).join("") + (list.length > _view.length ? `<button id="ch-show-all" style="grid-column:1/-1;margin:14px auto;padding:10px 22px;border-radius:10px;border:1px solid #232838;background:#12151d;color:#e8eaf0;cursor:pointer;font-size:14px">Show all ${list.length} channels</button>` : "");
+  }).join("") + (list.length > _view.length ? `<button id="ch-show-all" style="grid-column:1/-1;margin:14px auto;padding:10px 22px;border-radius:10px;border:1px solid #232838;background:#12151d;color:#e8eaf0;cursor:pointer;font-size:14px">Show all ${list.length} channel${list.length === 1 ? "" : "s"}</button>` : "");
   const _sa = document.getElementById("ch-show-all");
   if (_sa) _sa.addEventListener("click", () => { window._chShowAll = true; renderGrid(); });
   document.querySelectorAll(".card").forEach(card => {
@@ -1000,10 +1008,19 @@ let premiumEmbedName = "";
 let premiumPlayGen = 0; // bumped on close/new channel: stale native fetches must not reopen
 let premiumEmbedTimer = null;
 let premiumEmbedGen = 0;
+function currentServerNumber() {
+  const cur = window._chCurrent;
+  if (cur && serverOptions(cur.id).length > 1) {
+    const opts = serverOptions(cur.id);
+    const i = opts.findIndex(o => o.kind === "alt" ? (cur.opts && cur.opts._altOnly === o.url) : (!(cur.opts && cur.opts._altOnly) && String(o.id) === String(cur.id)));
+    if (i >= 0) return i + 1;
+  }
+  return premiumEmbedIndex + 1;
+}
 function premiumShieldStatus(text) {
   const np = $("now-playing");
   if (!np || !premiumEmbedName) return;
-  np.innerHTML = `Now playing: <b>${esc(premiumEmbedName)}</b> <span style="color:#9aa1b2">● Server — ${text}</span>`;
+  np.innerHTML = `Now playing: <b>${esc(premiumEmbedName)}</b> <span style="color:#9aa1b2">● Server ${currentServerNumber()} — ${text}</span>`;
 }
 function armPremiumShield(clicksAlready) {
   premiumShieldArmed = true;
@@ -1035,18 +1052,43 @@ function schedulePremiumBusyWatchdog(name, url) {
   clearPremiumEmbedTimer();
   const gen = premiumEmbedGen;
   const idx = premiumEmbeds.findIndex(e => e.url === url);
+  // 18s after the embed is shown: if the user has been tapping
+  // (shield/play) and still has no picture, this embed is busy
+  // or dead — fail over instead of sitting on "player busy".
+  // No taps at all may mean autoplay picture, so never switch
+  // away unprompted then; manual Server buttons stay available.
+  // Failover order: next embed in this variant, then the watch
+  // page, then the next grouped Server variant, then honest
+  // OFFLINE + Retry. (Previously a play click exempted the
+  // embed forever, so a busy-after-play embed never failed over.)
   premiumEmbedTimer = setTimeout(() => {
-    if (gen !== premiumEmbedGen) return;
-    if (premiumShieldClicks === 0 || premiumShieldRearmed) return;
+    if (gen !== premiumEmbedGen || premiumEmbedName !== name) return;
+    const _v = $("player");
+    if (_v && _v.currentTime > 0 && !_v.paused && !$("frame-player").classList.contains("open")) return; // native mint is playing
+    if (premiumShieldClicks === 0) {
+      premiumShieldStatus("tap the player to start — if it stays busy/black, tap another Server");
+      return;
+    }
     if (idx >= 0 && idx + 1 < premiumEmbeds.length) {
       premiumEmbedIndex = idx + 1;
-      premiumShieldStatus("server busy — trying next server…");
+      premiumShieldStatus("busy — trying next server…");
       showPremiumEmbed(premiumEmbeds[premiumEmbedIndex].url, name);
-    } else if (idx >= 0) {
-      premiumShieldStatus("server busy — retrying…");
-      showPremiumEmbed(url, name);
+      return;
     }
-  }, 35000);
+    if (premiumWatchUrl && url !== premiumWatchUrl) {
+      premiumEmbedIndex = premiumEmbeds.length;
+      premiumShieldStatus("busy — trying next server…");
+      showPremiumEmbed(premiumWatchUrl, name);
+      return;
+    }
+    if (window._chTryNextVariant && window._chTryNextVariant()) return;
+    clearPremiumEmbedTimer();
+    disarmPremiumShield();
+    $("frame-player").classList.remove("open");
+    $("frame-player").src = "about:blank";
+    if (window._chCurrent) showAllFailed(window._chCurrent.id, name);
+    else showPremiumOffline(name);
+  }, 15000);
 }
 $("frame-shield").addEventListener("pointerdown", (ev) => {
   ev.preventDefault();
@@ -1098,6 +1140,9 @@ function setFrameSrc(frame, url) {
 }
 function showPremiumEmbed(url, name) {
   premiumEmbedName = name;
+  const _eIdx = premiumEmbeds.findIndex(e => e.url === url);
+  if (_eIdx >= 0) premiumEmbedIndex = _eIdx;
+  else if (url === premiumWatchUrl) premiumEmbedIndex = premiumEmbeds.length;
   const myGen = ++premiumPlayGen;
   // Native-first for Matchora: mint signed HLS server-side; ready
   // plays in our own player (zero ads), anything else falls
@@ -1113,11 +1158,11 @@ function showPremiumEmbed(url, name) {
           $("frame-player").classList.remove("open");
           video.style.display = "";
           disarmPremiumShield();
-          $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#9aa1b2">● loading…</span>`;
+          $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#9aa1b2">● Server ${currentServerNumber()} — loading…</span>`;
           let _mintDone = false;
           const fail = () => { if (_mintDone || myGen !== premiumPlayGen) return; _mintDone = true; showPremiumEmbed(url, name); };
           setTimeout(() => { if (myGen === premiumPlayGen && !(video.currentTime > 0)) fail(); }, 8000);
-          video.addEventListener("playing", () => { if (myGen === premiumPlayGen && video.currentTime > 0) { _mintDone = true; $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#ff5252">● LIVE</span>`; } }, { once: true });
+          video.addEventListener("playing", () => { if (myGen === premiumPlayGen && video.currentTime > 0) { _mintDone = true; clearPremiumEmbedTimer(); $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#ff5252">● LIVE</span>`; } }, { once: true });
           if (window.Hls && Hls.isSupported()) {
             if (hls) { hls.destroy(); }
             hls = new Hls({ maxBufferLength: 60 });
@@ -1129,7 +1174,9 @@ function showPremiumEmbed(url, name) {
           } else fail();
         } else { showPremiumEmbed(url, name); }
       }).catch(() => { if (myGen === premiumPlayGen && premiumEmbedName === name) showPremiumEmbed(url, name); });
-    $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#9aa1b2">● loading…</span>`;
+    $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#9aa1b2">● Server ${currentServerNumber()} — loading…</span>`;
+    updateSourceSwitch(name);
+    schedulePremiumBusyWatchdog(name, url);
     return;
   }
   showPremiumEmbed._nativeTried = null;
@@ -1141,7 +1188,7 @@ function showPremiumEmbed(url, name) {
   frame.classList.add("open");
   setFrameSrc(frame, url);
   // Cross-origin embed cannot report playback, so do not claim LIVE.
-  $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#9aa1b2">● Server</span>` +
+  $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#9aa1b2">● Server ${currentServerNumber()}</span>` +
     (premiumShieldArmed ? ` <span style="color:#9aa1b2">— tap the player (ad shield), then tap play to start</span>` : "");
   const idx = premiumEmbeds.findIndex(e => e.url === url);
   premiumEmbedIndex = idx >= 0 ? idx : premiumEmbeds.length;
@@ -1160,13 +1207,20 @@ function showPremiumOffline(name) {
   $("player").style.display = "none";
   $("frame-player").classList.remove("open");
   $("frame-player").src = "about:blank";
-  $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#ff5252">● OFFLINE</span>`;
+  $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#ff5252">● Server ${currentServerNumber()} OFFLINE</span>`;
   const note = $("offline-note");
   note.textContent = `${name} is offline right now — its source is down and no backup is playing. It will play here when the source returns.`;
   note.style.display = "block";
 }
 function updateSourceSwitch(name) {
   const sw = $("source-switch");
+  // Grouped channel: buttons are the card's Server options and
+  // must stay stable — premium embeds are sub-sources inside one
+  // variant, not a replacement button set (was 3 buttons -> 2).
+  if (window._chCurrent && serverOptions(window._chCurrent.id).length > 1) {
+    renderServerButtons(window._chCurrent.id, name, window._chCurrent.opts);
+    return;
+  }
   const total = premiumEmbeds.length + (premiumWatchUrl ? 1 : 0);
   if (total < 2 && window._chCurrent) { renderServerButtons(window._chCurrent.id, name, window._chCurrent.opts); return; }
   const idx = premiumEmbedIndex;
@@ -1178,6 +1232,9 @@ function updateSourceSwitch(name) {
     const i = Number(b.dataset.server);
     premiumEmbedIndex = i;
     showPremiumEmbed._nativeTried = null;
+    premiumEmbedName = name;
+    updateSourceSwitch(name); // pressed state moves immediately
+    premiumShieldStatus("loading…");
     showPremiumEmbed(i < premiumEmbeds.length ? premiumEmbeds[i].url : premiumWatchUrl, name);
   }));
 }
@@ -1232,8 +1289,11 @@ function renderServerButtons(id, name, playOpts) {
   }).join("");
   sw.querySelectorAll("[data-server-opt]").forEach(b => b.addEventListener("click", () => {
     const o = opts[Number(b.dataset.serverOpt)];
-    if (o.kind === "alt") playChannel(id, name, { force: true, altTried: true, _altOnly: o.url });
-    else playChannel(o.id, name, { force: true });
+    // Manual pick sticks: failover stays inside this server
+    // (its alt copies / embeds); it must not silently bounce
+    // back to another Server the user did not choose.
+    if (o.kind === "alt") playChannel(id, name, { force: true, altTried: true, _altOnly: o.url, manual: true });
+    else playChannel(o.id, name, { force: true, manual: true });
   }));
 }
 function showAllFailed(id, name) {
@@ -1245,8 +1305,9 @@ function showAllFailed(id, name) {
   note.innerHTML = `${esc(name)} isn't playing right now (all servers failed). <button id="ch-retry" style="margin-left:8px;padding:8px 16px;min-height:42px;border-radius:12px;border:1px solid #22c55e;background:rgba(34,197,94,.18);color:#e8eaf0;cursor:pointer;font-weight:700">Retry</button>`;
   note.style.display = "block";
   const rb = document.getElementById("ch-retry");
-  if (rb) rb.addEventListener("click", () => playChannel(id, name, { force: true }));
-  $("now-playing").innerHTML = `<b>${esc(name)}</b> <span style="color:#ff5252">● OFFLINE</span>`;
+  if (rb) rb.addEventListener("click", () => playChannel(id, name, { force: true, manual: !!(window._chCurrent && window._chCurrent.opts && window._chCurrent.opts.manual), _altOnly: window._chCurrent && window._chCurrent.opts && window._chCurrent.opts._altOnly }));
+  $("now-playing").innerHTML = `<b>${esc(name)}</b> <span style="color:#ff5252">● Server ${currentServerNumber()} OFFLINE</span>`;
+  renderServerButtons(id, name, window._chCurrent && window._chCurrent.opts);
 }
 async function playChannel(id, name, opts) {
   if (window._chPlayingId === String(id) && $("player-wrap").classList.contains("open") && !(opts && opts.force)) {
@@ -1269,6 +1330,7 @@ async function playChannel(id, name, opts) {
   const _triedIds = new Set((opts && opts.triedIds) || []);
   _triedIds.add(String(id));
   const tryNextVariant = () => {
+    if (opts && opts.manual) return false; // manual Server pick sticks
     const nv = (_group.variants || []).find(v => !_triedIds.has(String(v.id)));
     if (!nv) return false;
     $("now-playing").innerHTML = `Server didn't start for <b>${esc(name)}</b> — trying next server…`;
@@ -1278,7 +1340,7 @@ async function playChannel(id, name, opts) {
   window._chTryNextVariant = tryNextVariant;
   renderServerButtons(id, name, opts);
   const offEl = $("offline-note");
-  if (offEl) offEl.style.display = "none";
+  if (offEl) { offEl.style.display = "none"; offEl.textContent = ""; }
   premiumEmbeds = [];
   premiumWatchUrl = "";
   video.style.display = "";
@@ -1929,6 +1991,6 @@ init();
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=22" defer></script>
+<script src="deeplink.js?v=23" defer></script>
 </body>
 </html>
