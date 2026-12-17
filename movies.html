@@ -4323,8 +4323,14 @@ async function renderNexusPlayer(wrap, tmdb) {
 // the minter (?holly=). Movies only — series have no copy here.
 async function fetchHollyEmbed() {
   if (currentIsSeries) return "";
-  const d = await getJSON(MOVIE_RESOLVER + "?holly=" + encodeURIComponent(baseTitle(currentTitle)) +
-    "&year=" + encodeURIComponent(currentYear || ""));
+  const qs = "?holly=" + encodeURIComponent(baseTitle(currentTitle)) +
+    "&year=" + encodeURIComponent(currentYear || "");
+  let d = await getJSON(MOVIE_RESOLVER + qs).catch(() => null);
+  if (!d || !d.ok) {
+    // Vercel's IP is Cloudflare-403'd by this host (17 Dec 2026);
+    // the Azure copy of the resolver may not be — try it too.
+    d = await getJSON(MOVIE_RESOLVER_FALLBACK + qs).catch(() => null);
+  }
   return d && d.ok && d.embed && titleMatches(d.title, currentTitle) ? d.embed : "";
 }
 async function renderHollyPlayer(wrap, manualPick) {
