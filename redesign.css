@@ -220,3 +220,98 @@ footer{padding-bottom:36px}
  .rd-poster.logo{flex-basis:208px}
  html.embed main{padding:18px 12px 44px!important}
 }
+
+
+/* ===== v5 visual polish (17 Dec 2026): prototype finish =====
+   Presentation only. No IDs, endpoints, search or player logic. */
+/* Banner: real artwork fills the right side, copy stays left */
+.rd-banner{isolation:isolate}
+.rd-banner-art{position:absolute;inset:0 0 0 auto;width:min(58%,640px);height:100%;
+ object-fit:cover;object-position:center 22%;z-index:-1;opacity:.92;
+ -webkit-mask-image:linear-gradient(90deg,transparent,#000 34%);
+ mask-image:linear-gradient(90deg,transparent,#000 34%)}
+.rd-banner::after{content:"";position:absolute;inset:0;z-index:-1;
+ background:linear-gradient(90deg,rgba(10,8,20,.88) 8%,rgba(10,8,20,.55) 46%,rgba(10,8,20,.08) 78%),
+ linear-gradient(0deg,rgba(5,5,8,.55),transparent 55%)}
+.rd-banner h2,.rd-banner p,.rd-banner .rd-kicker,.rd-banner .rd-actions{position:relative;max-width:600px}
+/* Rows: uniform rhythm, aligned baselines, intentional right edge */
+.rd-row{position:relative;margin-top:32px}
+.rd-row-head{padding:0 2px;margin-bottom:12px}
+.rd-track{align-items:stretch;padding:6px 56px 16px 2px;scroll-padding-left:2px;
+ -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 52px),transparent);
+ mask-image:linear-gradient(90deg,#000 calc(100% - 52px),transparent)}
+.rd-poster{display:flex;flex-direction:column}
+.rd-poster h4{min-height:2.7em;margin-top:11px}
+.rd-poster p{min-height:1.35em;line-height:1.35}
+.rd-poster.wide h4,.rd-poster.logo h4{min-height:2.7em}
+.rd-card{min-height:196px}
+.rd-card .rd-icon{font-size:27px;opacity:.92}
+.rd-card h4{line-height:1.3}
+.rd-card p{min-height:2.9em}
+.rd-livecard{display:flex;flex-direction:column;min-height:204px}
+.rd-livecard .rd-league{align-items:center;min-height:22px}
+.rd-livecard .rd-league>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rd-livecard .rd-teams{min-height:2.9em;display:flex;flex-direction:column;justify-content:center}
+.rd-livecard .rd-watch{margin-top:auto;align-self:flex-start}
+.rd-arrow{position:absolute;top:52%;z-index:5;width:40px;height:40px;border-radius:50%;
+ border:1px solid rgba(255,255,255,.18);background:rgba(10,10,18,.78);color:#fff;
+ font-size:20px;line-height:1;cursor:pointer;backdrop-filter:blur(8px);
+ display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .25s,transform .25s}
+.rd-row:hover .rd-arrow,.rd-arrow:focus-visible{opacity:1}
+.rd-arrow:hover{transform:scale(1.08);border-color:rgba(255,92,92,.7)}
+.rd-arrow.prev{left:-8px}.rd-arrow.next{right:-8px}
+@media(hover:none){.rd-arrow{display:none}}
+/* Channels: denser tiles, logo fills more of the tile */
+.rd-poster.logo{flex-basis:208px}
+.rd-poster.logo .rd-img{padding:9px}
+.rd-poster.logo img{max-width:96%;max-height:92%;padding:6px 9px;border-radius:10px}
+/* Rail + footer tidy */
+.side-rail{gap:4px!important}
+.side-rail .rail-item{height:44px!important}
+main{padding-bottom:40px!important}
+footer{padding-bottom:24px}
+@media(max-width:640px){main{padding-bottom:72px!important}
+ .rd-banner-art{width:100%;opacity:.5}
+ .rd-poster.logo{flex-basis:178px}.rd-livecard{min-height:192px}}
+/* Movies: Recommended/Trending/New/Top Shows one card system */
+#featured-row-wrap .grid-row,#topshows-row-wrap .grid-row,
+#trending-row-wrap .grid-row,#new-row-wrap .grid-row{
+ display:flex!important;gap:16px!important;overflow-x:auto;overflow-y:hidden;
+ padding:8px 52px 18px 2px!important;scroll-snap-type:x proximity;scrollbar-width:none;
+ -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent);
+ mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}
+#featured-row-wrap .grid-row::-webkit-scrollbar,#topshows-row-wrap .grid-row::-webkit-scrollbar{display:none}
+#featured-row-wrap .grid-row .card,#topshows-row-wrap .grid-row .card,
+#trending-row-wrap .grid-row .card,#new-row-wrap .grid-row .card{
+ flex:0 0 168px!important;width:168px!important;scroll-snap-align:start;
+ display:flex;flex-direction:column}
+#featured-row-wrap .card .poster,#topshows-row-wrap .card .poster,
+#trending-row-wrap .card .poster,#new-row-wrap .card .poster{
+ width:168px!important;aspect-ratio:2/3!important;height:auto!important;flex:0 0 auto}
+.card .poster img{object-fit:cover!important;object-position:center top!important}
+.card .name{min-height:2.7em;line-height:1.35!important}
+.card .year{line-height:1.5!important;padding-bottom:3px!important;min-height:1.5em}
+@media(max-width:640px){
+ #featured-row-wrap .grid-row .card,#topshows-row-wrap .grid-row .card,
+ #trending-row-wrap .grid-row .card,#new-row-wrap .grid-row .card{flex-basis:140px!important;width:140px!important}
+ #featured-row-wrap .card .poster,#topshows-row-wrap .card .poster,
+ #trending-row-wrap .card .poster,#new-row-wrap .card .poster{width:140px!important}}
+/* Live Sports: balanced header card, aligned status/sections */
+.hero:has(#hq){padding:30px!important;gap:18px!important;
+ background:linear-gradient(135deg,rgba(124,92,255,.16),rgba(255,59,59,.10) 55%,rgba(10,10,18,.4)),#0d0d16!important}
+.hero:has(#hq) .hero-text p{margin-left:0!important;margin-right:0!important}
+.hero:has(#hq) .hero-search{width:100%;max-width:none}
+.hero:has(#hq) .streams-btn{align-self:flex-start!important}
+.hero-filter-note{text-align:left!important;padding:0 4px}
+#topSec h3,#searchSec h3{font-size:22px!important;letter-spacing:-.4px}
+#topSec .sub,#searchSec .sub{margin-bottom:16px!important}
+#topGames .empty,#topGames .leg-note,.games .empty{border:1px dashed #2a2a38;border-radius:20px;
+ padding:30px 22px!important;color:var(--rd-muted)!important;text-align:center;background:rgba(255,255,255,.02)}
+.rd-streams{margin-top:38px}
+.rd-streams-frame{border-radius:24px}
+/* Embedded streams: search never clipped, first card aligned */
+html.embed main{padding:26px 16px 44px!important}
+html.embed .stream-search{margin-top:4px!important}
+html.embed #streamsGames{margin-top:14px}
+@media(max-width:640px){.hero:has(#hq){padding:22px!important}
+ html.embed main{padding:22px 12px 40px!important}}

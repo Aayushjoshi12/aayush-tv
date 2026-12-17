@@ -218,7 +218,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .tiles{contain:layout style}
 .fresh{transition:transform .15s}
 </style>
-<link rel="stylesheet" href="redesign.css?v=4">
+<link rel="stylesheet" href="redesign.css?v=5">
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Aayush TV — Live TV, Movies & Shows</h1>
@@ -254,6 +254,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 
 <main>
   <section class="rd-banner">
+    <img class="rd-banner-art" alt="" decoding="async" onerror="this.remove()">
     <div class="rd-kicker">Featured · Finale week</div>
     <h2>Bigg Boss 20</h2>
     <p>The grand finale is almost here. Watch the language feeds and watchparty streams, plus everything else on Aayush TV.</p>
@@ -365,6 +366,13 @@ function posterCard(href,img,title,sub,wide,logo){
   '<div class="rd-img"><img loading="lazy" decoding="async" alt="" src="'+esc(img)+'" onerror="this.remove()">'+
   '<span class="rd-play">&#9654;</span></div><h4>'+esc(title)+'</h4>'+(sub?'<p>'+esc(sub)+'</p>':"")+'</a>';}
 function fill(name,cards){var t=track(name);if(t&&cards&&cards.length)t.innerHTML=cards.join("");}
+try{document.querySelectorAll(".rd-row").forEach(function(row){
+ var t=row.querySelector(".rd-track");if(!t)return;
+ [["prev","\u2039","Scroll left",-1],["next","\u203a","Scroll right",1]].forEach(function(a){
+  var b=document.createElement("button");b.type="button";b.className="rd-arrow "+a[0];
+  b.textContent=a[1];b.setAttribute("aria-label",a[2]);
+  b.addEventListener("click",function(){t.scrollBy({left:a[3]*Math.max(320,t.clientWidth*.8),behavior:"smooth"});});
+  row.appendChild(b);});});}catch(e){}
 
 /* Movies & Series — same catalog source movies.html browse uses */
 try{
@@ -386,7 +394,7 @@ try{
 /* TV Serials + Bigg Boss — same episodes.json entertainment.html uses */
 try{
  getJSON("episodes.json?v=1").then(function(d){
-  var eps=(d&&d.episodes)||[],seen={},serials=[],bb=[],posterUse={};
+  var eps=(d&&d.episodes)||[],seen={},serials=[],bb=[],posterUse={},bbArt="";
   eps.forEach(function(e){if(e&&e.poster)posterUse[e.poster]=(posterUse[e.poster]||0)+1;});
   eps.forEach(function(e){
    if(!e||!e.poster||!e.show)return;
@@ -397,6 +405,7 @@ try{
    if(/banner|logo|placeholder|default|no[-_]?image/i.test(e.poster))return;
    if(!/\/media-cache\//i.test(e.poster))return;
    var isBB=/bigg boss/i.test(e.show);
+   if(isBB&&/bigg boss 20/i.test(e.show)&&!bbArt)bbArt=e.poster;
    var key=(isBB?"bb:":"s:")+e.show.toLowerCase();
    if(seen[key])return;seen[key]=1;
    var card=posterCard(isBB?"biggboss.html":"entertainment.html",e.poster,e.show,
@@ -404,6 +413,8 @@ try{
    if(isBB){if(bb.length<10)bb.push(card);}else if(serials.length<14)serials.push(card);
   });
   fill("serials",serials);
+  var art=document.querySelector(".rd-banner-art");
+  if(art&&bbArt)art.src=bbArt;
   /* Keep v2 Bigg Boss cards if the feed has too few BB posters */
   if(bb.length>=3)fill("bb",bb);
  }).catch(function(){});
