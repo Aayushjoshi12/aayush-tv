@@ -282,6 +282,7 @@ main { max-width:none; padding:10px 22px 40px; }
 .card .name { font-size:15px !important; font-weight:700 !important; margin-top:10px !important; }
 .card .year { color:#8b8b96 !important; font-size:13px !important; margin-top:3px; }
 .card .badge, .card .site { display:none !important; }
+.card .server8 { display:inline-block !important; font-size:11px; font-weight:800; color:#c4b5fd; background:rgba(124,92,255,.16); border:1px solid rgba(124,92,255,.45); padding:2px 7px; border-radius:999px; margin-top:5px; } /* Server 8-only search badge: own class so the .site hide rule above does not hide it (17 Dec) */
 .card .poster .rating-badge { position:absolute; top:10px; right:10px; z-index:3; background:rgba(0,0,0,.78); color:#ffc531; font-size:13px; font-weight:800; padding:5px 9px; border-radius:9px; backdrop-filter:blur(4px); margin:0 !important; }
 .row-title { color:#fff; font-size:20px; font-weight:800; }
 footer { border-top:1px solid #13131a; }
@@ -991,7 +992,8 @@ function makeCard(item, onTap) {
   if (item.rating) yearLine.appendChild(el("span", "rating", "★ " + item.rating));
   if (item.year || item.rating) card.appendChild(yearLine);
   if (item.siteName) {
-    const pill = el("span", "site", item.siteName);
+    const isServer8 = item.onlyServer === "holly" || item.siteName === "Server 8";
+    const pill = el("span", isServer8 ? "server8" : "site", item.siteName);
     card.appendChild(pill);
   }
   card.addEventListener("click", () => onTap(item, card));
