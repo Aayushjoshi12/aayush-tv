@@ -536,3 +536,60 @@ html{scroll-padding-top:72px}
 .rd-btn.primary,.app-nav a.active,.rd-livecard .rd-badge,.rd-livecard .rd-watch{background:linear-gradient(135deg,#c81e1e,#d92b2b)}
 .rd-row-head a{padding:8px 2px}
 @media(prefers-reduced-motion:reduce){.rd-track{scroll-behavior:auto}}
+
+/* ===== homepage bugfix round 2 (17 Dec 2026) =====
+   Presentation only. */
+/* 1) Embedded sections: PLAYER toolbar/first letters clipped.
+   The toolbar (upgrade.js) is inserted BEFORE the player wrap,
+   so scrollIntoView(block:start) on the wrap put the toolbar
+   above the viewport / under the sticky search header; in
+   Channels it also sits outside the padded wrap, flush to the
+   left edge. Reserve scroll room and inset the toolbar. */
+#player-wrap,#playerWrap,#bb-player,#detail-wrap,#watch-wrap{
+ scroll-margin-top:168px}
+.atv-toolbar{scroll-margin-top:120px;box-sizing:border-box}
+html.embed body>.atv-toolbar{max-width:1280px;margin-inline:auto;
+ padding-inline:20px}
+html.embed body{margin:0;overflow-x:clip}
+html.embed main,html.embed #cats,html.embed #grid{box-sizing:border-box}
+@media(max-width:640px){
+ #player-wrap,#playerWrap,#bb-player,#detail-wrap,#watch-wrap{
+  scroll-margin-top:148px}
+ html.embed body>.atv-toolbar{padding-inline:14px}}
+/* 2) Hero rotation dots */
+.rd-hero-dots{display:flex;gap:8px;margin-top:22px;min-height:10px;
+ position:relative;z-index:1}
+.rd-hero-dot{width:26px;height:5px;border-radius:99px;border:0;padding:0;
+ background:rgba(255,255,255,.32);cursor:pointer;
+ transition:background .3s,width .3s}
+.rd-hero-dot:hover{background:rgba(255,255,255,.65)}
+.rd-hero-dot.on{background:#ff5252;width:38px}
+.rd-banner h2,.rd-banner p{transition:opacity .35s}
+@media(prefers-reduced-motion:reduce){
+ .rd-hero-dot,.rd-banner h2,.rd-banner p{transition:none}}
+/* 3) Live Now skeleton (until first feed result / timeout) */
+.rd-skel{pointer-events:none}
+.rd-skel .sk-line{height:14px;border-radius:8px;margin:10px 0;
+ background:linear-gradient(100deg,#1a1420 40%,#2a1e2c 50%,#1a1420 60%);
+ background-size:200% 100%;animation:rdShimmer 1.4s infinite}
+.rd-skel .sk-line.w40{width:40%}.rd-skel .sk-line.w55{width:55%}
+.rd-skel .sk-line.w80{width:80%;height:20px}
+.rd-skel .sk-pill{width:104px;height:38px;border-radius:999px;margin-top:16px;
+ background:linear-gradient(100deg,#1a1420 40%,#2a1e2c 50%,#1a1420 60%);
+ background-size:200% 100%;animation:rdShimmer 1.4s infinite}
+.rd-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;
+ clip:rect(0 0 0 0);white-space:nowrap}
+@media(prefers-reduced-motion:reduce){
+ .rd-skel .sk-line,.rd-skel .sk-pill{animation:none}}
+/* 7) Row arrows: move into the row header, never over card text.
+   Faded at rest, full on hover/focus; still tappable on touch. */
+.rd-row-head{padding-right:104px}
+.rd-arrow{top:-7px;width:38px;height:38px;opacity:.55}
+.rd-row:hover .rd-arrow,.rd-arrow:focus-visible{opacity:1}
+.rd-arrow.prev{left:auto;right:48px}
+.rd-arrow.next{right:2px}
+@media(hover:none){.rd-arrow{display:flex;opacity:.55}}
+@media(max-width:640px){
+ .rd-row-head{padding-right:92px}
+ .rd-arrow{width:34px;height:34px;top:-4px}
+ .rd-arrow.prev{right:42px}}

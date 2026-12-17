@@ -26,7 +26,7 @@
 <meta name="twitter:image" content="https://balenshah.tech/aayush-photo.webp">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="upgrade.css?v=1">
-<link rel="stylesheet" href="redesign.css?v=8">
+<link rel="stylesheet" href="redesign.css?v=9">
 <style>body{background:#050508}.app-view{display:none}.app-view.active{display:block}</style>
 </head>
 <body class="app-shell">
@@ -50,21 +50,23 @@
 <main class="app-home" id="view-home">
   <section class="rd-banner">
     <img class="rd-banner-art" alt="" decoding="async" onerror="this.remove()">
-    <div class="rd-kicker">Featured · Finale week</div>
-    <h2>Bigg Boss 20</h2>
-    <p>The grand finale is almost here. Watch the language feeds and watchparty streams, plus everything else on Aayush TV.</p>
+    <div class="rd-kicker" id="rdHeroKicker">Featured · Finale week</div>
+    <h2 id="rdHeroTitle">Bigg Boss 20</h2>
+    <p id="rdHeroText">The grand finale is almost here. Watch the language feeds and watchparty streams, plus everything else on Aayush TV.</p>
     <div class="rd-actions">
-      <a class="rd-btn primary" href="#biggboss?feed=hindi">▶ Watch</a>
-      <a class="rd-btn ghost" href="#biggboss">More info</a>
+      <a class="rd-btn primary" id="rdHeroWatch" href="#biggboss?feed=hindi">▶ Watch</a>
+      <a class="rd-btn ghost" id="rdHeroMore" href="#biggboss">More info</a>
     </div>
+    <div class="rd-hero-dots" id="rdHeroDots" role="tablist" aria-label="Featured"></div>
   </section>
 
   <section class="rd-row">
     <div class="rd-row-head"><h3><span class="rd-dot"></span>Live Now</h3><a href="#live">See all →</a></div>
-    <div class="rd-track" data-rd-row="live">
-      <a class="rd-card rd-live" href="#live"><span class="rd-play">▶</span><div class="rd-icon">🏏</div><div class="rd-tag">Live scores + streams</div><h4>Live Sports</h4><p>Scores and streams together — search a team, league or game ID.</p></a>
-      <a class="rd-card rd-channels" href="#channels"><span class="rd-play">▶</span><div class="rd-icon">📺</div><div class="rd-tag">500+ channels</div><h4>Live Channels</h4><p>Live TV plus the ⭐ Premium sports section.</p></a>
-      <a class="rd-card rd-bb" href="#biggboss"><span class="rd-play">▶</span><div class="rd-icon">🏠</div><div class="rd-tag">Finale week</div><h4>Bigg Boss 20 Live</h4><p>Language feeds and watchparty streams.</p></a>
+    <div class="rd-track" data-rd-row="live" aria-busy="true">
+      <div class="rd-livecard rd-skel" aria-hidden="true"><div class="sk-line w40"></div><div class="sk-line w80"></div><div class="sk-line w55"></div><div class="sk-pill"></div></div>
+      <div class="rd-livecard rd-skel" aria-hidden="true"><div class="sk-line w40"></div><div class="sk-line w80"></div><div class="sk-line w55"></div><div class="sk-pill"></div></div>
+      <div class="rd-livecard rd-skel" aria-hidden="true"><div class="sk-line w40"></div><div class="sk-line w80"></div><div class="sk-line w55"></div><div class="sk-pill"></div></div>
+      <span class="rd-sr-only" role="status">Loading live matches…</span>
     </div>
   </section>
 
@@ -174,7 +176,8 @@ function posterCard(href,img,title,sub,wide,logo){
  return '<a class="rd-poster'+(wide?" wide":"")+(logo?" logo":"")+'" href="'+esc(href)+'">'+
   '<div class="rd-img"><img loading="lazy" decoding="async" alt="" src="'+esc(img)+'" onerror="this.remove()">'+
   '<span class="rd-play">&#9654;</span></div><h4>'+esc(title)+'</h4>'+(sub?'<p>'+esc(sub)+'</p>':"")+'</a>';}
-function fill(name,cards){var t=track(name);if(t&&cards&&cards.length)t.innerHTML=cards.join("");}
+function fill(name,cards){var t=track(name);if(t&&cards&&cards.length){
+ t.innerHTML=cards.join("");if(name==="live")t.removeAttribute("aria-busy");}}
 try{document.querySelectorAll(".rd-row").forEach(function(row){
  var t=row.querySelector(".rd-track");if(!t)return;
  [["prev","\u2039","Scroll left",-1],["next","\u203a","Scroll right",1]].forEach(function(a){
@@ -182,6 +185,63 @@ try{document.querySelectorAll(".rd-row").forEach(function(row){
   b.textContent=a[1];b.setAttribute("aria-label",a[2]);
   b.addEventListener("click",function(){t.scrollBy({left:a[3]*Math.max(320,t.clientWidth*.8),behavior:"smooth"});});
   row.appendChild(b);});});}catch(e){}
+
+
+/* Featured hero rotation: Bigg Boss slide is in the markup; the
+   row loaders below add real featured items (movie/series,
+   serial, Latent) as their existing data arrives. Watch/More
+   always point at the slide on screen. */
+var heroSlides=[{key:"bb",kicker:"Featured \u00b7 Finale week",title:"Bigg Boss 20",
+ text:"The grand finale is almost here. Watch the language feeds and watchparty streams, plus everything else on Aayush TV.",
+ watch:"#biggboss?feed=hindi",more:"#biggboss",art:""}];
+var heroIdx=0,heroTimer=null,heroPaused=false;
+var heroReduced=false;
+try{heroReduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;}catch(e){}
+function heroShow(i){
+ if(!heroSlides.length)return;
+ heroIdx=((i%heroSlides.length)+heroSlides.length)%heroSlides.length;
+ var sl=heroSlides[heroIdx];
+ var k=document.getElementById("rdHeroKicker"),t=document.getElementById("rdHeroTitle"),
+     x=document.getElementById("rdHeroText"),w=document.getElementById("rdHeroWatch"),
+     m=document.getElementById("rdHeroMore"),art=document.querySelector(".rd-banner-art"),
+     dots=document.getElementById("rdHeroDots");
+ if(k)k.textContent=sl.kicker||"Featured";
+ if(t)t.textContent=sl.title||"";
+ if(x)x.textContent=sl.text||"";
+ if(w)w.href=sl.watch||"#home";
+ if(m)m.href=sl.more||"#home";
+ if(art){if(sl.art){art.style.display="";if(art.getAttribute("src")!==sl.art)art.src=sl.art;}
+  else art.style.display="none";}
+ if(dots){
+  dots.innerHTML=heroSlides.length>1?heroSlides.map(function(s2,j){
+   return '<button type="button" role="tab" aria-label="Featured: '+esc(s2.title)+
+    '" aria-selected="'+(j===heroIdx)+'" class="rd-hero-dot'+(j===heroIdx?" on":"")+
+    '" data-hero-dot="'+j+'"></button>';}).join(""):"";
+  dots.querySelectorAll("[data-hero-dot]").forEach(function(b){
+   b.addEventListener("click",function(){heroShow(+b.getAttribute("data-hero-dot"));heroRestart();});});
+ }
+}
+function heroRestart(){
+ if(heroTimer){clearInterval(heroTimer);heroTimer=null;}
+ if(heroReduced||heroPaused||heroSlides.length<2)return;
+ heroTimer=setInterval(function(){if(!document.hidden)heroShow(heroIdx+1);},6000);
+}
+function heroAdd(sl){
+ if(!sl||!sl.key||heroSlides.some(function(s2){return s2.key===sl.key;}))return;
+ heroSlides.push(sl);
+ if(heroSlides.length===2)heroShow(heroIdx); /* first dots appear */
+ heroRestart();
+}
+try{
+ var banner=document.querySelector(".rd-banner");
+ if(banner){
+  ["mouseenter","touchstart","focusin"].forEach(function(ev){
+   banner.addEventListener(ev,function(){heroPaused=true;heroRestart();},{passive:true});});
+  ["mouseleave","touchend","focusout"].forEach(function(ev){
+   banner.addEventListener(ev,function(){heroPaused=false;heroRestart();},{passive:true});});
+ }
+ heroShow(0);
+}catch(e){}
 
 /* Movies & Series — same catalog source movies.html browse uses */
 try{
@@ -201,13 +261,24 @@ try{
    });
   }
   fill("movies",out);
+  [[mv[0],"movie","Featured \u00b7 Movie"],[sr[0],"series","Featured \u00b7 Series"]].forEach(function(pair){
+   var m=pair[0];if(!m||!m.name)return;
+   heroAdd({key:"mv:"+pair[1]+":"+m.name,kicker:pair[2],title:m.name,
+    text:[String(m.year||"").slice(0,4),m.imdbRating?("\u2605 "+m.imdbRating):"",
+     (m.genres||[]).slice(0,3).join(", ")].filter(Boolean).join(" \u00b7 ")||
+     "Now showing on Aayush TV.",
+    watch:"#movies?title="+encodeURIComponent(m.name)+"&year="+
+     encodeURIComponent(String(m.year||"").slice(0,4))+"&type="+pair[1]+
+     "&poster="+encodeURIComponent(m.poster||""),
+    more:"#movies",art:m.background||m.poster||""});
+  });
  }).catch(function(){});
 }catch(e){}
 
 /* TV Serials + Bigg Boss — same episodes.json entertainment.html uses */
 try{
  getJSON("episodes.json?v=1").then(function(d){
-  var eps=Array.isArray(d&&d.episodes)?d.episodes:[],seen={},serials=[],bb=[],posterUse={},bbArt="";
+  var eps=Array.isArray(d&&d.episodes)?d.episodes:[],seen={},serials=[],bb=[],posterUse={},bbArt="",firstSerial=null;
   eps.forEach(function(e){if(e&&e.poster)posterUse[e.poster]=(posterUse[e.poster]||0)+1;});
   eps.forEach(function(e){
    if(!e||!e.poster||typeof e.show!=="string"||!e.show)return;
@@ -228,13 +299,29 @@ try{
     "#serials?guid="+encodeURIComponent(e.guid||"")+"&show="+encodeURIComponent(e.show);
    var card=posterCard(href,e.poster,e.show,
     [e.channel,e.date].filter(Boolean).join(" · "),true);
-   if(isBB){if(bb.length<10)bb.push(card);}else if(serials.length<14)serials.push(card);
+   if(isBB){
+    var sm=e.show.match(/season\s*(\d+)/i)||e.show.match(/(\d+)\s*$/);
+    bb.push({card:card,season:sm?+sm[1]:0,
+     hindi:(bbFeed==="hindi")?0:1,idx:bb.length});
+   }else{
+    if(!firstSerial)firstSerial={show:e.show,poster:e.poster,href:href,
+     sub:[e.channel,e.date].filter(Boolean).join(" \u00b7 ")};
+    if(serials.length<14)serials.push(card);
+   }
   });
   fill("serials",serials);
-  var art=document.querySelector(".rd-banner-art");
-  if(art&&bbArt)art.src=bbArt;
+  if(bbArt){heroSlides[0].art=bbArt;if(heroIdx===0)heroShow(0);}
+  if(firstSerial)heroAdd({key:"serial:"+firstSerial.show,
+   kicker:"Featured \u00b7 TV Serials",title:firstSerial.show,
+   text:firstSerial.sub||"Latest episodes, updated every day.",
+   watch:firstSerial.href,more:"#serials",art:firstSerial.poster});
+  /* Current season first (20, Hindi feed first), then older
+     seasons newest-first; cap only after sorting so the current
+     season can never be pushed out of the row. */
+  bb.sort(function(a,b){return b.season-a.season||a.hindi-b.hindi||a.idx-b.idx;});
+  var bbCards=bb.slice(0,10).map(function(x){return x.card;});
   /* Keep v2 Bigg Boss cards if the feed has too few BB posters */
-  if(bb.length>=3)fill("bb",bb);
+  if(bbCards.length>=3)fill("bb",bbCards);
  }).catch(function(){});
 }catch(e){}
 
@@ -251,6 +338,15 @@ try{
    if(out.length<14)out.push(posterCard("#latent?title="+encodeURIComponent(title),img.getAttribute("src"),title,"",true));
   });
   fill("latent",out);
+  if(out.length){
+   var first=doc.querySelector(".bb-card"),fimg=first&&first.querySelector("img"),
+       fname=first&&first.querySelector(".name");
+   var ftitle=fname?fname.textContent.trim():"India's Got Latent";
+   heroAdd({key:"latent:"+ftitle,kicker:"Featured \u00b7 India's Got Latent",
+    title:ftitle,text:"The newest episodes, bonus and specials.",
+    watch:"#latent?title="+encodeURIComponent(ftitle),more:"#latent",
+    art:fimg?(fimg.getAttribute("src")||""):""});
+  }
  }).catch(function(){});
 }catch(e){}
 
@@ -260,7 +356,25 @@ try{
   var ch=(Array.isArray(d&&d.channels)?d.channels:[]).filter(function(c){return c&&c.logo&&c.name;});
   var pref=ch.filter(function(c){return /sport|premium|cricket|football/i.test(c.name);});
   var rest=ch.filter(function(c){return pref.indexOf(c)===-1;});
-  fill("channels",pref.concat(rest).slice(0,14).map(function(c){
+  /* Homepage row only: drop near-duplicates (same channel in
+     HD/SD/plain), keeping the best-quality variant. Numbers in
+     the name stay, so Select 1 and Select 2 remain distinct. */
+  var seenCh={},deduped=[];
+  pref.concat(rest).forEach(function(c){
+   var norm=String(c.name).toLowerCase()
+    .replace(/(\d)([a-z])/g,"$1 $2").replace(/([a-z])(\d)/g,"$1 $2")
+    .replace(/\b(4k|uhd|fhd|full\s*hd|hd|sd)\b/g," ")
+    .replace(/[^a-z0-9]+/g," ").trim();
+   var q=/\b(4k|uhd)\b/i.test(c.name)?3:/\b(fhd|full\s*hd|hd)\b/i.test(c.name)?2:
+    /\bsd\b/i.test(c.name)?0:1;
+   if(norm in seenCh){
+    var prev=deduped[seenCh[norm]];
+    if(q>prev.q)deduped[seenCh[norm]]={c:c,q:q};
+    return;
+   }
+   seenCh[norm]=deduped.length;deduped.push({c:c,q:q});
+  });
+  fill("channels",deduped.slice(0,14).map(function(x){var c=x.c;
    return posterCard("#channels?channel="+encodeURIComponent(c.id||"")+"&name="+encodeURIComponent(c.name),c.logo,c.name,"Live channel",false,true);
   }));
  }).catch(function(){});
@@ -288,7 +402,7 @@ function clockLabel(g){
 var liveKey="";
 function renderLive(games){
  if(!Array.isArray(games))return false;
- var live=games.filter(function(g){return g&&(g.status==="live"||g.status==="HT");}).slice(0,10);
+ var live=games.filter(function(g){return g&&(g.status==="live"||g.status==="HT");}); /* all featured games, matching Live Sports */
  if(!live.length)return false; /* caller may use aggregator fallback */
  var key=live.map(function(g){return [g.id,g.status,g.homeScore,g.awayScore,g.period,g.clock].join("|");}).join(";");
  if(key===liveKey)return true; /* identical: keep scroll/focus, clocks keep ticking */
@@ -350,7 +464,7 @@ function renderLiveFallback(){
   var seen={},cards=[];
   live.forEach(function(m){
    var k=(m.home+"|"+m.away).toLowerCase();
-   if(seen[k]||cards.length>=10)return; seen[k]=1;
+   if(seen[k])return; seen[k]=1;
    cards.push('<a class="rd-livecard" href="#live?mh='+encodeURIComponent(m.home)+
     '&ma='+encodeURIComponent(m.away)+'&ml='+encodeURIComponent(m.league||"")+'">'+
     '<div class="rd-league"><span>'+esc(m.league||m.sport||"Live")+'</span>'+
@@ -386,8 +500,20 @@ function loadLive(){
     the streams aggregator list (see renderLiveFallback) */
  setTimeout(renderLiveFallback,9000);
 }
+function liveGeneric(){
+ /* Skeleton timed out with no feed result: show the section
+    cards rather than a forever-loading row. A later featured
+    render still replaces them (different liveKey). */
+ if(liveKey||liveRenderedWall)return;
+ liveKey="generic";
+ fill("live",[
+  '<a class="rd-card rd-live" href="#live"><span class="rd-play">&#9654;</span><div class="rd-icon">\u{1F3CF}</div><div class="rd-tag">Live scores + streams</div><h4>Live Sports</h4><p>Scores and streams together \u2014 search a team, league or game ID.</p></a>',
+  '<a class="rd-card rd-channels" href="#channels"><span class="rd-play">&#9654;</span><div class="rd-icon">\u{1F4FA}</div><div class="rd-tag">500+ channels</div><h4>Live Channels</h4><p>Live TV plus the \u2B50 Premium sports section.</p></a>',
+  '<a class="rd-card rd-bb" href="#biggboss"><span class="rd-play">&#9654;</span><div class="rd-icon">\u{1F3E0}</div><div class="rd-tag">Finale week</div><h4>Bigg Boss 20 Live</h4><p>Language feeds and watchparty streams.</p></a>']);
+}
 try{
  loadLive();
+ setTimeout(liveGeneric,14000);
  setInterval(function(){if(!document.hidden)loadLive();},30000);
  document.addEventListener("visibilitychange",function(){
   if(!document.hidden)loadLive();});
@@ -452,7 +578,11 @@ function show(){
      different homepage card opens that exact item. */
   if(!loaded||r.query||loaded!==src){
    view.classList.add("loading");
-   frame.src=src;
+   /* location.replace, not frame.src: deep-link reloads must not
+      add joint-history entries, or Back steps through stale
+      iframe loads instead of leaving the section/player. */
+   try{frame.contentWindow.location.replace(new URL(src,location.href).href);}
+   catch(e){frame.src=src;}
    frame.setAttribute("data-loaded-src",src);
   }
   window.scrollTo(0,0);

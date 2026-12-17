@@ -25,7 +25,7 @@
   }
   function cap(v, n) { return String(v || "").slice(0, n || 160); }
   function escSel(v) {
-    return window.CSS && CSS.escape ? escSel(v)
+    return window.CSS && CSS.escape ? CSS.escape(v)
       : String(v).replace(/["\\]/g, "\\$&");
   }
 
