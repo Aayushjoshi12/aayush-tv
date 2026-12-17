@@ -616,3 +616,57 @@ html.embed #bb-player #bb-note{margin-left:0;padding-left:0}
 @media(max-width:640px){
  .rd-row-head h3{line-height:34px}
  .rd-row-head a{min-height:34px}}
+
+/* ===== scoreboard bugfix pass (17 Dec 2026) =====
+   Presentation only: dropdown clipping, modal scroll, sticky
+   overlap, touch targets, streams nested search. */
+/* 1) Hero search dropdown must escape the hero card: overflow
+   visible (radius kept on the hero itself), dropdown above the
+   Live Streams button and sticky chrome. */
+.hero:has(#hq){overflow:visible!important;position:relative;z-index:30}
+.hero-search{position:relative;z-index:40}
+.hero-drop{z-index:90!important;max-height:min(70dvh,520px)}
+.hero .streams-btn{position:relative;z-index:1}
+.hero-drop .hd-row.active,.hero-drop .hd-row[aria-selected="true"]{background:#232c44!important}
+/* 2) Detail modal scrolls: .detail overflow-y auto wins over the
+   generic player-panel overflow:hidden. */
+.overlay .detail,.detail{overflow-y:auto!important;overflow-x:hidden!important;
+ -webkit-overflow-scrolling:touch}
+/* 5) Sticky headers must not cover cards: reserve scroll room,
+   keep sticky chrome below dropdown/modal layers. */
+html{scroll-padding-top:84px}
+#topSec,#searchSec,#liveStreams,#streamsSec,.game,.sr-row{scroll-margin-top:84px}
+html.embed header:has(.search-row){z-index:50}
+.stream-search{position:relative;z-index:5}
+html.embed main{padding-top:24px!important}
+/* 13) Team/league ellipsis + touch targets */
+.g-team{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.g-main{min-width:0}
+.g-league{min-width:0}
+.g-league>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr-row .g-team,.sr-row .g-league{min-width:0}
+.detail .close{min-width:40px;min-height:40px;width:40px;height:40px}
+#hqClear{min-width:40px;min-height:40px;width:40px;height:40px}
+.hero-search button.show{display:inline-flex;align-items:center;justify-content:center}
+/* Simple/Advanced toggle (board header + modal header) */
+.sb-mode{display:inline-flex;gap:2px;margin-left:auto;padding:3px;border-radius:999px;
+ background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);flex-shrink:0}
+.sb-mode-btn{border:0;background:transparent;color:#9aa1b2;font:inherit;font-size:12.5px;
+ font-weight:800;padding:7px 13px;min-height:34px;border-radius:999px;cursor:pointer}
+.sb-mode-btn.active{background:linear-gradient(135deg,#7c5cff,#9a7bff);color:#fff}
+.detail .d-league{align-items:center}
+.detail .d-league>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.watch{width:100%;border:0;font:inherit;cursor:pointer;min-height:48px}
+/* 14) Streams nested search: the wrap is the pill, so the input
+   itself is exempt from the generic pill (no double border);
+   keep >=16px so iOS does not zoom. */
+.stream-search #streamSearch{background:transparent!important;border:0!important;
+ box-shadow:none!important;border-radius:0!important;padding:11px 0!important;
+ font-size:16px!important;min-height:44px;width:auto}
+.stream-search #streamSearch:focus{border:0!important;box-shadow:none!important;outline:none!important}
+.stream-search:focus-within{border-color:#7c5cff!important;box-shadow:0 0 0 4px rgba(124,92,255,.2)}
+@media(max-width:640px){
+ html{scroll-padding-top:72px}
+ #topSec,#searchSec,#liveStreams,#streamsSec,.game,.sr-row{scroll-margin-top:72px}
+ .sb-mode-btn{padding:7px 10px}
+}

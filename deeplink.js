@@ -10,10 +10,61 @@
   try { q = new URLSearchParams(location.search); } catch (e) { return; }
   var page = (location.pathname.split("/").pop() || "").replace(/\.html$/, "");
   function norm(s) {
-    return String(s == null ? "" : s).toLowerCase()
+    /* Transliterate letters NFD cannot decompose (same map as
+       streams.html), then keep ALL Unicode letters/numbers —
+       non-Latin team/title names must not normalise to "" and
+       silently bail. \p{M} keeps combining vowel signs. */
+    return String(s == null ? "" : s)
+      .replace(/[øØ]/g, "o").replace(/[æÆ]/g, "ae")
+      .replace(/[œŒ]/g, "oe").replace(/[ðÐđĐ]/g, "d")
+      .replace(/[þÞ]/g, "th").replace(/[łŁ]/g, "l")
+      .replace(/[ßẞ]/g, "ss").replace(/ı/g, "i")
+      .replace(/[ŋŊ]/g, "n").replace(/[ħĦ]/g, "h")
+      .replace(/[ŧŦ]/g, "t")
+      .toLowerCase()
       .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-z0-9]+/g, " ").trim();
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
   }
+  /* Shell pause/resume (index.html posts these when leaving /
+     entering a section): pause every <video> here, forward to
+     child frames (scoreboard -> streams -> player), and set a
+     flag that stops any pending deeplink auto-click. Resume
+     only clears the flag — playback stays user-controlled.
+     Registered before the per-page branches so it works with
+     no deep-link params at all. */
+  var paused = false;
+  window.addEventListener("message", function (e) {
+    if (e.origin !== location.origin) return;
+    var type = typeof e.data === "string" ? e.data
+      : (e.data && e.data.type);
+    /* Live Sports modal Watch: jump this streams frame to that
+       match via the mh/ma/ml matcher below (reload only when the
+       target differs from the current params). */
+    if (type === "aatv-stream-search" && page === "streams") {
+      var mh2 = cap(e.data.mh, 80), ma2 = cap(e.data.ma, 80),
+          ml2 = cap(e.data.ml, 80);
+      if (!mh2 || !ma2) return;
+      if (q.get("mh") === mh2 && q.get("ma") === ma2) return;
+      location.replace("streams.html?embed=1&mh=" +
+        encodeURIComponent(mh2) + "&ma=" + encodeURIComponent(ma2) +
+        (ml2 ? "&ml=" + encodeURIComponent(ml2) : ""));
+      return;
+    }
+    if (type !== "aayush:pause" && type !== "aayush:resume") return;
+    paused = type === "aayush:pause";
+    if (paused) {
+      try {
+        document.querySelectorAll("video").forEach(function (v) {
+          try { v.pause(); } catch (err) {}
+        });
+      } catch (err) {}
+    }
+    try {
+      document.querySelectorAll("iframe").forEach(function (f) {
+        try { f.contentWindow.postMessage(type, "*"); } catch (err) {}
+      });
+    } catch (err) {}
+  });
   function poll(fn, ms, max) {
     var n = 0;
     (function tick() {
@@ -162,47 +213,151 @@
   }
 
   if (page === "streams") {
-    var sh = cap(q.get("mh"), 80), sa = cap(q.get("ma"), 80);
+    var sh = cap(q.get("mh"), 80), sa = cap(q.get("ma"), 80),
+        sl = cap(q.get("ml"), 80);
     if (!sh || !sa) return;
-    if (!norm(sh) || !norm(sa)) return;
-    var searched = false, opened = false;
-    poll(function () {
-      if (opened) return true;
-      var input = document.getElementById("streamSearch");
-      if (input && !searched) {
-        searched = true;
-        input.value = sh + " " + sa; /* never "vs": search matches every word */
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-      }
+    var nh = norm(sh), na = norm(sa), nl = norm(sl);
+    if (!nh || !na) return;
+    /* Qualifier guard: a Women/II/B/U21/Reserves card must never
+       satisfy a query that lacks that qualifier (and vice versa
+       the exact/substring test below already fails). */
+    var QUAL = { women: 1, woman: 1, female: 1, ladies: 1, ii: 1,
+      iii: 1, b: 1, u15: 1, u16: 1, u17: 1, u18: 1, u19: 1,
+      u20: 1, u21: 1, u23: 1, reserve: 1, reserves: 1,
+      youth: 1, academy: 1 };
+    function quals(n) {
+      return n.split(" ").filter(function (w) { return QUAL[w]; });
+    }
+    function sideScore(query, cand) {
+      if (!query || !cand) return 0;
+      var cq = quals(cand), qq = quals(query);
+      for (var i = 0; i < cq.length; i++)
+        if (qq.indexOf(cq[i]) === -1) return 0;
+      if (cand === query) return 3; /* exact */
+      if (cand.indexOf(query) !== -1 || query.indexOf(cand) !== -1)
+        return 1; /* substring */
+      return 0;
+    }
+    /* Collect ALL hits and rank: exact pair first, league (ml)
+       breaks ties. A substring-only best is used only when it is
+       the unique best — an ambiguous substring never auto-opens
+       the wrong match; polling continues until it resolves. */
+    function findBest() {
       var cards = document.querySelectorAll("#streamsGames .game, .game");
+      var hits = [];
       for (var i = 0; i < cards.length; i++) {
         var teams = cards[i].querySelectorAll(".g-team");
         if (teams.length < 2) continue;
-        var t0 = norm(teams[0].textContent), t1 = norm(teams[1].textContent);
-        var hit = (t0 === norm(sh) && t1 === norm(sa)) ||
-                  (t0 === norm(sa) && t1 === norm(sh)) ||
-                  (t0.indexOf(norm(sh)) !== -1 && t1.indexOf(norm(sa)) !== -1) ||
-                  (t0.indexOf(norm(sa)) !== -1 && t1.indexOf(norm(sh)) !== -1);
-        if (!hit) continue;
-        var watch = cards[i].querySelector("a.watch-inline");
-        cards[i].scrollIntoView({ behavior: "smooth", block: "center" });
-        cards[i].style.outline = "2px solid #ff5252";
-        cards[i].style.outlineOffset = "2px";
-        if (watch) {
-          opened = true;
-          /* Open that match's player directly, in place (the tap on
-             the homepage was the intent; a new tab would be popup-
-             blocked after the async load). The page's own delegated
-             handler still stores fresh sources before navigating. */
-          setTimeout(function () {
-            try { watch.removeAttribute("target"); watch.click(); } catch (e) {}
-          }, 700);
-          return true;
-        }
-        return true; /* exact card shown + highlighted, no watch link yet */
+        var t0 = norm(teams[0].textContent),
+            t1 = norm(teams[1].textContent);
+        var pair = Math.max(
+          Math.min(sideScore(nh, t0), sideScore(na, t1)) ?
+            sideScore(nh, t0) + sideScore(na, t1) : 0,
+          Math.min(sideScore(na, t0), sideScore(nh, t1)) ?
+            sideScore(na, t0) + sideScore(nh, t1) : 0);
+        if (!pair) continue;
+        var leagueEl = cards[i].querySelector(".g-league span, .g-league");
+        var league = leagueEl ? norm(leagueEl.textContent) : "";
+        var leagueScore = !nl ? 0 :
+          league === nl ? 2 :
+          (league && (league.indexOf(nl) !== -1 ||
+                      nl.indexOf(league) !== -1)) ? 1 : 0;
+        hits.push({ card: cards[i], pair: pair, league: leagueScore,
+                    idx: i });
       }
-      return false;
-    }, 500, 90);
+      if (!hits.length) return null;
+      hits.sort(function (a, b) {
+        return b.pair - a.pair || b.league - a.league || a.idx - b.idx;
+      });
+      var best = hits[0];
+      if (best.pair < 6 && hits.length > 1 &&
+          hits[1].pair === best.pair && hits[1].league === best.league)
+        return null; /* ambiguous substring: keep waiting */
+      return best;
+    }
+    function liveWatch(card) {
+      var watch = card.querySelector("a.watch-inline");
+      if (!watch) return null;
+      /* "Watch — opens soon" is not a live link yet: keep polling
+         until the real live Watch appears. */
+      if (card.getAttribute("data-soon") === "1") return null;
+      if (/opens/i.test(watch.textContent || "")) return null;
+      return watch;
+    }
+    function closeDropdown() {
+      var drop = document.getElementById("streamDrop");
+      if (drop) { drop.innerHTML = ""; drop.style.display = "none"; }
+      var input = document.getElementById("streamSearch");
+      if (input) input.setAttribute("aria-expanded", "false");
+    }
+    var searched = false, opened = false, injected = sh + " " + sa;
+    var deadline = Date.now() + 45000, gatedMs = 0;
+    (function tick() {
+      if (opened) return;
+      var gated = paused || document.visibilityState !== "visible";
+      if (Date.now() > deadline) {
+        /* Timeout: remove the search we injected (only if the
+           user has not typed over it) and close the dropdown. */
+        var input = document.getElementById("streamSearch");
+        if (input && searched && input.value === injected) {
+          input.value = "";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        closeDropdown();
+        return;
+      }
+      try {
+        var input2 = document.getElementById("streamSearch");
+        if (input2 && !searched) {
+          searched = true;
+          input2.value = injected; /* never "vs": search matches every word */
+          input2.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        var best = findBest();
+        if (best) {
+          /* Re-apply highlight every poll: list re-renders replace
+             the card node and would otherwise lose it. */
+          best.card.scrollIntoView({ behavior: "smooth", block: "center" });
+          best.card.style.outline = "2px solid #ff5252";
+          best.card.style.outlineOffset = "2px";
+          closeDropdown(); /* async search may reopen it; close again */
+          if (input2 && document.activeElement === input2) input2.blur();
+          var watch = liveWatch(best.card);
+          if (watch && !gated) {
+            opened = true;
+            /* Open that match's player directly, in place (the tap
+               on the homepage/modal was the intent; a new tab would
+               be popup-blocked after the async load). Re-query the
+               card at click time — the node captured now may be
+               detached by a re-render during the 700ms delay — and
+               re-check the pause/visibility gate before clicking. */
+            setTimeout(function () {
+              if (paused || document.visibilityState !== "visible") {
+                opened = false; tick(); return;
+              }
+              var again = findBest();
+              var w2 = again && liveWatch(again.card);
+              if (!w2) { opened = false; tick(); return; }
+              try {
+                w2.removeAttribute("target");
+                /* In-place player: hide stream.html chrome. */
+                var href = w2.getAttribute("href") || "";
+                if (/^stream\.html(\?|$)/.test(href) &&
+                    href.indexOf("embed=") === -1)
+                  w2.setAttribute("href", href +
+                    (href.indexOf("?") === -1 ? "?" : "&") + "embed=1");
+                w2.click();
+              } catch (e) {}
+            }, 700);
+            return;
+          }
+        }
+      } catch (e) {}
+      /* While hidden/paused the auto-click is gated; don't burn
+         the 45s budget then (capped, so it cannot poll forever). */
+      if (gated && gatedMs < 300000) { deadline += 500; gatedMs += 500; }
+      setTimeout(tick, 500);
+    })();
     return;
   }
 })();

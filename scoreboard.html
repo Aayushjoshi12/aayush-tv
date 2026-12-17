@@ -290,7 +290,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
 .overlay{backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
 .games{contain:layout style}
 </style>
-<link rel="stylesheet" href="redesign.css?v=10">
+<link rel="stylesheet" href="redesign.css?v=11">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -364,9 +364,9 @@ document.addEventListener("click",function(e){
       <p><span class="live-dot" aria-hidden="true"></span><span id="heroLine" aria-live="polite" aria-atomic="true">Checking live matches…</span></p>
     </div>
     <div class="hero-search">
-      <input id="hq" type="text" placeholder="Search a team, league or game ID" autocomplete="off">
-      <button id="hqClear" type="button" title="Clear search">✕</button>
-      <div class="hero-drop" id="heroDrop" style="display:none"></div>
+      <input id="hq" type="text" placeholder="Search a team, league or game ID" autocomplete="off" role="combobox" aria-label="Search a team, league or game ID" aria-haspopup="listbox" aria-expanded="false" aria-controls="heroDrop">
+      <button id="hqClear" type="button" title="Clear search" aria-label="Clear search">✕</button>
+      <div class="hero-drop" id="heroDrop" style="display:none" role="listbox" aria-label="Search results"></div>
     </div>
     <a id="streamsBtn" class="streams-btn open" href="#liveStreams">📺 Live Streams ↓</a>
   </div>
@@ -381,7 +381,7 @@ document.addEventListener("click",function(e){
   </section>
 
   <section id="topSec" style="display:none">
-    <h3>🔥 Top Games <span class="count" id="topCount"></span></h3>
+    <h3>🔥 Top Games <span class="count" id="topCount"></span><span class="sb-mode" role="group" aria-label="Detail mode"><button type="button" class="sb-mode-btn" data-mode="simple" aria-pressed="false">Simple</button><button type="button" class="sb-mode-btn" data-mode="advanced" aria-pressed="true">Advanced</button></span></h3>
     <div class="sub">The biggest live matches right now, all sports.</div>
     <div class="games" id="topGames"></div>
   </section>
@@ -477,12 +477,23 @@ document.addEventListener("click",function(e){
   var VM_UPCOMING = "https://mret.balenshah.tech/onexbet-api/upcoming";
   var upcomingIndex = [];
   var UPCOMING_MS = 10 * 60 * 1000, upcomingFetchedAt = 0, upcomingFetching = false, upcomingTimer = null;
+  // Drop upcoming fixtures whose kickoff passed >15min ago and
+  // which never went live — they are stale, not "upcoming".
+  function pruneUpcomingList(list){
+    var cutoff = Date.now() - 15 * 60 * 1000;
+    return (list || []).filter(function(g){
+      if (!g) return false;
+      var st = String(g.status || "").toLowerCase();
+      if (st === "live" || st === "ht" || st === "ft") return true;
+      return !(g.startTs && g.startTs * 1000 < cutoff);
+    });
+  }
   function loadUpcomingCache(){
     try {
       var raw = localStorage.getItem("sb-upcoming");
       if (!raw) return;
       var d = JSON.parse(raw);
-      if (d && d.games && Date.now() - (d.at || 0) < 30 * 60 * 1000) upcomingIndex = d.games;
+      if (d && d.games && Date.now() - (d.at || 0) < 30 * 60 * 1000) upcomingIndex = pruneUpcomingList(d.games);
     } catch (e) {}
   }
   function saveUpcomingCache(){
@@ -498,7 +509,7 @@ document.addEventListener("click",function(e){
       // last good index.
       if (r && Array.isArray(r.games)) upcomingFetchedAt = Date.now();
       if (r && r.games && r.games.length) {
-        upcomingIndex = r.games;
+        upcomingIndex = pruneUpcomingList(dedupeSortGames(r.games));
         saveUpcomingCache();
         if (heroQuery) applyHeroFilter();
         // The bar may already have text: re-run the dropdown so
@@ -547,6 +558,30 @@ document.addEventListener("click",function(e){
   // board keeps its last good list and says the feed is down instead
   // of presenting the failure as an empty "No live matches" board.
   var legFailed = { npl: false, top: false };
+  // Empty-answer discard expiry: a flapping mirror's [] is ignored
+  // only for the first 2 discards / 60s — after 3 consecutive
+  // empties (or 60s of them) the empty board is accepted, so a
+  // finished slate can never zombie on screen forever.
+  var emptyStreak = { npl: 0, top: 0 }, emptySince = { npl: 0, top: 0 };
+  // Simple/Advanced detail mode, persisted. Simple = score/clock/
+  // basic only; Advanced = stats/scorecard/meta too. Default Advanced.
+  var detailMode = "advanced";
+  try { if (localStorage.getItem("sb-detail-mode") === "simple") detailMode = "simple"; } catch (e) {}
+  function syncModeButtons(){
+    document.querySelectorAll(".sb-mode-btn").forEach(function(b){
+      var on = b.getAttribute("data-mode") === detailMode;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+  function setDetailMode(m){
+    detailMode = (m === "simple") ? "simple" : "advanced";
+    try { localStorage.setItem("sb-detail-mode", detailMode); } catch (e) {}
+    syncModeButtons();
+    if (detailData && $("overlay").classList.contains("open")) { lastDetailKey = null; renderDetail(detailData); }
+  }
+  // Modal history/body-lock state (see openDetail/closeDetail).
+  var modalPushed = false, savedBodyOverflow = null;
   // One display clock per live game id, shared by the list and the
   // detail panel. It only ever moves forward: the feed's timer
   // can sit still (half-time) or jitter a second backwards, and
@@ -561,6 +596,45 @@ document.addEventListener("click",function(e){
   // (lowercase, strip accents, non-alphanumerics to spaces).
   function norm(s){
     return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+  // Dedupe by id on ingest and order live -> HT -> upcoming -> FT,
+  // stable within each rank (feed order preserved).
+  function statusRank(g){
+    var st = String((g && g.status) || "").toLowerCase();
+    if (st === "live") return 0;
+    if (st === "ht") return 1;
+    if (st === "ft" || st === "finished" || st === "full-time" || st === "fulltime") return 3;
+    return 2;
+  }
+  var boardOrder = {}, boardOrderNext = 0;
+  function dedupeSortGames(list, keepOrder){
+    var seen = {}, out = [];
+    (list || []).forEach(function(g, i){
+      if (!g) return;
+      var ord = i;
+      if (g.id != null && g.id !== "") {
+        var k = String(g.id);
+        if (seen[k]) return;
+        seen[k] = true;
+        // Board: existing ids keep their previous slot across
+        // refreshes (feed order churns), new games append.
+        if (keepOrder) {
+          if (boardOrder[k] == null) boardOrder[k] = boardOrderNext++;
+          ord = boardOrder[k];
+        }
+      }
+      out.push({ g: g, i: ord });
+    });
+    out.sort(function(a, b){ return (statusRank(a.g) - statusRank(b.g)) || (a.i - b.i); });
+    return out.map(function(x){ return x.g; });
+  }
+  function findGameCard(id){
+    try { return document.querySelector('.game[data-id="' + CSS.escape(String(id)) + '"]'); }
+    catch (e) {
+      var found = null;
+      document.querySelectorAll(".game[data-id]").forEach(function(c){ if (c.getAttribute("data-id") === String(id)) found = c; });
+      return found;
+    }
   }
   // Hero quick search: typing a team name pulls its live games to the
   // top instantly — no Find press, no separate results page. It only
@@ -604,15 +678,16 @@ document.addEventListener("click",function(e){
     var note = $("heroFilterNote");
     if (!q) { note.textContent = ""; $("hqClear").classList.remove("show"); return; }
     $("hqClear").classList.add("show");
-    var all = npl.concat(top);
-    var hits = all.filter(function(g){ return heroMatches(g, q); });
-    // Upcoming fixtures from the local index count too — the note
-    // used to say "No live match" while the dropdown below was
-    // already showing the match for tomorrow.
-    var upHits = upcomingIndex.filter(function(g){ return heroMatches(g, q); });
-    var total = hits.length + upHits.length;
-    if (total) {
-      note.textContent = total + " match" + (total === 1 ? "" : "es") + ' for "' + q + '"' + (hits.length ? " — live first, press Enter to open the first." : " — all upcoming, pick one below.");
+    // Count the set actually shown in the dropdown (deduped,
+    // capped) — not board+upcoming double-counted.
+    var shown = localSearchRows(q);
+    var liveShown = shown.filter(function(g){ return g.status === "live" || g.status === "HT"; }).length;
+    if (shown.length) {
+      note.textContent = shown.length + " match" + (shown.length === 1 ? "" : "es") + ' for "' + q + '"' + (liveShown ? " — live first, press Enter to open the first." : " — all upcoming, pick one below.");
+    } else if (q.length < 2) {
+      // One character never triggers the feed search, so do not
+      // leave a forever-"searching" note.
+      note.textContent = 'No match for "' + q + '" yet — type at least 2 characters to search the feed.';
     } else {
       note.textContent = 'No match for "' + q + '" in the loaded games — searching the feed…';
     }
@@ -627,13 +702,35 @@ document.addEventListener("click",function(e){
   // team within a minute reuses the last answer instead of asking
   // the (flaky) scores feed again.
   var heroDropRows = {}; // game id -> game object, for tap-to-open
-  function heroDropClose(){ $("heroDrop").style.display = "none"; $("heroDrop").innerHTML = ""; }
+  var heroDropActive = -1;
+  function heroDropClose(){
+    var d = $("heroDrop");
+    d.style.display = "none"; d.innerHTML = "";
+    heroDropActive = -1;
+    var hq = $("hq");
+    if (hq) { hq.setAttribute("aria-expanded", "false"); hq.removeAttribute("aria-activedescendant"); }
+  }
+  function heroDropSetActive(idx){
+    var rows = $("heroDrop").querySelectorAll("[data-hd-id]");
+    if (!rows.length) { heroDropActive = -1; return; }
+    heroDropActive = ((idx % rows.length) + rows.length) % rows.length;
+    rows.forEach(function(r, i){
+      var on = i === heroDropActive;
+      r.classList.toggle("active", on);
+      r.setAttribute("aria-selected", on ? "true" : "false");
+      if (on) {
+        $("hq").setAttribute("aria-activedescendant", r.id);
+        if (r.scrollIntoView) r.scrollIntoView({ block: "nearest" });
+      }
+    });
+  }
   function heroDropRow(g){
     var meta;
     if (g.status === "live") meta = '<b>LIVE</b>' + (g.clock ? " · " + esc(g.clock) : "") + (g.homeScore != null ? " · " + esc(g.homeScore) + "–" + esc(g.awayScore) : "");
+    else if (g.status === "HT") meta = '<b>Half-time</b>' + (g.homeScore != null ? " · " + esc(g.homeScore) + "–" + esc(g.awayScore) : "");
     else if (g.status === "FT") meta = "Full-time" + (g.homeScore != null ? " · " + esc(g.homeScore) + "–" + esc(g.awayScore) : "");
     else meta = esc(kickoff(g.startTs) || "Upcoming");
-    return '<button class="hd-row" type="button" data-hd-id="' + esc(g.id) + '"><span class="hd-teams">' + esc(g.home) + " vs " + esc(g.away) + '</span><span class="hd-meta">' + esc(g.league || "") + " · " + meta + "</span></button>";
+    return '<button class="hd-row" type="button" role="option" aria-selected="false" id="hd-opt-' + esc(g.id) + '" data-hd-id="' + esc(g.id) + '"><span class="hd-teams">' + esc(g.home) + " vs " + esc(g.away) + '</span><span class="hd-meta">' + esc(g.league || "") + " · " + meta + "</span></button>";
   }
   function heroDropRender(drop, q, rows){
     heroDropRows = {};
@@ -644,13 +741,16 @@ document.addEventListener("click",function(e){
       drop.innerHTML = rows.map(heroDropRow).join("");
     }
     drop.style.display = "";
+    heroDropActive = -1;
+    $("hq").setAttribute("aria-expanded", "true");
+    $("hq").removeAttribute("aria-activedescendant");
   }
   // Local matches for the single search bar: live games on the
   // board + preloaded upcoming fixtures, ranked live first, then
   // soonest kickoff. Pure memory filtering — no network — so a
   // typed word shows its matches at once.
   function localSearchRows(q){
-    var all = npl.concat(top).concat(upcomingIndex);
+    var all = npl.concat(top).concat(pruneUpcomingList(upcomingIndex));
     var seen = {};
     var rows = all.filter(function(g){
       if (!g || !g.id) return false;
@@ -660,7 +760,7 @@ document.addEventListener("click",function(e){
       return heroMatches(g, q);
     });
     rows.sort(function(a, b){
-      var la = a.status === "live" ? 0 : 1, lb = b.status === "live" ? 0 : 1;
+      var la = (a.status === "live" || a.status === "HT") ? 0 : 1, lb = (b.status === "live" || b.status === "HT") ? 0 : 1;
       if (la !== lb) return la - lb;
       var ra = heroRank(a, q), rb = heroRank(b, q);
       if (ra !== rb) return ra - rb;
@@ -685,9 +785,16 @@ document.addEventListener("click",function(e){
     if (localRows.length) { serverDropSearch(q, token, null); return; }
     var key = norm(q);
     var cached = heroDropCache[key];
-    if (cached && Date.now() - cached.at < 60000) { heroDropRender(drop, q, cached.rows); return; }
+    if (cached && Date.now() - cached.at < 60000) {
+      heroDropRender(drop, q, cached.rows);
+      $("heroFilterNote").textContent = cached.rows.length
+        ? (cached.rows.length + ' match' + (cached.rows.length === 1 ? "" : "es") + ' for "' + q + '" — pick one below.')
+        : ('No match for "' + q + '" — try another team or a game ID.');
+      return;
+    }
     drop.innerHTML = '<div class="hd-none">Searching…</div>';
     drop.style.display = "";
+    $("hq").setAttribute("aria-expanded", "true");
     var slowTimer = setTimeout(function(){
       if (token === heroDropToken && drop.querySelector(".hd-none")) {
         drop.innerHTML = '<div class="hd-none">Still searching — the scores feed is slow right now…</div>';
@@ -722,7 +829,7 @@ document.addEventListener("click",function(e){
         if (!merged.some(function(x){ return String(x.id) === String(g.id); })) merged.push(g);
       });
       merged.sort(function(a, b){
-        var la = a.status === "live" ? 0 : 1, lb = b.status === "live" ? 0 : 1;
+        var la = (a.status === "live" || a.status === "HT") ? 0 : 1, lb = (b.status === "live" || b.status === "HT") ? 0 : 1;
         if (la !== lb) return la - lb;
         return (a.startTs || 0) - (b.startTs || 0);
       });
@@ -732,7 +839,7 @@ document.addEventListener("click",function(e){
       // the server was still answering — once it answers, say what
       // it found instead of leaving the "searching" text stuck on
       // screen after the rows have loaded.
-      if (norm(q) === heroQuery) {
+      if (norm($("hq").value) === norm(q)) {
         $("heroFilterNote").textContent = shown.length
           ? (shown.length + ' match' + (shown.length === 1 ? "" : "es") + ' for "' + q + '" — pick one below.')
           : ('No match for "' + q + '" — try another team or a game ID.');
@@ -752,7 +859,15 @@ document.addEventListener("click",function(e){
         .replace(/&#x([0-9a-fA-F]+);/g, function(m, n){ return String.fromCharCode(parseInt(n, 16)); })
         .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, function(m, n){ return named[n]; });
     }
-    return out;
+    // Repair UTF-8-as-Latin1 mojibake from the feed ("CÃ´te" ->
+    // "Côte") when it round-trips cleanly; otherwise leave as-is.
+    if (/[ÃÂ]/.test(out)) {
+      try {
+        var fixed = decodeURIComponent(escape(out));
+        if (fixed && fixed.indexOf("\uFFFD") === -1) out = fixed;
+      } catch (e) {}
+    }
+    return out.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/g, "");
   }
   function esc(s){ return decodeEntities(s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
   function mmss(sec){ sec = Math.max(0, Math.floor(sec)); return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0"); }
@@ -801,48 +916,48 @@ document.addEventListener("click",function(e){
     if (!g || g.sportId == null) return true;
     return CLOCK_SPORTS.indexOf(g.sportId) !== -1;
   }
-  function syncClock(g, src){
-    if (!g || g.status !== "live" || g.cricket || typeof g.timerSec !== "number" || g.timerSec <= 0 || !isClockSport(g)) return;
+  function syncClock(g, src, payloadAt){
+    if (!g || g.status !== "live" || g.cricket || typeof g.timerSec !== "number" || g.timerSec < 0 || !isClockSport(g)) return;
     g._halfTime = false; // live is live; HT comes only from an HT status
-    var s = clockState[g.id];
     var now = Date.now();
+    // Anchor by payload age: timerSec was true at fetchedAt, so
+    // offset it by how old the payload is (capped at 60s so a
+    // stale/cached payload cannot jump the clock minutes ahead).
+    var ageSec = 0;
+    if (payloadAt && !isNaN(payloadAt)) ageSec = Math.min(60, Math.max(0, Math.floor((now - payloadAt) / 1000)));
+    var eff = g.timerSec + ageSec;
+    var s = clockState[g.id];
     if (!s) {
-      clockState[g.id] = { sec: g.timerSec, feed: g.timerSec, feedAt: now, period: g.period || null };
+      clockState[g.id] = { sec: eff, feed: eff, feedAt: now, period: g.period || null };
       return;
     }
     // Re-base on a new server clock instead of pinning the old
-    // cap forever: a period change (e.g. restart after the break,
-    // timer back near 45:00 while the display had run to the cap)
-    // or a large backward correction (>10s, beyond jitter) resets
-    // the display to the server value.
+    // cap forever: a period change (restart after the break), a
+    // large backward correction, or the display having run far
+    // ahead of the server value (timerSec far behind state sec)
+    // all reset the display to the server value.
     var periodChanged = !!(g.period && s.period && g.period !== s.period);
-    if ((periodChanged && g.timerSec < s.sec) || g.timerSec < s.feed - 10) {
-      clockState[g.id] = { sec: g.timerSec, feed: g.timerSec, feedAt: now, period: g.period || s.period };
+    if ((periodChanged && eff < s.sec) || eff < s.feed - 10 || eff < s.sec - 10) {
+      clockState[g.id] = { sec: eff, feed: eff, feedAt: now, period: g.period || s.period };
       return;
     }
-    // Server ahead of the display: catch up at once. Server at or
-    // behind the display (jitter, a slower source, or the display
-    // having interpolated ahead): keep sec, but re-anchor feed/
-    // feedAt to this server value — tick() then holds sec until
-    // the anchored target catches up, instead of racing to a new
-    // feed+10 cap from an already-ahead display.
-    s.feed = g.timerSec;
+    s.feed = eff;
     s.feedAt = now;
     if (g.period) s.period = g.period;
-    if (g.timerSec > s.sec) s.sec = g.timerSec;
+    if (eff > s.sec) s.sec = eff;
   }
   function pruneClocks(){
     var keep = {};
     npl.concat(top).forEach(function(g){
-      if (g.status === "live" && !g.cricket && typeof g.timerSec === "number" && g.timerSec > 0 && isClockSport(g)) keep[g.id] = true;
+      if (g.status === "live" && !g.cricket && typeof g.timerSec === "number" && g.timerSec >= 0 && isClockSport(g)) keep[g.id] = true;
     });
-    if (detailData && detailData.status === "live" && !detailData.cricket && typeof detailData.timerSec === "number" && detailData.timerSec > 0 && isClockSport(detailData)) keep[detailData.id] = true;
+    if (detailData && detailData.status === "live" && !detailData.cricket && typeof detailData.timerSec === "number" && detailData.timerSec >= 0 && isClockSport(detailData)) keep[detailData.id] = true;
     Object.keys(clockState).forEach(function(id){ if (!keep[id]) delete clockState[id]; });
   }
   function clockHtml(g){
     if (g.status === "FT") return '<span class="g-clock">Full-time</span>';
     if (g.status === "HT") return '<span class="g-clock"><b>Half-time</b></span>';
-    if (g.cricket) {
+    if (g.cricket && (g.status === "live" || g.status === "HT")) {
       if (g.cricket.isBreak) return '<span class="g-clock">Innings break</span>';
       var oc = g.clock || (g.cricket.overStr ? g.cricket.overStr + " ov" : "");
       return '<span class="g-clock"><b>' + esc(oc || "Live") + '</b>' + (g.cricket.runRate ? ' · RR ' + esc(g.cricket.runRate) : "") + '</span>';
@@ -914,64 +1029,62 @@ document.addEventListener("click",function(e){
       : "Not updated yet — retrying…";
   }
   function renderLists(){
-    // Once both live legs have answered, the lists are live data,
-    // not the cache — clear the flag first so the key and the hero
-    // both flip to the live state.
-    /* One fresh leg is live data, not cache: requiring BOTH legs
-       kept the "Last scores from …" label on a fresh board
-       whenever the other leg was flapping. */
-    if (nplLoaded && topLoaded && (!legFailed.npl || !legFailed.top)) cacheShown = false;
-    // The key covers what the list shows except the ticking
-    // seconds clock (that paints from clockState) — but it DOES
-    // cover the non-ticking clock text: cricket overs/run-rate/
-    // break, period names and kickoff, which used to freeze when
-    // only they changed. The Updated timestamp is refreshed
-    // separately below so it never freezes behind an unchanged key.
-    var key = JSON.stringify([npl, top].map(function(list){
+    // Only the top leg is fetched (npl is dead): feedError is the
+    // top leg's failure, and cacheShown is cleared only by a
+    // successful top fetch in fetchLeg — never here.
+    var feedError = legFailed.top;
+    // Key excludes the ticking g.clock text (tick() paints it);
+    // cricket clock text is kept (overs are not a ticking clock).
+    var key = JSON.stringify([top].map(function(list){
       return list.map(function(g){
         var c = g.cricket || {};
         return [g.id, g.league, g.home, g.away, g.homeScore, g.awayScore, g.status, g.period, g._halfTime ? 1 : 0,
-          g.clock || "", g.currentPeriodName || "", g.startTs || 0, g.sportId == null ? "" : g.sportId,
+          g.cricket ? (g.clock || "") : "", g.currentPeriodName || "", g.startTs || 0, g.sportId == null ? "" : g.sportId,
           c.overStr || "", c.runRate || "", c.isBreak ? 1 : 0];
       });
-    }).concat([nplLoaded, topLoaded, cacheShown ? 1 : 0, heroQuery, legFailed.npl ? 1 : 0, legFailed.top ? 1 : 0]));
+    }).concat([topLoaded, cacheShown ? 1 : 0, heroQuery, legFailed.top ? 1 : 0,
+      ($("searchSec").style.display !== "none" && lastSearchGames.length) ? lastSearchGames.map(function(g){ return g.id; }).join(",") : ""]));
     updateUpdated();
+    refreshSearchSection();
     if (key === lastKey) return; // unchanged — clocks keep ticking
     lastKey = key;
     applyHeroFilter();
-    // Hero quick search active: only the matching games are shown,
-    // matches first — the rest of the board comes back when it is cleared.
-    var showNpl = heroQuery ? npl.filter(function(g){ return heroMatches(g, heroQuery); }).sort(heroSort) : npl;
     var showTop = heroQuery ? top.filter(function(g){ return heroMatches(g, heroQuery); }).sort(heroSort) : top;
-    var feedError = legFailed.npl && legFailed.top; // banner only when ALL legs fail
-    var partialError = !feedError && (legFailed.npl || legFailed.top);
     var err = $("err");
     err.style.display = feedError ? "" : "none";
-    if (feedError) err.textContent = (npl.length || top.length)
+    if (feedError) err.textContent = top.length
       ? "Scores feed is having trouble — showing the last known scores, retrying automatically…"
       : "Could not reach the scores feed — retrying automatically…";
-    // The lists are live-only by construction, so the hero counts
-    // every card shown except a finished one — a half-time game
-    // is still a live match (counting only status "live" said 11
-    // while the badge showed 12).
     var liveCount = 0;
-    npl.concat(top).forEach(function(g){ if (g.status==="live"||g.status==="HT") liveCount++; });
-    // Until both legs have answered, the board is loading, not empty.
-    // While the cache is showing, say so with its time.
+    top.forEach(function(g){ if (g.status==="live"||g.status==="HT") liveCount++; });
     var cacheTime = cacheShown ? new Date(fetchedAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit" }) : "";
-    $("heroLine").textContent = (cacheShown && feedError) ? ("Last scores from " + cacheTime + " — feed unreachable, retrying…") : (cacheShown && (!nplLoaded || !topLoaded)) ? ("Last scores from " + cacheTime + " — updating…") : (!nplLoaded || !topLoaded) ? "Checking live matches…" : (liveCount ? (liveCount + " live match" + (liveCount === 1 ? "" : "es") + " right now — tap any match for details, stats and the stream.") : feedError ? "Could not reach the scores feed — retrying…" : "No live matches at the moment — the board updates itself.");
-    // One leg down = a note inside that section only; the other
-    // section (and the board) carry on as normal.
+    $("heroLine").textContent = cacheShown
+      ? ("Last scores from " + cacheTime + (feedError ? " — feed unreachable, retrying…" : " — updating…"))
+      : !topLoaded ? "Checking live matches…"
+      : liveCount ? (liveCount + " live match" + (liveCount === 1 ? "" : "es") + " right now — tap any match for details, stats and the stream.")
+      : feedError ? "Could not reach the scores feed — retrying…"
+      : "No live matches at the moment — the board updates itself.";
     var legNote = function(label, hasGames){
       return '<div class="empty" style="padding:18px">' + label + (hasGames
         ? " feed unavailable — showing the last known scores, retrying automatically…"
         : " scores unavailable right now — retrying automatically…") + "</div>";
     };
+    // Preserve focus across the rebuild by data-id.
+    var ae = document.activeElement;
+    var focusId = (ae && ae.classList && ae.classList.contains("game") && $("topGames").contains(ae)) ? ae.getAttribute("data-id") : null;
     if (showTop.length) {
       $("topSec").style.display = "";
-      $("topCount").textContent = showTop.length;
+      $("topCount").textContent = heroQuery ? (showTop.length + " of " + top.length) : showTop.length;
       $("topGames").innerHTML = (legFailed.top ? legNote("Top Games", true) : "") + showTop.map(gameHtml).join("");
-    } else if (legFailed.top && !heroQuery) {
+    } else if (heroQuery) {
+      // Filtered to zero: label it, with the live total, instead
+      // of the section vanishing under a stale count.
+      $("topSec").style.display = "";
+      $("topCount").textContent = "0 of " + top.length;
+      $("topGames").innerHTML = (legFailed.top ? legNote("Top Games", !!top.length) : "") +
+        '<div class="empty" style="padding:18px">No matches for "' + esc(heroQuery) + '" on the board — ' +
+        top.length + " live total. Check the search results above or Live Streams below.</div>";
+    } else if (legFailed.top) {
       $("topSec").style.display = "";
       $("topCount").textContent = "";
       $("topGames").innerHTML = legNote("Top Games", false);
@@ -979,14 +1092,35 @@ document.addEventListener("click",function(e){
       $("topSec").style.display = "none";
       $("topGames").innerHTML = "";
     }
-    // The empty state is only for a genuine empty board — never
-    // alongside a feed error.
-    $("emptyState").style.display = (nplLoaded && topLoaded && !feedError && !partialError && !npl.length && !top.length) ? "" : "none";
+    if (focusId) { $("topGames").querySelectorAll(".game[data-id]").forEach(function(c){ if (c.getAttribute("data-id") === focusId) c.focus({ preventScroll: true }); }); }
+    // Empty state only for a genuine empty board — never on feed
+    // error, and never while a search filter is active.
+    $("emptyState").style.display = (topLoaded && !feedError && !heroQuery && !top.length) ? "" : "none";
     updateUpdated();
-    // Remember the last good board (live data only, never the cache
-    // itself) so the next fresh load has something to show while
-    // the feed is down.
-    if (nplLoaded && topLoaded && !feedError && !partialError && (npl.length + top.length)) saveCache();
+    if (topLoaded && !feedError && top.length) saveCache();
+  }
+  // Keep a visible Search-results section fresh on board polls:
+  // swap in the board copy of each game (score/clock/status),
+  // sync its clock, re-render only on a real change.
+  function refreshSearchSection(){
+    if (typeof lastSearchGames === "undefined" || !lastSearchGames.length) return;
+    if ($("searchSec").style.display === "none") return;
+    var changed = false;
+    lastSearchGames = lastSearchGames.map(function(g){
+      var fresh = top.filter(function(x){ return String(x.id) === String(g.id); })[0];
+      if (fresh && fresh !== g) { changed = true; return fresh; }
+      return g;
+    });
+    if (changed) lastSearchGames.forEach(function(g){ syncClock(g, "list", legFetchedAt.top || null); });
+    var html = lastSearchGames.map(gameHtml).join("");
+    var strip = function(h){ return h.replace(/<b class="js-clock"[^>]*>[^<]*<\/b>/g, '<b class="js-clock"></b>'); };
+    if (changed || strip($("searchGames").innerHTML) !== strip(html)) {
+      var ae = document.activeElement;
+      var focusId = (ae && ae.classList && ae.classList.contains("game") && $("searchGames").contains(ae)) ? ae.getAttribute("data-id") : null;
+      $("searchGames").innerHTML = html;
+      if (focusId) { $("searchGames").querySelectorAll(".game[data-id]").forEach(function(c){ if (c.getAttribute("data-id") === focusId) c.focus({ preventScroll: true }); }); }
+    }
+    tick();
   }
 
   function saveCache(){
@@ -1004,7 +1138,7 @@ document.addEventListener("click",function(e){
       if (!c || !Array.isArray(c.npl) || !Array.isArray(c.top) || typeof c.savedAt !== "number") return;
       if (Date.now() - c.savedAt > CACHE_MAX_AGE) return;
       if (!c.npl.length && !c.top.length) return;
-      npl = []; top = c.top; fetchedAt = c.savedAt; legFetchedAt = { npl: c.savedAt, top: c.savedAt }; cacheShown = true;
+      npl = []; top = dedupeSortGames(pruneUpcomingList(c.top), true); fetchedAt = c.savedAt; legFetchedAt = { npl: c.savedAt, top: c.savedAt }; cacheShown = true;
       lastGoodAt = Date.now(); // the cached board counts as good now
       npl.concat(top).forEach(function(g){ syncClock(g, "list"); });
       renderLists();
@@ -1023,7 +1157,7 @@ document.addEventListener("click",function(e){
     Object.keys(clockState).forEach(function(id){
       var st = clockState[id];
       var elapsed = Math.max(0, Math.floor((now - (st.feedAt || now)) / 1000));
-      var target = st.feed + elapsed; // tick locally from timerSec; no feed+10 freeze when feed is down
+      var target = Math.min(st.feed + 10, st.feed + elapsed); // cap at feed+10: a dead feed holds, never zombies ahead
       if (target > st.sec) st.sec = target;
     });
     document.querySelectorAll(".js-clock").forEach(function(el){
@@ -1079,6 +1213,8 @@ document.addEventListener("click",function(e){
       if (!res || res.error || !Array.isArray(res.games)) throw new Error("bad scores response");
       var games = res.games;
       var ft = Date.parse(res.fetchedAt || "");
+      var payloadAge = isNaN(ft) ? 0 : (Date.now() - ft);
+      var payloadStale = payloadAge > 60000; // accepted but labelled stale/failed
       // Never overwrite fresh with stale: a mirror/instance can
       // answer with an old snapshot (Tottenham 29:47 after 45:20,
       // 6 Dec 2026). Ignore anything not newer than this leg's
@@ -1092,11 +1228,20 @@ document.addEventListener("click",function(e){
            payload fetchedAt, so the first fresh answer after a
            reload was always rejected and the label stuck). */
         if (which === "npl") nplLoaded = true; else topLoaded = true;
-        legFailed[which] = false;
-        if (Date.now() - ft < 180000) cacheShown = false;
+        legFailed[which] = payloadStale;
+        if (which === "top" && !payloadStale) cacheShown = false;
+        // Repeated empty payloads with a frozen fetchedAt still
+        // count toward empty-discard expiry (no zombie slate).
+        if (!games.length) {
+          emptyStreak[which]++;
+          if (!emptySince[which]) emptySince[which] = Date.now();
+          if (emptyStreak[which] >= 3 || (Date.now() - emptySince[which]) >= 60000) {
+            if (which === "npl") npl = []; else top = [];
+          }
+        }
         renderLists(); return;
       }
-      legFailed[which] = false;
+      legFailed[which] = payloadStale;
       if (!isNaN(ft)) legFetchedAt[which] = ft;
       fetchedAt = Math.max(legFetchedAt.npl || 0, legFetchedAt.top || 0) || Date.now();
       // A slow empty answer is a degraded mirror, not "no matches":
@@ -1113,17 +1258,26 @@ document.addEventListener("click",function(e){
       // clears it once the board has been empty for FRESH_MS.
       var cur = which === "npl" ? npl : top;
       var freshEmpty = !games.length && cur.length && (Date.now() - lastGoodAt) < FRESH_MS;
-      // While a hero search is active, an empty (stale/flapping)
-      // leg must never wipe the matching cards on screen —
-      // "barca" cards vanished when the stale retry answered [].
       if (!games.length && heroQuery && cur.some(function(g){ return heroMatches(g, heroQuery); })) freshEmpty = true;
+      // Discard expiry: after 3 consecutive empties or 60s of
+      // empties, accept the empty board (no zombie slate).
+      if (games.length) { emptyStreak[which] = 0; emptySince[which] = 0; }
+      else {
+        emptyStreak[which]++;
+        if (!emptySince[which]) emptySince[which] = Date.now();
+        if (emptyStreak[which] >= 3 || (Date.now() - emptySince[which]) >= 60000) { slowEmpty = false; freshEmpty = false; }
+      }
       if (!slowEmpty && !freshEmpty) {
-        if (which === "npl") npl = games; else top = games;
+        var accepted = dedupeSortGames(pruneUpcomingList(games), which === "top");
+        if (which === "npl") npl = accepted; else top = accepted;
         if (games.length) lastGoodAt = Date.now();
+        // cacheShown clears only on a successful, fresh top fetch
+        // whose payload was actually accepted.
+        if (which === "top" && !payloadStale) cacheShown = false;
       }
       if (which === "npl") nplLoaded = true; else topLoaded = true;
       (which === "npl" ? npl : top).forEach(function(g){
-        syncClock(g, "list");
+        syncClock(g, "list", isNaN(ft) ? null : ft);
         // Same game as the open detail, which already knows it is
         // half-time (its feed reports status HT): say so here too
         // instead of ticking until this source's frozen counter
@@ -1147,25 +1301,31 @@ document.addEventListener("click",function(e){
     if (v == null || v === "") return "";
     return '<div><div class="k">' + k + '</div>' + esc(v) + '</div>';
   }
+  function modeToggleHtml(){
+    return '<span class="sb-mode" role="group" aria-label="Detail mode">' +
+      '<button type="button" class="sb-mode-btn' + (detailMode === "simple" ? " active" : "") + '" data-mode="simple" aria-pressed="' + (detailMode === "simple") + '">Simple</button>' +
+      '<button type="button" class="sb-mode-btn' + (detailMode === "advanced" ? " active" : "") + '" data-mode="advanced" aria-pressed="' + (detailMode === "advanced") + '">Advanced</button></span>';
+  }
   function detailHtml(d){
-    var h = '<div class="d-league"><span>' + esc(d.league || "") + '</span><button class="close" id="dClose" type="button">✕</button></div>' +
+    var adv = detailMode !== "simple"; // Simple: score/clock/basic only
+    var h = '<div class="d-league"><span>' + esc(d.league || "") + '</span>' + modeToggleHtml() + '<button class="close" id="dClose" type="button" aria-label="Close match details">✕</button></div>' +
       '<div class="d-teams"><span class="g-team">' + esc(d.home) + '</span>' + scoreHtml(d) + '<span class="g-team away">' + esc(d.away) + '</span></div>' +
       '<div class="d-clock">' + clockHtml(d) + '</div>';
-    h += '<div class="meta">' +
+    if (adv) h += '<div class="meta">' +
       metaRow("Sport", d.sport) +
       metaRow("Venue", d.venue) +
       metaRow("Weather", d.weather) +
       metaRow("Format", d.format) +
       metaRow("Kickoff", kickoff(d.startTs)) +
       metaRow("Game ID", String(d.id || "") + (d.constId ? " · " + d.constId : ""));
-    if (d.hasLineups) h += '<div><div class="k">Line-ups</div>Available</div>';
-    h += '</div>';
+    if (adv && d.hasLineups) h += '<div><div class="k">Line-ups</div>Available</div>';
+    if (adv) h += '</div>';
     // Sets / quarters / maps: the per-period scores (volleyball
     // "25-17, 9-7", basketball quarters, esports maps). Football
     // halves and cricket innings are not shown here — football
     // has no per-half scores worth listing and cricket has its
     // own innings display.
-    if (d.periodScoresStr && d.sportId !== 1 && d.sportId !== 66) {
+    if (adv && d.periodScoresStr && d.sportId !== 1 && d.sportId !== 66) {
       var plabel = d.sportId === 3 ? "Quarters" : d.sportId === 40 ? "Maps" : d.sportId === 2 ? "Periods" : "Sets";
       var pparts = String(d.periodScoresStr).split(",").filter(function(x){ return x.trim() !== ""; });
       if (pparts.length) {
@@ -1183,13 +1343,17 @@ document.addEventListener("click",function(e){
     var watchHref = streamHref(d);
     if (watchHref) {
       h += '<a class="watch" target="_blank" rel="noopener" href="' + watchHref + '">▶ Watch live</a>';
+    } else if (!isFinished(d)) {
+      // No confirmed direct stream: Watch jumps to the Live
+      // Streams section and searches/highlights this match there.
+      h += '<button type="button" class="watch watch-streams" data-mh="' + esc(d.home || "") + '" data-ma="' + esc(d.away || "") + '" data-ml="' + esc(d.league || "") + '">▶ Watch</button>';
     }
-    if (d.stats && d.stats.length) {
+    if (adv && d.stats && d.stats.length) {
       h += '<h4>Match stats</h4><table class="stats"><tr><th></th><th>' + esc(d.home) + '</th><th>' + esc(d.away) + '</th></tr>' +
         d.stats.map(function(s){ return '<tr><td>' + esc(s.name) + '</td><td>' + esc(s.home) + '</td><td>' + esc(s.away) + '</td></tr>'; }).join("") + '</table>';
     }
     var c = d.cricket;
-    if (c && c.scorecard) {
+    if (adv && c && c.scorecard) {
       var sc = c.scorecard;
       h += '<h4>Scorecard</h4><div class="sc-line">';
       if (sc.statusText) h += '<div><b>' + esc(sc.statusText) + '</b></div>';
@@ -1208,7 +1372,7 @@ document.addEventListener("click",function(e){
         h += '<h4>Bowling</h4><table class="card"><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Econ</th></tr>' +
           sc.bowling.map(function(b){ return '<tr><td>' + esc(b.name) + '</td><td>' + esc(b.overs) + '</td><td>' + esc(b.maidens) + '</td><td>' + esc(b.runs) + '</td><td>' + esc(b.wickets) + '</td><td>' + esc(b.econ) + '</td></tr>'; }).join("") + '</table>';
       }
-    } else if (c && (c.target != null || c.need != null)) {
+    } else if (adv && c && (c.target != null || c.need != null)) {
       h += '<h4>Target</h4><div class="sc-line">Target <b>' + esc(c.target) + '</b> · Need <b>' + esc(c.need) + '</b>' + (c.ballsLeft != null ? ' off ' + esc(c.ballsLeft) + ' balls' : '') + (c.runRate ? ' · RR ' + esc(c.runRate) : '') + '</div>';
     }
     return h;
@@ -1228,33 +1392,89 @@ document.addEventListener("click",function(e){
     var ae = document.activeElement;
     var focusId = (ae && detail.contains(ae) && ae.id) ? ae.id : null;
     var focusWatch = !!(ae && detail.contains(ae) && ae.classList && ae.classList.contains("watch"));
+    var focusMode = (ae && detail.contains(ae) && ae.classList && ae.classList.contains("sb-mode-btn")) ? ae.getAttribute("data-mode") : null;
     detail.innerHTML = html;
     var closeBtn = $("dClose");
     if (closeBtn) closeBtn.addEventListener("click", closeDetail);
     overlay.scrollTop = oScroll;
     detail.scrollTop = dScroll;
-    if (focusId && $(focusId)) $(focusId).focus({ preventScroll: true });
+    if (focusMode) { var mb = detail.querySelector('.sb-mode-btn[data-mode="' + focusMode + '"]'); if (mb) mb.focus({ preventScroll: true }); }
+    else if (focusId && $(focusId)) $(focusId).focus({ preventScroll: true });
     else if (focusWatch) { var w = detail.querySelector(".watch"); if (w) w.focus({ preventScroll: true }); }
     tick();
+  }
+  function ensureModalOpen(id){
+    if ($("overlay").classList.contains("open")) return;
+    $("overlay").classList.add("open");
+    if (savedBodyOverflow === null) {
+      savedBodyOverflow = document.body.style.overflow || "";
+      document.body.style.overflow = "hidden"; // body scroll lock
+    }
+    // One history entry per modal open, state only — no hash
+    // change, so the embed shell's hash routing is untouched.
+    // Back closes the modal instead of leaving the page.
+    try {
+      if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+      history.pushState({ sbDetail: String(id) }, "", location.href);
+      modalPushed = true;
+    } catch (e) { modalPushed = false; }
   }
   function showDetail(d){
     detailData = d;
     syncClock(d, "detail");
-    $("overlay").classList.add("open");
+    ensureModalOpen(d && d.id);
     renderDetail(d);
   }
-  function closeDetail(){
+  function closeDetail(fromPop){
     var wasOpen = $("overlay").classList.contains("open");
     var closedId = detailId;
     $("overlay").classList.remove("open");
+    if (savedBodyOverflow !== null) { document.body.style.overflow = savedBodyOverflow; savedBodyOverflow = null; }
+    if (wasOpen && modalPushed && !fromPop) {
+      modalPushed = false;
+      try { history.back(); } catch (e) {} // consume our entry; popstate then no-ops
+    } else if (fromPop) modalPushed = false;
     detailId = null; detailData = null; lastDetailKey = null;
     if (detailTimer) { clearInterval(detailTimer); detailTimer = null; }
     if (detailLiveTimer) { clearInterval(detailLiveTimer); detailLiveTimer = null; }
     detailLiveFetching = false;
     if (wasOpen && detailTrigger && document.contains(detailTrigger)) detailTrigger.focus({ preventScroll: true });
-    else if (wasOpen && closedId) { var card = document.querySelector('.game[data-id="' + closedId + '"]'); if (card) card.focus({ preventScroll: true }); }
+    else if (wasOpen && closedId) { var card = findGameCard(closedId); if (card) card.focus({ preventScroll: true }); }
     detailTrigger = null;
   }
+  window.addEventListener("popstate", function(){
+    if ($("overlay").classList.contains("open")) closeDetail(true);
+  });
+  // Watch (no confirmed direct stream): close, scroll to Live
+  // Streams, and search/highlight this match in its embed.
+  function watchInStreams(mh, ma, ml){
+    closeDetail();
+    setTimeout(function(){
+      var sec = $("liveStreams");
+      if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+      var frame = document.querySelector(".rd-streams-frame");
+      var q = "mh=" + encodeURIComponent(mh) + "&ma=" + encodeURIComponent(ma) + "&ml=" + encodeURIComponent(ml);
+      if (!frame) { location.href = "streams.html?" + q; return; }
+      try { frame.contentWindow.postMessage({ type: "aatv-stream-search", mh: mh, ma: ma, ml: ml }, location.origin); } catch (e) {}
+      var invoked = false;
+      try {
+        var doc = frame.contentDocument;
+        var input = doc && doc.getElementById("streamSearch");
+        if (input) {
+          input.value = mh;
+          input.dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true }));
+          invoked = true;
+        }
+      } catch (e) {}
+      if (!invoked) frame.src = "streams.html?embed=1&" + q;
+    }, 140); // let the modal history entry settle first
+  }
+  document.addEventListener("click", function(e){
+    var mb = e.target.closest ? e.target.closest(".sb-mode-btn") : null;
+    if (mb) { setDetailMode(mb.getAttribute("data-mode")); return; }
+    var wb = e.target.closest ? e.target.closest(".watch-streams") : null;
+    if (wb) watchInStreams(wb.getAttribute("data-mh") || "", wb.getAttribute("data-ma") || "", wb.getAttribute("data-ml") || "");
+  });
   // 1s live-score poll for the open detail panel. While a live
   // match is open, the score and clock come from /live-score
   // (2s server cache) instead of waiting for the 15s search
@@ -1289,7 +1509,7 @@ document.addEventListener("click",function(e){
         if (g.stats) detailData.stats = g.stats;
         if (g.cricket) detailData.cricket = g.cricket;
         if (isFinished(detailData)) { detailData.tvappAvailable = false; detailData.fbAvailable = false; detailData.streamSoon = false; }
-        syncClock(detailData, "detail");
+        syncClock(detailData, "detail", Date.parse(j.fetchedAt || ""));
         renderDetail(detailData);
       }).catch(function(){ detailLiveFetching = false; });
     }, 1000);
@@ -1358,8 +1578,8 @@ document.addEventListener("click",function(e){
       // instantly, then fill it in below.
       detailData = null;
       lastDetailKey = null;
-      $("detail").innerHTML = '<div class="d-league"><span>Loading match…</span><button class="close" id="dClose" type="button">✕</button></div><div class="d-teams"><span class="g-team">Loading match…</span></div>';
-      $("overlay").classList.add("open");
+      $("detail").innerHTML = '<div class="d-league"><span>Loading match…</span>' + modeToggleHtml() + '<button class="close" id="dClose" type="button" aria-label="Close match details">✕</button></div><div class="d-teams"><span class="g-team">Loading match…</span></div>';
+      ensureModalOpen(id);
       $("dClose").addEventListener("click", closeDetail);
     }
     if (detailTimer) { clearInterval(detailTimer); detailTimer = null; }
@@ -1378,7 +1598,7 @@ document.addEventListener("click",function(e){
       searchFetch(id).then(function(r2){
         if (detailId !== id) return;
         var d2 = (r2 && r2.detail) || null;
-        if (d2) { carryStreamState(detailData, d2); detailData = d2; syncClock(d2, "detail"); renderDetail(d2); }
+        if (d2) { carryStreamState(detailData, d2); detailData = d2; syncClock(d2, "detail", Date.parse(r2.fetchedAt || "")); renderDetail(d2); }
       }).catch(function(){});
     }, DETAIL_MS);
     var findP = listCopy
@@ -1411,7 +1631,7 @@ document.addEventListener("click",function(e){
         if (f && f.id) d.tvappId = f.id;
         if (fb && fb.id) d.fbId = fb.id;
         detailData = d;
-        syncClock(d, "detail");
+        syncClock(d, "detail", Date.parse((r && r.fetchedAt) || ""));
         renderDetail(d);
       } else if ((f && f.id) || (fb && fb.id)) {
         // No fresh detail, but a minter found the stream: attach
@@ -1464,6 +1684,7 @@ document.addEventListener("click",function(e){
     q = String(q || "").trim();
     if (!q) return;
     var token = ++mainSearchToken;
+    clearTimeout(searchRetryTimer);
     var kept = keepSearchCards(q, []);
     $("searchSec").style.display = "";
     // Keep the cards on screen while re-searching instead of
@@ -1477,18 +1698,19 @@ document.addEventListener("click",function(e){
         openDetail(r.detail.id);
         return;
       }
-      var games = keepSearchCards(q, (r && r.games) || []);
+      var games = dedupeSortGames(keepSearchCards(q, (r && r.games) || []));
       if (!games.length) {
         $("searchGames").innerHTML = '<div class="empty" style="padding:18px">No matches found for "' + esc(q) + '". Try a team name, a league, or a game ID.</div>';
         return;
       }
       var staleKept = !((r && r.games) || []).length;
       lastSearchQuery = q; lastSearchGames = games;
+      games.forEach(function(g){ syncClock(g, "list", Date.parse((r && r.fetchedAt) || "")); });
       $("searchGames").innerHTML = games.map(gameHtml).join("");
       $("searchSub").textContent = 'Results for "' + q + '"' + (staleKept ? " — feed stale, showing last known, retrying…" : "");
       if (staleKept && !isRetry) {
         clearTimeout(searchRetryTimer);
-        searchRetryTimer = setTimeout(function(){ if (norm($("hq").value) === norm(q) || lastSearchQuery === q) doSearch(q, true); }, 10000);
+        searchRetryTimer = setTimeout(function(){ if (norm($("hq").value) === norm(q)) doSearch(q, true); }, 10000);
       }
       if (!isRetry) document.getElementById("searchSec").scrollIntoView({ behavior: "smooth", block: "start" });
     }).catch(function(){
@@ -1499,7 +1721,7 @@ document.addEventListener("click",function(e){
         $("searchSub").textContent = 'Results for "' + q + '" — feed stale, showing last known, retrying…';
         if (!isRetry) {
           clearTimeout(searchRetryTimer);
-          searchRetryTimer = setTimeout(function(){ doSearch(q, true); }, 10000);
+          searchRetryTimer = setTimeout(function(){ if (norm($("hq").value) === norm(q)) doSearch(q, true); }, 10000);
         }
         return;
       }
@@ -1537,7 +1759,7 @@ document.addEventListener("click",function(e){
         openDetail(r.detail.id);
         return;
       }
-      var games = (r && r.games) || [];
+      var games = dedupeSortGames((r && r.games) || []);
       if (games.length === 1) {
         // One match only — open its detail straight away instead
         // of making the person tap the card.
@@ -1549,7 +1771,9 @@ document.addEventListener("click",function(e){
       }
       if (games.length) {
         $("heroFilterNote").textContent = "Matches found:";
+        lastSearchQuery = q; lastSearchGames = games;
         $("searchGames").innerHTML = games.map(gameHtml).join("");
+        games.forEach(function(g){ syncClock(g, "list"); });
         return;
       }
       // Nothing in the feed for the parsed teams — try the raw words.
@@ -1576,7 +1800,11 @@ document.addEventListener("click",function(e){
   });
   $("overlay").addEventListener("click", function(e){ if (e.target === $("overlay")) closeDetail(); });
   document.addEventListener("keydown", function(e){
-    if (e.key === "Escape") { closeDetail(); return; }
+    if (e.key === "Escape") {
+      if ($("overlay").classList.contains("open")) { closeDetail(); return; }
+      if ($("heroDrop").style.display !== "none" || $("hq").value) { clearSearch(); return; }
+      return;
+    }
     if (e.key !== "Tab" || !$("overlay").classList.contains("open")) return;
     var f = $("detail").querySelectorAll("button, a[href]");
     if (!f.length) return;
@@ -1595,6 +1823,8 @@ document.addEventListener("click",function(e){
   var hqTimer = null, hqDropTimer = null;
   $("hq").addEventListener("input", function(){
     var v = $("hq").value;
+    heroDropToken++; // every keystroke invalidates in-flight dropdown searches
+    clearTimeout(searchRetryTimer);
     clearTimeout(hqTimer);
     hqTimer = setTimeout(function(){ heroQuery = norm(v); applyHeroFilter(); renderLists(); }, 200);
     var q = v.trim();
@@ -1608,9 +1838,20 @@ document.addEventListener("click",function(e){
     return q.split(" ").filter(function(w){ return w; }).length >= 3;
   }
   $("hq").addEventListener("keydown", function(e){
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      var rows = $("heroDrop").querySelectorAll("[data-hd-id]");
+      if (rows.length && $("heroDrop").style.display !== "none") {
+        e.preventDefault();
+        heroDropSetActive(heroDropActive + (e.key === "ArrowDown" ? 1 : -1));
+      }
+      return;
+    }
     if (e.key === "Enter") {
+      clearTimeout(hqTimer); clearTimeout(hqDropTimer); clearTimeout(searchRetryTimer);
+      heroDropToken++; // in-flight dropdown search must not reopen over results/modal
       heroQuery = norm($("hq").value);
-      var firstRow = $("heroDrop").querySelector("[data-hd-id]");
+      var activeRow = $("heroDrop").querySelector(".hd-row.active[data-hd-id]");
+      var firstRow = activeRow || $("heroDrop").querySelector("[data-hd-id]");
       if (firstRow) {
         var rid = firstRow.getAttribute("data-hd-id");
         heroDropClose();
@@ -1618,20 +1859,25 @@ document.addEventListener("click",function(e){
         return;
       }
       var hits = npl.concat(top).filter(function(g){ return heroMatches(g, heroQuery); }).sort(heroSort);
-      if (hits.length) { openDetail(hits[0].id); return; }
+      if (hits.length) { heroDropClose(); openDetail(hits[0].id); return; }
       var v = $("hq").value.trim();
-      if (/^\d{5,}$/.test(v)) openDetail(v.replace(/^0+/,""));
+      if (/^\d{5,}$/.test(v)) { heroDropClose(); openDetail(v.replace(/^0+/,"")); }
       else if (looksLikeQuestion(v)) doAiAsk(v);
       else doSearch(v);
-    } else if (e.key === "Escape") { heroDropClose(); }
+    } else if (e.key === "Escape") { e.preventDefault(); clearSearch(); }
   });
-  $("hqClear").addEventListener("click", function(){
+  function clearSearch(){
+    clearTimeout(hqTimer); clearTimeout(hqDropTimer); clearTimeout(searchRetryTimer);
     $("hq").value = ""; heroQuery = "";
-    heroDropToken++; mainSearchToken++; // cancel any in-flight dropdown/main/AI search
+    heroDropToken++; mainSearchToken++;
+    heroDropRows = {};
     heroDropClose();
+    lastSearchQuery = ""; lastSearchGames = [];
     $("searchSec").style.display = "none"; $("searchGames").innerHTML = ""; $("searchSub").textContent = "";
+    lastKey = ""; // force board re-render unfiltered
     applyHeroFilter(); renderLists(); $("hq").focus();
-  });
+  }
+  $("hqClear").addEventListener("click", clearSearch);
   $("heroDrop").addEventListener("click", function(e){
     var row = e.target.closest ? e.target.closest("[data-hd-id]") : null;
     if (!row) return;
@@ -1645,10 +1891,20 @@ document.addEventListener("click",function(e){
     if (!$("heroDrop").contains(e.target) && e.target !== $("hq")) heroDropClose();
   });
 
+  syncModeButtons();
   loadCache();
   refreshLists();
   fetchUpcoming();
-  if (!upcomingTimer) upcomingTimer = setInterval(refreshUpcomingIfStale, UPCOMING_MS);
+  if (!upcomingTimer) upcomingTimer = setInterval(function(){
+    // 1-minute staleness/prune check for upcoming fixtures.
+    var before = upcomingIndex.length;
+    upcomingIndex = pruneUpcomingList(upcomingIndex);
+    if (upcomingIndex.length !== before) {
+      saveUpcomingCache();
+      if (heroQuery) { applyHeroFilter(); var v = $("hq").value.trim(); if (v.length >= 2 && $("heroDrop").style.display !== "none") heroDropLocal(v); }
+    }
+    refreshUpcomingIfStale();
+  }, 60000);
   // Deep link: ?game=<id> (from the streams page's Live Scores)
   // opens that match's detail panel once the board has loaded.
   // The id is only a hint — openDetail renders at once from the
@@ -1708,6 +1964,6 @@ document.addEventListener("click",function(e){
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=10" defer></script>
+<script src="deeplink.js?v=11" defer></script>
 </body>
 </html>

@@ -33,6 +33,11 @@
 <style>
   body{margin:0;background:#0b0e14;color:#e8ecf1;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
   .wrap{max-width:960px;margin:0 auto;padding:16px}
+  /* ?embed=1 (in-place player inside the shell/streams): hide
+     brand + back link chrome; title, score bar, player, status
+     and server controls stay. */
+  html.embed .brand,html.embed .back-link{display:none}
+  html.embed .wrap{padding-top:8px}
   .brand{font-size:24px;font-weight:800;letter-spacing:.2px;text-decoration:none;color:#fff}
   .brand span{background:linear-gradient(135deg,#ff3b3b,#ff8a5c);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
   h1{font-size:20px;margin:8px 0 4px}
@@ -66,7 +71,8 @@
 html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animation-play-state:paused!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}html{scroll-behavior:auto!important}}
 </style>
-<link rel="stylesheet" href="redesign.css?v=10">
+<link rel="stylesheet" href="redesign.css?v=11">
+<script>try{if(new URLSearchParams(location.search).get("embed")==="1")document.documentElement.classList.add("embed");}catch(e){}</script>
 </head>
 <body>
 <div class="wrap">
@@ -78,7 +84,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   <p class="status" id="status" role="status" aria-live="polite">Finding the best stream…</p>
   <p class="sub" id="altSrc" aria-live="polite"></p>
   <p class="sub" id="iframeHelp" aria-live="polite"></p>
-  <p class="sub"><a href="index.html">← Back to Aayush TV</a></p>
+  <p class="sub back-link"><a href="index.html">← Back to Aayush TV</a></p>
 </div>
 <script>
 (function(){
@@ -106,6 +112,14 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   var matchToken = q.get('m') || '';
   var matchName = b64urlDecode(matchToken);
   let name = matchName || q.get('name') || q.get('title') || '';
+  // Defensive un-garble: an upstream name cleanup turned the
+  // "nga" inside Bengaluru/Bengal into "Russia"
+  // (BeRussialuru vs East BeRussial). No such mapping exists in
+  // this file — the name arrives garbled in the token/param.
+  // Reverse only a capital-R "Russia" embedded inside a word;
+  // a standalone Russia team name is untouched. Fixes the
+  // title and the score lookup, which both use `name`.
+  name = name.replace(/([A-Za-z])Russia(?=[A-Za-z])/g, '$1nga');
   var startIdx = parseInt(q.get('start') || '0', 10);
   if (isNaN(startIdx) || startIdx < 0) startIdx = 0;
   // Reload race (user, 6 Dec 2026 23:20 NPT): first-come-
@@ -713,9 +727,22 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // any match: the id always comes from the match name, never
   // hardcoded.
   var scoreStarted = false;
+  var scorePollTimer = null, scoreTickTimer = null;
+  var scoreFinal = false; // FT shown: polling stopped, final stays
+  var lastScoreFetchedAt = 0; // reject older payloads
+  var lastScoreShown = null; // {id,period,hs,as,status} displayed orientation
   var scoreFetching = false; // one feed request at a time — a slow
   // answer must not pile up behind the 1s timer
-  function normStr(s){ return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function normStr(s){
+    // Same transliteration as streams.html + keep all Unicode
+    // letters/numbers, so non-Latin names still match.
+    return String(s || '')
+      .replace(/[øØ]/g, 'o').replace(/[æÆ]/g, 'ae').replace(/[œŒ]/g, 'oe')
+      .replace(/[ðÐđĐ]/g, 'd').replace(/[þÞ]/g, 'th').replace(/[łŁ]/g, 'l')
+      .replace(/[ßẞ]/g, 'ss').replace(/ı/g, 'i')
+      .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  }
   // Pitsport channels rotate: pitsport's own listing can title
   // a program "Tottenham vs Arsenal" while the channel behind
   // it still carries an earlier match (proven 6 Dec 2026:
@@ -773,7 +800,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     return sideMatch(aw, bw) || sideMatch(bw, aw);
   }
   function escHtml(s){ return String(s == null ? '' : s).replace(/[&<>\"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
-  function mmss(s){ s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function mmss(s){ s = Math.max(0, Math.floor(s)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
   // Sport-aware scorebar labels (round 21): cricket is Live /
   // Innings break / Stumps, never Half time and never a minute
   // clock; an unknown sport gets no invented minute clock
@@ -820,7 +847,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       return /half|^~?\d+'$|\d+\s*:\s*\d+/i.test(String(lab)) ? 'Live' : lab;
     }
     if (g.clock) return g.clock;
-    if (typeof g.timerSec === 'number' && g.timerSec > 0) return mmss(g.timerSec);
+    if (typeof g.timerSec === 'number' && g.timerSec >= 0) return mmss(g.timerSec);
     if (g.currentPeriodName) return g.currentPeriodName;
     if (g.period) return g.period;
     return 'Live';
@@ -840,17 +867,34 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     if (d.toDateString() === new Date().toDateString()) return 'Today ' + time;
     return d.toLocaleDateString([], {day: 'numeric', month: 'short'}) + ' ' + time;
   }
+  function anchorShown(a, now){
+    // Ticked display value, capped at feed+10s; never below the
+    // anchored base (a lagging feed freezes, never rewinds).
+    return Math.max(a.sec, Math.min(a.sec + (now - a.at) / 1000, a.feed + 10));
+  }
   function liveClockSec(g){
-    // Displayed clock seconds: the feed's timerSec, ticked forward
-    // locally from when it arrived, capped at feed+10s (a frozen
-    // feed must not run away). A refresh that is behind the
-    // displayed time is ignored — the anchor only moves forward.
-    var feedSec = (typeof g.timerSec === 'number' && g.timerSec > 0) ? g.timerSec : null;
-    if (feedSec == null) return null;
+    // Displayed clock seconds: the feed's timerSec ticked forward
+    // locally, capped at feed+10s. Re-base on period change or a
+    // >10s backward correction; small backward lag freezes the
+    // display until the feed catches up. No timerSec: no anchor.
+    var feedSec = (typeof g.timerSec === 'number' && isFinite(g.timerSec) && g.timerSec >= 0) ? g.timerSec : null;
+    if (feedSec == null) { scoreAnchor = null; return null; }
     var now = Date.now();
-    if (!scoreAnchor) { scoreAnchor = {sec: feedSec, at: now}; return feedSec; }
-    var shown = scoreAnchor.sec + (now - scoreAnchor.at) / 1000;
-    if (feedSec > shown) { scoreAnchor = {sec: feedSec, at: now}; return feedSec; }
+    var period = String(g.period || g.currentPeriodName || g.status || '');
+    if (!scoreAnchor || scoreAnchor.half || scoreAnchor.period !== period) {
+      scoreAnchor = {sec: feedSec, feed: feedSec, at: now, period: period};
+      return feedSec;
+    }
+    var shown = anchorShown(scoreAnchor, now);
+    if (shown - feedSec > 10 || feedSec > shown) {
+      // Big correction either way: trust the feed exactly.
+      scoreAnchor = {sec: feedSec, feed: feedSec, at: now, period: period};
+      return feedSec;
+    }
+    scoreAnchor.sec = shown;
+    scoreAnchor.feed = feedSec;
+    scoreAnchor.at = now;
+    scoreAnchor.period = period;
     return shown;
   }
   // Half-time clock is frozen: the banner says "Half time" and
@@ -861,24 +905,93 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     return Math.min(feedSec, 2700);
   }
   function tickScoreClock(){
-    // Tick the live clock locally between feed answers, capped
-    // at feed+10s like the list pages (a frozen feed must not run away).
+    // Tick locally between feed answers, capped at feed+10s.
     if (!scoreAnchor || scoreAnchor.half) return; // half-time: frozen
     var el = scoreBar.querySelector('.sb-clock');
     if (!el) return;
-    var sec = scoreAnchor.sec + (Date.now() - scoreAnchor.at) / 1000;
-    el.textContent = mmss(sec);
+    el.textContent = mmss(anchorShown(scoreAnchor, Date.now()));
+  }
+  // Shell pause: leaving the section pauses this player too
+  // (stream.html has no deeplink.js). Forward to embed frames.
+  window.addEventListener('message', function(e){
+    if (e.origin !== location.origin) return;
+    var type = typeof e.data === 'string' ? e.data : (e.data && e.data.type);
+    if (type !== 'aayush:pause' && type !== 'aayush:resume') return;
+    if (type === 'aayush:pause') {
+      document.querySelectorAll('video').forEach(function(v){
+        try { v.pause(); } catch (err) {}
+      });
+    }
+    document.querySelectorAll('iframe').forEach(function(f){
+      try { f.contentWindow.postMessage(type, '*'); } catch (err) {}
+    });
+  });
+  function stopScorePolling(){
+    if (scorePollTimer) { clearInterval(scorePollTimer); scorePollTimer = null; }
+    if (scoreTickTimer) { clearInterval(scoreTickTimer); scoreTickTimer = null; }
   }
   function startScore(){
     if (scoreStarted || !name) return;
     scoreStarted = true;
     refreshScore();
-    setInterval(refreshScore, 1000);
-    setInterval(function(){ if (!document.hidden) tickScoreClock(); }, 1000);
-    document.addEventListener('visibilitychange', function(){ if (!document.hidden) refreshScore(); });
+    scorePollTimer = setInterval(refreshScore, 1000);
+    scoreTickTimer = setInterval(function(){ if (!document.hidden) tickScoreClock(); }, 1000);
+    document.addEventListener('visibilitychange', function(){
+      if (document.hidden || scoreFinal) return;
+      // Re-anchor on return so hidden time never jumps the clock
+      // past its feed+10 cap, then fetch fresh.
+      if (scoreAnchor && !scoreAnchor.half) {
+        scoreAnchor.sec = anchorShown(scoreAnchor, Date.now());
+        scoreAnchor.at = Date.now();
+      }
+      refreshScore();
+    });
+  }
+  function freshPayload(j){
+    // Reject payloads older than the last accepted one (a slow
+    // fallback leg must not regress the bar). Missing fetchedAt
+    // cannot be judged and is accepted. Returning null lets the
+    // sequential fallback try the next leg.
+    if (!j || j.error || !Array.isArray(j.games)) return null;
+    var at = Date.parse(j.fetchedAt || '');
+    if (!isNaN(at) && at < lastScoreFetchedAt) return null;
+    return j;
+  }
+  function pickScoreGame(games, m){
+    // Rank candidates: live/HT first, exact name pair next, then
+    // nearest startTs (to the aggregator start when known).
+    // Swapped home/away orientation is allowed; the caller swaps
+    // the displayed scores to match the requested orientation.
+    var cands = [];
+    (games || []).forEach(function(c, idx){
+      if (!c || !c.home || !c.away) return;
+      function sideScore(q, t){
+        if (normStr(q) && normStr(q) === normStr(t)) return 2;
+        return teamNamesMatch(q, t) ? 1 : 0;
+      }
+      var n0 = sideScore(m[0], c.home), n1 = sideScore(m[1], c.away);
+      var s0 = sideScore(m[0], c.away), s1 = sideScore(m[1], c.home);
+      var normal = (n0 && n1) ? n0 + n1 : 0;
+      var swapped = (s0 && s1) ? s0 + s1 : 0;
+      if (!normal && !swapped) return;
+      var statusRank = (c.status === 'live' || c.status === 'HT') ? 0 :
+        c.status === 'upcoming' ? 1 :
+        (c.status === 'finished' || c.status === 'FT' || c.status === 'fulltime') ? 2 : 3;
+      var ref = aggStartTs || Math.floor(Date.now() / 1000);
+      var dist = (typeof c.startTs === 'number' && c.startTs > 0)
+        ? Math.abs(c.startTs - ref) : Infinity;
+      cands.push({g: c, swapped: swapped > normal,
+        exact: Math.max(normal, swapped), statusRank: statusRank,
+        dist: dist, idx: idx});
+    });
+    cands.sort(function(a, b){
+      return a.statusRank - b.statusRank || b.exact - a.exact ||
+        a.dist - b.dist || a.idx - b.idx;
+    });
+    return cands[0] || null;
   }
   function refreshScore(){
-    if (!name || scoreFetching || document.hidden) return; // hidden tab: no 1s polling; visibilitychange resumes
+    if (!name || scoreFetching || document.hidden || scoreFinal) return; // hidden tab: no 1s polling; visibilitychange resumes
     var m = name.split(/\s+vs\.?\s+/i);
     if (m.length !== 2) return;
     scoreFetching = true;
@@ -886,21 +999,60 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     // Once the match is live and its id is known, poll /live-score
     // (fresh every ~1s). If it misses (game not in the live list,
     // endpoint not deployed yet), fall back to the search path.
+    // Sequential timeouts (4s/8s/8s) are kept; a leg that times
+    // out or answers older data falls through, never regresses.
     var liveP = liveGameId
       ? fetchScoreJson(SCORE_LIVE_VM + '?gameId=' + encodeURIComponent(liveGameId), 4000)
-          .then(function(j){ return (j && j.game) ? {games: [j.game]} : null; })
+          .then(function(j){
+            if (!j || !j.game) return null;
+            return freshPayload({games: [j.game],
+              fetchedAt: j.fetchedAt || j.game.fetchedAt});
+          })
       : Promise.resolve(null);
     liveP.then(function(j){
       return j || fetchScoreJson(SCORE_VM + '?q=' + q, 8000)
-        .then(function(j2){ return (j2 && !j2.error) ? j2 : fetchScoreJson(SCORE_VERCEL + q, 8000); });
+        .then(function(j2){
+          return freshPayload(j2) ||
+            fetchScoreJson(SCORE_VERCEL + q, 8000).then(freshPayload);
+        });
     })
       .then(function(j){
-        var games = (j && j.games) || [];
-        var g = null;
-        games.forEach(function(c){ if (!g && teamNamesMatch(m[0], c.home) && teamNamesMatch(m[1], c.away)) g = c; });
-        if (!g) { scoreBar.style.display = 'none'; scoreAnchor = null; liveGameId = null; return; }
-        var hs = g.homeScore == null ? '–' : escHtml(g.homeScore), as = g.awayScore == null ? '–' : escHtml(g.awayScore);
+        if (!j) return; // every leg timed out/stale: keep last state
+        var at = Date.parse(j.fetchedAt || '');
+        if (!isNaN(at) && at > lastScoreFetchedAt) lastScoreFetchedAt = at;
+        var pick = pickScoreGame(j.games, m);
+        if (!pick) {
+          // No candidate in a real answer: keep a live/final bar
+          // (feed glitch), only an upcoming bar may disappear.
+          if (lastScoreShown && lastScoreShown.status !== 'upcoming') return;
+          scoreBar.style.display = 'none'; scoreAnchor = null; liveGameId = null;
+          lastScoreShown = null;
+          return;
+        }
+        var g = pick.g;
+        // Displayed orientation follows the requested name order.
+        var dispHome = pick.swapped ? g.away : g.home;
+        var dispAway = pick.swapped ? g.home : g.away;
+        var rawHs = pick.swapped ? g.awayScore : g.homeScore;
+        var rawAs = pick.swapped ? g.homeScore : g.awayScore;
+        if (rawHs != null && isFinite(Number(rawHs))) rawHs = Number(rawHs);
+        if (rawAs != null && isFinite(Number(rawAs))) rawAs = Number(rawAs);
+        var prevStatus = lastScoreShown && lastScoreShown.status;
+        // Score never decreases within the same period.
+        var periodKey = String(g.period || g.currentPeriodName || g.status || '');
+        if (lastScoreShown && String(lastScoreShown.id || '') === String(g.id || '') &&
+            lastScoreShown.period === periodKey) {
+          if (typeof rawHs === 'number' && typeof lastScoreShown.hs === 'number' &&
+              rawHs < lastScoreShown.hs) rawHs = lastScoreShown.hs;
+          if (typeof rawAs === 'number' && typeof lastScoreShown.as === 'number' &&
+              rawAs < lastScoreShown.as) rawAs = lastScoreShown.as;
+        }
+        var hs = rawHs == null ? '–' : escHtml(rawHs),
+            as = rawAs == null ? '–' : escHtml(rawAs);
         var league = g.league ? '<span class="sb-league">' + escHtml(g.league) + '</span>' : '';
+        lastScoreShown = {id: g.id, period: periodKey,
+          hs: typeof rawHs === 'number' ? rawHs : null,
+          as: typeof rawAs === 'number' ? rawAs : null, status: g.status};
         if (g.status === 'live' || g.status === 'HT') {
           feedSaysLive = true; ftConfirmed = false; // live confirmed
           if (g.id) liveGameId = String(g.id);
@@ -914,7 +1066,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
             if (cb) clockTxt = (g.cricket && g.cricket.overStr) ? g.cricket.overStr + ' ov' : 'Live';
           } else if (g.status === 'HT' && isClockScore(g)) {
             sec = htClockSec(g);
-            scoreAnchor = { sec: sec, at: Date.now(), half: true };
+            scoreAnchor = { sec: sec, feed: sec, at: Date.now(), half: true, period: periodKey };
             clockTxt = mmss(sec);
             liveTag = '<span class="sb-live">Half time</span>';
           } else if (isClockScore(g)) {
@@ -928,13 +1080,13 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
             clockTxt = scoreClock(g);
             liveTag = '<span class="sb-live">● LIVE</span>';
           }
-          scoreBar.innerHTML = liveTag + '<span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span><span class="sb-clock">' + escHtml(clockTxt) + '</span>' + league;
+          scoreBar.innerHTML = liveTag + '<span>' + escHtml(dispHome) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(dispAway) + '</span><span class="sb-clock">' + escHtml(clockTxt) + '</span>' + league;
           scoreBar.style.display = '';
         } else if (g.status === 'upcoming') {
           // No score before kickoff — never guess one. Teams,
           // kickoff time and league only.
           scoreAnchor = null; liveGameId = null; feedSaysLive=false;
-          scoreBar.innerHTML = '<span>' + escHtml(g.home) + '</span><span>' + escHtml(g.away) + '</span><span class="sb-league">' + escHtml(kickoffLabel(g.startTs)) + '</span>' + league;
+          scoreBar.innerHTML = '<span>' + escHtml(dispHome) + '</span><span>' + escHtml(dispAway) + '</span><span class="sb-league">' + escHtml(kickoffLabel(g.startTs)) + '</span>' + league;
           scoreBar.style.display = '';
         } else if (g.status === 'finished' || g.status === 'FT' || g.status === 'fulltime') {
           scoreAnchor = null; liveGameId = null; feedSaysLive=false;
@@ -942,10 +1094,20 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
           // servers exist (manual tap played = auto must too).
           ftConfirmed = true;
           enforceFtGate();
-          scoreBar.innerHTML = '<span class="sb-league">' + (isCricketScore(g) ? 'Finished' : 'Full time') + '</span><span>' + escHtml(g.home) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(g.away) + '</span>' + league;
+          scoreBar.innerHTML = '<span class="sb-league">' + (isCricketScore(g) ? 'Finished' : 'Full time') + '</span><span>' + escHtml(dispHome) + '</span><span class="sb-score">' + hs + ' – ' + as + '</span><span>' + escHtml(dispAway) + '</span>' + league;
           scoreBar.style.display = '';
+          // Final state stays: stop polling/ticking entirely.
+          scoreFinal = true;
+          stopScorePolling();
         } else {
+          // Unknown status: keep a live bar rather than regress;
+          // restore its record so later glitches still keep it.
+          if (prevStatus && prevStatus !== 'upcoming') {
+            lastScoreShown.status = prevStatus;
+            return;
+          }
           scoreBar.style.display = 'none'; scoreAnchor = null; liveGameId = null;
+          lastScoreShown = null;
         }
       }).catch(function(){}).then(function(){ scoreFetching = false; });
   }
