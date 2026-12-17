@@ -1060,3 +1060,21 @@ html.embed header:has(.search-row){background:rgba(5,5,10,.96)!important;
 .game .g-league>*:first-child{flex:1 1 auto;min-width:0;
  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .game .badge{flex:0 0 auto;margin-left:auto}
+
+/* Bigg Boss home-hero key art: the source poster carries logo/date
+   text near both edges, so cover-cropping cuts it. Show the whole
+   frame (contain) in a wider right-hand box, inset from the hero
+   edge and blended into the banner gradient on the left. Other
+   hero slides keep the cinematic cover treatment above. */
+.rd-banner[data-hero="bb"] .rd-banner-art{
+ width:min(62%,760px);height:calc(100% - 36px);
+ inset:18px 18px auto auto;object-fit:contain;
+ object-position:right center!important;opacity:.98;
+ -webkit-mask-image:linear-gradient(90deg,transparent,#000 8%);
+ mask-image:linear-gradient(90deg,transparent,#000 8%)}
+@media(max-width:640px){
+ .rd-banner[data-hero="bb"] .rd-banner-art{
+  width:100%;height:100%;inset:0;object-fit:contain;
+  object-position:center 8%!important;opacity:.58;
+  -webkit-mask-image:linear-gradient(180deg,#000 58%,transparent 96%);
+  mask-image:linear-gradient(180deg,#000 58%,transparent 96%)}}

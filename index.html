@@ -26,7 +26,7 @@
 <meta name="twitter:image" content="https://balenshah.tech/aayush-photo.webp">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="upgrade.css?v=1">
-<link rel="stylesheet" href="redesign.css?v=14">
+<link rel="stylesheet" href="redesign.css?v=15">
 <style>body{background:#050508}.app-view{display:none}.app-view.active{display:block}</style>
 </head>
 <body class="app-shell">
@@ -48,7 +48,7 @@
 </header>
 
 <main class="app-home" id="view-home">
-  <section class="rd-banner">
+  <section class="rd-banner" data-hero="bb">
     <img class="rd-banner-art" alt="" decoding="async" onerror="this.remove()">
     <div class="rd-kicker" id="rdHeroKicker">Featured · Finale week</div>
     <h2 id="rdHeroTitle">Bigg Boss 20</h2>
@@ -116,12 +116,12 @@
   </section>
 </main>
 
-<section class="app-view" id="view-channels" data-view="channels" aria-label="Channels"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="channels.html?embed=1&sv=14" title="Channels" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
-<section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=14" title="Movies" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
-<section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=14" title="TV Serials" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
-<section class="app-view" id="view-biggboss" data-view="biggboss" aria-label="Bigg Boss"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="biggboss.html?embed=1&sv=14" title="Bigg Boss" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
-<section class="app-view" id="view-latent" data-view="latent" aria-label="India's Got Latent"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="india.html?embed=1&sv=14" title="India's Got Latent" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
-<section class="app-view" id="view-live" data-view="live" aria-label="Live Sports"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="scoreboard.html?embed=1&sv=14" title="Live Sports" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-channels" data-view="channels" aria-label="Channels"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="channels.html?embed=1&sv=15" title="Channels" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=15" title="Movies" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=15" title="TV Serials" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-biggboss" data-view="biggboss" aria-label="Bigg Boss"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="biggboss.html?embed=1&sv=15" title="Bigg Boss" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-latent" data-view="latent" aria-label="India's Got Latent"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="india.html?embed=1&sv=15" title="India's Got Latent" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-live" data-view="live" aria-label="Live Sports"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="scoreboard.html?embed=1&sv=15" title="Live Sports" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 
 <footer class="app-footer">
   <div class="foot-inner">
@@ -201,6 +201,8 @@ function heroShow(i){
  if(!heroSlides.length)return;
  heroIdx=((i%heroSlides.length)+heroSlides.length)%heroSlides.length;
  var sl=heroSlides[heroIdx];
+ var bannerEl=document.querySelector(".rd-banner");
+ if(bannerEl)bannerEl.setAttribute("data-hero",sl.key||"");
  var k=document.getElementById("rdHeroKicker"),t=document.getElementById("rdHeroTitle"),
      x=document.getElementById("rdHeroText"),w=document.getElementById("rdHeroWatch"),
      m=document.getElementById("rdHeroMore"),art=document.querySelector(".rd-banner-art"),
@@ -601,12 +603,12 @@ try{
 "use strict";
 var VIEWS={
  home:{title:"Aayush TV — Live TV, Movies & Shows"},
- channels:{title:"Channels — Aayush TV",src:"channels.html?embed=1&sv=14"},
- movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=14"},
- serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=14"},
- biggboss:{title:"Bigg Boss — Aayush TV",src:"biggboss.html?embed=1&sv=14"},
- latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=14"},
- live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=14"}
+ channels:{title:"Channels — Aayush TV",src:"channels.html?embed=1&sv=15"},
+ movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=15"},
+ serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=15"},
+ biggboss:{title:"Bigg Boss — Aayush TV",src:"biggboss.html?embed=1&sv=15"},
+ latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=15"},
+ live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=15"}
 };
 var MORE_VIEWS=["serials","biggboss","latent"];
 var current=null,homeScroll=0,forceHomeTop=false;

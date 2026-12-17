@@ -290,7 +290,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
 .overlay{backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
 .games{contain:layout style}
 </style>
-<link rel="stylesheet" href="redesign.css?v=14">
+<link rel="stylesheet" href="redesign.css?v=15">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -394,7 +394,7 @@ document.addEventListener("click",function(e){
   <section class="rd-streams" id="liveStreams">
     <h3>📺 Live Streams</h3>
     <p class="rd-sub">Matches with a stream — live now, or opening soon. Search teams and leagues, then tap Watch to play.</p>
-    <iframe class="rd-streams-frame" src="streams.html?embed=1&sv=14" title="Live Streams" loading="lazy"></iframe>
+    <iframe class="rd-streams-frame" src="streams.html?embed=1&sv=15" title="Live Streams" loading="lazy"></iframe>
   </section>
 
 </main>
@@ -1471,7 +1471,7 @@ document.addEventListener("click",function(e){
       try { ready = !!(frame.contentDocument && frame.contentDocument.getElementById("streamSearch")); } catch (e) {}
       if (ready) {
         try { frame.contentWindow.postMessage({ type: "aatv-stream-search", mh: mh, ma: ma, ml: ml }, location.origin); } catch (e) {}
-      } else frame.src = "streams.html?embed=1&sv=14&" + q;
+      } else frame.src = "streams.html?embed=1&sv=15&" + q;
     }, 140); // let the modal history entry settle first
   }
   document.addEventListener("click", function(e){
@@ -2000,6 +2000,6 @@ document.addEventListener("click",function(e){
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=14" defer></script>
+<script src="deeplink.js?v=15" defer></script>
 </body>
 </html>
