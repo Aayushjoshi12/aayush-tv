@@ -531,7 +531,7 @@ footer{border-top:1px solid var(--sm-line)}
   .card,.showcard,.ep-row,.chip,.hero-btn,.card img,.showcard img{transition:none}
 }
 </style>
-<link rel="stylesheet" href="redesign.css?v=9">
+<link rel="stylesheet" href="redesign.css?v=10">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -1938,10 +1938,20 @@ document.addEventListener("click",function(e){
     // immediately; server pipes first bytes. Slow/fail -> retry button.
     // Blank the frame first so switching episodes never keeps the
     // previous picture under the new title while loading (15 Dec).
-    fr0.src="about:blank"; fr0.style.display="block";
-    requestAnimationFrame(function(){ if(gen!==playGen)return; fr0.src=streamUrl; });
+    /* location.replace, not fr0.src: setting src twice (blank,
+    then stream) added two joint-history entries, so the first
+    Back only navigated this player frame and a second Back was
+    needed to leave the section. Same URLs, same order/timing. */
+    try{ fr0.contentWindow.location.replace("about:blank"); }catch(e){ fr0.src="about:blank"; }
+    fr0.style.display="block";
+    requestAnimationFrame(function(){ if(gen!==playGen)return;
+      try{ fr0.contentWindow.location.replace(streamUrl); }catch(e){ fr0.src=streamUrl; } });
     var loadTimer=setTimeout(function(){ if(gen!==playGen)return; setStatus("Still loading — tap Retry if it does not start.", true); var pb=document.getElementById("partBtns"); if(pb.querySelector(".retryBtn"))return; var rb=document.createElement("button"); rb.className="partBtn retryBtn"; rb.textContent="↻ Retry"; rb.onclick=function(){ playEpisode(guid,currentPart); }; pb.appendChild(rb); },20000);
-    fr0.onload=function(){ if(gen!==playGen)return; if(fr0.src==="about:blank")return; clearTimeout(loadTimer); setStatus("Part "+currentPart,false); };
+    fr0.onload=function(){ if(gen!==playGen)return;
+      /* replace() does not update the src attribute, so ask the
+         frame itself; a cross-origin stream throws, which means
+         it is loaded, not blank. */
+      try{ if(fr0.contentWindow.location.href==="about:blank")return; }catch(e){} clearTimeout(loadTimer); setStatus("Part "+currentPart,false); };
     // Part buttons (17 Dec): the early return below meant renderParts
     // never ran, so Part 2 could never show. Resolve metadata in
     // parallel (prefetch/check cache, does not block or reload the

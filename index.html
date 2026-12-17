@@ -26,7 +26,7 @@
 <meta name="twitter:image" content="https://balenshah.tech/aayush-photo.webp">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="upgrade.css?v=1">
-<link rel="stylesheet" href="redesign.css?v=9">
+<link rel="stylesheet" href="redesign.css?v=10">
 <style>body{background:#050508}.app-view{display:none}.app-view.active{display:block}</style>
 </head>
 <body class="app-shell">
@@ -194,7 +194,7 @@ try{document.querySelectorAll(".rd-row").forEach(function(row){
 var heroSlides=[{key:"bb",kicker:"Featured \u00b7 Finale week",title:"Bigg Boss 20",
  text:"The grand finale is almost here. Watch the language feeds and watchparty streams, plus everything else on Aayush TV.",
  watch:"#biggboss?feed=hindi",more:"#biggboss",art:""}];
-var heroIdx=0,heroTimer=null,heroPaused=false;
+var heroIdx=0,heroTimer=null,heroPaused=false,heroHoldUntil=0,heroHoldTimer=null;
 var heroReduced=false;
 try{heroReduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;}catch(e){}
 function heroShow(i){
@@ -218,12 +218,19 @@ function heroShow(i){
     '" aria-selected="'+(j===heroIdx)+'" class="rd-hero-dot'+(j===heroIdx?" on":"")+
     '" data-hero-dot="'+j+'"></button>';}).join(""):"";
   dots.querySelectorAll("[data-hero-dot]").forEach(function(b){
-   b.addEventListener("click",function(){heroShow(+b.getAttribute("data-hero-dot"));heroRestart();});});
+   b.addEventListener("click",function(){heroHoldUntil=Date.now()+20000;heroShow(+b.getAttribute("data-hero-dot"));heroRestart();});});
  }
 }
 function heroRestart(){
  if(heroTimer){clearInterval(heroTimer);heroTimer=null;}
+ if(heroHoldTimer){clearTimeout(heroHoldTimer);heroHoldTimer=null;}
  if(heroReduced||heroPaused||heroSlides.length<2)return;
+ /* Manual choice wins: after a dot tap (20s) or touch (12s) the
+    slide stays put long enough to read and tap Watch on THAT
+    slide; rotation then resumes at the normal 6s. The hold
+    survives mouseleave/touchend unpausing and heroAdd restarts. */
+ var wait=heroHoldUntil-Date.now();
+ if(wait>0){heroHoldTimer=setTimeout(heroRestart,wait);return;}
  heroTimer=setInterval(function(){if(!document.hidden)heroShow(heroIdx+1);},6000);
 }
 function heroAdd(sl){
@@ -236,7 +243,7 @@ try{
  var banner=document.querySelector(".rd-banner");
  if(banner){
   ["mouseenter","touchstart","focusin"].forEach(function(ev){
-   banner.addEventListener(ev,function(){heroPaused=true;heroRestart();},{passive:true});});
+   banner.addEventListener(ev,function(){heroPaused=true;if(ev==="touchstart")heroHoldUntil=Math.max(heroHoldUntil,Date.now()+12000);heroRestart();},{passive:true});});
   ["mouseleave","touchend","focusout"].forEach(function(ev){
    banner.addEventListener(ev,function(){heroPaused=false;heroRestart();},{passive:true});});
  }

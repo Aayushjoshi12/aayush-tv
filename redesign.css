@@ -593,3 +593,26 @@ html.embed main,html.embed #cats,html.embed #grid{box-sizing:border-box}
  .rd-row-head{padding-right:92px}
  .rd-arrow{width:34px;height:34px;top:-4px}
  .rd-arrow.prev{right:42px}}
+
+/* ===== homepage bugfix round 3 (17 Dec 2026) =====
+   Presentation only. */
+/* 1) Player title first-letter clipping in Latent/Big Boss embeds:
+   #bb-player is a rounded overflow:hidden panel with no inner
+   padding, so .p-title/#bb-note sat flush on the panel edge and
+   the corner radius ate the first letter. Inset the panel
+   content like the toolbar above it. */
+html.embed #bb-player{padding:18px 20px 20px;box-sizing:border-box}
+html.embed #bb-player .p-head,html.embed #bb-player .p-title,
+html.embed #bb-player #bb-note{margin-left:0;padding-left:0}
+@media(max-width:640px){
+ html.embed #bb-player{padding:14px 14px 16px}}
+/* 4) "See all" sat slightly below the row arrows: baseline
+   alignment + 8px vertical padding on the link. Centre the
+   whole header row on the arrows' 38px height instead. */
+.rd-row-head{align-items:center}
+.rd-row-head h3{line-height:38px;margin:0}
+.rd-row-head a{display:inline-flex;align-items:center;min-height:38px;
+ padding-top:0;padding-bottom:0;line-height:1}
+@media(max-width:640px){
+ .rd-row-head h3{line-height:34px}
+ .rd-row-head a{min-height:34px}}

@@ -290,7 +290,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
 .overlay{backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
 .games{contain:layout style}
 </style>
-<link rel="stylesheet" href="redesign.css?v=9">
+<link rel="stylesheet" href="redesign.css?v=10">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -917,7 +917,10 @@ document.addEventListener("click",function(e){
     // Once both live legs have answered, the lists are live data,
     // not the cache — clear the flag first so the key and the hero
     // both flip to the live state.
-    if (nplLoaded && topLoaded && !legFailed.npl && !legFailed.top) cacheShown = false;
+    /* One fresh leg is live data, not cache: requiring BOTH legs
+       kept the "Last scores from …" label on a fresh board
+       whenever the other leg was flapping. */
+    if (nplLoaded && topLoaded && (!legFailed.npl || !legFailed.top)) cacheShown = false;
     // The key covers what the list shows except the ticking
     // seconds clock (that paints from clockState) — but it DOES
     // cover the non-ticking clock text: cricket overs/run-rate/
@@ -1082,6 +1085,15 @@ document.addEventListener("click",function(e){
       // last accepted payload while we hold games.
       var cur0 = which === "npl" ? npl : top;
       if (!isNaN(ft) && legFetchedAt[which] && ft <= legFetchedAt[which] && cur0.length) {
+        /* Rejected as not-newer than the cache stamp — but the
+           leg DID answer. Mark it loaded, and if its payload is
+           recent the board on screen is current, not "last
+           scores … updating" (cache savedAt is stamped after the
+           payload fetchedAt, so the first fresh answer after a
+           reload was always rejected and the label stuck). */
+        if (which === "npl") nplLoaded = true; else topLoaded = true;
+        legFailed[which] = false;
+        if (Date.now() - ft < 180000) cacheShown = false;
         renderLists(); return;
       }
       legFailed[which] = false;
