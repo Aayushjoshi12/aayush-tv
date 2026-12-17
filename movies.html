@@ -606,7 +606,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .dl-ep-row{content-visibility:auto;contain-intrinsic-size:auto 64px}
 .chips,.season-pills{overscroll-behavior-x:contain}
 </style>
-<link rel="stylesheet" href="redesign.css?v=7">
+<link rel="stylesheet" href="redesign.css?v=8">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -828,7 +828,6 @@ const CINESRC_MINTER = "https://mret.balenshah.tech/cinesrc-api";
 // exactly as before.
 const CINESRC_MINTER_FPS = "https://vivid-koala.hostedbyfps.com";
 const MOVIE_RESOLVER_FALLBACK = "https://aayush-tv-movies-geesc6d8g6fchvfk.koreacentral-01.azurewebsites.net/api/resolve-movie";
-const HOLLY_WORKER = "https://holly-resolver.aayushjoshi592.workers.dev/"; // 17 Dec: CF Worker, upstream passes (Vercel/Azure blocked/dead)
 const $ = (id) => document.getElementById(id);
 
 let currentTitle = "";
@@ -1211,7 +1210,7 @@ async function runSearch(q) {
       // All-sources search (17 Dec): async add Server 8 catalogue
       // titles modlist lacks; race plays available servers.
       (async()=>{try{
-        let d=null; for(const base of [HOLLY_WORKER,MOVIE_RESOLVER_FALLBACK,MOVIE_RESOLVER]){try{d=await getJSON(base+"?hollysearch="+encodeURIComponent(q));if(d&&d.items&&d.items.length)break;}catch{}}
+        let d=null; for(const base of [MOVIE_RESOLVER_FALLBACK,MOVIE_RESOLVER]){try{d=await getJSON(base+"?hollysearch="+encodeURIComponent(q));if(d&&d.items&&d.items.length)break;}catch{}}
         if(gen!==searchGen||!d||!d.items)return;
         const seen=new Set(items.map(it=>(it.title||"").toLowerCase()+"|"+(it.year||"")));
         d.items.forEach(it=>{const k=(it.title||"").toLowerCase()+"|"+(it.year||"");if(seen.has(k))return;seen.add(k);const card=makeCard(it,(item)=>openMoviesMod(item));rowEl.appendChild(card);});
@@ -4365,10 +4364,11 @@ async function fetchHollyEmbed() {
   if (currentIsSeries) return "";
   const qs = "?holly=" + encodeURIComponent(baseTitle(currentTitle)) +
     "&year=" + encodeURIComponent(currentYear || "");
-  let d = null;
-  for (const base of [HOLLY_WORKER, MOVIE_RESOLVER_FALLBACK, MOVIE_RESOLVER]) {
-    d = await getJSON(base + qs).catch(() => null);
-    if (d && d.ok && d.embed) break;
+  let d = await getJSON(MOVIE_RESOLVER + qs).catch(() => null);
+  if (!d || !d.ok) {
+    // Vercel's IP is Cloudflare-403'd by this host (17 Dec 2026);
+    // the Azure copy of the resolver may not be — try it too.
+    d = await getJSON(MOVIE_RESOLVER_FALLBACK + qs).catch(() => null);
   }
   return d && d.ok && d.embed && titleMatches(d.title, currentTitle) ? d.embed : "";
 }
@@ -5820,6 +5820,6 @@ loadBrowse();
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=8" defer></script>
+<script src="deeplink.js?v=9" defer></script>
 </body>
 </html>

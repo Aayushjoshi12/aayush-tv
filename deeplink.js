@@ -24,6 +24,10 @@
     })();
   }
   function cap(v, n) { return String(v || "").slice(0, n || 160); }
+  function escSel(v) {
+    return window.CSS && CSS.escape ? escSel(v)
+      : String(v).replace(/["\\]/g, "\\$&");
+  }
 
   if (page === "movies") {
     var title = cap(q.get("title"));
@@ -50,7 +54,7 @@
     var ctries = 0;
     poll(function () {
       ctries++;
-      var card = cid && document.querySelector('.card[data-id="' + CSS.escape(cid) + '"]');
+      var card = cid && document.querySelector('.card[data-id="' + escSel(cid) + '"]');
       if (card) { card.scrollIntoView({ block: "center" }); card.click(); return true; }
       /* Wait for the channel entry to load (progressive merges)
          before calling playChannel, so premium/indie entries
@@ -69,7 +73,7 @@
       }
       if (cname) {
         var cards = document.querySelectorAll(".card[data-name]");
-        for (var i = 0; i < cards.length; i++)
+        if (norm(cname)) for (var i = 0; i < cards.length; i++)
           if (norm(cards[i].getAttribute("data-name")) === norm(cname)) { cards[i].click(); return true; }
       }
       return false;
@@ -83,10 +87,10 @@
     var tries = 0;
     poll(function () {
       tries++;
-      var card = guid && document.querySelector('.card[data-guid="' + CSS.escape(guid) + '"]');
+      var card = guid && document.querySelector('.card[data-guid="' + escSel(guid) + '"]');
       if (!card && show) {
         var cards = document.querySelectorAll(".card[data-guid] .show");
-        for (var i = 0; i < cards.length; i++)
+        if (norm(show)) for (var i = 0; i < cards.length; i++)
           if (norm(cards[i].textContent) === norm(show)) { card = cards[i].closest(".card"); break; }
       }
       if (card) {
@@ -113,7 +117,7 @@
     var feed = cap(q.get("feed"), 40);
     if (!feed) return;
     poll(function () {
-      var card = document.querySelector('.bb-card[data-key="' + CSS.escape(feed) + '"]');
+      var card = document.querySelector('.bb-card[data-key="' + escSel(feed) + '"]');
       if (card) { card.click(); return true; }
       if (typeof window.openFeed === "function") { window.openFeed(feed); return true; }
       return false;
@@ -125,6 +129,7 @@
     var ep = cap(q.get("title"));
     if (!ep) return;
     poll(function () {
+      if (!norm(ep)) return true; /* non-Latin title: never guess first card */
       var names = document.querySelectorAll(".bb-card .name"), best = null;
       for (var i = 0; i < names.length; i++) {
         if (norm(names[i].textContent) === norm(ep)) { best = names[i]; break; }
@@ -159,6 +164,7 @@
   if (page === "streams") {
     var sh = cap(q.get("mh"), 80), sa = cap(q.get("ma"), 80);
     if (!sh || !sa) return;
+    if (!norm(sh) || !norm(sa)) return;
     var searched = false, opened = false;
     poll(function () {
       if (opened) return true;

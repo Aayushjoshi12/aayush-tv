@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
 <meta charset="UTF-8"><meta name="google-site-verification" content="Fl9y20jEYewwJ5K_o-S1b-05ZLuFgdTXqJFYUsViC-s">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Aayush TV — Live TV, Movies & Shows</title>
@@ -27,7 +26,7 @@
 <meta name="twitter:image" content="https://balenshah.tech/aayush-photo.webp">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="upgrade.css?v=1">
-<link rel="stylesheet" href="redesign.css?v=7">
+<link rel="stylesheet" href="redesign.css?v=8">
 <style>body{background:#050508}.app-view{display:none}.app-view.active{display:block}</style>
 </head>
 <body class="app-shell">
@@ -159,10 +158,18 @@
 "use strict";
 function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");}
 function track(name){return document.querySelector('[data-rd-row="'+name+'"]');}
-function getJSON(url,ms){var c=("AbortController" in window)?new AbortController():null;
+function timedFetch(url,ms){var c=("AbortController" in window)?new AbortController():null;
  var t=c?setTimeout(function(){c.abort();},ms||9000):null;
- return fetch(url,c?{signal:c.signal}:undefined).then(function(r){if(t)clearTimeout(t);
-  if(!r.ok)throw new Error(r.status);return r.json();});}
+ return fetch(url,c?{signal:c.signal}:undefined).then(function(r){
+  if(!r.ok){if(t)clearTimeout(t);throw new Error(r.status);}
+  return{res:r,done:function(){if(t)clearTimeout(t);}};})
+ .catch(function(e){if(t)clearTimeout(t);throw e;});}
+function getJSON(url,ms){return timedFetch(url,ms).then(function(x){
+ return x.res.json().then(function(j){x.done();return j;},
+  function(e){x.done();throw e;});});}
+function getText(url,ms){return timedFetch(url,ms).then(function(x){
+ return x.res.text().then(function(t){x.done();return t;},
+  function(e){x.done();throw e;});});}
 function posterCard(href,img,title,sub,wide,logo){
  return '<a class="rd-poster'+(wide?" wide":"")+(logo?" logo":"")+'" href="'+esc(href)+'">'+
   '<div class="rd-img"><img loading="lazy" decoding="async" alt="" src="'+esc(img)+'" onerror="this.remove()">'+
@@ -179,9 +186,10 @@ try{document.querySelectorAll(".rd-row").forEach(function(row){
 /* Movies & Series — same catalog source movies.html browse uses */
 try{
  var CINEMETA="https://v3-cinemeta.strem.io";
- Promise.all([getJSON(CINEMETA+"/catalog/movie/popular.json"),
+ Promise.allSettled([getJSON(CINEMETA+"/catalog/movie/popular.json"),
               getJSON(CINEMETA+"/catalog/series/top.json")]).then(function(rs){
-  var mv=(rs[0]&&rs[0].metas)||[],sr=(rs[1]&&rs[1].metas)||[],out=[];
+  var mv=(rs[0].status==="fulfilled"&&rs[0].value&&rs[0].value.metas)||[],
+      sr=(rs[1].status==="fulfilled"&&rs[1].value&&rs[1].value.metas)||[],out=[];
   for(var i=0;i<Math.max(mv.length,sr.length)&&out.length<14;i++){
    [[mv[i],"movie"],[sr[i],"series"]].forEach(function(pair){
     var m=pair[0];
@@ -199,10 +207,10 @@ try{
 /* TV Serials + Bigg Boss — same episodes.json entertainment.html uses */
 try{
  getJSON("episodes.json?v=1").then(function(d){
-  var eps=(d&&d.episodes)||[],seen={},serials=[],bb=[],posterUse={},bbArt="";
+  var eps=Array.isArray(d&&d.episodes)?d.episodes:[],seen={},serials=[],bb=[],posterUse={},bbArt="";
   eps.forEach(function(e){if(e&&e.poster)posterUse[e.poster]=(posterUse[e.poster]||0)+1;});
   eps.forEach(function(e){
-   if(!e||!e.poster||!e.show)return;
+   if(!e||!e.poster||typeof e.show!=="string"||!e.show)return;
    /* Never show wrong/generic artwork: skip site banners, logos,
       placeholders, and any poster shared by more than one show
       (e.g. a generic banner standing in for a Bigg Boss season). */
@@ -232,7 +240,7 @@ try{
 
 /* India's Got Latent — poster cards already on india.html */
 try{
- fetch("india.html").then(function(r){return r.ok?r.text():"";}).then(function(html){
+ getText("india.html",9000).then(function(html){
   if(!html)return;
   var doc=new DOMParser().parseFromString(html,"text/html"),out=[],seen={};
   doc.querySelectorAll(".bb-card").forEach(function(c){
@@ -249,7 +257,7 @@ try{
 /* Channels — same channels-cache.json channels.html uses */
 try{
  getJSON("channels-cache.json?v=1").then(function(d){
-  var ch=((d&&d.channels)||[]).filter(function(c){return c&&c.logo&&c.name;});
+  var ch=(Array.isArray(d&&d.channels)?d.channels:[]).filter(function(c){return c&&c.logo&&c.name;});
   var pref=ch.filter(function(c){return /sport|premium|cricket|football/i.test(c.name);});
   var rest=ch.filter(function(c){return pref.indexOf(c)===-1;});
   fill("channels",pref.concat(rest).slice(0,14).map(function(c){
@@ -267,17 +275,24 @@ function mmss(sec){sec=Math.max(0,Math.floor(sec));var m=Math.floor(sec/60),s=se
  return (m<10?"0":"")+m+":"+(s<10?"0":"")+s;}
 var CLOCK_SPORTS=[1,2,3,7,8,13,14];
 function clockLabel(g){
+ if(g.cricket)return esc(g.cricket.isBreak?"Innings break":
+  (g.clock||(g.cricket.overStr?g.cricket.overStr+" ov":"Live")));
  if(g.status==="HT")return "Half-time";
- if(g.cricket)return g.clock||(g.cricket.overStr?g.cricket.overStr+" ov":"Live");
  if(g.sportId!=null&&CLOCK_SPORTS.indexOf(g.sportId)===-1)
-  return g.currentPeriodName||g.clock||"Live";
- if(typeof g.timerSec==="number"&&g.timerSec>0)
-  return '<span class="rd-js-clock" data-id="'+esc(g.id)+'">'+mmss(g.timerSec)+'</span>'+(g.period?" · "+esc(g.period):"");
- return g.clock||"Live";
+  return esc(g.currentPeriodName||g.clock||"Live");
+ if(typeof g.timerSec==="number"&&isFinite(g.timerSec)&&g.timerSec>0){
+  var st=clocks[g.id];
+  return '<span class="rd-js-clock" data-id="'+esc(g.id)+'">'+mmss(st?st.sec:g.timerSec)+'</span>'+(g.period?" · "+esc(g.period):"");}
+ return esc(g.clock||g.period||"Live");
 }
+var liveKey="";
 function renderLive(games){
+ if(!Array.isArray(games))return false;
  var live=games.filter(function(g){return g&&(g.status==="live"||g.status==="HT");}).slice(0,10);
- if(!live.length)return; /* keep fallback cards */
+ if(!live.length)return false; /* caller may use aggregator fallback */
+ var key=live.map(function(g){return [g.id,g.status,g.homeScore,g.awayScore,g.period,g.clock].join("|");}).join(";");
+ if(key===liveKey)return true; /* identical: keep scroll/focus, clocks keep ticking */
+ liveKey=key;
  var now=Date.now(),keep={};
  var cards=live.map(function(g){
   if(g.status==="live"&&!g.cricket&&typeof g.timerSec==="number"&&g.timerSec>0&&
@@ -298,7 +313,9 @@ function renderLive(games){
    '<span class="rd-watch">&#9654; Watch</span></a>';
  });
  Object.keys(clocks).forEach(function(id){if(!keep[id])delete clocks[id];});
+ var lt=track("live"),sl=lt?lt.scrollLeft:0;
  fill("live",cards);
+ if(lt&&sl)lt.scrollLeft=sl;
  if(!liveTimer)liveTimer=setInterval(function(){
   var n=Date.now();
   document.querySelectorAll(".rd-js-clock").forEach(function(el){
@@ -310,8 +327,9 @@ function renderLive(games){
    el.textContent=mmss(st.sec);
   });
  },1000);
+ return true;
 }
-var liveRenderedAt=0;
+var liveRenderedAt=0,liveRenderedWall=0;
 function renderLiveFallback(){
  /* Featured feed down (both legs 502, 17 Dec 2026): populate
     Live Now from the streams aggregator list that Live Streams
@@ -319,9 +337,9 @@ function renderLiveFallback(){
     no scores/clocks, so none are shown (never fake). Watch goes
     to Live Sports, where the streams section lives. Featured
     feed rendering above always wins when it recovers. */
- if(liveRenderedAt)return;
+ if(Date.now()-liveRenderedWall<120000)return;
  getJSON("https://aayush-tv-minter.vercel.app/api/sources?list=1",15000).then(function(r){
-  if(liveRenderedAt||!r||!Array.isArray(r.matches))return;
+  if(Date.now()-liveRenderedWall<120000||!r||!Array.isArray(r.matches))return;
   var live=r.matches.filter(function(m){return m&&m.status==="live"&&m.home&&m.away&&String(m.home).toLowerCase()!==String(m.away).toLowerCase();});
   /* drop abbreviated duplicates (SA vs ENG beside South Africa
      vs England, same league + start) */
@@ -342,7 +360,8 @@ function renderLiveFallback(){
     '<div class="rd-clock">'+esc(m.sport||"Live now")+'</div>'+
     '<span class="rd-watch">&#9654; Watch</span></a>');
   });
-  if(cards.length)fill("live",cards);
+  if(cards.length){liveKey="agg:"+cards.length+":"+live.map(function(m){return m.home+"|"+m.away;}).join(";");
+   fill("live",cards);}
  }).catch(function(){});
 }
 function loadLive(){
@@ -355,11 +374,12 @@ function loadLive(){
  legs.forEach(function(u){
   getJSON(u,8000).then(function(r){
    if(!r||r.error||!r.games)return;
-   var at=Date.parse(r.fetchedAt||"")||0;
+   var at=Date.parse(r.fetchedAt||"")||Date.now();
+   if(at>Date.now())at=Date.now(); /* server clock ahead: don't block updates */
    if(Date.now()-at>180000)return; /* stale: keep fallback, never fake live */
-   if(at<liveRenderedAt)return;
-   liveRenderedAt=at;
-   renderLive(r.games||[]);
+   if(at<=liveRenderedAt&&Date.now()-liveRenderedWall<120000)return;
+   if(renderLive(r.games||[])){liveRenderedAt=at;liveRenderedWall=Date.now();}
+   else setTimeout(renderLiveFallback,1500); /* fresh but no live games */
   }).catch(function(){});
  });
  /* if neither featured leg rendered fresh data, fall back to
@@ -369,6 +389,8 @@ function loadLive(){
 try{
  loadLive();
  setInterval(function(){if(!document.hidden)loadLive();},30000);
+ document.addEventListener("visibilitychange",function(){
+  if(!document.hidden)loadLive();});
 }catch(e){}
 })();
 </script>
@@ -408,7 +430,7 @@ function closeMore(){
 }
 function show(){
  var r=parse(),name=r.name;
- if(current==="home"&&name!=="home")homeScroll=window.scrollY;
+ if(current==="home"&&name!=="home"){homeScroll=window.scrollY;forceHomeTop=false;}
  document.body.classList.toggle("app-in-section",name!=="home");
  document.querySelectorAll(".app-view").forEach(function(v){
   v.classList.toggle("active",v.getAttribute("data-view")===name);});
@@ -428,7 +450,7 @@ function show(){
   /* Load once and cache; reload only for a new deep link
      (title/channel/guid/feed/match/game), so tapping a
      different homepage card opens that exact item. */
-  if(!loaded||(r.query&&loaded!==src)){
+  if(!loaded||r.query||loaded!==src){
    view.classList.add("loading");
    frame.src=src;
    frame.setAttribute("data-loaded-src",src);
@@ -442,6 +464,10 @@ function show(){
 }
 document.querySelectorAll(".app-frame").forEach(function(frame){
  frame.addEventListener("load",function(){
+  var v=frame.closest(".app-view");
+  if(v)v.classList.remove("loading");});
+ frame.addEventListener("error",function(){
+  frame.removeAttribute("data-loaded-src");
   var v=frame.closest(".app-view");
   if(v)v.classList.remove("loading");});});
 window.addEventListener("hashchange",show);
@@ -465,6 +491,7 @@ document.addEventListener("click",function(e){
  if(!a||a.target==="_blank")return;
  var href=a.getAttribute("href")||"";
  if(href.charAt(0)==="#"){
+  closeMore();
   if(href==="#home"){forceHomeTop=true;if(current==="home")window.scrollTo({top:0,behavior:"smooth"});}
   return;}
  var u;try{u=new URL(href,location.href);}catch(_){return;}

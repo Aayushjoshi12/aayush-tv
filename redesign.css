@@ -529,3 +529,10 @@ html.embed-movies main{padding-top:12px!important}
 /* 6) Hero artwork: keep poster text inside frame */
 .rd-banner-art{object-position:72% 18%!important;width:min(52%,560px)}
 @media(max-width:640px){.rd-banner-art{width:100%;object-position:center 18%!important}}
+
+/* homepage bugfix pass 17 Dec 2026 */
+body.app-shell,body.app-shell *,body.app-shell *::before,body.app-shell *::after{box-sizing:border-box}
+html{scroll-padding-top:72px}
+.rd-btn.primary,.app-nav a.active,.rd-livecard .rd-badge,.rd-livecard .rd-watch{background:linear-gradient(135deg,#c81e1e,#d92b2b)}
+.rd-row-head a{padding:8px 2px}
+@media(prefers-reduced-motion:reduce){.rd-track{scroll-behavior:auto}}
