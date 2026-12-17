@@ -303,7 +303,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
 .overlay{backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
 .games{contain:layout style}
 </style>
-<link rel="stylesheet" href="redesign.css?v=15">
+<link rel="stylesheet" href="redesign.css?v=16">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -1509,8 +1509,9 @@ document.addEventListener("click",function(e){
   function streamCardHtml(g){
     var href = streamHref(g);
     var q1 = (g.sources && g.sources[0]) ? cleanQuality(g.sources[0].quality) : "";
-    var label = g.streamSoon ? ("▶ Watch · Server 1 — opens " + (openTime(g) || "soon"))
-      : "▶ Watch live · Server 1" + (q1 ? " · " + q1 : "");
+    var label = '<span class="w-play" aria-hidden="true">▶</span><span class="w-main">' +
+      (g.streamSoon ? "Watch" : "Watch live") + '</span><span class="w-meta">Server 1' +
+      (g.streamSoon ? " — opens " + esc(openTime(g) || "soon") : (q1 ? " · " + esc(q1) : "")) + '</span>';
     var direct = g.streamAvailable && !g.streamSoon && String(g.id).indexOf("tv-") === 0;
     // Extra sources (Server 2, Server 3, … — the primary Watch link
     // is Server 1): one small button per source after the first.
@@ -1518,8 +1519,8 @@ document.addEventListener("click",function(e){
     if (href && g.sources && g.sources.length > 1) {
       extra = g.sources.slice(1).map(function(s, i){
         var n = i + 2;
-        var lab = "Server " + n + (cleanQuality(s.quality) ? " · " + cleanQuality(s.quality) : "") + (isChannelSource(s) ? " · Channel" : "");
-        return '<a class="watch-extra" target="_blank" rel="noopener" href="' + esc(extraSourceHref(g, i + 1)) + '">' + esc(lab) + '</a>';
+        var meta = (cleanQuality(s.quality) ? cleanQuality(s.quality) : "") + (isChannelSource(s) ? (cleanQuality(s.quality) ? " · " : "") + "Channel" : "");
+        return '<a class="watch-extra" target="_blank" rel="noopener" href="' + esc(extraSourceHref(g, i + 1)) + '"><span class="w-srv">Server ' + n + '</span>' + (meta ? '<span class="w-meta">' + esc(meta) + '</span>' : "") + '</a>';
       }).join("");
     }
     return '<div class="game" data-id="' + esc(g.id) + '"' + (g.streamSoon ? ' data-soon="1"' : "") + (direct ? ' data-direct="1"' : "") +
@@ -1528,7 +1529,7 @@ document.addEventListener("click",function(e){
       '<div class="g-main"><span class="g-team">' + esc(cleanDisplayName(g.home)) + '</span>' + scoreHtml(g) + '<span class="g-team away">' + esc(cleanDisplayName(g.away)) + '</span></div>' +
       clockHtml(g) +
       (href ? '<a class="watch-inline" target="_blank" rel="noopener" href="' + href + '">' + label + '</a>' : "") +
-      extra +
+      (extra ? '<div class="watch-extras">' + extra + '</div>' : "") +
     '</div>';
   }
   // Normalise a team/title string the same way the minters do
@@ -2700,6 +2701,6 @@ document.addEventListener("click",function(e){
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=15" defer></script>
+<script src="deeplink.js?v=16" defer></script>
 </body>
 </html>

@@ -606,7 +606,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .dl-ep-row{content-visibility:auto;contain-intrinsic-size:auto 64px}
 .chips,.season-pills{overscroll-behavior-x:contain}
 </style>
-<link rel="stylesheet" href="redesign.css?v=15">
+<link rel="stylesheet" href="redesign.css?v=16">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -845,6 +845,7 @@ function el(tag, cls, text) {
   return n;
 }
 
+function decodeEntities(s){const t=document.createElement("textarea");t.innerHTML=String(s||"");return t.value;}
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -985,7 +986,7 @@ function makeCard(item, onTap) {
   overlay.appendChild(el("span", "", "▶"));
   poster.appendChild(overlay);
   card.appendChild(poster);
-  card.appendChild(el("div", "name", item.title || "…"));
+  card.appendChild(el("div", "name", decodeEntities(item.title || "…")));
   const yearLine = el("div", "year", item.year || "");
   if (item.rating) yearLine.appendChild(el("span", "rating", "★ " + item.rating));
   if (item.year || item.rating) card.appendChild(yearLine);
@@ -1003,8 +1004,17 @@ function makeCard(item, onTap) {
 /* ---------- search (whole modlist network) ---------- */
 
 let searchTimer = null;
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const inp = $("search");
+  if (document.activeElement === inp && inp.value) {
+    inp.value = ""; inp.dispatchEvent(new Event("input", { bubbles: true })); return;
+  }
+  if ($("detail-wrap").classList.contains("open")) closeDetail(true);
+});
 let searchGen = 0; // 27 Nov 2026: stale-search guard — a slow earlier query must never overwrite a newer one
 $("search").addEventListener("input", () => {
+  if ($("search").value.trim()) closeDetail(false);
   clearTimeout(searchTimer);
   const q = $("search").value.trim();
   searchTimer = setTimeout(() => runSearch(q), 400);
@@ -1174,7 +1184,8 @@ async function runSearch(q) {
     {
       const seenKeys = new Set();
       const deduped = items.filter((it) => {
-        const keys = ["t:" + (it.title || "").toLowerCase().trim() + "|" + (it.year || "") + "|" + (it.series ? "s" : "m")];
+        const nt = normTitle(baseTitle(decodeEntities(it.title || "")));
+        const keys = ["t:" + nt + "|" + (it.series ? "s" : "m"), "ty:" + nt + "|" + (it.year || "")];
         if (it.imdb) keys.push("imdb:" + it.imdb);
         if (keys.some((k) => seenKeys.has(k))) return false;
         keys.forEach((k) => seenKeys.add(k)); return true;
@@ -1213,8 +1224,8 @@ async function runSearch(q) {
       (async()=>{try{
         let d=null; for(const base of [HOLLY_WORKER,MOVIE_RESOLVER_FALLBACK,MOVIE_RESOLVER]){try{d=await getJSON(base+"?hollysearch="+encodeURIComponent(q));if(d&&d.items&&d.items.length)break;}catch{}}
         if(gen!==searchGen||!d||!d.items)return;
-        const seen=new Set(items.map(it=>(it.title||"").toLowerCase()+"|"+(it.year||"")));
-        d.items.forEach(it=>{const k=(it.title||"").toLowerCase()+"|"+(it.year||"");if(seen.has(k))return;seen.add(k);const card=makeCard(it,(item)=>openMoviesMod(item));rowEl.appendChild(card);});
+        const seen=new Set(items.map(it=>normTitle(baseTitle(decodeEntities(it.title||"")))));
+        d.items.forEach(it=>{const k=normTitle(baseTitle(decodeEntities(it.title||"")));if(!k||seen.has(k))return;seen.add(k);const card=makeCard(it,(item)=>openMoviesMod(item));rowEl.appendChild(card);});
       }catch{}})();
     }
   } catch {
@@ -1322,8 +1333,60 @@ function prefetchDownload() {
   downloadPrefetch = pf;
 }
 
+function renderMoreLikeThis(wrapEl, item) {
+  const pool = [...(typeof browseMovies !== "undefined" ? browseMovies : []),
+                ...(typeof browseSeries !== "undefined" ? browseSeries : []),
+                ...(typeof browseTop !== "undefined" ? browseTop : [])];
+  const series = isSeries(item);
+  const seen = new Set([normTitle(baseTitle(decodeEntities(item.title || "")))]);
+  const picks = [];
+  pool.forEach((m) => {
+    if (picks.length >= 10 || !m || !m.name) return;
+    if ((m.type === "series") !== series) return;
+    const k = normTitle(baseTitle(decodeEntities(m.name)));
+    if (!k || seen.has(k)) return;
+    seen.add(k); picks.push(m);
+  });
+  if (!picks.length) return;
+  wrapEl.appendChild(el("div", "row-title d-more-title", "More like this"));
+  const row = el("div", "grid-row d-more-row");
+  picks.forEach((m) => {
+    const it = browseItem(m);
+    const card = makeCard(it, (x) => openMoviesMod(x));
+    row.appendChild(card); fillCardRating(card, it);
+  });
+  wrapEl.appendChild(row);
+}
+function renderMyListRow() {
+  let wrap = $("mylist-row-wrap");
+  const list = myList();
+  if (!wrap) {
+    wrap = el("div", ""); wrap.id = "mylist-row-wrap";
+    const hint = $("home-hint"); if (!hint) return;
+    hint.insertBefore(wrap, $("trending-row-wrap"));
+  }
+  wrap.innerHTML = "";
+  if (!list.length) return;
+  wrap.appendChild(el("div", "row-title", "My List"));
+  const row = el("div", "grid-row");
+  list.forEach((x) => row.appendChild(makeCard(x, (item) => openMoviesMod(item))));
+  wrap.appendChild(row);
+}
+let detailScrollY = 0;
+function closeDetail(restoreScroll) {
+  const wrap = $("detail-wrap");
+  if (!wrap.classList.contains("open")) return;
+  stopWatchPlayer();
+  wrap.classList.remove("open");
+  $("watch-wrap").classList.remove("show"); $("watch-wrap").innerHTML = "";
+  if (typeof startHeroTimer === "function") startHeroTimer();
+  if (restoreScroll) window.scrollTo({ top: detailScrollY, behavior: "smooth" });
+}
+function myList() { try { return JSON.parse(localStorage.getItem("aayush-my-list-v1") || "[]"); } catch { return []; } }
 function openMoviesMod(item) {
-  currentTitle = item.title || "";
+  detailScrollY = window.scrollY;
+  if (typeof stopHeroTimer === "function") stopHeroTimer();
+  currentTitle = decodeEntities(item.title || "");
   currentYear = item.year || "";
   currentSite = item.site || "";
   currentSlug = item.slug || "";
@@ -1478,6 +1541,28 @@ function openMoviesMod(item) {
   );
   top.appendChild(info);
   panel.appendChild(top);
+  const closeBtn = el("button", "d-close", "✕");
+  closeBtn.type = "button"; closeBtn.setAttribute("aria-label", "Close details");
+  closeBtn.onclick = () => closeDetail(true);
+  panel.appendChild(closeBtn);
+  const actions = el("div", "d-actions");
+  panel.appendChild(actions);
+  const listBtn = el("button", "d-list-btn", "");
+  listBtn.type = "button";
+  const listKey = () => (currentTitle + "|" + currentYear).toLowerCase();
+  const syncListBtn = () => { listBtn.textContent = myList().some((x) => x.key === listKey()) ? "✓ In my list" : "+ Add to my list"; };
+  syncListBtn();
+  listBtn.onclick = () => {
+    let list = myList();
+    if (list.some((x) => x.key === listKey())) list = list.filter((x) => x.key !== listKey());
+    else list.unshift({ key: listKey(), title: currentTitle, year: currentYear, series: currentIsSeries, poster: item.poster || "", site: currentSite, slug: currentSlug });
+    try { localStorage.setItem("aayush-my-list-v1", JSON.stringify(list.slice(0, 100))); } catch {}
+    syncListBtn(); renderMyListRow();
+  };
+  actions.appendChild(listBtn);
+  const moreWrap = el("div", "d-more");
+  panel.appendChild(moreWrap);
+  renderMoreLikeThis(moreWrap, item);
   const dlBtn = $("dl-btn");
   dlBtn.classList.add("show");
   dlBtn.textContent = series ? "⬇ Get season / episodes" : "⬇ Download";
@@ -1487,6 +1572,8 @@ function openMoviesMod(item) {
   watchBtn.disabled = false;
   watchBtn.textContent = "▶ Watch";
   watchBtn.onclick = watchTitle;
+  const act = panel.querySelector(".d-actions");
+  if (act) { act.insertBefore(dlBtn, act.firstChild); act.insertBefore(watchBtn, dlBtn.nextSibling); }
   stopWatchPlayer();
   $("watch-wrap").classList.remove("show");
   $("watch-wrap").innerHTML = "";
@@ -2333,13 +2420,16 @@ function renderWatchEpisodePicker(wrap) {
     } else {
       thumb.appendChild(el("span", "ep-noimg", String(e.episode)));
     }
-    const play = el("span", "ep-play"); play.appendChild(el("span", "", "▶"));
-    thumb.appendChild(play);
+    const epDate = e.released ? new Date(e.released) : null;
+    const upcoming = epDate && !isNaN(epDate) && epDate.getTime() > Date.now();
+    if (upcoming) { row.disabled = true; row.classList.add("ep-upcoming"); }
+    else { const play = el("span", "ep-play"); play.appendChild(el("span", "", "▶")); thumb.appendChild(play); }
     row.appendChild(thumb);
     const info = el("span", "ep-info");
     const top = el("span", "ep-top");
     top.appendChild(el("span", "ep-title", e.episode + ". " + (e.name || ("Episode " + e.episode))));
     if (active) top.appendChild(el("span", "ep-badge", "▶ PLAYING"));
+    else if (upcoming) top.appendChild(el("span", "ep-badge ep-badge-upcoming", "UPCOMING"));
     info.appendChild(top);
     const date = e.released ? new Date(e.released) : null;
     const metaTxt = "Episode " + e.episode +
@@ -5840,7 +5930,7 @@ loadBrowse();
     var word = tab && tab.dataset.tab==='series' ? 'series found' : tab && tab.dataset.tab==='top' ? 'titles found' : 'movies found';
     countEl.textContent = n.toLocaleString('en-IN') + ' ' + word;
   }
-  function schedule(){ clearTimeout(countTimer); countTimer=setTimeout(function(){ fixAll(document); updateCount(); }, 120); }
+  function schedule(){ updateCount(); clearTimeout(countTimer); countTimer=setTimeout(function(){ fixAll(document); updateCount(); }, 120); }
   var obs = new MutationObserver(schedule);
   document.addEventListener('DOMContentLoaded', function(){
     fixAll(document); updateCount();
@@ -5864,6 +5954,38 @@ loadBrowse();
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=15" defer></script>
+<script src="deeplink.js?v=16" defer></script>
+<script>
+/* v16 movies fixes: row arrows, plain-nav reset, My List row. */
+(function(){
+  function arrows(wrap){
+    if(!wrap||wrap.dataset.rdArrows)return;
+    var title=wrap.querySelector(':scope > .row-title');
+    var row=wrap.querySelector(':scope > .grid-row');
+    if(!title||!row||row.scrollWidth<=row.clientWidth+8)return;
+    wrap.dataset.rdArrows='1';
+    var nav=document.createElement('span');nav.className='rd-row-arrows';
+    [['‹','Scroll left',-1],['›','Scroll right',1]].forEach(function(a){
+      var b=document.createElement('button');b.type='button';b.textContent=a[0];
+      b.setAttribute('aria-label',a[1]);
+      b.addEventListener('click',function(){row.scrollBy({left:a[2]*Math.max(320,row.clientWidth*.8),behavior:'smooth'});});
+      nav.appendChild(b);});
+    title.appendChild(nav);
+  }
+  function scan(){['trending-row-wrap','featured-row-wrap','new-row-wrap','topshows-row-wrap','mylist-row-wrap'].forEach(function(id){arrows(document.getElementById(id));});}
+  new MutationObserver(function(){scan();}).observe(document.getElementById('main'),{childList:true,subtree:true});
+  scan(); setTimeout(scan,1500); setTimeout(scan,4000);
+  if(typeof renderMyListRow==='function')renderMyListRow();
+  window.addEventListener('message',function(e){
+    if(e.origin!==location.origin||e.data!=='aayush:reset-plain')return;
+    var inp=document.getElementById('search');
+    if(inp&&inp.value){inp.value='';inp.dispatchEvent(new Event('input',{bubbles:true}));}
+    if(typeof closeDetail==='function')closeDetail(false);
+    var all=[].slice.call(document.querySelectorAll('#browse-genres .chip')).find(function(c){return c.textContent==='All';});
+    if(all&&!all.classList.contains('active'))all.click();
+    window.scrollTo(0,0);
+  });
+})();
+</script>
 </body>
 </html>
