@@ -64,3 +64,93 @@ html.embed .side-rail,html.embed header,html.embed footer,html.embed .rail-fab,
 html.embed main>.hero,html.embed .nav-overlay{display:none!important}
 html.embed main{padding:14px 14px 60px!important;max-width:none!important}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.rd-dot{animation:none}}
+
+/* ===== v2: full prototype look on every page (17 Dec 2026) =====
+   Presentation only. No IDs, scripts, endpoints or player logic. */
+:root{--rd-bg:#050508;--rd-panel:#101017;--rd-panel2:#16161f;--rd-line:rgba(255,255,255,.09);
+ --rd-text:#f2f4fa;--rd-muted:#9aa1b2;--rd-red:#ff3b3b;--rd-violet:#7c5cff;--rd-radius:20px}
+body{color:var(--rd-text)}
+main{max-width:1280px}
+h1,h2,.row-title{letter-spacing:-.5px}
+.row-title{font-size:22px!important;font-weight:900!important;margin:36px 0 16px!important;color:#fff}
+.hint,.sub{color:var(--rd-muted)!important}
+/* Page hero banners (Movies / Serials / Bigg Boss / Latent) */
+#hero,.hero{border-radius:26px!important;overflow:hidden;border:1px solid var(--rd-line);
+ box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.hero-title,#heroTitle{letter-spacing:-1px!important}
+.hero-play,.hero-btn,#heroPlay{background:linear-gradient(135deg,var(--rd-red),#ff5c5c)!important;color:#fff!important;
+ border:none!important;border-radius:999px!important;font-weight:800!important;box-shadow:0 10px 30px rgba(255,59,59,.4)}
+.hero-info,#heroInfo{background:rgba(255,255,255,.1)!important;color:#fff!important;border:1px solid rgba(255,255,255,.2)!important;
+ border-radius:999px!important;font-weight:800!important;backdrop-filter:blur(8px)}
+.hero-play:hover,.hero-btn:hover,.hero-info:hover{transform:translateY(-2px)}
+/* Search bars: one clean pill everywhere (in-page only, no header search) */
+#search,.page-search,#streamSearch,#hq{border-radius:999px!important;background:var(--rd-panel)!important;
+ border:1px solid #262633!important;color:#fff!important;padding:15px 22px!important;font-size:16px!important;
+ box-shadow:0 10px 30px rgba(0,0,0,.35);transition:border-color .25s,box-shadow .25s}
+#search:focus,.page-search:focus,#streamSearch:focus,#hq:focus{border-color:var(--rd-violet)!important;
+ box-shadow:0 0 0 4px rgba(124,92,255,.2)!important;outline:none!important}
+#search::placeholder,.page-search::placeholder,#streamSearch::placeholder,#hq::placeholder{color:#6f7688}
+.search-row{max-width:760px}
+/* Filter chips / tabs / categories */
+.chip,.tab,#cats button,.tabs button{border-radius:999px!important;border:1px solid #262633!important;
+ background:var(--rd-panel)!important;color:#cfd3dd!important;font-weight:700!important;
+ padding:9px 18px!important;transition:all .25s cubic-bezier(.22,1,.36,1)!important;cursor:pointer}
+.chip:hover,.tab:hover,#cats button:hover{transform:translateY(-1px);border-color:rgba(124,92,255,.65)!important;color:#fff!important}
+.chip.active,.tab.active,#cats button.active{background:linear-gradient(135deg,var(--rd-violet),#9a7bff)!important;
+ border-color:transparent!important;color:#fff!important;box-shadow:0 8px 24px rgba(124,92,255,.4)}
+.chips,.tabs,#cats{display:flex;gap:9px;flex-wrap:wrap}
+/* Poster grids + cards */
+.grid-row,.grid,.showgrid{gap:18px!important}
+.card,.bb-card,.showcard{border-radius:var(--rd-radius)!important;background:transparent!important}
+.card .poster,.bb-card .poster,.showcard .poster,.bb-card img,.showcard img{border-radius:18px!important;
+ border:1px solid var(--rd-line)!important;box-shadow:0 14px 34px rgba(0,0,0,.5)}
+.card:hover,.bb-card:hover,.showcard:hover{transform:translateY(-6px)}
+.card:hover .poster,.bb-card:hover .poster{border-color:rgba(255,92,92,.6)!important;
+ box-shadow:0 26px 54px rgba(0,0,0,.65),0 0 0 1px rgba(255,59,59,.3)}
+.card .name,.bb-card .name,.showcard .name{font-weight:800!important;color:#fff!important}
+.card .sub,.bb-card .sub,.showcard .meta{color:var(--rd-muted)!important;font-size:13px!important}
+/* Channel logo cards */
+#grid .card{background:var(--rd-panel)!important;border:1px solid var(--rd-line)!important;padding:18px 14px!important}
+#grid .card:hover{border-color:rgba(124,92,255,.6)!important;box-shadow:0 20px 44px rgba(0,0,0,.55)}
+.logo-box{border-radius:16px!important}
+/* Live match cards */
+.games{gap:14px!important}
+.game{border-radius:var(--rd-radius)!important;background:linear-gradient(155deg,#14141d,#0c0c13)!important;
+ border:1px solid var(--rd-line)!important;padding:18px 20px!important;
+ transition:transform .3s cubic-bezier(.22,1,.36,1),border-color .3s!important}
+.game:hover{transform:translateY(-3px);border-color:rgba(255,92,92,.55)!important}
+.g-clock,.js-clock{font-variant-numeric:tabular-nums;font-weight:900!important;color:#ff6b5c!important}
+.badge{border-radius:999px!important;font-weight:800!important}
+.watch,.streams-btn,.sr-watch{background:linear-gradient(135deg,var(--rd-red),#ff5c5c)!important;color:#fff!important;
+ border:none!important;border-radius:999px!important;font-weight:800!important;box-shadow:0 8px 24px rgba(255,59,59,.35)}
+.watch:hover,.streams-btn:hover{transform:translateY(-2px)}
+/* Player panels + server/quality buttons (presentation only) */
+#bb-player,#playerWrap,#detail-panel,.detail{border-radius:24px!important;background:var(--rd-panel)!important;
+ border:1px solid var(--rd-line)!important;box-shadow:0 30px 80px rgba(0,0,0,.65)!important;overflow:hidden}
+#bb-screen,#player,#playerFrame,video#v{border-radius:16px;background:#000}
+.psrc,.p-srcs button,#altSrc button,#source-switch button{border-radius:999px!important;border:1px solid #2c2c3a!important;
+ background:var(--rd-panel2)!important;color:#e8eaf0!important;font-weight:800!important;padding:9px 18px!important;cursor:pointer;
+ transition:all .25s!important}
+.psrc:hover,.p-srcs button:hover,#altSrc button:hover{border-color:var(--rd-violet)!important;color:#fff!important;transform:translateY(-1px)}
+.psrc.active,.p-srcs button.active{background:linear-gradient(135deg,var(--rd-red),#ff5c5c)!important;border-color:transparent!important;color:#fff!important}
+.p-close,#playerClose{border-radius:999px!important}
+/* Skeleton shimmer on loading placeholders */
+#new-loading,#browse-loading,[id$="-loading"]{position:relative;overflow:hidden;border-radius:16px;
+ background:linear-gradient(100deg,#101017 40%,#1b1b27 50%,#101017 60%);background-size:200% 100%;
+ animation:rdShimmer 1.4s infinite;color:transparent!important;min-height:120px}
+@keyframes rdShimmer{from{background-position:180% 0}to{background-position:-20% 0}}
+.empty,.search-none,#streamsNone,#emptyState{border:1px dashed #2a2a38;border-radius:20px;padding:34px 22px!important;
+ color:var(--rd-muted)!important;text-align:center;background:rgba(255,255,255,.02)}
+/* Homepage poster rows (v2): taller poster cards, play chip */
+.rd-card{min-height:210px;position:relative}
+.rd-card .rd-play{position:absolute;top:16px;right:16px;width:38px;height:38px;border-radius:50%;
+ background:rgba(255,59,59,.92);color:#fff;display:flex;align-items:center;justify-content:center;
+ font-size:14px;padding-left:2px;opacity:0;transform:scale(.8);transition:all .3s cubic-bezier(.22,1,.36,1);
+ box-shadow:0 8px 22px rgba(255,59,59,.45)}
+.rd-card:hover .rd-play{opacity:1;transform:scale(1)}
+.rd-card .rd-tag{font-size:11px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#ffb199}
+.rd-banner{min-height:320px;display:flex;flex-direction:column;justify-content:flex-end}
+@media(max-width:640px){.rd-card{min-height:184px}.rd-banner{min-height:260px}
+ .row-title{font-size:19px!important}main{padding-bottom:150px!important}}
+@media(prefers-reduced-motion:reduce){#new-loading,#browse-loading,[id$="-loading"]{animation:none}
+ .card,.bb-card,.showcard,.game,.rd-card .rd-play{transition:none!important}}

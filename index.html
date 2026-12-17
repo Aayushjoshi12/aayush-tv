@@ -218,7 +218,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .tiles{contain:layout style}
 .fresh{transition:transform .15s}
 </style>
-<link rel="stylesheet" href="redesign.css?v=1">
+<link rel="stylesheet" href="redesign.css?v=2">
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Aayush TV — Live TV, Movies & Shows</h1>
@@ -258,27 +258,62 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
     <h2>Bigg Boss 20</h2>
     <p>The grand finale is almost here. Watch the language feeds and watchparty streams, plus everything else on Aayush TV.</p>
     <div class="rd-actions">
-      <a class="rd-btn primary" href="biggboss.html">▶ Watch Bigg Boss</a>
-      <a class="rd-btn ghost" href="scoreboard.html">Live Sports</a>
+      <a class="rd-btn primary" href="biggboss.html">▶ Watch</a>
+      <a class="rd-btn ghost" href="biggboss.html">More info</a>
     </div>
   </section>
 
   <section class="rd-row">
     <div class="rd-row-head"><h3><span class="rd-dot"></span>Live Now</h3><a href="scoreboard.html">See all →</a></div>
     <div class="rd-track">
-      <a class="rd-card rd-live" href="scoreboard.html"><div class="rd-icon">🏏</div><h4>Live Sports</h4><p>Live scores and live streams together — search a team, league or game ID.</p></a>
-      <a class="rd-card rd-channels" href="channels.html"><div class="rd-icon">📺</div><h4>Channels</h4><p>500+ live TV channels, plus the ⭐ Premium sports section.</p></a>
-      <a class="rd-card rd-bb" href="biggboss.html"><div class="rd-icon">🏠</div><h4>Bigg Boss 20</h4><p>Finale week — language feeds and watchparty streams.</p></a>
+      <a class="rd-card rd-live" href="scoreboard.html"><span class="rd-play">▶</span><div class="rd-icon">🏏</div><div class="rd-tag">Live scores + streams</div><h4>Live Sports</h4><p>Scores and streams together — search a team, league or game ID.</p></a>
+      <a class="rd-card rd-channels" href="channels.html"><span class="rd-play">▶</span><div class="rd-icon">📺</div><div class="rd-tag">500+ channels</div><h4>Live Channels</h4><p>Live TV plus the ⭐ Premium sports section.</p></a>
+      <a class="rd-card rd-bb" href="biggboss.html"><span class="rd-play">▶</span><div class="rd-icon">🏠</div><div class="rd-tag">Finale week</div><h4>Bigg Boss 20 Live</h4><p>Language feeds and watchparty streams.</p></a>
     </div>
   </section>
 
   <section class="rd-row">
-    <div class="rd-row-head"><h3>Movies &amp; Shows</h3><a href="movies.html">See all →</a></div>
+    <div class="rd-row-head"><h3>Movies &amp; Series</h3><a href="movies.html">See all →</a></div>
     <div class="rd-track">
-      <a class="rd-card rd-movies" href="movies.html"><div class="rd-icon">🎬</div><h4>Movies / Series</h4><p>31,000+ movies &amp; series, new titles added every day.</p></a>
-      <a class="rd-card rd-tv" href="entertainment.html"><div class="rd-icon">📺</div><h4>TV Serials</h4><p>Daily Hindi TV serials &amp; reality shows, fresh every day.</p></a>
-      <a class="rd-card rd-igl" href="india.html"><div class="rd-icon">🇮🇳</div><h4>India's Got Latent</h4><p>All 44 episodes — Bonus, Specials, Season 1 &amp; Season 2.</p></a>
-      <a class="rd-card rd-channels" href="channels.html"><div class="rd-icon">📡</div><h4>Channels</h4><p>Live TV channels across sports, news, movies and more.</p></a>
+      <a class="rd-card rd-movies" href="movies.html#trending-row-wrap"><span class="rd-play">▶</span><div class="rd-icon">🔥</div><div class="rd-tag">Trending</div><h4>Trending Now</h4><p>What everyone is watching right now.</p></a>
+      <a class="rd-card rd-movies" href="movies.html#new-row-wrap"><span class="rd-play">▶</span><div class="rd-icon">🎬</div><div class="rd-tag">Just added</div><h4>New on Aayush TV</h4><p>Fresh movies &amp; series added every day.</p></a>
+      <a class="rd-card rd-tv" href="movies.html#topshows-row-wrap"><span class="rd-play">▶</span><div class="rd-icon">⭐</div><div class="rd-tag">Top rated</div><h4>Top Shows</h4><p>The highest-rated series in the catalogue.</p></a>
+      <a class="rd-card rd-channels" href="movies.html#browse-wrap"><span class="rd-play">▶</span><div class="rd-icon">🎞️</div><div class="rd-tag">31,000+ titles</div><h4>Browse All</h4><p>Search and filter the full catalogue.</p></a>
+    </div>
+  </section>
+
+  <section class="rd-row">
+    <div class="rd-row-head"><h3>TV Serials</h3><a href="entertainment.html">See all →</a></div>
+    <div class="rd-track">
+      <a class="rd-card rd-tv" href="entertainment.html"><span class="rd-play">▶</span><div class="rd-icon">📺</div><div class="rd-tag">Fresh daily</div><h4>Latest Episodes</h4><p>Today's episodes, updated every day.</p></a>
+      <a class="rd-card rd-tv" href="entertainment.html#showGrid"><span class="rd-play">▶</span><div class="rd-icon">🎭</div><div class="rd-tag">All shows</div><h4>Every Serial</h4><p>Anupama, Yeh Rishta and more.</p></a>
+      <a class="rd-card rd-igl" href="entertainment.html"><span class="rd-play">▶</span><div class="rd-icon">🔍</div><div class="rd-tag">Search</div><h4>Find a Show</h4><p>Search by show name and jump to episodes.</p></a>
+    </div>
+  </section>
+
+  <section class="rd-row">
+    <div class="rd-row-head"><h3>Bigg Boss 20</h3><a href="biggboss.html">See all →</a></div>
+    <div class="rd-track">
+      <a class="rd-card rd-bb" href="biggboss.html"><span class="rd-play">▶</span><div class="rd-icon">🏠</div><div class="rd-tag">Live feeds</div><h4>Watch Live</h4><p>Language feeds and watchparty streams.</p></a>
+      <a class="rd-card rd-bb" href="biggboss.html"><span class="rd-play">▶</span><div class="rd-icon">🏆</div><div class="rd-tag">Finale week</div><h4>Grand Finale</h4><p>The final week, live as it happens.</p></a>
+    </div>
+  </section>
+
+  <section class="rd-row">
+    <div class="rd-row-head"><h3>India's Got Latent</h3><a href="india.html">See all →</a></div>
+    <div class="rd-track">
+      <a class="rd-card rd-igl" href="india.html"><span class="rd-play">▶</span><div class="rd-icon">🇮🇳</div><div class="rd-tag">Season 2</div><h4>Latest Season</h4><p>The newest episodes.</p></a>
+      <a class="rd-card rd-igl" href="india.html"><span class="rd-play">▶</span><div class="rd-icon">🎤</div><div class="rd-tag">Season 1</div><h4>Season 1</h4><p>Where it all started.</p></a>
+      <a class="rd-card rd-tv" href="india.html"><span class="rd-play">▶</span><div class="rd-icon">🎁</div><div class="rd-tag">Bonus + Specials</div><h4>Bonus Episodes</h4><p>All 44 episodes in one place.</p></a>
+    </div>
+  </section>
+
+  <section class="rd-row">
+    <div class="rd-row-head"><h3>Channels</h3><a href="channels.html">See all →</a></div>
+    <div class="rd-track">
+      <a class="rd-card rd-channels" href="channels.html"><span class="rd-play">▶</span><div class="rd-icon">⭐</div><div class="rd-tag">Premium</div><h4>Premium Sports</h4><p>The premium sports section.</p></a>
+      <a class="rd-card rd-live" href="channels.html"><span class="rd-play">▶</span><div class="rd-icon">🏏</div><div class="rd-tag">Sports</div><h4>Sports Channels</h4><p>Live sport, around the clock.</p></a>
+      <a class="rd-card rd-movies" href="channels.html"><span class="rd-play">▶</span><div class="rd-icon">🎬</div><div class="rd-tag">Movies &amp; news</div><h4>More Channels</h4><p>500+ channels across every category.</p></a>
     </div>
   </section>
 </main>
