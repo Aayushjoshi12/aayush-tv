@@ -1905,9 +1905,21 @@ footer{border-top:1px solid var(--sm-line)}
     setStatus("Loading Part " + currentPart + "…", false);
     // Single load (16 Dec): no preflight double-resolve. Iframe src
     // immediately; server pipes first bytes. Slow/fail -> retry button.
-    fr0.style.display="block"; fr0.src=streamUrl;
-    var loadTimer=setTimeout(function(){ if(gen!==playGen)return; setStatus("Still loading — tap Retry if it does not start.", true); var pb=document.getElementById("partBtns"); pb.innerHTML=""; var rb=document.createElement("button"); rb.className="part-btn"; rb.textContent="↻ Retry"; rb.onclick=function(){ playEpisode(guid,currentPart); }; pb.appendChild(rb); },20000);
-    fr0.onload=function(){ if(gen!==playGen)return; clearTimeout(loadTimer); setStatus("Part "+currentPart,false); };
+    // Blank the frame first so switching episodes never keeps the
+    // previous picture under the new title while loading (15 Dec).
+    fr0.src="about:blank"; fr0.style.display="block";
+    requestAnimationFrame(function(){ if(gen!==playGen)return; fr0.src=streamUrl; });
+    var loadTimer=setTimeout(function(){ if(gen!==playGen)return; setStatus("Still loading — tap Retry if it does not start.", true); var pb=document.getElementById("partBtns"); if(pb.querySelector(".retryBtn"))return; var rb=document.createElement("button"); rb.className="partBtn retryBtn"; rb.textContent="↻ Retry"; rb.onclick=function(){ playEpisode(guid,currentPart); }; pb.appendChild(rb); },20000);
+    fr0.onload=function(){ if(gen!==playGen)return; if(fr0.src==="about:blank")return; clearTimeout(loadTimer); setStatus("Part "+currentPart,false); };
+    // Part buttons (17 Dec): the early return below meant renderParts
+    // never ran, so Part 2 could never show. Resolve metadata in
+    // parallel (prefetch/check cache, does not block or reload the
+    // iframe stream) and render the real parts list when it lands.
+    prefetchEpisode(guid, currentPart).then(function(d){
+      if(gen!==playGen || !d || !d.parts || !d.parts.length) return;
+      currentParts = d.parts;
+      renderParts(currentParts, currentPart);
+    });
     return;
     prefetchEpisode(guid, currentPart)
       .then(function(d){ if (gen !== playGen) return null; return { ok: !!(d && d.video), status: d && d.video ? 200 : 502, d: d || {} }; })
