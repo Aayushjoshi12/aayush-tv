@@ -303,7 +303,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
 .overlay{backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
 .games{contain:layout style}
 </style>
-<link rel="stylesheet" href="redesign.css?v=11">
+<link rel="stylesheet" href="redesign.css?v=12">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -607,7 +607,8 @@ document.addEventListener("click",function(e){
     [/\bthanh pho manchester\b/g, "manchester city"],
     [/\bdelaware state hornets\b/g, "delaware state"],
     [/\b(?:uconn|connecticut) huskies\b/g, "uconn"],
-    [/\b(?:abu|abo) (?:qir|qair)(?: fertilizers| semads?)?\b/g, "abu qir"]
+    [/\b(?:abu|abo) (?:qir|qair)(?: fertilizers| semads?)?\b/g, "abu qir"],
+    [/\b(?:crvena zvezda|sao do)\b/g, "red star"]
   ];
   function phraseAlias(s){
     var out = " " + s + " ";
@@ -618,7 +619,10 @@ document.addEventListener("click",function(e){
   // Rennes) and initialisms ("OB" = Odense). Mirror of aggregator.
   var CORE_ALIASES = { rennais: "rennes", brestois: "brest", ob: "odense",
     quadisiya: "qadsiah", qadisiya: "qadsiah", quadisiyah: "qadsiah", qadisiyah: "qadsiah", hazem: "hazm", w: "women", abo: "abu", qair: "qir", gounah: "gouna", olympiakos: "olympiacos", connecticut: "uconn",
-    bangalore: "bengaluru", bombay: "mumbai", calcutta: "kolkata", madras: "chennai" };
+    bangalore: "bengaluru", bombay: "mumbai", calcutta: "kolkata", madras: "chennai",
+    kobenhavn: "copenhagen", munchen: "munich", wien: "vienna", praha: "prague",
+    warszawa: "warsaw", lisboa: "lisbon", roma: "rome", torino: "turin",
+    napoli: "naples", sevilla: "seville" };
   // Transliteration variants of one name (Quadisiya/Qadsiah,
   // Mohammed/Muhammad class) share a consonant skeleton once
   // vowels and trailing h/y are dropped.
@@ -631,13 +635,15 @@ document.addEventListener("click",function(e){
     // drop Vietnamese club prefix (15 Dec 2026 duplicate cards).
     var cleaned = String(name || "").replace(/\([^)]*\)/g, " ")
       .replace(/\b(?:u|under)[-\s]?(1[5-9]|2[0-3])\b/gi, "u$1");
-    return phraseAlias(norm(cleaned).replace(/^cau lac bo (?:bong da|football) /, "")).split(" ").filter(function(w){ return w && !CLUB_TOKENS[w]; })
-      .map(function(w){ return CORE_ALIASES[w] || w; });
+    return phraseAlias(norm(cleaned).replace(/^cau lac bo (?:bong da |football )?/, "").replace(/^clb /, "")).split(" ")
+      .map(function(w){ return CORE_ALIASES[w] || w; })
+      .filter(function(w){ return w && (w.length > 1 || /^\d+$/.test(w)) && !CLUB_TOKENS[w]; });
   }
   function titleRichness(home, away){
     var t = String(home || "") + " " + String(away || "");
     var score = t.replace(/[^A-Za-zÀ-ÿ]/g, "").length;
     if (/[A-ZÀ-Þ]/.test(t)) score += 4;
+    if (/cau lac bo|Câu lạc bộ/i.test(t)) score -= 30;
     return score;
   }
   function pairKey(g){
@@ -649,6 +655,51 @@ document.addEventListener("click",function(e){
     var a = fold(coreWords(g.home)) || norm(g.home);
     var b = fold(coreWords(g.away)) || norm(g.away);
     return a < b ? a + "|" + b : b + "|" + a;
+  }
+  var GENERIC_TOKENS = { state:1, university:1, universitatea:1, college:1, city:1,
+    united:1, real:1, sporting:1, olympic:1, national:1, central:1, north:1,
+    south:1, east:1, west:1, open:1, christian:1 };
+  var CONFLICT_EXEMPT = { state:1, university:1, universitatea:1, college:1 };
+  function looseTeamMatch(aw, bw){
+    if (!aw.length || !bw.length) return false;
+    if (teamNamesMatchWords(aw, bw)) return true;
+    var shared = 0, conflictA = false, conflictB = false;
+    aw.forEach(function(w){
+      if (bw.some(function(v){ return wordMatch(w, v); })) {
+        if ((w.length >= 4 || /^\d{3,}$/.test(w)) && !GENERIC_TOKENS[w]) shared++;
+      } else if ((w.length >= 4 && !CONFLICT_EXEMPT[w]) || /^\d+$/.test(w)) conflictA = true;
+    });
+    bw.forEach(function(w){
+      if (!aw.some(function(v){ return wordMatch(w, v); }) &&
+          ((w.length >= 4 && !CONFLICT_EXEMPT[w]) || /^\d+$/.test(w))) conflictB = true;
+    });
+    return shared >= 1 && !(conflictA && conflictB) &&
+      shared / Math.min(aw.length, bw.length) >= 0.5;
+  }
+  function sportFamily(s){
+    s = norm(s || "");
+    if (s === "soccer" || s === "football") return "football";
+    return s;
+  }
+  // Shared fixture identity: strong (pair/subset) always; loose
+  // only with start+sport guards and one strong side, so variant
+  // duplicates group without merging distinct fixtures.
+  function sameFixture(k, g, kHome, kAway, gHome, gAway){
+    if (bintvMarker(k.home + " " + k.away) !== bintvMarker(g.home + " " + g.away)) return false;
+    var strongStraight = teamNamesMatchWords(kHome, gHome) && teamNamesMatchWords(kAway, gAway);
+    var strongSwap = teamNamesMatchWords(kHome, gAway) && teamNamesMatchWords(kAway, gHome);
+    if (pairKey(k) === pairKey(g) || strongStraight || strongSwap) return true;
+    if (!k.startTs || !g.startTs || Math.abs(k.startTs - g.startTs) > 3 * 3600) return false;
+    var sk = sportFamily(k.sport), sg = sportFamily(g.sport);
+    if (sk && sg && sk !== sg) return false;
+    var looseStraight = looseTeamMatch(kHome, gHome) && looseTeamMatch(kAway, gAway);
+    var looseSwap = looseTeamMatch(kHome, gAway) && looseTeamMatch(kAway, gHome);
+    if (!looseStraight && !looseSwap) return false;
+    return teamNamesMatchWords(kHome, gHome) || teamNamesMatchWords(kAway, gAway) ||
+           teamNamesMatchWords(kHome, gAway) || teamNamesMatchWords(kAway, gHome);
+  }
+  function sameFixtureCards(k, g){
+    return sameFixture(k, g, coreWords(k.home), coreWords(k.away), coreWords(g.home), coreWords(g.away));
   }
   function dedupeCards(list){
     // Cached pair keys / core words / markers per kept card:
@@ -668,10 +719,7 @@ document.addEventListener("click",function(e){
       var kept = null, keptIdx = -1;
       for (var i = 0; i < out.length; i++) {
         var k = out[i];
-        if (outMark[i] === gMark &&
-            (outKey[i] === gKey ||
-            ((teamNamesMatchWords(outHome[i], gHome) && teamNamesMatchWords(outAway[i], gAway)) ||
-             (teamNamesMatchWords(outHome[i], gAway) && teamNamesMatchWords(outAway[i], gHome))))) {
+        if (outMark[i] === gMark && sameFixture(k, g, outHome[i], outAway[i], gHome, gAway)) {
           // Same pair far apart in time = different fixture —
           // UNLESS one copy is live now and the other is its
           // upcoming/stale-start duplicate (the x4-variant
@@ -924,16 +972,20 @@ document.addEventListener("click",function(e){
     return now - m.startTs < cap ? "live" : null;
   }
   function bintvMarker(s){
-    s = " " + String(s || "").toLowerCase() + " ";
-    var w = /\b(women|woman|female|ladies|w)\b/.test(s) ? "w" : "";
-    var y = (s.replace(/\b(?:u|under)[-\s]?(1[5-9]|2[0-3])\b/g, "u$1").match(/\bu(1[5-9]|2[0-3])\b/) || [])[0] || "";
-    return w + y;
+    s = " " + norm(s || "") + " ";
+    var parts = [];
+    if (/\b(women|woman|female|ladies|w)\b/.test(s)) parts.push("w");
+    var y = (s.replace(/\b(?:u|under) ?(1[5-9]|2[0-3])\b/g, "u$1").match(/\bu(1[5-9]|2[0-3])\b/) || [])[0];
+    if (y) parts.push(y);
+    ["ii","iii","iv","reserves","reserve","jong","youth","academy"].forEach(function(q){
+      if (new RegExp("\\b" + q + "\\b").test(s)) parts.push(q);
+    });
+    if (/\bb\s*$/.test(s.trim()) || /\s\S+ b\s/.test(s)) parts.push("b");
+    return parts.sort().join("-");
   }
-  function bintvSameMatch(m, home, away, startTs){
-    if (bintvMarker(m.home + " " + m.away) !== bintvMarker(home + " " + away)) return false;
+  function bintvSameMatch(m, home, away, startTs, sport){
     if (!m.noStart && startTs && Math.abs(m.startTs - startTs) >= 4 * 3600) return false;
-    return (teamNamesMatch(m.home, home) && teamNamesMatch(m.away, away)) ||
-           (teamNamesMatch(m.home, away) && teamNamesMatch(m.away, home));
+    return sameFixtureCards(m, { home: home, away: away, startTs: startTs, sport: sport || "" });
   }
   function bintvCacheLoad(){
     try {
@@ -962,7 +1014,7 @@ document.addEventListener("click",function(e){
       if (!status) return;
       var card = null;
       for (var i = 0; i < cards.length; i++) {
-        if (bintvSameMatch(m, cards[i].home, cards[i].away, cards[i].startTs)) { card = cards[i]; break; }
+        if (bintvSameMatch(m, cards[i].home, cards[i].away, cards[i].startTs, cards[i].sport)) { card = cards[i]; break; }
       }
       if (card) {
         // Cap 2 BINTV servers per card total: aggregator feed-leg
@@ -1882,11 +1934,7 @@ document.addEventListener("click",function(e){
       if ((idk && seenIds[idk]) || seenPairs[pk]) return;
       // Name-variant duplicates of one match (pair key differs
       // but teams match either way round) show once.
-      if (rows.some(function(r){
-        return bintvMarker(r.g.home + " " + r.g.away) === bintvMarker(g.home + " " + g.away) &&
-          ((teamNamesMatch(r.g.home, g.home) && teamNamesMatch(r.g.away, g.away)) ||
-           (teamNamesMatch(r.g.home, g.away) && teamNamesMatch(r.g.away, g.home)));
-      })) return;
+      if (rows.some(function(r){ return sameFixtureCards(r.g, g); })) return;
       if (!ssMatches(g, q)) return;
       var r = ssRowFor(g);
       if (!r) return;
@@ -1928,10 +1976,7 @@ document.addEventListener("click",function(e){
     (rows || []).forEach(function(r){
       if (!r || !r.g) return;
       var dup = out.some(function(x){
-        return String(x.g.id) === String(r.g.id) || pairKey(x.g) === pairKey(r.g) ||
-          (bintvMarker(x.g.home + " " + x.g.away) === bintvMarker(r.g.home + " " + r.g.away) &&
-           ((teamNamesMatch(x.g.home, r.g.home) && teamNamesMatch(x.g.away, r.g.away)) ||
-            (teamNamesMatch(x.g.home, r.g.away) && teamNamesMatch(x.g.away, r.g.home))));
+        return String(x.g.id) === String(r.g.id) || sameFixtureCards(x.g, r.g);
       });
       if (!dup) out.push(r);
     });
@@ -1994,9 +2039,7 @@ document.addEventListener("click",function(e){
     (serverRows || []).forEach(function(g){
       if (!g || !g.home || !g.away) return;
       var dup = merged.some(function(r){
-        return String(r.g.id) === String(g.id) || pairKey(r.g) === pairKey(g) ||
-          (teamNamesMatch(r.g.home, g.home) && teamNamesMatch(r.g.away, g.away)) ||
-          (teamNamesMatch(r.g.home, g.away) && teamNamesMatch(r.g.away, g.home));
+        return String(r.g.id) === String(g.id) || sameFixtureCards(r.g, g);
       });
       if (dup) return;
       var r = ssRowFor(g);
@@ -2123,6 +2166,10 @@ document.addEventListener("click",function(e){
     var drop = $("streamDrop");
     return !!drop && drop.style.display !== "none" && ssRows.length > 0;
   }
+  document.addEventListener("aatv:ss-hide", function(){
+    if (ssTimer) { clearTimeout(ssTimer); ssTimer = null; }
+    ssToken++; ssQueued = null; ssHideDrop();
+  });
   function ssInitSearch(){
     var input = $("streamSearch"), clearBtn = $("streamSearchClear"), wrap = $("streamSearchWrap");
     if (!input) return;
@@ -2545,7 +2592,8 @@ document.addEventListener("click",function(e){
     $("playerNewTab").setAttribute("href", href);
     // Same params, plus embed=1 so the player hides its own
     // chrome inside the modal (stream.html supports it).
-    frame.setAttribute("src", href + (href.indexOf("?") === -1 ? "?" : "&") + "embed=1");
+    frame.setAttribute("src", href.indexOf("embed=") === -1
+      ? href + (href.indexOf("?") === -1 ? "?" : "&") + "embed=1" : href);
     modal.hidden = false;
     modal.classList.add("open");
     document.body.style.overflow = "hidden";
@@ -2652,6 +2700,6 @@ document.addEventListener("click",function(e){
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=11" defer></script>
+<script src="deeplink.js?v=12" defer></script>
 </body>
 </html>

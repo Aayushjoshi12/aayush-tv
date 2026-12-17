@@ -290,7 +290,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
 .overlay{backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
 .games{contain:layout style}
 </style>
-<link rel="stylesheet" href="redesign.css?v=11">
+<link rel="stylesheet" href="redesign.css?v=12">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -394,13 +394,22 @@ document.addEventListener("click",function(e){
   <section class="rd-streams" id="liveStreams">
     <h3>📺 Live Streams</h3>
     <p class="rd-sub">Matches with a stream — live now, or opening soon. Search teams and leagues, then tap Watch to play.</p>
-    <iframe class="rd-streams-frame" src="streams.html?embed=1" title="Live Streams" loading="lazy"></iframe>
+    <iframe class="rd-streams-frame" src="streams.html?embed=1&sv=12" title="Live Streams" loading="lazy"></iframe>
   </section>
 
 </main>
 
 <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-label="Match details">
   <div class="detail" id="detail"></div>
+</div>
+
+<div class="player-modal" id="sbPlayerModal" role="dialog" aria-modal="true" aria-label="Stream player" hidden>
+  <div class="player-bar">
+    <span class="player-title" id="sbPlayerTitle">Live stream</span>
+    <a class="player-newtab" id="sbPlayerNewTab" href="#" target="_blank" rel="noopener">Open in new tab ↗</a>
+    <button class="player-close" id="sbPlayerClose" type="button">✕ Close</button>
+  </div>
+  <iframe class="player-frame" id="sbPlayerFrame" title="Stream player" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>
 </div>
 
 <footer>
@@ -1455,18 +1464,14 @@ document.addEventListener("click",function(e){
       var frame = document.querySelector(".rd-streams-frame");
       var q = "mh=" + encodeURIComponent(mh) + "&ma=" + encodeURIComponent(ma) + "&ml=" + encodeURIComponent(ml);
       if (!frame) { location.href = "streams.html?" + q; return; }
-      try { frame.contentWindow.postMessage({ type: "aatv-stream-search", mh: mh, ma: ma, ml: ml }, location.origin); } catch (e) {}
-      var invoked = false;
-      try {
-        var doc = frame.contentDocument;
-        var input = doc && doc.getElementById("streamSearch");
-        if (input) {
-          input.value = mh;
-          input.dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true }));
-          invoked = true;
-        }
-      } catch (e) {}
-      if (!invoked) frame.src = "streams.html?embed=1&" + q;
+      // Single path: no-reload jump inside the loaded streams
+      // frame (deeplink matcher, unfiltered list, highlight);
+      // only load with params when frame not ready yet.
+      var ready = false;
+      try { ready = !!(frame.contentDocument && frame.contentDocument.getElementById("streamSearch")); } catch (e) {}
+      if (ready) {
+        try { frame.contentWindow.postMessage({ type: "aatv-stream-search", mh: mh, ma: ma, ml: ml }, location.origin); } catch (e) {}
+      } else frame.src = "streams.html?embed=1&sv=12&" + q;
     }, 140); // let the modal history entry settle first
   }
   document.addEventListener("click", function(e){
@@ -1475,6 +1480,37 @@ document.addEventListener("click",function(e){
     var wb = e.target.closest ? e.target.closest(".watch-streams") : null;
     if (wb) watchInStreams(wb.getAttribute("data-mh") || "", wb.getAttribute("data-ma") || "", wb.getAttribute("data-ml") || "");
   });
+  // Watch live plays in-site (standalone and embed alike);
+  // link stays target=_blank fallback for modified clicks.
+  function closeSbPlayer(){
+    var modal = $("sbPlayerModal"), frame = $("sbPlayerFrame");
+    if (!modal || !modal.classList.contains("open")) return;
+    modal.classList.remove("open"); modal.hidden = true;
+    if (frame) frame.setAttribute("src", "about:blank");
+  }
+  document.addEventListener("click", function(e){
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target.closest ? e.target.closest('a.watch[href*="stream.html?"]') : null;
+    if (!a || a.id === "sbPlayerNewTab") return;
+    var modal = $("sbPlayerModal"), frame = $("sbPlayerFrame");
+    if (!modal || !frame) return;
+    e.preventDefault();
+    var href = a.getAttribute("href") || "";
+    var name = "";
+    try { name = new URL(href, location.href).searchParams.get("name") || ""; } catch (err) {}
+    $("sbPlayerTitle").textContent = name || "Live stream";
+    $("sbPlayerNewTab").setAttribute("href", href);
+    frame.setAttribute("src", href.indexOf("embed=") === -1 ? href + "&embed=1" : href);
+    modal.hidden = false; modal.classList.add("open");
+    $("sbPlayerClose").focus();
+  });
+  document.addEventListener("click", function(e){
+    if (e.target && e.target.id === "sbPlayerClose") closeSbPlayer();
+    if (e.target && e.target.id === "sbPlayerModal") closeSbPlayer();
+  });
+  document.addEventListener("keydown", function(e){
+    if (e.key === "Escape") closeSbPlayer();
+  }, true);
   // 1s live-score poll for the open detail panel. While a live
   // match is open, the score and clock come from /live-score
   // (2s server cache) instead of waiting for the 15s search
@@ -1964,6 +2000,6 @@ document.addEventListener("click",function(e){
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=11" defer></script>
+<script src="deeplink.js?v=12" defer></script>
 </body>
 </html>

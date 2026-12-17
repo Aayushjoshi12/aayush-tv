@@ -531,7 +531,7 @@ footer{border-top:1px solid var(--sm-line)}
   .card,.showcard,.ep-row,.chip,.hero-btn,.card img,.showcard img{transition:none}
 }
 </style>
-<link rel="stylesheet" href="redesign.css?v=11">
+<link rel="stylesheet" href="redesign.css?v=12">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -2124,6 +2124,6 @@ document.addEventListener("click",function(e){
 /* Rail 3-dot menu (2 Dec 2026): tap to expand the side panel with labels. */
 (function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function set(open){rail.classList.toggle('expanded',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});})();
 </script>
-<script src="deeplink.js?v=11" defer></script>
+<script src="deeplink.js?v=12" defer></script>
 </body>
 </html>

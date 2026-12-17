@@ -44,8 +44,10 @@
       var mh2 = cap(e.data.mh, 80), ma2 = cap(e.data.ma, 80),
           ml2 = cap(e.data.ml, 80);
       if (!mh2 || !ma2) return;
-      if (q.get("mh") === mh2 && q.get("ma") === ma2) return;
-      location.replace("streams.html?embed=1&mh=" +
+      if (typeof window.__aatvJumpToMatch === "function") {
+        window.__aatvJumpToMatch(mh2, ma2, ml2); return;
+      }
+      location.replace("streams.html?embed=1&sv=12&mh=" +
         encodeURIComponent(mh2) + "&ma=" + encodeURIComponent(ma2) +
         (ml2 ? "&ml=" + encodeURIComponent(ml2) : ""));
       return;
@@ -200,7 +202,7 @@
     if (!mh || !ma || q.get("game")) return;
     var frame = document.querySelector(".rd-streams-frame, #liveStreams iframe");
     if (frame) {
-      var src = "streams.html?embed=1&mh=" + encodeURIComponent(mh) +
+      var src = "streams.html?embed=1&sv=12&mh=" + encodeURIComponent(mh) +
                 "&ma=" + encodeURIComponent(ma) +
                 (ml ? "&ml=" + encodeURIComponent(ml) : "");
       if (frame.getAttribute("src") !== src) frame.src = src;
@@ -213,9 +215,11 @@
   }
 
   if (page === "streams") {
-    var sh = cap(q.get("mh"), 80), sa = cap(q.get("ma"), 80),
-        sl = cap(q.get("ml"), 80);
+   var jumpGen = 0;
+   window.__aatvJumpToMatch = function (sh, sa, sl) {
+    sh = cap(sh, 80); sa = cap(sa, 80); sl = cap(sl, 80);
     if (!sh || !sa) return;
+    var gen = ++jumpGen;
     var nh = norm(sh), na = norm(sa), nl = norm(sl);
     if (!nh || !na) return;
     /* Qualifier guard: a Women/II/B/U21/Reserves card must never
@@ -285,15 +289,17 @@
       return watch;
     }
     function closeDropdown() {
+      try { document.dispatchEvent(new Event("aatv:ss-hide")); } catch (e) {}
       var drop = document.getElementById("streamDrop");
       if (drop) { drop.innerHTML = ""; drop.style.display = "none"; }
       var input = document.getElementById("streamSearch");
       if (input) input.setAttribute("aria-expanded", "false");
     }
-    var searched = false, opened = false, injected = sh + " " + sa;
+    var searched = false, opened = false, injected = sh + " " + sa,
+        scrolledId = null, unfiltered = false, jumpStart = Date.now();
     var deadline = Date.now() + 45000, gatedMs = 0;
     (function tick() {
-      if (opened) return;
+      if (opened || gen !== jumpGen) return;
       var gated = paused || document.visibilityState !== "visible";
       if (Date.now() > deadline) {
         /* Timeout: remove the search we injected (only if the
@@ -314,10 +320,22 @@
           input2.dispatchEvent(new Event("input", { bubbles: true }));
         }
         var best = findBest();
+        if (!best && searched && !unfiltered && Date.now() - jumpStart > 3000) {
+          /* Filter hid the target (name variant): unfilter, keep polling. */
+          unfiltered = true;
+          var inp = document.getElementById("streamSearch");
+          if (inp && inp.value === injected) {
+            inp.value = "";
+            inp.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          closeDropdown();
+        }
         if (best) {
-          /* Re-apply highlight every poll: list re-renders replace
-             the card node and would otherwise lose it. */
-          best.card.scrollIntoView({ behavior: "smooth", block: "center" });
+          var bid = best.card.getAttribute("data-id") || best.card.textContent;
+          if (scrolledId !== bid) {
+            scrolledId = bid;
+            best.card.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
           best.card.style.outline = "2px solid #ff5252";
           best.card.style.outlineOffset = "2px";
           closeDropdown(); /* async search may reopen it; close again */
@@ -338,6 +356,13 @@
               var again = findBest();
               var w2 = again && liveWatch(again.card);
               if (!w2) { opened = false; tick(); return; }
+              closeDropdown();
+              var inp2 = document.getElementById("streamSearch");
+              if (inp2 && inp2.value === injected) {
+                inp2.value = "";
+                inp2.dispatchEvent(new Event("input", { bubbles: true }));
+                closeDropdown();
+              }
               try {
                 w2.removeAttribute("target");
                 /* In-place player: hide stream.html chrome. */
@@ -358,6 +383,9 @@
       if (gated && gatedMs < 300000) { deadline += 500; gatedMs += 500; }
       setTimeout(tick, 500);
     })();
-    return;
+   };
+   if (q.get("mh") && q.get("ma"))
+     window.__aatvJumpToMatch(q.get("mh"), q.get("ma"), q.get("ml"));
+   return;
   }
 })();
