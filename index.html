@@ -27,7 +27,7 @@
 <meta name="twitter:image" content="https://balenshah.tech/aayush-photo.webp">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="upgrade.css?v=1">
-<link rel="stylesheet" href="redesign.css?v=6">
+<link rel="stylesheet" href="redesign.css?v=7">
 <style>body{background:#050508}.app-view{display:none}.app-view.active{display:block}</style>
 </head>
 <body class="app-shell">
@@ -55,7 +55,7 @@
     <h2>Bigg Boss 20</h2>
     <p>The grand finale is almost here. Watch the language feeds and watchparty streams, plus everything else on Aayush TV.</p>
     <div class="rd-actions">
-      <a class="rd-btn primary" href="#biggboss">▶ Watch</a>
+      <a class="rd-btn primary" href="#biggboss?feed=hindi">▶ Watch</a>
       <a class="rd-btn ghost" href="#biggboss">More info</a>
     </div>
   </section>
@@ -183,9 +183,12 @@ try{
               getJSON(CINEMETA+"/catalog/series/top.json")]).then(function(rs){
   var mv=(rs[0]&&rs[0].metas)||[],sr=(rs[1]&&rs[1].metas)||[],out=[];
   for(var i=0;i<Math.max(mv.length,sr.length)&&out.length<14;i++){
-   [mv[i],sr[i]].forEach(function(m){
+   [[mv[i],"movie"],[sr[i],"series"]].forEach(function(pair){
+    var m=pair[0];
     if(m&&m.poster&&m.name&&out.length<14)
-     out.push(posterCard("#movies",m.poster,m.name,
+     out.push(posterCard("#movies?title="+encodeURIComponent(m.name)+
+      "&year="+encodeURIComponent(String(m.year||"").slice(0,4))+
+      "&type="+pair[1]+"&poster="+encodeURIComponent(m.poster),m.poster,m.name,
       [String(m.year||"").slice(0,4),m.imdbRating?("★ "+m.imdbRating):""].filter(Boolean).join(" · ")));
    });
   }
@@ -210,7 +213,12 @@ try{
    if(isBB&&/bigg boss 20/i.test(e.show)&&!bbArt)bbArt=e.poster;
    var key=(isBB?"bb:":"s:")+e.show.toLowerCase();
    if(seen[key])return;seen[key]=1;
-   var card=posterCard(isBB?"#biggboss":"#serials",e.poster,e.show,
+   var bbFeed=/malayalam/i.test(e.show)?"malayalam":/tamil/i.test(e.show)?"tamil":
+    /telugu/i.test(e.show)?"telugu":/kannada/i.test(e.show)?"kannada":
+    /bigg boss 20|hindi/i.test(e.show)?"hindi":"";
+   var href=isBB&&bbFeed?"#biggboss?feed="+bbFeed:
+    "#serials?guid="+encodeURIComponent(e.guid||"")+"&show="+encodeURIComponent(e.show);
+   var card=posterCard(href,e.poster,e.show,
     [e.channel,e.date].filter(Boolean).join(" · "),true);
    if(isBB){if(bb.length<10)bb.push(card);}else if(serials.length<14)serials.push(card);
   });
@@ -232,7 +240,7 @@ try{
    if(!img||!img.getAttribute("src"))return;
    var title=name?name.textContent.trim():(img.getAttribute("alt")||"Episode");
    if(seen[title])return;seen[title]=1;
-   if(out.length<14)out.push(posterCard("#latent",img.getAttribute("src"),title,"",true));
+   if(out.length<14)out.push(posterCard("#latent?title="+encodeURIComponent(title),img.getAttribute("src"),title,"",true));
   });
   fill("latent",out);
  }).catch(function(){});
@@ -245,7 +253,7 @@ try{
   var pref=ch.filter(function(c){return /sport|premium|cricket|football/i.test(c.name);});
   var rest=ch.filter(function(c){return pref.indexOf(c)===-1;});
   fill("channels",pref.concat(rest).slice(0,14).map(function(c){
-   return posterCard("#channels",c.logo,c.name,"Live channel",false,true);
+   return posterCard("#channels?channel="+encodeURIComponent(c.id||"")+"&name="+encodeURIComponent(c.name),c.logo,c.name,"Live channel",false,true);
   }));
  }).catch(function(){});
 }catch(e){}
@@ -325,7 +333,8 @@ function renderLiveFallback(){
   live.forEach(function(m){
    var k=(m.home+"|"+m.away).toLowerCase();
    if(seen[k]||cards.length>=10)return; seen[k]=1;
-   cards.push('<a class="rd-livecard" href="#live">'+
+   cards.push('<a class="rd-livecard" href="#live?mh='+encodeURIComponent(m.home)+
+    '&ma='+encodeURIComponent(m.away)+'&ml='+encodeURIComponent(m.league||"")+'">'+
     '<div class="rd-league"><span>'+esc(m.league||m.sport||"Live")+'</span>'+
     '<span class="rd-badge">\u25cf LIVE</span></div>'+
     '<div class="rd-teams">'+esc(m.home)+'<br>'+esc(m.away)+'</div>'+
@@ -380,14 +389,14 @@ var VIEWS={
  live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1"}
 };
 var MORE_VIEWS=["serials","biggboss","latent"];
-var current=null,homeScroll=0;
+var current=null,homeScroll=0,forceHomeTop=false;
 function parse(){
  var h=(location.hash||"").replace(/^#/,""),q=h.indexOf("?");
  var name=q>=0?h.slice(0,q):h;
- var game="";
- try{game=new URLSearchParams(q>=0?h.slice(q+1):"").get("game")||"";}catch(e){}
+ var game="",query=q>=0?h.slice(q+1):"";
+ try{game=new URLSearchParams(query).get("game")||"";}catch(e){}
  if(!VIEWS[name])name="home";
- return{name:name,game:game};
+ return{name:name,game:game,query:query};
 }
 function closeMore(){
  var sheet=document.getElementById("appMoreSheet"),
@@ -415,17 +424,18 @@ function show(){
       frame=view.querySelector("iframe"),
       src=VIEWS[name].src,
       loaded=frame.getAttribute("data-loaded-src");
-  if(name==="live"&&/^\d{5,}$/.test(r.game))
-   src+="&game="+encodeURIComponent(r.game);
-  /* Load once and cache; reload only for a new ?game= deep link. */
-  if(!loaded||(r.game&&loaded!==src)){
+  if(r.query)src+="&"+r.query;
+  /* Load once and cache; reload only for a new deep link
+     (title/channel/guid/feed/match/game), so tapping a
+     different homepage card opens that exact item. */
+  if(!loaded||(r.query&&loaded!==src)){
    view.classList.add("loading");
    frame.src=src;
    frame.setAttribute("data-loaded-src",src);
   }
   window.scrollTo(0,0);
  }else if(current&&current!=="home"){
-  window.scrollTo(0,homeScroll);
+  window.scrollTo(0,forceHomeTop?0:homeScroll);forceHomeTop=false;
  }
  current=name;
  closeMore();
@@ -440,8 +450,9 @@ window.addEventListener("message",function(e){
  if(e.origin!==location.origin||!e.data||e.data.type!=="aatv-nav")return;
  var v=e.data.view;
  if(!VIEWS[v])return;
- var target="#"+v+((v==="live"&&/^\d{5,}$/.test(String(e.data.game||"")))
-  ?"?game="+encodeURIComponent(e.data.game):"");
+ var target="#"+v+(e.data.query?"?"+e.data.query:
+  ((v==="live"&&/^\d{5,}$/.test(String(e.data.game||"")))
+  ?"?game="+encodeURIComponent(e.data.game):""));
  if(location.hash===target)show();
  else location.hash=target;});
 /* Safety net: any leftover .html link on the home view stays in-app. */
@@ -454,15 +465,16 @@ document.addEventListener("click",function(e){
  if(!a||a.target==="_blank")return;
  var href=a.getAttribute("href")||"";
  if(href.charAt(0)==="#"){
-  if(href==="#home"&&current==="home")window.scrollTo({top:0,behavior:"smooth"});
+  if(href==="#home"){forceHomeTop=true;if(current==="home")window.scrollTo({top:0,behavior:"smooth"});}
   return;}
  var u;try{u=new URL(href,location.href);}catch(_){return;}
  if(u.origin!==location.origin)return;
  var v=FILEMAP[u.pathname.split("/").pop()];
  if(!v)return;
  e.preventDefault();
- var game=u.searchParams.get("game")||"";
- location.hash="#"+v+((v==="live"&&/^\d{5,}$/.test(game))?"?game="+encodeURIComponent(game):"");});
+ u.searchParams.delete("embed");
+ var qs=u.searchParams.toString();
+ location.hash="#"+v+(qs?"?"+qs:"");});
 /* Mobile More sheet */
 var moreBtn=document.getElementById("appMoreBtn");
 if(moreBtn)moreBtn.addEventListener("click",function(){

@@ -531,7 +531,7 @@ footer{border-top:1px solid var(--sm-line)}
   .card,.showcard,.ep-row,.chip,.hero-btn,.card img,.showcard img{transition:none}
 }
 </style>
-<link rel="stylesheet" href="redesign.css?v=6">
+<link rel="stylesheet" href="redesign.css?v=7">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -544,7 +544,7 @@ serials:"entertainment.html",biggboss:"biggboss.html",latent:"india.html",live:"
 window.addEventListener("message",function(e){
  if(e.origin!==location.origin||!e.data||e.data.type!=="aatv-nav"||!FILE[e.data.view])return;
  if(window.parent!==window){window.parent.postMessage(e.data,location.origin);return;}
- location.href=FILE[e.data.view]+(e.data.game?"?game="+encodeURIComponent(e.data.game):"");});
+ location.href=FILE[e.data.view]+(e.data.query?"?"+e.data.query:(e.data.game?"?game="+encodeURIComponent(e.data.game):""));});
 if(new URLSearchParams(location.search).get("embed")!=="1")return;
 var page=(location.pathname.split("/").pop()||"").replace(/\.html$/,"");
 document.documentElement.classList.add("embed");
@@ -560,7 +560,7 @@ document.addEventListener("click",function(e){
  if(!v)return;
  if(f===location.pathname.split("/").pop()&&u.hash)return;
  e.preventDefault();
- window.parent.postMessage({type:"aatv-nav",view:v,game:u.searchParams.get("game")||""},location.origin);});
+ u.searchParams.delete("embed");window.parent.postMessage({type:"aatv-nav",view:v,game:u.searchParams.get("game")||"",query:u.searchParams.toString()},location.origin);});
 }catch(_){}})();</script>
 </head>
 <body>
@@ -2114,5 +2114,6 @@ document.addEventListener("click",function(e){
 /* Rail 3-dot menu (2 Dec 2026): tap to expand the side panel with labels. */
 (function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function set(open){rail.classList.toggle('expanded',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});})();
 </script>
+<script src="deeplink.js?v=7" defer></script>
 </body>
 </html>

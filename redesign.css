@@ -438,3 +438,94 @@ body.app-in-section .app-home,body.app-in-section .app-footer{display:none!impor
  .app-view.active,.app-more-sheet{animation:none}
  .app-shimmer .sk{animation:none}
  .app-nav .app-live-dot,.app-live-pill .app-live-dot{animation:none}}
+
+/* ===== v7 proper redesign QA (17 Dec 2026): one design system
+   across shell + every section + player. Presentation only. ===== */
+:root{--rd-bg:#050508;--rd-panel:#101017;--rd-panel2:#171722;--rd-line:rgba(255,255,255,.09);
+ --rd-text:#f2f4fa;--rd-muted:#9aa1b2;--rd-red:#ff3b3b;--rd-violet:#7c5cff;--rd-radius:20px;
+ --rd-shadow:0 18px 44px rgba(0,0,0,.5);--rd-ease:cubic-bezier(.22,1,.36,1)}
+html{scroll-behavior:smooth}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important;
+ -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+::selection{background:rgba(255,59,59,.45);color:#fff}
+:focus-visible{outline:2px solid var(--rd-violet)!important;outline-offset:3px;border-radius:8px}
+::-webkit-scrollbar{width:10px;height:8px}
+::-webkit-scrollbar-thumb{background:#262633;border-radius:999px;border:2px solid #050508}
+::-webkit-scrollbar-track{background:transparent}
+/* Consistent section rhythm + headings */
+main{margin-inline:auto}
+h1,h2,h3,.row-title{letter-spacing:-.02em}
+.rd-row-head h3,.row-title{font-weight:900!important}
+.rd-row{margin-top:34px}
+.rd-track{padding-bottom:8px;scrollbar-width:none}
+.rd-track::-webkit-scrollbar{display:none}
+/* Cards: aligned titles/meta, no ragged baselines, no clipping */
+.rd-poster h4,.card .name,.bb-card .name,.showcard .name{
+ display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+ line-height:1.3;min-height:2.6em}
+.rd-poster p,.card .sub,.bb-card .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card,.bb-card,.showcard,.game,.rd-poster,.rd-livecard{
+ transition:transform .3s var(--rd-ease),border-color .3s,box-shadow .3s!important}
+.card img,.bb-card img,.showcard img,.rd-poster img{object-fit:cover}
+/* Search + chips: same pill system, never clipped, scrollable on mobile */
+#search,.page-search,#streamSearch,#hq{min-height:52px;width:100%;box-sizing:border-box}
+.search-row,.stream-search{position:relative}
+.chips,.tabs,#cats{scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.chips::-webkit-scrollbar,.tabs::-webkit-scrollbar,#cats::-webkit-scrollbar{display:none}
+@media(max-width:640px){
+ .chips,.tabs,#cats{flex-wrap:nowrap!important;overflow-x:auto;padding-bottom:6px}
+ .chip,.tab,#cats button{flex:0 0 auto}
+ .rd-row{margin-top:26px}
+ .app-home{padding-inline:14px!important}}
+/* Embed views: no duplicate chrome, no clipped search, bottom visible */
+html.embed body{padding-bottom:0!important}
+html.embed main{padding-bottom:72px!important}
+html.embed header:has(.search-row){backdrop-filter:blur(14px);background:rgba(5,5,8,.88)!important;
+ border-bottom:1px solid var(--rd-line)}
+html.embed .rd-streams-frame{width:100%;border:0;border-radius:20px;display:block;
+ height:min(86dvh,900px);background:#050508}
+html.embed #liveStreams{scroll-margin-top:18px}
+/* Player panels + server/quality: one glass system everywhere */
+#bb-player,#playerWrap,#detail-panel,.detail,#player-wrap{
+ border-radius:24px!important;box-shadow:var(--rd-shadow)!important}
+.psrc,.p-srcs button,#altSrc button,#source-switch button,.watch,.watch-inline,.ep-watch{
+ min-height:42px;transition:transform .25s var(--rd-ease),filter .25s,border-color .25s!important}
+.psrc:active,.watch:active,.watch-inline:active{transform:scale(.97)}
+video,iframe{max-width:100%}
+/* Live cards + clocks */
+.game .g-team{overflow:hidden;text-overflow:ellipsis}
+.g-clock,.js-clock,.rd-clock{font-variant-numeric:tabular-nums}
+/* Empty/loading states consistent */
+.empty,.search-none,#streamsNone,#emptyState{border-radius:20px!important}
+/* Mobile bottom nav safe area + shell spacing */
+@media(max-width:900px){
+ .app-home{padding-bottom:calc(92px + env(safe-area-inset-bottom))!important}
+ .app-footer{padding-bottom:calc(96px + env(safe-area-inset-bottom))!important}}
+@media(prefers-reduced-motion:reduce){
+ html{scroll-behavior:auto}
+ .card,.bb-card,.showcard,.game,.rd-poster,.rd-livecard{transition:none!important}}
+
+/* v7 visual-check fixes */
+/* 2) Live Now: tight cards, no empty dark area below Watch */
+.rd-livecard{min-height:0!important;padding:18px 20px 18px!important}
+.rd-livecard .rd-teams{min-height:0!important;margin:10px 0 2px}
+.rd-livecard .rd-watch{margin-top:14px!important}
+/* 3) Bigg Boss row: wider cards fill the row */
+.rd-track[data-rd-row="bb"] .rd-poster{flex-basis:308px}
+.rd-track[data-rd-row="bb"] .rd-poster .rd-img{aspect-ratio:16/9}
+@media(max-width:640px){.rd-track[data-rd-row="bb"] .rd-poster{flex-basis:248px}}
+/* 4) Live Streams embed: no empty gap above its search; Top Games box */
+html.embed-streams main{padding-top:10px!important}
+html.embed-streams #streamsSec{margin-top:0!important;padding-top:0!important}
+html.embed-streams .stream-search{margin-top:0!important}
+#topGames .leg-note,#topGames .empty{min-height:0!important;padding:22px 20px!important;
+ display:flex;align-items:center;justify-content:center;gap:8px}
+.rd-streams{margin-top:26px!important}
+/* 5) Movies: no large black gap below Featured before grid */
+html.embed-movies main{padding-top:12px!important}
+#featured-row-wrap{margin-bottom:6px!important}
+#featured-row-wrap .grid-row{padding-bottom:10px!important}
+.row-title{margin-top:24px!important}
+/* 6) Hero artwork: keep poster text inside frame */
+.rd-banner-art{object-position:72% 18%!important;width:min(52%,560px)}
+@media(max-width:640px){.rd-banner-art{width:100%;object-position:center 18%!important}}
