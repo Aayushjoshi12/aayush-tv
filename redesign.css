@@ -1153,3 +1153,8 @@ html.embed header:has(.search-row){background:rgba(5,5,10,.96)!important;
 .ep-badge-upcoming{background:rgba(251,191,36,.18)!important;color:#fbbf24!important;
  border:1px solid rgba(251,191,36,.45)}
 html.embed footer{display:block!important;padding-bottom:96px}
+
+/* v17 movies audit fixes */
+#search{padding-left:52px!important}
+#browse-grid-wrap .grid-row{-webkit-mask-image:none!important;mask-image:none!important}
+#detail-panel{background-color:#10101c!important}

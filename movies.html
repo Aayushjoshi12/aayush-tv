@@ -606,7 +606,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .dl-ep-row{content-visibility:auto;contain-intrinsic-size:auto 64px}
 .chips,.season-pills{overscroll-behavior-x:contain}
 </style>
-<link rel="stylesheet" href="redesign.css?v=16">
+<link rel="stylesheet" href="redesign.css?v=17">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -1209,8 +1209,8 @@ async function runSearch(q) {
       main.appendChild(resEl);
     }
     resEl.innerHTML = "";
-    if (items.length) {
-      resEl.appendChild(el("div", "row-title", "Search results"));
+    if (true) {
+      if (items.length) resEl.appendChild(el("div", "row-title", "Search results"));
       const rowEl = el("div", "row");
       rowEl.style.flexWrap = "wrap";
       items.forEach((it) => {
@@ -1229,6 +1229,8 @@ async function runSearch(q) {
       }catch{}})();
     }
   } catch {
+    if (gen !== searchGen) return;
+    const stale = $("search-results"); if (stale) stale.remove();
     status.textContent = "Search failed — please try again.";
   }
 }
@@ -1416,6 +1418,7 @@ function openMoviesMod(item) {
   // the panel — Download then shows them at once instead of
   // waiting ~4-8s (or ~10-14s for a movie, which used to run a
   // series check first).
+  currentWatchMeta = null; currentWatchMetaTitle = "";
   prefetchDownload();
   // Same for Watch: resolve the TMDB id NOW, so the first source
   // (VidRift) loads the moment Watch is tapped, with no lookup wait.
@@ -1424,6 +1427,7 @@ function openMoviesMod(item) {
   const panel = $("detail-panel");
   wrap.classList.add("open");
   panel.innerHTML = "";
+  panel.style.backgroundImage = "";
   const top = el("div", "d-top");
   const poster = el("div", "d-poster");
   const showPosterFallback = () => {
@@ -1564,6 +1568,7 @@ function openMoviesMod(item) {
   panel.appendChild(moreWrap);
   renderMoreLikeThis(moreWrap, item);
   const dlBtn = $("dl-btn");
+  dlBtn.disabled = false;
   dlBtn.classList.add("show");
   dlBtn.textContent = series ? "⬇ Get season / episodes" : "⬇ Download";
   dlBtn.onclick = downloadTitle;
@@ -1622,6 +1627,7 @@ async function downloadTitle() {
   } catch {
     res = null;
   }
+  if (title !== currentTitle) { btn.disabled = false; return; }
   if (res) {
     series = res.series;
     var d = res.data;
@@ -2067,6 +2073,7 @@ async function watchTitle() {
   if (!title) return;
   btn.disabled = true;
   btn.textContent = "Finding stream…";
+  stopWatchPlayer();
   wrap.classList.remove("show");
   wrap.innerHTML = "";
   let tmdb = null;
@@ -2079,6 +2086,7 @@ async function watchTitle() {
       tmdb = await resolveTmdbId(title, currentYear);
     }
   } catch { tmdb = null; }
+  if (title !== currentTitle) { btn.disabled = false; btn.textContent = "▶ Watch"; return; }
   if (!tmdb) {
     wrap.innerHTML = "";
     wrap.appendChild(el("div", "watch-note", "No stream found for this title yet. Try another one."));
@@ -2092,7 +2100,7 @@ async function watchTitle() {
   // Watch after picking Season 2 (21 Nov 2026) used to reset the
   // picker to Season 1. A featured card still jumps to its season
   // via watchStartSeason on the first open of that title.
-  const titleKey = title + "|" + (currentYear || "") + "|" + (currentIsSeries ? "tv" : "movie");
+  const titleKey = title + "|" + (currentYear || "") + "|" + (currentIsSeries ? "tv" : "movie") + "|s" + (watchStartSeason || currentCardSeason || 0);
   if (titleKey !== lastWatchTitleKey) {
     lastWatchTitleKey = titleKey;
     currentWatchSeason = watchStartSeason || 1;
@@ -5548,8 +5556,8 @@ function buildHeroSlides() {
     .filter((it) => it && it.title && it.poster && !/dhindora/i.test(it.title))
     .slice(0, 3)
     .map((it) => {
-      const item = { title: baseTitle(it.title), year: String(it.year || "").slice(0, 4), poster: it.poster, series: !!it.series, site: it.site || "", slug: it.slug || "", imdb: it.imdb || "", rating: it.rating || "" };
-      return heroSlideFor(item, baseTitle(it.title), "New • " + (it.series ? "TV Show" : "Movie"), String(it.year || "").slice(0, 4));
+      const item = { title: it.title, year: String(it.year || "").slice(0, 4), poster: it.poster, series: isSeries(it), season: it.season, site: it.site || "", slug: it.slug || "", imdb: it.imdb || "", rating: it.rating || "" };
+      return heroSlideFor(item, baseTitle(it.title), "New • " + (isSeries(it) ? "TV Show" : "Movie"), String(it.year || "").slice(0, 4));
     });
   const seen = new Set();
   const slides = [dhindoraSlide()];
@@ -5738,7 +5746,7 @@ let browseLimit = BROWSE_SHOW; // grows with "Show more"
 function browseItem(meta) {
   return {
     title: meta.name || "",
-    year: String(meta.year || "").slice(0, 4),
+    year: String(meta.year || meta.releaseInfo || "").slice(0, 4),
     poster: meta.poster || "",
     series: meta.type === "series",
     site: "",
@@ -5800,7 +5808,7 @@ function renderBrowseGenres() {
   const wrap = $("browse-genres");
   if (!wrap) return;
   const counts = {};
-  [...browseMovies, ...browseSeries, ...browseTop].forEach((m) => {
+  (browseTab === "series" ? browseSeries : browseTab === "top" ? browseTop : browseMovies).forEach((m) => {
     (m.genres || []).forEach((g) => { counts[g] = (counts[g] || 0) + 1; });
   });
   const genres = Object.keys(counts).sort((a, b) => counts[b] - counts[a]).slice(0, 12);
@@ -5808,7 +5816,7 @@ function renderBrowseGenres() {
   ["All", ...genres].forEach((g) => {
     const chip = el("button", "chip" + (g === browseGenre ? " active" : ""), g);
     chip.type = "button";
-    chip.onclick = () => { browseGenre = g; renderBrowseGenres(); renderBrowseRows(); };
+    chip.onclick = () => { browseGenre = g; browseLimit = BROWSE_SHOW; renderBrowseGenres(); renderBrowseRows(); };
     wrap.appendChild(chip);
   });
 }
@@ -5914,8 +5922,7 @@ loadBrowse();
     if(!card || card.dataset.rdDone) return;
     var rating = card.querySelector('.year .rating');
     var poster = card.querySelector('.poster');
-    if(rating && poster){ rating.classList.add('rating-badge'); poster.appendChild(rating); }
-    card.dataset.rdDone = '1';
+    if(rating && poster){ rating.classList.add('rating-badge'); poster.appendChild(rating); card.dataset.rdDone = '1'; }
   }
   function fixAll(root){ (root||document).querySelectorAll('.card').forEach(fixCard); }
   var countEl = null, countTimer = null;
@@ -5924,7 +5931,7 @@ loadBrowse();
     var genres = document.getElementById('browse-genres');
     if(!wrap || !genres) return;
     if(!countEl){ countEl = document.createElement('div'); countEl.id='browse-count'; genres.after(countEl); }
-    var n = parseInt(wrap.dataset.total || '', 10); if(!(n>=0)) n = wrap.querySelectorAll('.card').length; // loaded total, not rendered 20
+    var n = parseInt(wrap.dataset.total || '', 10); if(!(n>=0)) n = 0;
     if(!n){ countEl.textContent=''; return; }
     var tab = document.querySelector('#browse-tabs .tab.active');
     var word = tab && tab.dataset.tab==='series' ? 'series found' : tab && tab.dataset.tab==='top' ? 'titles found' : 'movies found';
@@ -5954,7 +5961,7 @@ loadBrowse();
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=16" defer></script>
+<script src="deeplink.js?v=17" defer></script>
 <script>
 /* v16 movies fixes: row arrows, plain-nav reset, My List row. */
 (function(){
