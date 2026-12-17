@@ -1186,3 +1186,10 @@ body.atv-theater #player-wrap{max-width:none!important}
 #cats button{min-height:42px}
 #search{font-size:16px}
 @media(max-width:640px){#grid{grid-template-columns:repeat(auto-fill,minmax(128px,1fr))!important}}
+
+/* v22 channels round-2: logo tiles + server switch */
+.logo-box{background:linear-gradient(160deg,#f7f9ff,#dfe6f5)!important;height:84px!important}
+.logo-box img{object-fit:contain!important;padding:6px 8px!important;background:transparent!important;mix-blend-mode:multiply;width:100%!important;height:100%!important}
+.logo-fallback{background:radial-gradient(circle at 30% 20%,rgba(124,92,255,.55),transparent 55%),linear-gradient(135deg,#241b3a,#3a1020 60%,#120d1f)!important;color:#fff!important}
+#source-switch{margin:10px 0 2px}
+#source-switch button{min-height:42px}

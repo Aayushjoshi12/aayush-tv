@@ -269,7 +269,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 #cats{overscroll-behavior-x:contain}
 .card{content-visibility:auto;contain-intrinsic-size:auto 150px}
 </style>
-<link rel="stylesheet" href="redesign.css?v=21">
+<link rel="stylesheet" href="redesign.css?v=22">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -802,21 +802,24 @@ function renderGrid() {
     const rank = (ch) => { const n = ch.name.toLowerCase(); return n === q ? 0 : n.startsWith(q) ? 1 : normSearch(n).startsWith(qNorm) ? 2 : 3; };
     return rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true });
   });
-  if (!window._chLoaded) $("status").textContent = "Loading channels…";
-  else $("status").textContent = list.length ? `${list.length} ${activeCat === PREMIUM_CAT ? "Premium " : ""}channels${window._chLoadNote ? " · " + window._chLoadNote : ""}` : "No channels match.";
   const _sig = activeCat + "|" + q;
   if (_sig !== window._chSig) { window._chSig = _sig; window._chShowAll = false; }
   const _view = window._chShowAll ? list : list.slice(0, 80); // AUDIT-FIX BUG-12 render cap
+  // Count = grouped cards actually in list; note the render cap so
+  // the number never disagrees with what is on screen.
+  if (!window._chLoaded) $("status").textContent = "Loading channels…";
+  else $("status").textContent = list.length ? `${list.length} ${activeCat === PREMIUM_CAT ? "Premium " : ""}channels${_view.length < list.length ? ` · showing ${_view.length}` : ""}${window._chLoadNote ? " · " + window._chLoadNote : ""}` : "No channels match.";
   $("grid").innerHTML = _view.map(ch => {
     const vcount = (ch.variants || []).length;
     const srcInfo = vcount > 1 ? [`${vcount} servers`, "src-multi"] : (ch.altUrl || (ch.altUrls || []).length ? ["2 servers", "src-multi"] : (ch.source === "premium" ? ["Premium", "src-premium"] : (/\bHD\b/i.test(ch.name) ? ["HD", "src-free"] : null)));
     // Channels without a logo (or whose logo fails to load) get a
     // big initial-letter tile instead of an empty box, so every
     // card looks finished.
+    const logoUrl = (ch.logo && !/TEST[_-]/i.test(ch.logo)) ? ch.logo : "";
     const words = ch.name.replace(/[^A-Za-z0-9 ]/g, " ").split(" ").filter(Boolean);
     const initials = !words.length ? "?" : (words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[1][0]).toUpperCase();
     return `<div class="card" tabindex="0" role="button" aria-label="Play ${esc(ch.name)}" data-id="${esc(ch.id)}" data-name="${esc(ch.name)}">
-      <div class="logo-box"><div class="logo-fallback">${initials}</div>${ch.logo ? `<img src="${esc(ch.logo)}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'">` : ""}</div>
+      <div class="logo-box"><div class="logo-fallback">${initials}</div>${logoUrl ? `<img src="${esc(logoUrl)}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'">` : ""}</div>
       <div class="name">${esc(displayName(ch.name))}</div>
       ${srcInfo ? `<div class="src ${srcInfo[1]}">${srcInfo[0]}</div>` : ""}
     </div>`;
@@ -865,7 +868,7 @@ async function fetchStream(id) {
   // calling a /api path that does not exist on Pages.
   const base = MINTER_URL || NEPAL_PROXY_URL;
   if (!base) throw new Error("No link minter configured (Nepal proxy not set)");
-  const res = await fetch(`${base}/api/stream?id=${encodeURIComponent(id)}`);
+  const res = await fetchT(`${base}/api/stream?id=${encodeURIComponent(id)}`, 12000);
   const data = await res.json();
   if (!res.ok || !data.url) throw new Error(data.error || "No stream URL");
   return data.url;
@@ -888,26 +891,7 @@ function resolveStream(id) {
 }
 function prefetchStream(id) {
   const group = allChannels.find(c => c.id === id || (c.variants || []).some(v => String(v.id) === String(id))) || {};
-    window._chTryNextVariant = tryNextVariant;
-    const entry = (group.variants || []).find(v => String(v.id) === String(id)) || group;
-    const triedIds = new Set((opts && opts.triedIds) || []);
-    triedIds.add(String(id));
-    const nextVariant = () => (group.variants || []).find(v => !triedIds.has(String(v.id)));
-    const tryNextVariant = () => {
-      const nv = nextVariant();
-      if (!nv) return false;
-      $("now-playing").innerHTML = `Server failed for <b>${esc(name)}</b> — trying next server…`;
-      playChannel(nv.id, nv.name, { triedIds: [...triedIds], force: true });
-      return true;
-    };
-    if ((group.variants || []).length > 1) {
-      const sw = $("source-switch");
-      sw.style.display = "block";
-      sw.innerHTML = `<span style="margin-right:6px">Server:</span>` + group.variants.map((v, i) =>
-        `<button data-variant="${esc(v.id)}" aria-pressed="${String(v.id) === String(id)}" style="padding:7px 13px;margin:2px;border-radius:14px;border:1px solid ${String(v.id) === String(id) ? "#22c55e" : "#2a3040"};background:${String(v.id) === String(id) ? "rgba(34,197,94,.18)" : "#151a26"};color:#e8eaf0;cursor:pointer;font-size:12.5px;font-weight:700">Server ${i + 1}${/\bHD\b/i.test(v.name) ? " · HD" : /\bSD\b/i.test(v.name) ? " · SD" : ""}</button>`).join("");
-      sw.querySelectorAll("[data-variant]").forEach(b => b.addEventListener("click", () =>
-        playChannel(b.dataset.variant, name, { force: true })));
-    }
+  const entry = (group.variants || []).find(v => String(v.id) === String(id)) || group;
   if (entry.source === "premium") { resolvePremium(id).catch(() => {}); return; }
   if (entry.url) return; // independent source: already a direct link
   if (!NEPAL_PROXY_URL && !MINTER_URL) return; // no minter: nothing to prefetch
@@ -957,7 +941,7 @@ function clearCachedPremium(id) {
 async function fetchPremium(id) {
   const entry = PREMIUM_CHANNELS.find(c => c.id === id);
   if (!entry) throw new Error("Unknown premium channel");
-  const res = await fetch(`${RESOLVER_URL}?ch=${encodeURIComponent(entry.key)}&cb=${Date.now()}`);
+  const res = await fetchT(`${RESOLVER_URL}?ch=${encodeURIComponent(entry.key)}&cb=${Date.now()}`, 12000);
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "Resolver failed");
   // Normalise: older responses carry only {url}; new ones carry the
@@ -1176,7 +1160,6 @@ function showPremiumOffline(name) {
   $("player").style.display = "none";
   $("frame-player").classList.remove("open");
   $("frame-player").src = "about:blank";
-  $("source-switch").style.display = "none";
   $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#ff5252">● OFFLINE</span>`;
   const note = $("offline-note");
   note.textContent = `${name} is offline right now — its source is down and no backup is playing. It will play here when the source returns.`;
@@ -1185,6 +1168,7 @@ function showPremiumOffline(name) {
 function updateSourceSwitch(name) {
   const sw = $("source-switch");
   const total = premiumEmbeds.length + (premiumWatchUrl ? 1 : 0);
+  if (total < 2 && window._chCurrent) { renderServerButtons(window._chCurrent.id, name, window._chCurrent.opts); return; }
   const idx = premiumEmbedIndex;
   sw.style.display = "block";
   sw.innerHTML = `<span style="margin-right:6px">Server:</span>` +
@@ -1216,11 +1200,60 @@ $("player-close").addEventListener("click", () => {
   disarmPremiumShield();
   wrap.classList.remove("open");
 });
+
+// Server buttons + variant failover (v22): previously this block
+// sat inside prefetchStream referencing undefined opts/name and a
+// TDZ tryNextVariant, so every prefetch threw, buttons never
+// rendered, and playChannel's tryNextVariant() calls threw
+// ReferenceError — leaving "loading stream" forever with no
+// all-failed state. Now built in playChannel, always visible
+// when the channel has >1 server (variants and/or alt copies).
+function channelGroup(id) {
+  return allChannels.find(c => String(c.id) === String(id) || (c.variants || []).some(v => String(v.id) === String(id))) || {};
+}
+function serverOptions(id) {
+  const group = channelGroup(id);
+  const variants = (group.variants && group.variants.length) ? group.variants : [group];
+  const opts = variants.filter(v => v && v.id).map(v => ({ kind: "variant", id: v.id, label: /\bHD\b/i.test(v.name || "") ? " · HD" : /\bSD\b/i.test(v.name || "") ? " · SD" : "" }));
+  const seen = new Set();
+  for (const v of variants) for (const u of [v.altUrl, ...(v.altUrls || [])]) {
+    if (u && !seen.has(u)) { seen.add(u); opts.push({ kind: "alt", id, url: u, label: "" }); }
+  }
+  return opts;
+}
+function renderServerButtons(id, name, playOpts) {
+  const sw = $("source-switch");
+  const opts = serverOptions(id);
+  if (opts.length < 2) { sw.style.display = "none"; sw.innerHTML = ""; return; }
+  sw.style.display = "block";
+  sw.innerHTML = `<span style="margin-right:6px">Server:</span>` + opts.map((o, i) => {
+    const active = o.kind === "alt" ? (playOpts && playOpts._altOnly === o.url) : (!(playOpts && playOpts._altOnly) && String(o.id) === String(id));
+    return `<button data-server-opt="${i}" aria-pressed="${active}" style="padding:7px 13px;margin:2px;min-height:42px;border-radius:14px;border:1px solid ${active ? "#22c55e" : "#2a3040"};background:${active ? "rgba(34,197,94,.18)" : "#151a26"};color:#e8eaf0;cursor:pointer;font-size:12.5px;font-weight:700">Server ${i + 1}${o.label}</button>`;
+  }).join("");
+  sw.querySelectorAll("[data-server-opt]").forEach(b => b.addEventListener("click", () => {
+    const o = opts[Number(b.dataset.serverOpt)];
+    if (o.kind === "alt") playChannel(id, name, { force: true, altTried: true, _altOnly: o.url });
+    else playChannel(o.id, name, { force: true });
+  }));
+}
+function showAllFailed(id, name) {
+  const video = $("player");
+  if (hls) { hls.destroy(); hls = null; }
+  video.style.display = "none";
+  try { video.pause(); } catch (_) {}
+  const note = $("offline-note");
+  note.innerHTML = `${esc(name)} isn't playing right now (all servers failed). <button id="ch-retry" style="margin-left:8px;padding:8px 16px;min-height:42px;border-radius:12px;border:1px solid #22c55e;background:rgba(34,197,94,.18);color:#e8eaf0;cursor:pointer;font-weight:700">Retry</button>`;
+  note.style.display = "block";
+  const rb = document.getElementById("ch-retry");
+  if (rb) rb.addEventListener("click", () => playChannel(id, name, { force: true }));
+  $("now-playing").innerHTML = `<b>${esc(name)}</b> <span style="color:#ff5252">● OFFLINE</span>`;
+}
 async function playChannel(id, name, opts) {
   if (window._chPlayingId === String(id) && $("player-wrap").classList.contains("open") && !(opts && opts.force)) {
     $("player-wrap").scrollIntoView({ behavior: "smooth", block: "start" }); return;
   }
   window._chPlayingId = String(id);
+  window._chCurrent = { id, name, opts };
   const myPlay = ++playToken;
   premiumPlayGen++;
   premiumEmbedName = "";
@@ -1232,8 +1265,18 @@ async function playChannel(id, name, opts) {
   clearPremiumEmbedTimer();
   disarmPremiumShield();
   if (frameEl) { frameEl.classList.remove("open"); frameEl.src = "about:blank"; }
-  const swEl = $("source-switch");
-  if (swEl) swEl.style.display = "none";
+  const _group = channelGroup(id);
+  const _triedIds = new Set((opts && opts.triedIds) || []);
+  _triedIds.add(String(id));
+  const tryNextVariant = () => {
+    const nv = (_group.variants || []).find(v => !_triedIds.has(String(v.id)));
+    if (!nv) return false;
+    $("now-playing").innerHTML = `Server didn't start for <b>${esc(name)}</b> — trying next server…`;
+    playChannel(nv.id, nv.name, { triedIds: [..._triedIds], force: true });
+    return true;
+  };
+  window._chTryNextVariant = tryNextVariant;
+  renderServerButtons(id, name, opts);
   const offEl = $("offline-note");
   if (offEl) offEl.style.display = "none";
   premiumEmbeds = [];
@@ -1399,19 +1442,13 @@ async function playChannel(id, name, opts) {
     // (notably the Netlify proxy, whose edge abort alone is 20s, plus
     // hls.js retries on top) can spin for a minute before failing.
     // A manifest that is going to load does so within seconds.
-    const ATTEMPT_TIMEOUT_MS = 8000;
+    const ATTEMPT_TIMEOUT_MS = 12000;
     let watchdog = null;
     let liveAttempt = 0;
     const clearWatchdog = () => { if (watchdog) { clearTimeout(watchdog); watchdog = null; } };
     const showError = (msg) => { if (myPlay !== playToken) return; clearWatchdog();
       if (tryNextVariant()) return;
-      if (hls) { hls.destroy(); hls = null; }
-      video.style.display = "none";
-      try { video.pause(); } catch (_) {}
-      const note = $("offline-note");
-      note.textContent = `${name} isn't playing right now (all servers failed). Try again in a bit or pick another channel.`;
-      note.style.display = "block";
-      $("now-playing").innerHTML = `<b>${esc(name)}</b> <span style="color:#ff5252">● OFFLINE</span>`;
+      showAllFailed(id, name);
     };
     // LIVE only once playback actually advances. A parsed manifest
     // is not playback: the watchdog stays armed until the 'playing'
@@ -1622,11 +1659,7 @@ async function playChannel(id, name, opts) {
     } catch (_) {}
     if (window._chYtFallback && window._chYtFallback()) return;
     if (window._chTryNextVariant && window._chTryNextVariant()) return;
-    $("player").style.display = "none";
-    const note = $("offline-note");
-    note.textContent = `${name} isn't playing right now (all servers failed). Try again in a bit or pick another channel.`;
-    note.style.display = "block";
-    $("now-playing").innerHTML = `<b>${esc(name)}</b> <span style="color:#ff5252">● OFFLINE</span>`;
+    showAllFailed(id, name);
   }
 }
 
@@ -1637,6 +1670,7 @@ async function init() {
   // between the two lists for the same channel.
   const norm = (s) => {
     let n = s.toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, "");
+    n = n.replace(/(\d)([a-z])/g, "$1 $2").replace(/\b(1080p|720p|576p|480p|360p|4k|uhd|fhd|hd|sd)\b/g, " ");
     n = n.replace(/[^a-z0-9]/g, "");
     let prev;
     do {
@@ -1895,6 +1929,6 @@ init();
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=21" defer></script>
+<script src="deeplink.js?v=22" defer></script>
 </body>
 </html>

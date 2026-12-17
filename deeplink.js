@@ -47,7 +47,7 @@
       if (typeof window.__aatvJumpToMatch === "function") {
         window.__aatvJumpToMatch(mh2, ma2, ml2); return;
       }
-      location.replace("streams.html?embed=1&sv=21&mh=" +
+      location.replace("streams.html?embed=1&sv=22&mh=" +
         encodeURIComponent(mh2) + "&ma=" + encodeURIComponent(ma2) +
         (ml2 ? "&ml=" + encodeURIComponent(ml2) : ""));
       return;
@@ -213,7 +213,7 @@
     if (!mh || !ma || q.get("game")) return;
     var frame = document.querySelector(".rd-streams-frame, #liveStreams iframe");
     if (frame) {
-      var src = "streams.html?embed=1&sv=21&mh=" + encodeURIComponent(mh) +
+      var src = "streams.html?embed=1&sv=22&mh=" + encodeURIComponent(mh) +
                 "&ma=" + encodeURIComponent(ma) +
                 (ml ? "&ml=" + encodeURIComponent(ml) : "");
       if (frame.getAttribute("src") !== src) frame.src = src;
