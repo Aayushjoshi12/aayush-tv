@@ -154,3 +154,43 @@ h1,h2,.row-title{letter-spacing:-.5px}
  .row-title{font-size:19px!important}main{padding-bottom:150px!important}}
 @media(prefers-reduced-motion:reduce){#new-loading,#browse-loading,[id$="-loading"]{animation:none}
  .card,.bb-card,.showcard,.game,.rd-card .rd-play{transition:none!important}}
+
+/* ===== v3: prototype-exact homepage rows with real posters ===== */
+.rd-track{scroll-behavior:smooth}
+.rd-poster{flex:0 0 168px;scroll-snap-align:start;text-decoration:none;color:#fff;position:relative;
+ transition:transform .35s cubic-bezier(.22,1,.36,1)}
+.rd-poster:hover{transform:translateY(-6px)}
+.rd-poster .rd-img{position:relative;aspect-ratio:2/3;border-radius:18px;overflow:hidden;
+ background:linear-gradient(155deg,#241a3d,#12121c);border:1px solid var(--rd-line);
+ box-shadow:0 16px 38px rgba(0,0,0,.55)}
+.rd-poster.wide{flex-basis:248px}
+.rd-poster.wide .rd-img{aspect-ratio:16/9}
+.rd-poster img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .6s cubic-bezier(.22,1,.36,1)}
+.rd-poster:hover img{transform:scale(1.07)}
+.rd-poster:hover .rd-img{border-color:rgba(255,92,92,.65);box-shadow:0 26px 54px rgba(0,0,0,.65),0 0 0 1px rgba(255,59,59,.3)}
+.rd-poster .rd-play{position:absolute;top:12px;right:12px;width:38px;height:38px;border-radius:50%;
+ background:rgba(255,59,59,.94);color:#fff;display:flex;align-items:center;justify-content:center;
+ font-size:14px;padding-left:2px;opacity:0;transform:scale(.8);transition:all .3s cubic-bezier(.22,1,.36,1);
+ box-shadow:0 8px 22px rgba(255,59,59,.45)}
+.rd-poster:hover .rd-play{opacity:1;transform:scale(1)}
+.rd-poster h4{font-size:14.5px;font-weight:800;line-height:1.35;margin:10px 2px 2px;
+ display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rd-poster p{font-size:12.5px;color:var(--rd-muted);margin:0 2px}
+.rd-poster.logo .rd-img{aspect-ratio:16/10;background:#f4f5f8;display:flex;align-items:center;justify-content:center;padding:18px}
+.rd-poster.logo img{object-fit:contain}
+.rd-livecard{flex:0 0 300px;scroll-snap-align:start;text-decoration:none;color:#fff;border-radius:20px;
+ padding:20px;border:1px solid var(--rd-line);background:linear-gradient(155deg,#2a1218,#14101d 65%,#0c0c13);
+ box-shadow:0 16px 38px rgba(0,0,0,.5);transition:transform .35s cubic-bezier(.22,1,.36,1),border-color .3s}
+.rd-livecard:hover{transform:translateY(-5px);border-color:rgba(255,92,92,.65)}
+.rd-livecard .rd-league{font-size:11px;font-weight:800;letter-spacing:1.1px;text-transform:uppercase;color:#ffb199;
+ display:flex;justify-content:space-between;gap:10px}
+.rd-livecard .rd-badge{background:#ff3b3b;color:#fff;border-radius:999px;padding:3px 10px;letter-spacing:.6px;white-space:nowrap}
+.rd-livecard .rd-badge.up{background:rgba(255,255,255,.12)}
+.rd-livecard .rd-teams{font-size:17px;font-weight:850;line-height:1.45;margin:14px 0 4px}
+.rd-livecard .rd-score{font-size:26px;font-weight:900;letter-spacing:.5px}
+.rd-livecard .rd-clock{font-variant-numeric:tabular-nums;font-weight:900;color:#ff6b5c;font-size:15px;margin-top:6px}
+.rd-livecard .rd-watch{display:inline-flex;margin-top:16px;padding:10px 22px;border-radius:999px;
+ background:linear-gradient(135deg,#ff3b3b,#ff5c5c);color:#fff;font-weight:800;font-size:14px;
+ box-shadow:0 8px 24px rgba(255,59,59,.35)}
+@media(max-width:640px){.rd-poster{flex-basis:138px}.rd-poster.wide{flex-basis:208px}.rd-livecard{flex-basis:262px}}
+@media(prefers-reduced-motion:reduce){.rd-poster,.rd-poster img,.rd-livecard{transition:none}}

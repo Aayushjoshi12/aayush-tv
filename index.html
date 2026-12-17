@@ -218,7 +218,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .tiles{contain:layout style}
 .fresh{transition:transform .15s}
 </style>
-<link rel="stylesheet" href="redesign.css?v=2">
+<link rel="stylesheet" href="redesign.css?v=3">
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Aayush TV — Live TV, Movies & Shows</h1>
@@ -265,7 +265,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 
   <section class="rd-row">
     <div class="rd-row-head"><h3><span class="rd-dot"></span>Live Now</h3><a href="scoreboard.html">See all →</a></div>
-    <div class="rd-track">
+    <div class="rd-track" data-rd-row="live">
       <a class="rd-card rd-live" href="scoreboard.html"><span class="rd-play">▶</span><div class="rd-icon">🏏</div><div class="rd-tag">Live scores + streams</div><h4>Live Sports</h4><p>Scores and streams together — search a team, league or game ID.</p></a>
       <a class="rd-card rd-channels" href="channels.html"><span class="rd-play">▶</span><div class="rd-icon">📺</div><div class="rd-tag">500+ channels</div><h4>Live Channels</h4><p>Live TV plus the ⭐ Premium sports section.</p></a>
       <a class="rd-card rd-bb" href="biggboss.html"><span class="rd-play">▶</span><div class="rd-icon">🏠</div><div class="rd-tag">Finale week</div><h4>Bigg Boss 20 Live</h4><p>Language feeds and watchparty streams.</p></a>
@@ -274,7 +274,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 
   <section class="rd-row">
     <div class="rd-row-head"><h3>Movies &amp; Series</h3><a href="movies.html">See all →</a></div>
-    <div class="rd-track">
+    <div class="rd-track" data-rd-row="movies">
       <a class="rd-card rd-movies" href="movies.html#trending-row-wrap"><span class="rd-play">▶</span><div class="rd-icon">🔥</div><div class="rd-tag">Trending</div><h4>Trending Now</h4><p>What everyone is watching right now.</p></a>
       <a class="rd-card rd-movies" href="movies.html#new-row-wrap"><span class="rd-play">▶</span><div class="rd-icon">🎬</div><div class="rd-tag">Just added</div><h4>New on Aayush TV</h4><p>Fresh movies &amp; series added every day.</p></a>
       <a class="rd-card rd-tv" href="movies.html#topshows-row-wrap"><span class="rd-play">▶</span><div class="rd-icon">⭐</div><div class="rd-tag">Top rated</div><h4>Top Shows</h4><p>The highest-rated series in the catalogue.</p></a>
@@ -284,7 +284,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 
   <section class="rd-row">
     <div class="rd-row-head"><h3>TV Serials</h3><a href="entertainment.html">See all →</a></div>
-    <div class="rd-track">
+    <div class="rd-track" data-rd-row="serials">
       <a class="rd-card rd-tv" href="entertainment.html"><span class="rd-play">▶</span><div class="rd-icon">📺</div><div class="rd-tag">Fresh daily</div><h4>Latest Episodes</h4><p>Today's episodes, updated every day.</p></a>
       <a class="rd-card rd-tv" href="entertainment.html#showGrid"><span class="rd-play">▶</span><div class="rd-icon">🎭</div><div class="rd-tag">All shows</div><h4>Every Serial</h4><p>Anupama, Yeh Rishta and more.</p></a>
       <a class="rd-card rd-igl" href="entertainment.html"><span class="rd-play">▶</span><div class="rd-icon">🔍</div><div class="rd-tag">Search</div><h4>Find a Show</h4><p>Search by show name and jump to episodes.</p></a>
@@ -293,7 +293,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 
   <section class="rd-row">
     <div class="rd-row-head"><h3>Bigg Boss 20</h3><a href="biggboss.html">See all →</a></div>
-    <div class="rd-track">
+    <div class="rd-track" data-rd-row="bb">
       <a class="rd-card rd-bb" href="biggboss.html"><span class="rd-play">▶</span><div class="rd-icon">🏠</div><div class="rd-tag">Live feeds</div><h4>Watch Live</h4><p>Language feeds and watchparty streams.</p></a>
       <a class="rd-card rd-bb" href="biggboss.html"><span class="rd-play">▶</span><div class="rd-icon">🏆</div><div class="rd-tag">Finale week</div><h4>Grand Finale</h4><p>The final week, live as it happens.</p></a>
     </div>
@@ -301,7 +301,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 
   <section class="rd-row">
     <div class="rd-row-head"><h3>India's Got Latent</h3><a href="india.html">See all →</a></div>
-    <div class="rd-track">
+    <div class="rd-track" data-rd-row="latent">
       <a class="rd-card rd-igl" href="india.html"><span class="rd-play">▶</span><div class="rd-icon">🇮🇳</div><div class="rd-tag">Season 2</div><h4>Latest Season</h4><p>The newest episodes.</p></a>
       <a class="rd-card rd-igl" href="india.html"><span class="rd-play">▶</span><div class="rd-icon">🎤</div><div class="rd-tag">Season 1</div><h4>Season 1</h4><p>Where it all started.</p></a>
       <a class="rd-card rd-tv" href="india.html"><span class="rd-play">▶</span><div class="rd-icon">🎁</div><div class="rd-tag">Bonus + Specials</div><h4>Bonus Episodes</h4><p>All 44 episodes in one place.</p></a>
@@ -310,7 +310,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 
   <section class="rd-row">
     <div class="rd-row-head"><h3>Channels</h3><a href="channels.html">See all →</a></div>
-    <div class="rd-track">
+    <div class="rd-track" data-rd-row="channels">
       <a class="rd-card rd-channels" href="channels.html"><span class="rd-play">▶</span><div class="rd-icon">⭐</div><div class="rd-tag">Premium</div><h4>Premium Sports</h4><p>The premium sports section.</p></a>
       <a class="rd-card rd-live" href="channels.html"><span class="rd-play">▶</span><div class="rd-icon">🏏</div><div class="rd-tag">Sports</div><h4>Sports Channels</h4><p>Live sport, around the clock.</p></a>
       <a class="rd-card rd-movies" href="channels.html"><span class="rd-play">▶</span><div class="rd-icon">🎬</div><div class="rd-tag">Movies &amp; news</div><h4>More Channels</h4><p>500+ channels across every category.</p></a>
@@ -345,6 +345,162 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 /* Perf pass 16 Dec 2026: pause CSS animations while the tab is
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
+</script>
+
+<script id="rd-home-rows">
+/* Homepage real-poster rows (17 Dec 2026): additive only. Reuses the
+   exact read-only data sources the section pages already use.
+   Every loader is isolated: on any failure the v2 fallback cards
+   already in the row simply stay. No playback/search logic here. */
+(function(){
+"use strict";
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");}
+function track(name){return document.querySelector('[data-rd-row="'+name+'"]');}
+function getJSON(url,ms){var c=("AbortController" in window)?new AbortController():null;
+ var t=c?setTimeout(function(){c.abort();},ms||9000):null;
+ return fetch(url,c?{signal:c.signal}:undefined).then(function(r){if(t)clearTimeout(t);
+  if(!r.ok)throw new Error(r.status);return r.json();});}
+function posterCard(href,img,title,sub,wide,logo){
+ return '<a class="rd-poster'+(wide?" wide":"")+(logo?" logo":"")+'" href="'+esc(href)+'">'+
+  '<div class="rd-img"><img loading="lazy" decoding="async" alt="" src="'+esc(img)+'" onerror="this.remove()">'+
+  '<span class="rd-play">&#9654;</span></div><h4>'+esc(title)+'</h4>'+(sub?'<p>'+esc(sub)+'</p>':"")+'</a>';}
+function fill(name,cards){var t=track(name);if(t&&cards&&cards.length)t.innerHTML=cards.join("");}
+
+/* Movies & Series — same catalog source movies.html browse uses */
+try{
+ var CINEMETA="https://v3-cinemeta.strem.io";
+ Promise.all([getJSON(CINEMETA+"/catalog/movie/popular.json"),
+              getJSON(CINEMETA+"/catalog/series/top.json")]).then(function(rs){
+  var mv=(rs[0]&&rs[0].metas)||[],sr=(rs[1]&&rs[1].metas)||[],out=[];
+  for(var i=0;i<Math.max(mv.length,sr.length)&&out.length<14;i++){
+   [mv[i],sr[i]].forEach(function(m){
+    if(m&&m.poster&&m.name&&out.length<14)
+     out.push(posterCard("movies.html",m.poster,m.name,
+      [String(m.year||"").slice(0,4),m.imdbRating?("★ "+m.imdbRating):""].filter(Boolean).join(" · ")));
+   });
+  }
+  fill("movies",out);
+ }).catch(function(){});
+}catch(e){}
+
+/* TV Serials + Bigg Boss — same episodes.json entertainment.html uses */
+try{
+ getJSON("episodes.json?v=1").then(function(d){
+  var eps=(d&&d.episodes)||[],seen={},serials=[],bb=[];
+  eps.forEach(function(e){
+   if(!e||!e.poster||!e.show)return;
+   var isBB=/bigg boss/i.test(e.show);
+   var key=(isBB?"bb:":"s:")+e.show.toLowerCase();
+   if(seen[key])return;seen[key]=1;
+   var card=posterCard(isBB?"biggboss.html":"entertainment.html",e.poster,e.show,
+    [e.channel,e.date].filter(Boolean).join(" · "),true);
+   if(isBB){if(bb.length<10)bb.push(card);}else if(serials.length<14)serials.push(card);
+  });
+  fill("serials",serials);
+  /* Keep v2 Bigg Boss cards if the feed has too few BB posters */
+  if(bb.length>=3)fill("bb",bb);
+ }).catch(function(){});
+}catch(e){}
+
+/* India's Got Latent — poster cards already on india.html */
+try{
+ fetch("india.html").then(function(r){return r.ok?r.text():"";}).then(function(html){
+  if(!html)return;
+  var doc=new DOMParser().parseFromString(html,"text/html"),out=[],seen={};
+  doc.querySelectorAll(".bb-card").forEach(function(c){
+   var img=c.querySelector("img"),name=c.querySelector(".name");
+   if(!img||!img.getAttribute("src"))return;
+   var title=name?name.textContent.trim():(img.getAttribute("alt")||"Episode");
+   if(seen[title])return;seen[title]=1;
+   if(out.length<14)out.push(posterCard("india.html",img.getAttribute("src"),title,"",true));
+  });
+  fill("latent",out);
+ }).catch(function(){});
+}catch(e){}
+
+/* Channels — same channels-cache.json channels.html uses */
+try{
+ getJSON("channels-cache.json?v=1").then(function(d){
+  var ch=((d&&d.channels)||[]).filter(function(c){return c&&c.logo&&c.name;});
+  var pref=ch.filter(function(c){return /sport|premium|cricket|football/i.test(c.name);});
+  var rest=ch.filter(function(c){return pref.indexOf(c)===-1;});
+  fill("channels",pref.concat(rest).slice(0,14).map(function(c){
+   return posterCard("channels.html",c.logo,c.name,"Live channel",false,true);
+  }));
+ }).catch(function(){});
+}catch(e){}
+
+/* Live Now — same featured feed + clock guards as Live Sports.
+   Watch goes through the existing scoreboard.html?game=<id> deep
+   link, where the real confirmed Watch button appears. */
+var clocks={},liveTimer=null;
+function mmss(sec){sec=Math.max(0,Math.floor(sec));var m=Math.floor(sec/60),s=sec%60;
+ return (m<10?"0":"")+m+":"+(s<10?"0":"")+s;}
+var CLOCK_SPORTS=[1,2,3,7,8,13,14];
+function clockLabel(g){
+ if(g.status==="HT")return "Half-time";
+ if(g.cricket)return g.clock||(g.cricket.overStr?g.cricket.overStr+" ov":"Live");
+ if(g.sportId!=null&&CLOCK_SPORTS.indexOf(g.sportId)===-1)
+  return g.currentPeriodName||g.clock||"Live";
+ if(typeof g.timerSec==="number"&&g.timerSec>0)
+  return '<span class="rd-js-clock" data-id="'+esc(g.id)+'">'+mmss(g.timerSec)+'</span>'+(g.period?" · "+esc(g.period):"");
+ return g.clock||"Live";
+}
+function renderLive(games){
+ var live=games.filter(function(g){return g&&(g.status==="live"||g.status==="HT");}).slice(0,10);
+ if(!live.length)return; /* keep fallback cards */
+ var now=Date.now(),keep={};
+ var cards=live.map(function(g){
+  if(g.status==="live"&&!g.cricket&&typeof g.timerSec==="number"&&g.timerSec>0&&
+     (g.sportId==null||CLOCK_SPORTS.indexOf(g.sportId)!==-1)){
+   keep[g.id]=1;
+   var old=clocks[g.id];
+   if(!old||g.timerSec<old.feed-10)clocks[g.id]={sec:g.timerSec,feed:g.timerSec,at:now};
+   else{old.feed=g.timerSec;old.at=now;if(g.timerSec>old.sec)old.sec=g.timerSec;}
+  }
+  var score=(g.homeScore==null&&g.awayScore==null)?"vs":esc(g.homeScore==null?"–":g.homeScore)+" – "+esc(g.awayScore==null?"–":g.awayScore);
+  var href=/^\d{5,}$/.test(String(g.id))?"scoreboard.html?game="+encodeURIComponent(g.id):"scoreboard.html";
+  return '<a class="rd-livecard" href="'+esc(href)+'">'+
+   '<div class="rd-league"><span>'+esc(g.league||g.sport||"Live")+'</span>'+
+   '<span class="rd-badge'+(g.status==="HT"?" up":"")+'">'+(g.status==="HT"?"HALF-TIME":"● LIVE")+'</span></div>'+
+   '<div class="rd-teams">'+esc(g.home||"")+'<br>'+esc(g.away||"")+'</div>'+
+   '<div class="rd-score">'+score+'</div>'+
+   '<div class="rd-clock">'+clockLabel(g)+'</div>'+
+   '<span class="rd-watch">&#9654; Watch</span></a>';
+ });
+ Object.keys(clocks).forEach(function(id){if(!keep[id])delete clocks[id];});
+ fill("live",cards);
+ if(!liveTimer)liveTimer=setInterval(function(){
+  var n=Date.now();
+  document.querySelectorAll(".rd-js-clock").forEach(function(el){
+   var st=clocks[el.getAttribute("data-id")];if(!st)return;
+   /* anchored tick, capped 20s past the last feed value so a
+      dead feed never shows a runaway clock */
+   var target=Math.min(st.feed+(n-st.at)/1000,st.feed+20);
+   if(target>st.sec)st.sec=target;
+   el.textContent=mmss(st.sec);
+  });
+ },1000);
+}
+function loadLive(){
+ var legs=["https://mret.balenshah.tech/onexbet-api/featured",
+           "https://aayush-tv-minter.vercel.app/api/onexbet?mode=featured"];
+ Promise.all(legs.map(function(u){
+  return getJSON(u,8000).then(function(r){return (r&&!r.error&&r.games)?r:null;}).catch(function(){return null;});
+ })).then(function(rs){
+  rs=rs.filter(Boolean);
+  if(!rs.length)return;
+  rs.sort(function(a,b){return (Date.parse(b.fetchedAt||"")||0)-(Date.parse(a.fetchedAt||"")||0);});
+  var best=rs[0],age=Date.now()-(Date.parse(best.fetchedAt||"")||0);
+  if(age>180000)return; /* stale feed: keep fallback, never fake live */
+  renderLive(best.games||[]);
+ }).catch(function(){});
+}
+try{
+ loadLive();
+ setInterval(function(){if(!document.hidden)loadLive();},30000);
+}catch(e){}
+})();
 </script>
 </body>
 </html>
