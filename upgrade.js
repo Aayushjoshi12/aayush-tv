@@ -46,7 +46,12 @@
     var cs = getComputedStyle(el);
     return cs.display !== 'none' && cs.visibility !== 'hidden';
   }
-  function mediaIn(wrap) { return wrap ? wrap.querySelector('video, iframe') : null; }
+  function mediaIn(wrap) {
+    if (!wrap) return null;
+    var els = wrap.querySelectorAll('video, iframe');
+    for (var i = 0; i < els.length; i++) if (isShown(els[i])) return els[i];
+    return els[0] || null;
+  }
   function mainVideo() {
     if (state.wrap) { var v = state.wrap.querySelector('video'); if (v) return v; }
     var all = document.querySelectorAll('video');
@@ -58,8 +63,9 @@
     var m = mediaIn(wrap);
     if (!m) return false;
     if (m.tagName === 'VIDEO') return !m.paused && !m.ended && m.readyState >= 2;
-    /* iframe embed: counts as active when it is shown and has a real src */
-    return isShown(m) && !!m.src && m.src !== 'about:blank';
+    /* iframe embed: shown frame in an open wrap counts active;
+       serials loads via location.replace so src attr may be absent */
+    return isShown(m);
   }
   function playerTitle() {
     var sels = ['#playerTitle', '#now-playing', '#bb-title'];
@@ -115,7 +121,7 @@
     var pipBtn = state.toolbar.querySelector('[data-act="pip"]');
     if (pipBtn) {
       var v = state.wrap.querySelector('video');
-      pipBtn.style.display = (v && document.pictureInPictureEnabled && v.requestPictureInPicture) ? '' : 'none';
+      pipBtn.style.display = (v && isShown(v) && document.pictureInPictureEnabled && v.requestPictureInPicture) ? '' : 'none';
     }
   }
   function doFullscreen() {
@@ -282,7 +288,7 @@
       var tag = (t.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || t.isContentEditable) return;
       var v = mainVideo();
-      if (!v) return;
+      if (!v || !isShown(v)) return;
       var key = e.key;
       var toggle = function () { if (v.paused) { v.play(); toast('▶ Playing'); } else { v.pause(); toast('⏸ Paused'); } };
       if (key === 'k' || key === 'K') { toggle(); }

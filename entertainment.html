@@ -531,7 +531,7 @@ footer{border-top:1px solid var(--sm-line)}
   .card,.showcard,.ep-row,.chip,.hero-btn,.card img,.showcard img{transition:none}
 }
 </style>
-<link rel="stylesheet" href="redesign.css?v=19">
+<link rel="stylesheet" href="redesign.css?v=20">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -646,7 +646,7 @@ document.addEventListener("click",function(e){
     <video id="player" controls autoplay playsinline preload="auto" referrerpolicy="no-referrer"></video><iframe id="playerFrame" title="Episode player" allow="autoplay; fullscreen" allowfullscreen style="display:none;width:100%;aspect-ratio:16/9;max-height:80vh;border:0;background:#000"></iframe>
     <div id="playerBar">
       <span id="playerStatus" role="status" aria-live="polite">Loading…</span>
-      <span id="partBtns"></span>
+      <span id="partBtns"></span><span id="retryBtns"></span>
     </div>
   </section>
 
@@ -699,7 +699,7 @@ document.addEventListener("click",function(e){
     <nav><a href="channels.html">Channels</a><a href="movies.html">Movies</a><a href="entertainment.html">TV Serials</a><a href="biggboss.html">Bigg Boss</a><a href="india.html">India's Got Latent</a><a href="scoreboard.html">Live Sports</a></nav>
   </div>
 </footer>
-<script src="upgrade.js?v=1" defer></script>
+<script src="upgrade.js?v=2" defer></script>
 <script>
   // Snapshot embedded at build time from feed.xml; refreshed by refresh-episodes.py.
   // The page also tries episodes.json next to it for a fresher copy, and falls back
@@ -711,22 +711,47 @@ document.addEventListener("click",function(e){
   // Normalize listings on every ingest (6 Dec 2026): newest first, and
   // drop exact duplicates (same show + date + episode number; same
   // show on different dates is a different episode and stays).
+  function epTime(e){
+    var t = Date.parse((e && e.pubDate) || "");
+    if (!isNaN(t)) return t;
+    t = Date.parse((e && e.date) || "");
+    return isNaN(t) ? 0 : t;
+  }
   function normalizeEpisodes(list){
     var seen = {}, out = [];
     (list || []).forEach(function(e){
-      if (!e || !e.guid) return;
-      var key = String(e.show||"").trim().toLowerCase() + "|" + String(e.date||"");
-      if (seen[key] || seen["g:"+e.guid]) return;
-      seen[key] = true; seen["g:"+e.guid] = true;
-      if (e.channel) e.channel = String(e.channel).replace(/^sab tv$/i, "SAB TV");
+      if (!e || typeof e !== "object") return;
+      var guid = String(e.guid || "").trim();
+      var show = String(e.show || "").trim();
+      var link = String(e.link || e.url || "").trim();
+      if (!guid || !show || !/^https?:\/\//i.test(link)) return;
+      e.guid = guid; e.show = show; e.link = link;
+      e.channel = String(e.channel || "").replace(/^sab tv$/i, "SAB TV").replace(/^vijay television$/i, "Vijay TV");
+      if (!e.channel || e.channel === "Other") {
+        var chm = link.match(/-full-episode-([^\/]+)\/?$/i);
+        if (chm) e.channel = chm[1].replace(/-/g, " ").replace(/\b\w/g, function(c){ return c.toUpperCase(); }).replace(/\bTv\b/g, "TV");
+      }
+      if (!e.channel) e.channel = "Other";
+      if (e.episode == null) {
+        var epm = String(e.title || "").match(/\b(?:episode|ep)\.?\s*(\d{1,5})\b/i);
+        if (epm) e.episode = Number(epm[1]);
+      }
+      e.date = String(e.date || "");
+      e.episode = (e.episode == null || e.episode === "") ? null : (isFinite(Number(e.episode)) ? Number(e.episode) : String(e.episode).slice(0, 20));
+      e.poster = /^https?:\/\//i.test(String(e.poster || "")) ? String(e.poster) : "";
+      var slugKey = link.match(/\/([^\/]+?-\d+(?:st|nd|rd|th)-[a-z]+-\d{4})-full-episode-/i);
+      var key = slugKey ? "k:" + slugKey[1].toLowerCase()
+        : show.toLowerCase() + "|" + e.date.toLowerCase() + "|" + (e.episode == null ? "" : e.episode) + "|" + e.channel.toLowerCase();
+      if (seen[key] || seen["g:" + guid]) return;
+      seen[key] = true; seen["g:" + guid] = true;
       out.push(e);
     });
-    out.sort(function(a,b){
-      var da = Date.parse(a.pubDate || a.date || "") || 0;
-      var db = Date.parse(b.pubDate || b.date || "") || 0;
-      return db - da;
-    });
+    out.sort(function(a,b){ return epTime(b) - epTime(a); });
     return out;
+  }
+  function isFutureEp(e){
+    var t = Date.parse((e && e.date) || "");
+    return !isNaN(t) && t > Date.now() + 36 * 3600 * 1000;
   }
   EPISODES = normalizeEpisodes(EPISODES);
   // No stale-snapshot flash (6 Dec 2026): Latest grid + hero show a
@@ -773,6 +798,7 @@ document.addEventListener("click",function(e){
   function pickShowMeta(metas, name){
     var norm = function(s){ return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""); };
     var nk = norm(name);
+    if (!nk) return null;
     var m = null;
     var i, j, k, q, w;
     for (i = 0; i < metas.length; i++) {
@@ -915,7 +941,10 @@ document.addEventListener("click",function(e){
     if (activeChannel !== "All" && !counts[activeChannel]) activeChannel = "All";
     var wrap = document.getElementById("channels");
     var html = '<button class="chip'+(activeChannel==="All"?" on":"")+'" data-ch="All" aria-pressed="'+(activeChannel==="All")+'">All channels</button>';
-    Object.keys(counts).sort().forEach(function(ch){
+    var ordered = [];
+    try { CATALOG.channels.forEach(function(c){ if (counts[c.name]) ordered.push(c.name); }); } catch (e) {}
+    Object.keys(counts).sort().forEach(function(ch){ if (ordered.indexOf(ch) === -1) ordered.push(ch); });
+    ordered.forEach(function(ch){
       html += '<button class="chip'+(activeChannel===ch?" on":"")+'" data-ch="'+esc(ch)+'" aria-pressed="'+(activeChannel===ch)+'">'+esc(ch)+'</button>';
     });
     wrap.innerHTML = html;
@@ -935,27 +964,29 @@ document.addEventListener("click",function(e){
       return;
     }
     renderChannels();
-    var q = query.trim().toLowerCase();
     var list = EPISODES.filter(function(e){
       if (playableState(e.guid, e.link) === false) return false; // verified unplayable — don't list it
       if (activeChannel !== "All" && e.channel !== activeChannel) return false;
-      if (q && (e.show+" "+e.channel).toLowerCase().indexOf(q) === -1) return false;
+      if (!matchesQuery(e.show + " " + e.channel + " " + e.date)) return false;
       return true;
     });
     var grid = document.getElementById("grid");
     document.getElementById("empty").hidden = list.length > 0;
     grid.innerHTML = list.map(function(e){
       var img = e.poster
-        ? '<img src="'+esc(e.poster)+'" alt="'+esc(e.show)+' poster" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>▶</div>\'">'
+        ? '<img src="'+esc(e.poster)+'" alt="'+esc(e.show)+' poster" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>\'+(this.alt.charAt(0)||\'S\')+\'</div>\'">'
         : '<div class="noimg">'+esc((e.show||"S").trim().charAt(0).toUpperCase())+'</div>';
-      var ep = e.episode ? " · Episode " + e.episode : "";
+      var ep = e.episode ? " · Episode " + esc(e.episode) : "";
+      var fut = isFutureEp(e);
       return '<article class="card" tabindex="0" data-guid="'+esc(e.guid)+'" aria-label="Open '+esc(e.show)+' episodes">' + img +
         '<div class="body"><div class="show">'+esc(e.show)+'</div>' +
         '<div class="meta">'+esc(e.channel)+ep+'</div>' +
         '<div class="meta">'+esc(e.date)+'</div>' +
-        (playableState(e.guid, e.link) === true
-          ? '<button class="watch" type="button" data-watch-label="▶ Watch episode" onclick="playEpisode(\''+esc(e.guid)+'\', 1)">▶ Watch episode</button>'
-          : '<button class="watch" type="button" data-watch-label="▶ Watch episode" disabled aria-disabled="true">Checking…</button>') +
+        (fut
+          ? '<button class="watch" type="button" disabled aria-disabled="true">Upcoming</button>'
+          : playableState(e.guid, e.link) === true
+          ? '<button class="watch" type="button" data-watch-label="▶ Watch episode">▶ Watch episode</button>'
+          : '<button class="watch" type="button" data-watch-label="▶ Watch episode" disabled aria-disabled="true">Checking availability…</button>') +
         '</div></article>';
     }).join("");
     addRatingsToCards(grid); // IMDb ★ per show (25 Nov 2026)
@@ -973,21 +1004,33 @@ document.addEventListener("click",function(e){
         renderHero();
       }
       document.getElementById("empty").hidden = grid.querySelectorAll(".card").length > 0;
+      updateUpdatedLabel();
     });
     var stamp = null;
+    window.__serialsStamp = null;
     // AUDIT-FIX 2026-12-05 (BUG-13): label from newest episode actually shown, not snapshot build time
     try { var _eps = (typeof EPISODES !== "undefined" && EPISODES && EPISODES.length) ? EPISODES : (SNAPSHOT.episodes || []); _eps.forEach(function (ep) { var d = ep && ep.date ? new Date(ep.date) : null; if (d && !isNaN(d) && (!stamp || d > stamp)) stamp = d; }); } catch (err) {}
     if (!stamp && SNAPSHOT.generated_at) stamp = new Date(SNAPSHOT.generated_at);
     // BUGFIX 2026-12-11: if live refresh has not applied, say the
     // listings may be a saved copy and date it, instead of implying fresh.
-    document.getElementById("updated").textContent = stamp
-      ? (window.__serialsLiveApplied
-          ? "Listings updated " + stamp.toLocaleString() + " · 50 latest episodes."
-          : "Saved listings from " + stamp.toLocaleDateString() + " — checking for fresh episodes…")
-      : "Latest episodes, updated daily.";
+    window.__serialsStamp = stamp;
+    updateUpdatedLabel();
     renderHero();
   }
 
+  function updateUpdatedLabel(){
+    var el = document.getElementById("updated");
+    if (!el) return;
+    var cards = document.querySelectorAll("#grid .card").length;
+    var checking = document.querySelectorAll("#grid .card[data-check-since]").length;
+    var stamp = window.__serialsStamp;
+    var txt;
+    if (!stamp) txt = "Latest episodes, updated daily.";
+    else if (checking > 0) txt = "Listings updated " + stamp.toLocaleDateString() + " · checking availability…";
+    else if (window.__serialsLiveApplied) txt = "Listings updated " + stamp.toLocaleDateString() + " · " + cards + " playable latest episode" + (cards === 1 ? "" : "s") + " shown.";
+    else txt = "Saved listings from " + stamp.toLocaleDateString() + " · " + cards + " episode" + (cards === 1 ? "" : "s") + " shown — checking for fresh episodes…";
+    if (el.textContent !== txt) el.textContent = txt;
+  }
   // ---- Netflix-style hero: features the newest Latest episode ----
   // Populated from the already-loaded EPISODES list (snapshot first,
   // then the live ?latest= swap-in). renderHero() is called from
@@ -1034,7 +1077,15 @@ document.addEventListener("click",function(e){
     } else if (playableState(heroEp.guid, heroEp.link) === false) {
       markHeroUnavailable();
     } else {
-      hb.disabled = true; hb.textContent = "▶ Checking…"; hb.setAttribute("aria-disabled", "true");
+      hb.disabled = true; hb.textContent = "▶ Checking availability…"; hb.setAttribute("aria-disabled", "true");
+      var hg = heroEp.guid;
+      setTimeout(function(){
+        if (!heroEp || heroEp.guid !== hg) return;
+        if (playableState(hg, heroEp.link) === undefined) {
+          hb.disabled = false; hb.removeAttribute("aria-disabled");
+          hb.textContent = "▶ Play · checking";
+        }
+      }, 1200);
     }
   }
   function renderHero(){
@@ -1042,7 +1093,7 @@ document.addEventListener("click",function(e){
     // Never feature a dead episode while a playable card exists.
     var ep = null;
     (EPISODES || []).forEach(function(e){
-      if (!ep && !(typeof PLAYABLE === "object" && PLAYABLE && playableState(e.guid, e.link) === false)) ep = e;
+      if (!ep && !isFutureEp(e) && !(typeof PLAYABLE === "object" && PLAYABLE && playableState(e.guid, e.link) === false)) ep = e;
     });
     if (!ep) { if (EPISODES && EPISODES.length) markHeroUnavailable(); return; }
     if (heroEp && heroEp.guid === ep.guid) { updateHeroButton(); return; }
@@ -1078,7 +1129,7 @@ document.addEventListener("click",function(e){
   }
   document.getElementById("heroPlay").addEventListener("click", function(){
     if (!heroEp) return;
-    if (playableState(heroEp.guid, heroEp.link) !== true) { updateHeroButton(); return; }
+    if (playableState(heroEp.guid, heroEp.link) === false) { updateHeroButton(); return; }
     playEpisode(heroEp.guid, 1);
   });
   document.getElementById("heroInfo").addEventListener("click", function(){
@@ -1089,9 +1140,10 @@ document.addEventListener("click",function(e){
   // Watch button plays that episode directly and stops the click
   // reaching the card. Keyboard: Enter/Space on a focused card.
   document.getElementById("grid").addEventListener("click", function(ev){
-    if (ev.target.closest(".watch")) return;
     var card = ev.target.closest(".card");
-    if (card) openShowForEpisode(card.getAttribute("data-guid"));
+    if (!card) return;
+    if (ev.target.closest(".watch")) { playEpisode(card.getAttribute("data-guid"), 1); return; }
+    openShowForEpisode(card.getAttribute("data-guid"));
   });
   document.getElementById("grid").addEventListener("keydown", function(ev){
     if (ev.key !== "Enter" && ev.key !== " ") return;
@@ -1100,7 +1152,17 @@ document.addEventListener("click",function(e){
     if (card) { ev.preventDefault(); openShowForEpisode(card.getAttribute("data-guid")); }
   });
 
-  document.getElementById("search").addEventListener("input", function(ev){ query = ev.target.value; render(); renderShowBrowse(); });
+  var searchTimer = null;
+  document.getElementById("search").addEventListener("input", function(ev){
+    query = ev.target.value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function(){ render(); renderShowBrowse(); }, 120);
+  });
+  document.getElementById("search").addEventListener("keydown", function(ev){
+    if (ev.key !== "Escape") return;
+    ev.target.value = ""; query = "";
+    clearTimeout(searchTimer); render(); renderShowBrowse();
+  });
 
   // ---- all-shows browse (full catalog) ----
   // EP_MAP lets the player play any episode the page has loaded, whether
@@ -1257,7 +1319,7 @@ document.addEventListener("click",function(e){
   // errors). A watchdog also guarantees no card can sit in
   // "Checking…" past its deadline, whatever happens to the queue.
   function settleCards(guid, playable) {
-    document.querySelectorAll('[data-guid="' + guid + '"]').forEach(function (el) {
+    document.querySelectorAll('[data-guid="' + (window.CSS && CSS.escape ? CSS.escape(guid) : String(guid).replace(/["\\]/g, "\\$&")) + '"]').forEach(function (el) {
       if (playable === false) {
         if (el.parentNode) el.parentNode.removeChild(el);
       } else if (playable === true) {
@@ -1267,7 +1329,6 @@ document.addEventListener("click",function(e){
           btn.disabled = false;
           btn.removeAttribute("aria-disabled");
           btn.textContent = btn.getAttribute("data-watch-label") || "▶ Watch";
-          btn.setAttribute("onclick", "playEpisode('" + guid + "', 1)");
         }
       }
     });
@@ -1277,6 +1338,7 @@ document.addEventListener("click",function(e){
     // not only when a whole verify batch finishes (6 Dec 2026:
     // "All channels 42" stayed while 5 cards hid -> 37 visible).
     if (playable === false && typeof renderChannels === "function") renderChannels();
+    if (typeof updateUpdatedLabel === "function") updateUpdatedLabel();
   }
   var CHECK_DEADLINE_MS = 25000;
   setInterval(function () {
@@ -1324,10 +1386,11 @@ document.addEventListener("click",function(e){
         (function (guid) {
           setTimeout(function () {
             if (playableState(guid, EP_MAP[guid] && EP_MAP[guid].link) === undefined) {
-              document.querySelectorAll('[data-guid="' + guid + '"] .watch, [data-guid="' + guid + '"] .ep-watch').forEach(function (btn) {
+              document.querySelectorAll('[data-guid="' + (window.CSS && CSS.escape ? CSS.escape(guid) : guid) + '"] .watch, [data-guid="' + (window.CSS && CSS.escape ? CSS.escape(guid) : guid) + '"] .ep-watch').forEach(function (btn) {
+                if (btn.textContent === "Upcoming") return;
                 btn.disabled = false; btn.removeAttribute("aria-disabled");
-                btn.textContent = btn.getAttribute("data-watch-label") || "▶ Watch";
-                btn.setAttribute("onclick", "playEpisode('" + guid + "', 1)");
+                btn.textContent = (btn.getAttribute("data-watch-label") || "▶ Watch") + " · checking";
+                btn.setAttribute("aria-label", "Watch episode, availability still checking");
               });
             }
           }, 2000);
@@ -1374,7 +1437,18 @@ document.addEventListener("click",function(e){
   // catalog slug gives "Bigg Boss Telugu Season 10" / "Dr Aarambhi"
   // — exact-name matching listed those shows twice (6 Dec 2026).
   function normShowName(n){
-    return String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    return String(n || "")
+      .replace(/[øØ]/g, "o").replace(/[æÆ]/g, "ae").replace(/[œŒ]/g, "oe")
+      .replace(/[ðÐđĐ]/g, "d").replace(/[þÞ]/g, "th").replace(/[łŁ]/g, "l")
+      .replace(/[ßẞ]/g, "ss").replace(/ı/g, "i").replace(/[ŋŊ]/g, "n")
+      .toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+  }
+  function matchesQuery(hay){
+    var toks = normShowName(query).split(" ").filter(Boolean);
+    if (!toks.length) return !query.trim();
+    var h = " " + normShowName(hay) + " ";
+    return toks.every(function(t){ return h.indexOf(t) !== -1; });
   }
   function showSlugTail(slug){ return String(slug || "").split("/").pop(); }
   // Flatten the catalog into { slug, name, channel } rows, ONE row
@@ -1433,7 +1507,7 @@ document.addEventListener("click",function(e){
       addRow({ slug: channelSlugFor(e.channel) + "/" + heroShowSlug(e), name: nm, channel: (e.channel||"").replace(/^sab tv$/i,"SAB TV") });
     });
     var seen={}, out=[];
-    rows.forEach(function(r){ var k=normShowName(r.name); if(k && !seen[k]){seen[k]=1; out.push(r);} });
+    rows.forEach(function(r){ var k=normShowName(r.name).replace(/ /g,""); if(k && !seen[k]){seen[k]=1; out.push(r);} });
     return out;
   }
   var showChannel = "All";
@@ -1459,12 +1533,12 @@ document.addEventListener("click",function(e){
       b.addEventListener("click", function(){ showChannel = b.getAttribute("data-sc"); renderShowBrowse(); });
     });
     // Show cards, filtered by channel + search.
-    var nq = normShowName(q);
     var list = rows.filter(function(r){
       if (showChannel !== "All" && r.channel !== showChannel) return false;
-      if (nq && normShowName(r.name).indexOf(nq) === -1) return false;
+      if (!matchesQuery(r.name + " " + r.channel)) return false;
       return true;
     });
+    list.sort(function(a,b){ return a.name.localeCompare(b.name) || a.channel.localeCompare(b.channel); });
     document.getElementById("showEmpty").hidden = list.length > 0;
     // Poster per show, from the latest episode of that show (26 Nov 2026
     // clean-up: show cards are poster cards now, like Netflix rows).
@@ -1476,7 +1550,7 @@ document.addEventListener("click",function(e){
     document.getElementById("showGrid").innerHTML = list.map(function(r){
       var poster = posterByShow[normShowName(r.name)] || "";
       var img = poster
-        ? '<img src="'+esc(poster)+'" alt="'+esc(r.name)+' poster" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>▶</div>\'">'
+        ? '<img src="'+esc(poster)+'" alt="'+esc(r.name)+' poster" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>\'+(this.alt.charAt(0)||\'S\')+\'</div>\'">'
         : '<div class="noimg">'+esc((r.name||"S").trim().charAt(0).toUpperCase())+'</div>';
       return '<button class="showcard" type="button" data-slug="'+esc(r.slug)+'" data-name="'+esc(r.name)+'" data-ch="'+esc(r.channel)+'">' + img +
         '<div class="sbody"><div class="sname">'+esc(r.name)+'</div>' +
@@ -1509,7 +1583,7 @@ document.addEventListener("click",function(e){
             img.src = m.poster;
             img.alt = b.getAttribute("data-name") + " poster";
             img.loading = "lazy";
-            img.onerror = function(){ if (img.isConnected) img.outerHTML = '<div class="noimg">'+esc((e.show||"S").trim().charAt(0).toUpperCase())+'</div>'; };
+            img.onerror = function(){ if (img.isConnected) img.outerHTML = '<div class="noimg">'+esc(String(b.getAttribute("data-name")||"S").trim().charAt(0).toUpperCase())+'</div>'; };
             noimg.replaceWith(img);
           }
         }
@@ -1696,6 +1770,13 @@ document.addEventListener("click",function(e){
           });
           eps.sort(function (a, b) { return (Date.parse(b.date || "") || 0) - (Date.parse(a.date || "") || 0); });
         }
+        eps.forEach(function(e){
+          if (e.episode == null) {
+            var m2 = String(e.title || "").match(/\b(?:episode|ep)\.?\s*(\d{1,5})\b/i);
+            if (m2) e.episode = Number(m2[1]);
+          }
+          if (!e.poster && st.poster) e.poster = st.poster;
+        });
         indexEpisodes(eps.map(function(e){
           return { guid: e.guid, show: st.name, channel: st.channel, date: e.date, episode: e.episode, link: e.url, poster: e.poster };
         }));
@@ -1713,22 +1794,35 @@ document.addEventListener("click",function(e){
           pl0.textContent = playableState(st.latestGuid, EP_MAP[st.latestGuid] && EP_MAP[st.latestGuid].link) === true ? "▶ Play latest episode" : "▶ Checking…";
           if (playableState(st.latestGuid, EP_MAP[st.latestGuid] && EP_MAP[st.latestGuid].link) === true) pl0.disabled = false;
         }
+        // Dedupe every page against rows already shown + within page.
+        var existing = {};
+        document.querySelectorAll("#showGrid2 .ep-row[data-guid]").forEach(function(el){ existing[el.getAttribute("data-guid")] = true; });
+        var seenPage = {};
+        eps = eps.filter(function(e){
+          if (!e || !e.guid || existing[e.guid] || seenPage[e.guid]) return false;
+          seenPage[e.guid] = true; return true;
+        });
+        eps.sort(function(a,b){ return (Date.parse(b.date || "") || 0) - (Date.parse(a.date || "") || 0); });
+        st.hasMore = !!res.d.hasMore;
         st.loaded += eps.length;
         if (st.page === 1 && eps.length) st.latestPostedDate = eps[0].date;
         updateShowCount(st);
-        grid.innerHTML += eps.filter(function(e){ return playableState(e.guid, e.url) !== false; }).map(function(e){
+        grid.insertAdjacentHTML("beforeend", eps.filter(function(e){ return playableState(e.guid, e.url) !== false; }).map(function(e){
           var img = e.poster
-            ? '<img src="'+esc(e.poster)+'" alt="" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>▶</div>\'">'
+            ? '<img src="'+esc(e.poster)+'" alt="" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>\'+(this.alt.charAt(0)||\'S\')+\'</div>\'">'
             : '<div class="noimg">▶</div>';
-          var title = e.episode ? "Episode " + e.episode : "Full episode";
+          var title = e.episode ? "Episode " + esc(e.episode) : "Full episode";
+          var fut2 = isFutureEp(e);
           return '<article class="ep-row" data-guid="'+esc(e.guid)+'">' + img +
             '<div class="ep-info"><div class="ep-title">'+esc(title)+'</div>' +
             '<div class="ep-date">'+esc(e.date)+'</div></div>' +
-            (playableState(e.guid, e.url) === true
-              ? '<button class="ep-watch" type="button" data-watch-label="▶ Watch" onclick="playEpisode(\''+esc(e.guid)+'\', 1)">▶ Watch</button>'
-              : '<button class="ep-watch" type="button" data-watch-label="▶ Watch" disabled aria-disabled="true">Checking…</button>') +
+            (fut2
+              ? '<button class="ep-watch" type="button" disabled aria-disabled="true">Upcoming</button>'
+              : playableState(e.guid, e.url) === true
+              ? '<button class="ep-watch" type="button" data-watch-label="▶ Watch">▶ Watch</button>'
+              : '<button class="ep-watch" type="button" data-watch-label="▶ Watch" disabled aria-disabled="true">Checking availability…</button>') +
             '</article>';
-        }).join("");
+        }).join(""));
         // Verify these episodes can actually play; hide the ones
         // that definitively can't (see verifyEpisodes). If the
         // latest episode is hidden, point "Play latest" at the
@@ -1755,7 +1849,6 @@ document.addEventListener("click",function(e){
           updatePlayLatest(st); // also refreshes the header count
           updateShowCount(st);
         }, true, function () { updatePlayLatest(st); });
-        st.hasMore = !!res.d.hasMore;
         document.getElementById("loadMore").classList.toggle("show", st.hasMore);
         if (!eps.length && st.page === 1) {
           document.getElementById("showStatus").textContent = "No episodes found for this show.";
@@ -1765,7 +1858,14 @@ document.addEventListener("click",function(e){
         if (showState !== st) return;
         if (requestedPage > 1 && st.page === requestedPage) st.page = requestedPage - 1; // retry must re-ask for the failed page, not skip it
         document.getElementById("showCount").textContent = "";
-        document.getElementById("showStatus").textContent = "Could not load episodes (" + err.message + ").";
+        var plErr = document.getElementById("showPlayLatest");
+        plErr.disabled = true; plErr.textContent = "▶ Not available yet";
+        var ss = document.getElementById("showStatus");
+        ss.textContent = "Could not load episodes (" + err.message + "). ";
+        var rb2 = document.createElement("button");
+        rb2.type = "button"; rb2.textContent = "↻ Retry";
+        rb2.addEventListener("click", function(){ ss.textContent = "Loading episodes…"; loadShowPage(); });
+        ss.appendChild(rb2);
       })
       .finally(function(){
         st.loading = false;
@@ -1776,18 +1876,25 @@ document.addEventListener("click",function(e){
         }
       });
   }
+  document.getElementById("showGrid2").addEventListener("click", function(ev){
+    var btn = ev.target.closest(".ep-watch");
+    if (!btn || btn.disabled) return;
+    var row = ev.target.closest(".ep-row[data-guid]");
+    if (row) playEpisode(row.getAttribute("data-guid"), 1);
+  });
   document.getElementById("loadMore").addEventListener("click", function(){
     if (!showState || !showState.hasMore || showState.loading) return; // guard BEFORE page advances
     showState.page += 1;
     loadShowPage();
   });
   document.getElementById("showBack").addEventListener("click", function(){
+    closePlayer();
     var lmBack = document.getElementById("loadMore");
     lmBack.classList.remove("show"); lmBack.disabled = false; lmBack.textContent = "Load more episodes";
     document.getElementById("showView").classList.remove("open");
     document.body.classList.remove("show-open");
     showState = null;
-    document.getElementById("showGrid").scrollIntoView({ behavior: "smooth", block: "start" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   });
 
   // ---- in-site player ----
@@ -1848,9 +1955,12 @@ document.addEventListener("click",function(e){
     v.pause();
     v.removeAttribute("src");
     v.load(); v.style.display = "block";
-    var fr2 = document.getElementById("playerFrame"); fr2.removeAttribute("src"); fr2.style.display = "none";
+    var fr2 = document.getElementById("playerFrame");
+    try { fr2.contentWindow.location.replace("about:blank"); } catch (e) { fr2.removeAttribute("src"); }
+    fr2.style.display = "none";
     document.getElementById("playerWrap").classList.remove("open");
     currentEp = null;
+    if (window.__serialsRefreshPending) { window.__serialsRefreshPending = false; refreshLatest(); }
   }
 
   document.getElementById("playerClose").addEventListener("click", closePlayer);
@@ -1858,6 +1968,7 @@ document.addEventListener("click",function(e){
   function renderParts(parts, active){
     var wrap = document.getElementById("partBtns");
     wrap.innerHTML = (parts || []).map(function(p){
+      p = Number(p); if (!isFinite(p)) return "";
       return '<button type="button" class="partBtn'+(p===active?" on":"")+'" data-part="'+p+'" aria-pressed="'+(p===active)+'">Part '+p+'</button>';
     }).join("");
     wrap.querySelectorAll(".partBtn").forEach(function(b){
@@ -1886,7 +1997,8 @@ document.addEventListener("click",function(e){
           fetch(d.video).then(function (r) { return r.text(); }).catch(function () {});
         }
         return d;
-      }).catch(function () { return null; });
+      }).then(function(d){ if (!d) delete PREFETCH[key]; return d; })
+      .catch(function () { delete PREFETCH[key]; return null; });
     return PREFETCH[key];
   }
   document.addEventListener("mouseover", function (e) {
@@ -1906,6 +2018,12 @@ document.addEventListener("click",function(e){
     var ep = EP_MAP[guid] || null;
     if (!ep) {
       playGen++; // invalidate any in-flight resolve
+      currentEp = null; currentParts = [1];
+      document.getElementById("partBtns").innerHTML = "";
+      document.getElementById("retryBtns").innerHTML = "";
+      var frU = document.getElementById("playerFrame");
+      try { frU.contentWindow.location.replace("about:blank"); } catch (e) { frU.removeAttribute("src"); }
+      frU.style.display = "none";
       document.getElementById("playerTitle").textContent = "Episode unavailable";
       var uw = document.getElementById("playerWrap");
       uw.classList.add("open");
@@ -1916,6 +2034,8 @@ document.addEventListener("click",function(e){
     currentEp = ep;
     var gen = ++playGen;
     currentPart = part || 1;
+    if (currentPart === 1) currentParts = [1];
+    document.getElementById("retryBtns").innerHTML = "";
     var wrap = document.getElementById("playerWrap");
     var v = document.getElementById("player");
     document.getElementById("playerTitle").textContent = ep.show + (ep.episode ? " · Episode " + ep.episode : "") + " — " + ep.date;
@@ -1946,7 +2066,7 @@ document.addEventListener("click",function(e){
     fr0.style.display="block";
     requestAnimationFrame(function(){ if(gen!==playGen)return;
       try{ fr0.contentWindow.location.replace(streamUrl); }catch(e){ fr0.src=streamUrl; } });
-    var loadTimer=setTimeout(function(){ if(gen!==playGen)return; setStatus("Still loading — tap Retry if it does not start.", true); var pb=document.getElementById("partBtns"); if(pb.querySelector(".retryBtn"))return; var rb=document.createElement("button"); rb.className="partBtn retryBtn"; rb.textContent="↻ Retry"; rb.onclick=function(){ playEpisode(guid,currentPart); }; pb.appendChild(rb); },20000);
+    var loadTimer=setTimeout(function(){ if(gen!==playGen)return; setStatus("Still loading — tap Retry if it does not start.", true); var pb=document.getElementById("retryBtns"); if(pb.querySelector(".retryBtn"))return; var rb=document.createElement("button"); rb.className="partBtn retryBtn"; rb.textContent="↻ Retry"; rb.onclick=function(){ playEpisode(guid,currentPart); }; pb.appendChild(rb); },20000);
     fr0.onload=function(){ if(gen!==playGen)return;
       /* replace() does not update the src attribute, so ask the
          frame itself; a cross-origin stream throws, which means
@@ -2036,6 +2156,28 @@ document.addEventListener("click",function(e){
   // Render the embedded snapshot/catalog immediately — first paint must
   // not wait on episodes.json. Then swap in the fresher copy if it
   // arrives (4s timeout, covering the body read) and actually differs.
+  window.addEventListener("message", function(e){
+    if (e.origin !== location.origin) return;
+    var type = typeof e.data === "string" ? e.data : (e.data && e.data.type);
+    if (type === "aayush:pause") { closePlayer(); }
+    if (type === "aayush:reset-plain") {
+      closePlayer();
+      document.getElementById("showView").classList.remove("open");
+      document.body.classList.remove("show-open");
+      showState = null;
+      var inp = document.getElementById("search");
+      if (inp) inp.value = "";
+      query = ""; activeChannel = "All"; showChannel = "All";
+      render(); renderShowBrowse();
+      window.scrollTo(0, 0);
+      refreshLatest();
+    }
+  });
+  document.addEventListener("keydown", function(e){
+    if (e.key !== "Escape") return;
+    if (document.getElementById("playerWrap").classList.contains("open")) closePlayer();
+    else if (document.getElementById("showView").classList.contains("open")) document.getElementById("showBack").click();
+  });
   indexEpisodes(EPISODES); render(); renderShowBrowse();
   var epsCtl = ("AbortController" in window) ? new AbortController() : null;
   var epsTimer = epsCtl ? setTimeout(function(){ epsCtl.abort(); }, 4000) : null;
@@ -2062,11 +2204,11 @@ document.addEventListener("click",function(e){
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(data){
         if (!data || !data.episodes || !data.episodes.length) return;
-        var have = {};
-        EPISODES.forEach(function(e){ have[e.guid] = true; });
-        var fresh = data.episodes.filter(function(e){ return !have[e.guid]; });
+        var sig2 = function(list){ return list.map(function(e){ return e.guid; }).join(","); };
+        var changed = sig2(normalizeEpisodes(data.episodes.slice())) !== sig2(EPISODES);
         var applied = false;
-        if (fresh.length && !document.getElementById("playerWrap").classList.contains("open")) {
+        if (changed && document.getElementById("playerWrap").classList.contains("open")) window.__serialsRefreshPending = true;
+        if (changed && !document.getElementById("playerWrap").classList.contains("open")) {
           EPISODES = normalizeEpisodes(data.episodes);
           indexEpisodes(EPISODES);
           render();
@@ -2081,7 +2223,8 @@ document.addEventListener("click",function(e){
         if (applied) {
           window.__serialsLiveApplied = true;
           var u = document.getElementById("updated");
-          if (u) u.textContent = "Listings updated " + new Date().toLocaleString() + " · 50 latest episodes.";
+          window.__serialsStamp = new Date();
+          updateUpdatedLabel();
         }
       })
       .catch(function(){ /* keep the cached list */ })
@@ -2124,6 +2267,6 @@ document.addEventListener("click",function(e){
 /* Rail 3-dot menu (2 Dec 2026): tap to expand the side panel with labels. */
 (function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function set(open){rail.classList.toggle('expanded',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});})();
 </script>
-<script src="deeplink.js?v=19" defer></script>
+<script src="deeplink.js?v=20" defer></script>
 </body>
 </html>

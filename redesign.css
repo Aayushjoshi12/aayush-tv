@@ -1158,3 +1158,20 @@ html.embed footer{display:block!important;padding-bottom:96px}
 #search{padding-left:52px!important}
 #browse-grid-wrap .grid-row{-webkit-mask-image:none!important;mask-image:none!important}
 #detail-panel{background-color:#10101c!important}
+
+/* v20 TV Serials bug hunt */
+html.embed-entertainment #grid{padding:8px 4px 20px!important}
+html.embed-entertainment footer{display:none!important}
+html.embed-entertainment #search{width:min(560px,100%)!important}
+@media(max-width:760px){html.embed-entertainment #search{top:14px!important}}
+@media(max-width:480px){
+ .ep-row{flex-wrap:wrap}
+ .ep-row img,.ep-row .noimg{width:84px!important;flex:0 0 84px!important}
+ .ep-row .ep-info{flex:1 1 140px;min-width:140px}
+ .ep-row .ep-watch{margin-left:auto}
+}
+
+/* v20 serials live findings */
+html.embed-entertainment #search,html:not(.embed) #search{background:#0b0b12!important;box-shadow:0 14px 36px rgba(0,0,0,.55)!important}
+#channels .chip,#showChannels .chip{position:relative;z-index:1}
+.card .noimg,.showcard .noimg,.ep-row .noimg{background:radial-gradient(circle at 30% 20%,rgba(124,92,255,.55),transparent 55%),linear-gradient(135deg,#241b3a,#3a1020 60%,#120d1f)!important;color:#fff;font-weight:900;letter-spacing:.02em;text-shadow:0 4px 24px rgba(0,0,0,.6)}

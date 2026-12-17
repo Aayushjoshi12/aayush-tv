@@ -47,7 +47,7 @@
       if (typeof window.__aatvJumpToMatch === "function") {
         window.__aatvJumpToMatch(mh2, ma2, ml2); return;
       }
-      location.replace("streams.html?embed=1&sv=19&mh=" +
+      location.replace("streams.html?embed=1&sv=20&mh=" +
         encodeURIComponent(mh2) + "&ma=" + encodeURIComponent(ma2) +
         (ml2 ? "&ml=" + encodeURIComponent(ml2) : ""));
       return;
@@ -138,28 +138,37 @@
     var guid = cap(q.get("guid"), 80), show = cap(q.get("show"));
     if (!guid && !show) return;
     var tries = 0;
+    var injected = false;
     poll(function () {
+      if (paused || document.visibilityState !== "visible") return false;
       tries++;
       var card = guid && document.querySelector('.card[data-guid="' + escSel(guid) + '"]');
-      if (!card && show) {
+      if (!card && show && !guid) {
         var cards = document.querySelectorAll(".card[data-guid] .show");
         if (norm(show)) for (var i = 0; i < cards.length; i++)
           if (norm(cards[i].textContent) === norm(show)) { card = cards[i].closest(".card"); break; }
       }
       if (card) {
         var watch = card.querySelector(".watch:not([disabled])");
-        if (watch) { card.scrollIntoView({ block: "center" }); watch.click(); return true; }
+        if (watch) {
+          if (injected) { var inp0 = document.getElementById("search"); if (inp0) { inp0.value = ""; inp0.dispatchEvent(new Event("input", { bubbles: true })); } }
+          card.scrollIntoView({ block: "center" }); watch.click(); return true;
+        }
         /* Playability still checking: wait, then open the show page
            for that exact episode rather than doing nothing. */
         if (tries > 45) { card.scrollIntoView({ block: "center" }); card.click(); return true; }
         return false;
       }
-      if (tries > 25 && show) {
+      if (tries > 25 && show && !guid) {
         var input = document.getElementById("search");
         if (input && input.value !== show) {
-          input.value = show;
+          input.value = show; injected = true;
           input.dispatchEvent(new Event("input", { bubbles: true }));
         }
+      }
+      if (tries >= 70 && injected) {
+        var inp2 = document.getElementById("search");
+        if (inp2) { inp2.value = ""; inp2.dispatchEvent(new Event("input", { bubbles: true })); }
       }
       return false;
     }, 400, 70);
@@ -202,7 +211,7 @@
     if (!mh || !ma || q.get("game")) return;
     var frame = document.querySelector(".rd-streams-frame, #liveStreams iframe");
     if (frame) {
-      var src = "streams.html?embed=1&sv=19&mh=" + encodeURIComponent(mh) +
+      var src = "streams.html?embed=1&sv=20&mh=" + encodeURIComponent(mh) +
                 "&ma=" + encodeURIComponent(ma) +
                 (ml ? "&ml=" + encodeURIComponent(ml) : "");
       if (frame.getAttribute("src") !== src) frame.src = src;
