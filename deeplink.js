@@ -36,6 +36,9 @@
         poster: cap(q.get("poster"), 500) || null,
         series: q.get("type") === "series"
       });
+      /* Same direct-open pattern as the Movies hero Play button:
+         detail + player/server sheet, not detail alone. */
+      if (typeof window.watchTitle === "function") window.watchTitle();
       return true;
     });
     return;
@@ -44,10 +47,23 @@
   if (page === "channels") {
     var cid = cap(q.get("channel"), 40), cname = cap(q.get("name"));
     if (!cid && !cname) return;
+    var ctries = 0;
     poll(function () {
+      ctries++;
       var card = cid && document.querySelector('.card[data-id="' + CSS.escape(cid) + '"]');
       if (card) { card.scrollIntoView({ block: "center" }); card.click(); return true; }
-      if (cid && typeof window.playChannel === "function") {
+      /* Wait for the channel entry to load (progressive merges)
+         before calling playChannel, so premium/indie entries
+         carry their source data. allChannels is a lexical global. */
+      try {
+        var entry = (typeof allChannels !== "undefined" && allChannels || [])
+          .filter(function (c) { return String(c.id) === String(cid); })[0];
+        if (entry && typeof window.playChannel === "function") {
+          window.playChannel(entry.id, entry.name);
+          return true;
+        }
+      } catch (e) {}
+      if (ctries > 50 && cid && typeof window.playChannel === "function") {
         window.playChannel(cid, cname || "Channel");
         return true;
       }
