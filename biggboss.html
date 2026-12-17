@@ -231,18 +231,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <link rel="preconnect" href="https://mret.balenshah.tech" crossorigin>
 
 <!-- AUDIT-FIX 2026-12-05 (BUG-14): canonical/OG/description. NOTE: after the domain fix (BUG-02), change balenshah.tech to aayushlife.live in these tags. -->
-<meta name="description" content="Bigg Boss watchparty streams and live TV channels, plus Hindi, Telugu, Tamil, Malayalam and Kannada 24/7 feeds (may be frozen) — Aayush TV.">
+<meta name="description" content="Bigg Boss watchparty streams and live TV channels, plus the Hindi 24/7 live feed and Telugu, Tamil, Malayalam and Kannada 24/7 feeds (may be frozen) — Aayush TV.">
 <link rel="canonical" href="https://balenshah.tech/biggboss.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Aayush TV">
 <meta property="og:title" content="Bigg Boss — Aayush TV">
-<meta property="og:description" content="Bigg Boss watchparty streams and live TV channels, plus Hindi, Telugu, Tamil, Malayalam and Kannada 24/7 feeds (may be frozen) — Aayush TV.">
+<meta property="og:description" content="Bigg Boss watchparty streams and live TV channels, plus the Hindi 24/7 live feed and Telugu, Tamil, Malayalam and Kannada 24/7 feeds (may be frozen) — Aayush TV.">
 <meta property="og:url" content="https://balenshah.tech/biggboss.html">
 <meta property="og:image" content="https://balenshah.tech/favicon.svg">
 <meta property="og:image:alt" content="Bigg Boss — Aayush TV">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Bigg Boss — Aayush TV">
-<meta name="twitter:description" content="Bigg Boss watchparty streams and live TV channels, plus Hindi, Telugu, Tamil, Malayalam and Kannada 24/7 feeds (may be frozen) — Aayush TV.">
+<meta name="twitter:description" content="Bigg Boss watchparty streams and live TV channels, plus the Hindi 24/7 live feed and Telugu, Tamil, Malayalam and Kannada 24/7 feeds (may be frozen) — Aayush TV.">
 <meta name="twitter:image" content="https://balenshah.tech/favicon.svg">
 <meta name="theme-color" content="#000000">
 <style>
@@ -384,16 +384,16 @@ document.addEventListener("click",function(e){
 
   <div class="hero">
     <h2>Bigg Boss — <em>Watchparty &amp; feeds</em></h2>
-    <p>The live watchparty streams (Mogambo, Neyoo Gaming and KaashPlays) and the live TV channels that air the daily episode, plus the five language 24/7 feeds — Tamil, Telugu, Malayalam, Kannada and Hindi — which may be frozen (upstream stopped 30 Nov). Tap a card and it plays here.</p>
+    <p>The live watchparty streams (Mogambo, Neyoo Gaming and KaashPlays) and the live TV channels that air the daily episode, plus the Hindi 24/7 live house feed, and the Tamil, Telugu, Malayalam and Kannada 24/7 feeds, which may be frozen (upstream stopped 30 Nov). Tap a card and it plays here.</p>
     <div class="ep-time">🕘 New episode every day at 9:15 PM</div>
   </div>
   <input class="page-search" id="page-search" type="search" placeholder="Search Bigg Boss — Mogambo, Hindi, Colors…" aria-label="Search Bigg Boss — Mogambo, Hindi, Colors…" autocomplete="off">
   <div class="search-none" id="search-none" role="status">No matches.</div>
 
-  <div class="row-title">🔴 Watchparty &amp; Live TV · 24/7 feeds may be frozen</div>
+  <div class="row-title">🔴 Watchparty, Hindi 24/7 &amp; Live TV</div>
   <div class="grid-row" id="live-grid"></div>
 
-  <p class="hint">The watchparty streams play right here, inside this site. The five language 24/7 feeds play here too, through the India server, but may be frozen — upstream stopped 30 Nov. The Live TV tiles are the broadcast channels (Colors, Star Maa, Asianet, Colors Kannada) — they air the daily episode live, not the 24/7 house feed. Bigg Boss Hindi airs at 9 PM.</p>
+  <p class="hint">The watchparty streams play right here, inside this site. The Hindi 24/7 house feed plays here directly. The Tamil, Telugu, Malayalam and Kannada 24/7 feeds play through the India server, but may be frozen — upstream stopped 30 Nov. The Live TV tiles are the broadcast channels (Colors, Star Maa, Asianet, Colors Kannada) — they air the daily episode live, not the 24/7 house feed. Bigg Boss Hindi airs at 9 PM.</p>
 </main>
 
 <footer>
@@ -431,6 +431,12 @@ document.addEventListener("click",function(e){
      gives a fresh playback_url (Amazon IVS .m3u8, CORS *) when
      the channel is live. Native <video> + hls.js first, Kick
      embed (player.kick.com/mogambo) as fallback.
+   - Hindi 24/7 (17 Dec 2026): the frozen India-server Hindi feed
+     was replaced with the mufijulgaming Kick channel ("24X7 BIGG
+     BOSS 20 LIVE", Hindi), resolved fresh at tap time through the
+     same Kick API + resolver path as the watchparty servers —
+     direct native HLS, quality menu, no stored token. Verified
+     live 17 Dec: variants 1080p..160p, manifest 200 CORS *.
    - Latest is Bigg Boss Hindi (Season 20, Colors TV), not Tamil:
      the source site posts daily episodes only for Tamil, Telugu,
      Malayalam and Kannada — it has no Hindi category or Hindi
@@ -459,7 +465,7 @@ var FEEDS = [
   { key: "kick",      name: "Mogambo",               sub: "Server 1 • live when the episode is on", cls: "kick",      kind: "kick", big: "MOGAMBO", channel: "mogambo" },
   { key: "kick-neyoo", name: "Neyoo Gaming",          sub: "Server 2 • Bigg Boss watchparty",         cls: "kick",      kind: "kick", big: "NEYOO",   channel: "neyoo_gaming" },
   { key: "kick-kaash", name: "KaashPlays",            sub: "Server 3 • Bigg Boss watchparty",         cls: "kick",      kind: "kick", big: "KAASH",   channel: "kaashplays" },
-  { key: "hindi",     name: "Bigg Boss Hindi",       sub: "Season 20",                cls: "",          kind: "lang", short: "https://maskr.blog/11k1DhTKJjThRlLhepyP" },
+  { key: "hindi",     name: "Bigg Boss Hindi",       sub: "Season 20 • 24/7 live feed", cls: "kick",      kind: "kick", big: "HINDI", badge: "24/7 LIVE", channel: "mufijulgaming", feedNote: "24/7 live house feed — playing here directly. New episode every day at <b>9:15 PM</b>.", offlineNote: "The 24/7 feed is offline right now — tap the card again in a bit and it will retry." },
   { key: "tamil",     name: "Bigg Boss Tamil",       sub: "Season 10",               cls: "",          kind: "lang", short: "https://maskr.blog/58TyuQQRSPFmvge8oLQq" },
   { key: "telugu",    name: "Bigg Boss Telugu",      sub: "Season 10",                 cls: "",          kind: "lang", short: "https://maskr.blog/MNH5dIkHE9xF09T0aNAk" },
   { key: "malayalam", name: "Bigg Boss Malayalam",   sub: "Season 8",                 cls: "",          kind: "lang", short: "https://maskr.blog/AUPMfoXAbYeRBr0sKFtX" },
@@ -776,7 +782,7 @@ function playKickNative(f, gen) {
       var live = ls && ls.is_live;
       var url = live ? ((d && d.playback_url) || (ls && ls.playback_url)) : null;
       if (url) {
-        var note = ""; // No note under the player: no other site's name, title or link.
+        var note = f.feedNote || ""; // No note under watchparty player: no other site's name, title or link. Hindi 24/7 carries its own note.
         /* Ask the resolver for the variant addresses (the master
            itself has no CORS, so the player cannot read it).
            The resolver returns every quality; the player starts
@@ -803,7 +809,7 @@ function playKickNative(f, gen) {
       } else {
         destroyHls();
         $("bb-screen").innerHTML = '<div class="offline-box"><div class="big">' + esc(label) + ' is offline right now</div>' +
-          '<p>The stream starts again with the new episode at <b>9:15 PM</b>.</p></div>';
+          '<p>' + (f.offlineNote || 'The stream starts again with the new episode at <b>9:15 PM</b>.') + '</p></div>';
         $("bb-note").innerHTML = "";
       }
     })
