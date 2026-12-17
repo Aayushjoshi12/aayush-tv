@@ -531,7 +531,37 @@ footer{border-top:1px solid var(--sm-line)}
   .card,.showcard,.ep-row,.chip,.hero-btn,.card img,.showcard img{transition:none}
 }
 </style>
-<link rel="stylesheet" href="redesign.css?v=5">
+<link rel="stylesheet" href="redesign.css?v=6">
+<script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
+   and routes section links to the shell. Standalone pages are
+   untouched. No playback/search logic here. */
+(function(){try{
+var MAP={"index.html":"home","channels.html":"channels","movies.html":"movies",
+"entertainment.html":"serials","biggboss.html":"biggboss","india.html":"latent",
+"scoreboard.html":"live","streams.html":"live"};
+var FILE={home:"index.html",channels:"channels.html",movies:"movies.html",
+serials:"entertainment.html",biggboss:"biggboss.html",latent:"india.html",live:"scoreboard.html"};
+window.addEventListener("message",function(e){
+ if(e.origin!==location.origin||!e.data||e.data.type!=="aatv-nav"||!FILE[e.data.view])return;
+ if(window.parent!==window){window.parent.postMessage(e.data,location.origin);return;}
+ location.href=FILE[e.data.view]+(e.data.game?"?game="+encodeURIComponent(e.data.game):"");});
+if(new URLSearchParams(location.search).get("embed")!=="1")return;
+var page=(location.pathname.split("/").pop()||"").replace(/\.html$/,"");
+document.documentElement.classList.add("embed");
+if(page)document.documentElement.classList.add("embed-"+page);
+if(window.parent===window)return;
+document.addEventListener("click",function(e){
+ if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+ var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;
+ if(!a||a.target==="_blank"||a.hasAttribute("download"))return;
+ var u;try{u=new URL(a.getAttribute("href"),location.href);}catch(_){return;}
+ if(u.origin!==location.origin)return;
+ var f=u.pathname.split("/").pop(),v=MAP[f];
+ if(!v)return;
+ if(f===location.pathname.split("/").pop()&&u.hash)return;
+ e.preventDefault();
+ window.parent.postMessage({type:"aatv-nav",view:v,game:u.searchParams.get("game")||""},location.origin);});
+}catch(_){}})();</script>
 </head>
 <body>
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">TV Serials — Aayush TV</h1>

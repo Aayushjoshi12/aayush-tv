@@ -60,8 +60,8 @@ a,button{transition:transform .25s cubic-bezier(.22,1,.36,1),border-color .25s,b
 .rd-streams-frame{width:100%;height:min(86dvh,920px);border:1px solid rgba(255,255,255,.1);border-radius:22px;background:#050508}
 /* ---- streams.html embedded inside Live Sports ---- */
 html.embed body{padding-left:0!important}
-html.embed .side-rail,html.embed header,html.embed footer,html.embed .rail-fab,
-html.embed main>.hero,html.embed .nav-overlay{display:none!important}
+html.embed .side-rail,html.embed .head-inner,html.embed footer,html.embed .rail-fab,
+html.embed-streams main>.hero,html.embed .nav-overlay{display:none!important}
 html.embed main{padding:14px 14px 60px!important;max-width:none!important}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.rd-dot{animation:none}}
 
@@ -315,3 +315,126 @@ html.embed .stream-search{margin-top:4px!important}
 html.embed #streamsGames{margin-top:14px}
 @media(max-width:640px){.hero:has(#hq){padding:22px!important}
  html.embed main{padding:22px 12px 40px!important}}
+
+
+/* ===== v6 app shell (17 Dec 2026): prototype single-page feel =====
+   Index is the shell (top header + hash views + mobile bottom nav);
+   section pages embed inside it with ?embed=1. Presentation and
+   navigation only — no backend, playback, search or data logic. */
+/* ---- embed mode: hide duplicate chrome, keep every search ---- */
+html.embed body{padding-left:0!important}
+html.embed .side-rail,html.embed .rail-fab,html.embed footer,
+html.embed .nav-overlay,html.embed .head-inner{display:none!important}
+/* Channels/Movies keep their search inside <header>: keep that
+   header as a clean sticky search bar, hide empty headers. */
+html.embed header:not(:has(.search-row)){display:none!important}
+html.embed header:has(.search-row){position:sticky;top:0;z-index:60;
+ background:rgba(5,5,8,.92)!important;backdrop-filter:blur(14px) saturate(1.3);
+ -webkit-backdrop-filter:blur(14px) saturate(1.3);
+ border-bottom:1px solid rgba(255,255,255,.07)!important;box-shadow:none!important}
+html.embed .search-row{max-width:1280px;margin:0 auto;padding:16px 20px 14px!important}
+html.embed main{max-width:1280px!important;margin:0 auto!important;padding:20px 20px 64px!important}
+html.embed #cats{max-width:1280px;padding:16px 20px 6px}
+html.embed #grid{max-width:1280px;padding:18px 20px 64px}
+html.embed #player-wrap,html.embed #detail-wrap{max-width:1280px}
+html.embed #detail-wrap{scroll-margin-top:96px}
+html.embed #setup-note{max-width:1240px;margin-inline:auto}
+html.embed-streams #streamsSec>h3,html.embed-streams #streamsSec>.sub{display:none!important}
+@media(max-width:640px){
+ html.embed main{padding:16px 14px 56px!important}
+ html.embed .search-row{padding:14px 14px 12px!important}
+ html.embed #cats{padding:14px 14px 6px}
+ html.embed #grid{padding:16px 14px 56px}}
+/* ---- shell (index.html only, body.app-shell) ---- */
+body.app-shell{padding:0!important;margin:0;background:#050508;color:#f2f4fa;
+ font-family:'Inter',system-ui,-apple-system,"Segoe UI",sans-serif;
+ -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body.app-shell.app-in-section{overflow:hidden}
+.app-header{position:sticky;top:0;z-index:100;height:64px;
+ background:rgba(5,5,8,.86);backdrop-filter:blur(16px) saturate(1.4);
+ -webkit-backdrop-filter:blur(16px) saturate(1.4);
+ border-bottom:1px solid rgba(255,255,255,.07)}
+.app-head-inner{max-width:1280px;height:100%;margin:0 auto;padding:0 20px;
+ display:flex;align-items:center;gap:26px}
+.app-logo{display:flex;align-items:center;gap:11px;text-decoration:none;color:#fff;
+ font-size:19px;font-weight:850;letter-spacing:-.3px;white-space:nowrap}
+.app-logo .app-mark{width:38px;height:38px;border-radius:11px;flex:0 0 38px;
+ background:linear-gradient(135deg,#ff3b3b,#ff8a5c);color:#fff;display:flex;
+ align-items:center;justify-content:center;font-size:15px;padding-left:2px;
+ box-shadow:0 6px 18px rgba(255,59,59,.4)}
+.app-nav{margin-left:auto;display:flex;gap:3px;align-items:center}
+.app-nav a{padding:9px 15px;border-radius:999px;font-size:14.5px;font-weight:700;
+ color:#c9cbd6;text-decoration:none;white-space:nowrap;
+ transition:background .2s,color .2s,transform .2s}
+.app-nav a:hover{color:#fff;background:#14141f;transform:translateY(-1px)}
+.app-nav a.active{background:linear-gradient(135deg,#ff3b3b,#ff5c5c);color:#fff;
+ box-shadow:0 6px 20px rgba(255,59,59,.4)}
+.app-nav .app-live-dot{display:inline-block;width:8px;height:8px;border-radius:50%;
+ background:#ff3b3b;margin-right:7px;animation:rdPulse 1.4s infinite;vertical-align:1px}
+.app-nav a.active .app-live-dot{background:#fff}
+.app-live-pill{display:none;margin-left:auto;align-items:center;gap:7px;
+ padding:8px 15px;border-radius:999px;border:1px solid rgba(255,59,59,.5);
+ color:#fff;font-size:13.5px;font-weight:800;text-decoration:none;
+ background:rgba(255,59,59,.12)}
+.app-live-pill .app-live-dot{width:8px;height:8px;border-radius:50%;background:#ff3b3b;
+ animation:rdPulse 1.4s infinite}
+.app-home{max-width:1280px;margin:0 auto;padding:6px 20px 26px!important}
+.app-home .rd-banner{margin-top:14px;min-height:min(54vh,470px)}
+body.app-in-section .app-home,body.app-in-section .app-footer{display:none!important}
+.app-view{display:none;position:relative}
+.app-view.active{display:block;height:calc(100dvh - 64px);animation:appViewIn .38s cubic-bezier(.22,1,.36,1) both}
+@keyframes appViewIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.app-frame{width:100%;height:100%;border:0;display:block;background:#050508}
+.app-shimmer{display:none;position:absolute;inset:0;z-index:2;background:#050508;
+ padding:26px 20px;pointer-events:none}
+.app-view.loading .app-shimmer{display:block}
+.app-shimmer .sk{border-radius:20px;margin:0 auto 18px;max-width:1240px;
+ background:linear-gradient(100deg,#101017 40%,#1c1c28 50%,#101017 60%);
+ background-size:200% 100%;animation:rdShimmer 1.4s infinite}
+.app-shimmer .sk.hero{height:240px}
+.app-shimmer .sk.bar{height:54px;border-radius:999px}
+.app-shimmer .sk.row{height:170px}
+.app-footer{border-top:1px solid rgba(255,255,255,.07);margin-top:14px}
+.app-footer .foot-inner{max-width:1280px;margin:0 auto;padding:22px 20px 30px!important;
+ display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;
+ justify-content:space-between;color:#9aa1b2;font-size:13px}
+.app-footer .foot-inner b{color:#f2f4fa}
+.app-footer .foot-inner nav a{color:#cfd3dd;text-decoration:none;margin-right:16px}
+.app-footer .foot-inner nav a:hover{color:#fff}
+.app-bottom-nav{display:none}
+.app-more-backdrop{position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.6);
+ backdrop-filter:blur(3px)}
+.app-more-sheet{position:fixed;left:12px;right:12px;z-index:121;
+ bottom:calc(74px + env(safe-area-inset-bottom));background:#12121c;
+ border:1px solid rgba(255,255,255,.1);border-radius:22px;padding:10px;
+ box-shadow:0 24px 60px rgba(0,0,0,.65);animation:appViewIn .3s cubic-bezier(.22,1,.36,1) both}
+.app-more-sheet a{display:flex;align-items:center;gap:13px;padding:15px 14px;
+ border-radius:15px;color:#f2f4fa;text-decoration:none;font-size:16px;font-weight:750}
+.app-more-sheet a:hover,.app-more-sheet a.active{background:#1b1b29}
+.app-more-sheet a svg{color:#ff7a5c;flex:0 0 auto}
+.app-more-backdrop[hidden],.app-more-sheet[hidden]{display:none!important}
+@media(max-width:900px){
+ .app-header{height:60px}
+ .app-head-inner{padding:0 16px}
+ .app-nav{display:none}
+ .app-live-pill{display:inline-flex}
+ .app-home{padding:2px 14px 18px!important}
+ .app-home .rd-banner{min-height:330px;margin-top:10px}
+ .app-footer{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+ .app-view.active{height:calc(100dvh - 60px - 62px - env(safe-area-inset-bottom))}
+ .app-bottom-nav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:110;
+  height:calc(62px + env(safe-area-inset-bottom));
+  padding-bottom:env(safe-area-inset-bottom);
+  background:rgba(8,8,13,.93);backdrop-filter:blur(16px) saturate(1.4);
+  -webkit-backdrop-filter:blur(16px) saturate(1.4);
+  border-top:1px solid rgba(255,255,255,.08)}
+ .app-bottom-nav a,.app-bottom-nav button{flex:1;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:700;
+  color:#8b8b96;background:none;border:0;text-decoration:none;font-family:inherit;
+  cursor:pointer;-webkit-tap-highlight-color:transparent}
+ .app-bottom-nav a.active,.app-bottom-nav button.active{color:#fff}
+ .app-bottom-nav a.active svg,.app-bottom-nav button.active svg{color:#ff5252}}
+@media(prefers-reduced-motion:reduce){
+ .app-view.active,.app-more-sheet{animation:none}
+ .app-shimmer .sk{animation:none}
+ .app-nav .app-live-dot,.app-live-pill .app-live-dot{animation:none}}
