@@ -1603,6 +1603,7 @@ const WATCH_SOURCES = [
   // plays the direct link (no proxy in the play path).
   { id: "nova", label: "Server 6", native: true, astra: true },
   { id: "filix", label: "Server 7", filix: true, base: "https://nhdapi.com", suffix: "?autoPlay=true" }, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
+  { id: "holly", label: "Server 8", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
   // Server 8 (NetMirror) REMOVED 7 Dec 2026 at the user's
   // request: net52 is serving its throttle slate for every title,
   // the Astro backup now demands a token, and pcmirror's CDN
@@ -2386,6 +2387,8 @@ function renderWatchPlayer() {
     renderCinesrcPlayer(wrap, tmdb, manualPick);
   } else if (src.filix) {
     renderFilixPlayer(wrap, tmdb, manualPick);
+  } else if (src.holly) {
+    renderHollyPlayer(wrap, manualPick);
   } else if (src.native) {
     renderDirectPlayer(wrap, tmdb);
   } else if (watchEmbedAlive[currentWatchSource] === false && !manualPick && watchManualSource !== currentWatchSource) {
@@ -2437,7 +2440,7 @@ function watchFallback() {
   // viewer's next tap. Auto (non-manual) flow is unchanged.
   const curSrc = WATCH_SOURCES.find((x) => x.id === currentWatchSource);
   if (watchManualSource === currentWatchSource && curSrc && curSrc.base &&
-      !curSrc.nm && !curSrc.nx && !curSrc.astra && !curSrc.cinesrc && !curSrc.filix && !curSrc.native) return;
+      !curSrc.nm && !curSrc.nx && !curSrc.astra && !curSrc.cinesrc && !curSrc.filix && !curSrc.holly && !curSrc.native) return;
   watchTriedSources.add(currentWatchSource);
   const idx = WATCH_SOURCES.findIndex((x) => x.id === currentWatchSource);
   for (let i = 1; i <= WATCH_SOURCES.length; i++) {
@@ -2632,7 +2635,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // has not already said it has no copy. A known-dead embed
     // (probe 404) never joins the race — its row is ✕ at once.
     const dead = !!s.dead || (!!s.base && watchEmbedAlive[s.id] === false);
-    const isRacer = !dead && (RACE_SOURCES.includes(s.id) || !!s.base);
+    const isRacer = !dead && (RACE_SOURCES.includes(s.id) || !!s.base || !!s.holly);
     const st = el("span", "race-st " + (dead ? "race-fail" : isRacer ? "race-trying" : "race-wait"), dead ? "✕" : isRacer ? "" : "…");
     row.appendChild(st);
     row.appendChild(el("span", "race-name", raceLabel(s.id)));
@@ -2674,6 +2677,28 @@ async function raceNativePlayers(wrap, tmdb) {
     // its embed takes 20-60s to start (sequential source fallback
     // inside the player) while the native resolver answers in
     // ~5-7s. Its embed stays as the fallback (see renderFilixPlayer).
+    if (s.holly) {
+      // Server 8 races first-come-first-serve (17 Dec 2026): resolve
+      // the embed in parallel, iframe load wins like other embeds.
+      embedRaceIds.push(s.id);
+      (async () => {
+        const url = await fetchHollyEmbed().catch(() => "");
+        if (!alive() || winner) return;
+        if (!url) { fail(s.id); return; }
+        const f = document.createElement("iframe");
+        f.src = url;
+        f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+        f.allowFullscreen = true;
+        f.title = "Watch " + currentTitle;
+        f.style.display = "none";
+        wrap.appendChild(f);
+        const racer = { id: s.id, iframe: f, video: null, hls: null, blobUrl: null };
+        racers.push(racer);
+        f.addEventListener("load", () => { if (alive() && !winner) win(racer); }, { once: true });
+        f.addEventListener("error", () => { if (alive()) fail(s.id); }, { once: true });
+      })();
+      return;
+    }
     if (!s.base || s.dead || s.id === "cinesrc" || s.id === "filix" || watchEmbedAlive[s.id] === false) return; // known-dead host never joins, probe or no probe
     embedRaceIds.push(s.id);
     const f = document.createElement("iframe");
@@ -4292,6 +4317,37 @@ async function renderNexusPlayer(wrap, tmdb) {
       mp4Url: sources[0].url || null,
     }, tmdb);
   }
+}
+
+// Server 8 (17 Dec 2026): embed resolved by title+year through
+// the minter (?holly=). Movies only — series have no copy here.
+async function fetchHollyEmbed() {
+  if (currentIsSeries) return "";
+  const d = await getJSON(MOVIE_RESOLVER + "?holly=" + encodeURIComponent(baseTitle(currentTitle)) +
+    "&year=" + encodeURIComponent(currentYear || ""));
+  return d && d.ok && d.embed && titleMatches(d.title, currentTitle) ? d.embed : "";
+}
+async function renderHollyPlayer(wrap, manualPick) {
+  const myGen = watchRenderGen;
+  const loading = el("div", "watch-note", "Loading Server 8…");
+  wrap.appendChild(loading);
+  const url = await fetchHollyEmbed().catch(() => "");
+  if (myGen !== watchRenderGen) return;
+  if (loading.parentNode) loading.parentNode.removeChild(loading);
+  if (!url) {
+    if (manualPick) {
+      wrap.appendChild(el("div", "watch-note", "Server 8 has no copy of this title — tap another server above."));
+    } else {
+      watchFallback();
+    }
+    return;
+  }
+  const f = document.createElement("iframe");
+  f.src = url;
+  f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+  f.allowFullscreen = true;
+  f.title = "Watch " + currentTitle;
+  wrap.appendChild(f);
 }
 
 // Filix player (4 Dec 2026): play Server 7 natively like Server 2 —
