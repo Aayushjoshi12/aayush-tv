@@ -1706,7 +1706,7 @@ document.addEventListener("click",function(e){
   // + laying out 525 cards on every score-change rebuild froze
   // scroll; live cards sort first, so they are always inside
   // the cap. "Show more" raises it; search renders all matches.
-  var renderLimit = 150;
+  var renderLimit = 12;
   var clockEls = [];
   // Header counts are recomputed from the full card list on
   // every render (including the skey early-return), so header
@@ -1865,7 +1865,7 @@ document.addEventListener("click",function(e){
     // >120s plain "Live") so those flips still re-render.
     var feedAgeSec = fetchedAt ? Math.floor((Date.now() - fetchedAt) / 1000) : 0;
     var clockMode = !fetchedAt ? 0 : feedAgeSec > 120 ? 2 : feedAgeSec > 60 ? 1 : 0;
-    var shown = searching ? visible : visible.slice(0, renderLimit);
+    var shown = visible.slice(0, searching ? Math.max(renderLimit,50) : renderLimit);
     var skey = [streamProbed, streamProbeFailed, listSettled(), fallbackShown,
       searching ? query : "", clockMode, shown.length, visible.length,
       shown.map(function(g){ return [g.id, g.home, g.away, g.league, g.sport, g.sportId,
@@ -1904,7 +1904,7 @@ document.addEventListener("click",function(e){
           : "");
       var moreBtn = $("streamsMore");
       if (moreBtn) moreBtn.addEventListener("click", function(){
-        renderLimit += 150; lastStreamsKey = ""; renderStreams();
+        renderLimit += 24; lastStreamsKey = ""; renderStreams();
       });
       clockEls = Array.prototype.slice.call(games.querySelectorAll(".js-clock"));
       none.style.display = "none";
