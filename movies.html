@@ -1829,12 +1829,6 @@ function openMoviesMod(item, cardEl) {
     if (detailMeta) renderDetailMeta(detailMeta);
   };
   if (!camCopy && !series) {
-    getJSON(HOLLY_WORKER + "?hollysearch=" + encodeURIComponent(currentTitle)).then((d) => {
-      const hit = ((d && d.items) || []).find((x) =>
-        normTitle(x.title || "") === normTitle(currentTitle) &&
-        String(x.year || "") === String(currentYear || ""));
-      if (hit && isCamItem(hit)) upgradeExact(true, false);
-    }).catch(() => {});
     getJSON(HOLLY_WORKER + "?hollylatest=1").then((d) => {
       const hit = ((d && d.items) || []).find((x) =>
         normTitle(x.title || "") === normTitle(currentTitle) &&
@@ -1933,10 +1927,10 @@ function openMoviesMod(item, cardEl) {
   $("watch-wrap").innerHTML = "";
   $("dl-note").classList.remove("show");
   $("dl-note").innerHTML = "";
-  panel.appendChild($("dl-note"));
   panel.appendChild($("watch-wrap"));
+  const _act2=panel.querySelector(".d-actions"); if(_act2&&_act2.nextSibling)panel.insertBefore($("dl-note"),_act2.nextSibling); else panel.appendChild($("dl-note"));
   document.body.classList.add("nfx-lock");
-  panel.scrollTop = 0; wrap.scrollTop = 0; delete panel.dataset.userScrolled;
+  panel.scrollTop = 0; wrap.scrollTop = 0;
   try { panel.focus({ preventScroll: true }); } catch {}
   /* Initial scroll (19 Dec): async meta/poster insertion and the
      sticky action bar could leave a reopened/switched dialog
@@ -2010,7 +2004,7 @@ async function downloadTitle() {
   try {
     if (!res || !d || d.noSource) {
       note.textContent = "No download found for this title yet. Try Play above to stream it instead.";
-      note.classList.add("show");
+      note.classList.add("show"); note.scrollIntoView({behavior:"smooth",block:"nearest"});
       return;
     }
     note.innerHTML = "";
@@ -2021,16 +2015,16 @@ async function downloadTitle() {
       const quals = d.qualities || [];
       if (!quals.length) {
         note.textContent = "No download found for this title yet. Try Play above to stream it instead.";
-        note.classList.add("show");
+        note.classList.add("show"); note.scrollIntoView({behavior:"smooth",block:"nearest"});
         return;
       }
       note.appendChild(el("div", "sec", "Download — pick a quality"));
       quals.forEach((q) => note.appendChild(qualityLink(q, title)));
     }
-    note.classList.add("show");
+    note.classList.add("show"); note.scrollIntoView({behavior:"smooth",block:"nearest"}); note.scrollIntoView({behavior:"smooth",block:"nearest"});
   } catch {
     note.textContent = "Could not fetch the download link — please try again.";
-    note.classList.add("show");
+    note.classList.add("show"); note.scrollIntoView({behavior:"smooth",block:"nearest"});
   } finally {
     btn.disabled = false;
     btn.textContent = series ? "⬇ Get season / episodes" : "⬇ Download";
@@ -2523,8 +2517,7 @@ async function watchTitle() {
     const toPlayer = () => {
       if (title !== currentTitle || !$("detail-wrap").classList.contains("open")) return;
       const pr = sheet.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
-      const excess = wr.bottom - pr.bottom + 14;
-      if (excess > 0) sheet.scrollTo({ top: sheet.scrollTop + excess, behavior: "smooth" });
+      sheet.scrollTo({ top: Math.max(0, sheet.scrollTop + (wr.top - pr.top) - 14), behavior: "smooth" });
     };
     requestAnimationFrame(toPlayer);
     setTimeout(toPlayer, 350);
