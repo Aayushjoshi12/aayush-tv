@@ -610,7 +610,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .dl-ep-row{content-visibility:auto;contain-intrinsic-size:auto 64px}
 .chips,.season-pills{overscroll-behavior-x:contain}
 </style>
-<link rel="stylesheet" href="redesign.css?v=24">
+<link rel="stylesheet" href="redesign.css?v=21">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -950,7 +950,7 @@ function makeCard(item, onTap) {
     const onPosterFail = () => {
       if (posterSettled) return;
       posterSettled = true;
-      applyPosterFallback(img, item.title, item.year, series, () => { img.remove(); showNoImg(); });
+      applyPosterFallback(img, item.title, item.year, series, () => { img.remove(); showNoImg(); }, item.imdb);
     };
     img.onload = () => { posterSettled = true; };
     img.onerror = onPosterFail;
@@ -1054,6 +1054,10 @@ function cleanSearchTitle(t){
   let x=decodeEntities(String(t||"")).toLowerCase();
   x=x.replace(/\bseason\s*\d+(\s*[-–]\s*\d+)?\b/g," ").replace(/\bs\d{1,2}\b/g," ");
   x=x.replace(/\b(aka|hindi|dubbed|dual audio|extended version|uncut|remastered)\b.*$/," ");
+  // Premiere/special variants are the same title (18 Dec:
+  // "Inception Premiere" + "Inception: 4Movie Premiere Special"
+  // sat next to Inception) — strip so dedupe merges them.
+  x=x.replace(/\b(4movie|premiere|special|red carpet|press conference|featurette)\b/g," ");
   x=x.replace(/\((19|20)\d{2}\)/g," ").replace(/\bpart\s+(one|two|three|four|five)\b/g,(m,w)=>"part"+({one:1,two:2,three:3,four:4,five:5}[w]));
   x=x.replace(/\b(ii|iii|iv)\b/g,(m,w)=>({ii:2,iii:3,iv:4}[w]));
   x=x.replace(/^the\s+/,"");return x.replace(/&/g,"and").replace(/[^a-z0-9]/g,"");
@@ -1258,6 +1262,23 @@ async function runSearch(q) {
       merged.sort((a,b)=>searchRank(a,qk)-searchRank(b,qk));
       items.length=0;items.push(...merged);
     }
+    // Real posters for every card (18 Dec): metahub poster URLs
+    // 404 for obscure titles, leaving initials placeholders.
+    // Batch-fetch IMDb/Amazon posters by id via the resolver,
+    // then hide no-poster junk specials (premiere/making-of etc).
+    try{
+      const needIds=[...new Set(items.filter(it=>it.imdb&&(!it.poster||/metahub\.space/.test(it.poster))).map(it=>it.imdb))].slice(0,40);
+      if(needIds.length){
+        const pd=await getJSON(MOVIE_RESOLVER+"?posters="+needIds.join(",")).catch(()=>null);
+        if(pd&&pd.posters)items.forEach(it=>{if(it.imdb&&pd.posters[it.imdb])it.poster=pd.posters[it.imdb];});
+      }
+      const junk=/\b(premiere|red carpet|press conference|making of|behind the scenes|featurette|special)\b/i;
+      for(let i=items.length-1;i>=0;i--){
+        const it=items[i];
+        const realPoster=it.poster&&!/metahub\.space/.test(it.poster);
+        if(junk.test(it.title||"")&&!realPoster)items.splice(i,1);
+      }
+    }catch{}
     // An IMDb code resolves to a title — show what it meant.
     if (gen !== searchGen) return; // a newer search started while this one enriched
     const shown = d.resolvedTitle
@@ -1411,6 +1432,30 @@ function prefetchDownload() {
   downloadPrefetch = pf;
 }
 
+function renderMoreLikeThis(wrapEl, item) {
+  const pool = [...(typeof browseMovies !== "undefined" ? browseMovies : []),
+                ...(typeof browseSeries !== "undefined" ? browseSeries : []),
+                ...(typeof browseTop !== "undefined" ? browseTop : [])];
+  const series = isSeries(item);
+  const seen = new Set([normTitle(baseTitle(decodeEntities(item.title || "")))]);
+  const picks = [];
+  pool.forEach((m) => {
+    if (picks.length >= 10 || !m || !m.name) return;
+    if ((m.type === "series") !== series) return;
+    const k = normTitle(baseTitle(decodeEntities(m.name)));
+    if (!k || seen.has(k)) return;
+    seen.add(k); picks.push(m);
+  });
+  if (!picks.length) return;
+  wrapEl.appendChild(el("div", "row-title d-more-title", "More like this"));
+  const row = el("div", "grid-row d-more-row");
+  picks.forEach((m) => {
+    const it = browseItem(m);
+    const card = makeCard(it, (x) => openMoviesMod(x));
+    row.appendChild(card); fillCardRating(card, it);
+  });
+  wrapEl.appendChild(row);
+}
 function renderMyListRow() {
   let wrap = $("mylist-row-wrap");
   const list = myList();
@@ -1635,6 +1680,9 @@ function openMoviesMod(item) {
     syncListBtn(); renderMyListRow();
   };
   actions.appendChild(listBtn);
+  const moreWrap = el("div", "d-more");
+  panel.appendChild(moreWrap);
+  renderMoreLikeThis(moreWrap, item);
   let dlBtn = $("dl-btn");
   if (!dlBtn) { dlBtn = el("button", "", "⬇ Download"); dlBtn.id = "dl-btn"; dlBtn.type = "button"; }
   let watchBtnEl = $("watch-btn");
@@ -2112,24 +2160,39 @@ async function cinemetaPosterMeta(title, year, isSeries) {
   }
   return null;
 }
-async function fetchPosterUrl(title, year, isSeries, imdb) {
+async function fetchPosterUrl(title, year, isSeries, imdb, exclude) {
   const key = [title, year || ""].join("|").toLowerCase();
   const hit = posterCacheGet(key);
-  if (hit) return hit;
+  if (hit && hit !== exclude) return hit;
+  // IMDb/Amazon poster via resolver proxy (18 Dec): metahub
+  // 404s obscure titles; suggestion API has the real poster.
+  try{
+    if(imdb){
+      const pd=await getJSON(MOVIE_RESOLVER+"?posters="+encodeURIComponent(imdb)).catch(()=>null);
+      const u=pd&&pd.posters&&pd.posters[imdb];
+      if(u&&u!==exclude){posterCacheSet(key,u);return u;}
+    }else if(title){
+      const pd=await getJSON(MOVIE_RESOLVER+"?posterq="+encodeURIComponent(baseTitle(title))).catch(()=>null);
+      const rows=(pd&&pd.items)||[];
+      const want=normTitle(baseTitle(title));
+      const m=rows.find(x=>x.poster&&normTitle(x.title)===want&&(!year||!x.year||Math.abs(+x.year-+year)<=1));
+      if(m&&m.poster!==exclude){posterCacheSet(key,m.poster);return m.poster;}
+    }
+  }catch{}
   let meta = null;
   if (imdb) { const d = await getJSON(CINEMETA + "/meta/" + (isSeries ? "series" : "movie") + "/" + imdb + ".json").catch(() => null); meta = d && d.meta; }
   if (!meta || !meta.poster) meta = await cinemetaPosterMeta(title, year, isSeries).catch(() => null);
   const url = meta && meta.poster;
-  if (url) posterCacheSet(key, url);
-  return url || null;
+  if (url && url !== exclude) posterCacheSet(key, url);
+  return (url && url !== exclude) ? url : null;
 }
 
 // When a site poster fails (or is missing), try Cinemeta's poster
 // once, then give up to the caller's placeholder.
-async function applyPosterFallback(img, title, year, isSeries, onFail) {
+async function applyPosterFallback(img, title, year, isSeries, onFail, imdb) {
   if (img.dataset.posterTried) { onFail(); return; }
   img.dataset.posterTried = "1";
-  const url = await fetchPosterUrl(title, year, isSeries);
+  const url = await fetchPosterUrl(title, year, isSeries, imdb, img.src);
   if (url && url !== img.src) {
     img.onerror = onFail;
     img.src = url;
@@ -6107,7 +6170,7 @@ loadBrowse();
 /* Rail 3-dot menu (2 Dec 2026): tap to expand the side panel with labels. */
 (function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function set(open){rail.classList.toggle('expanded',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});})();
 </script>
-<script src="upgrade.js?v=2" defer></script>
+<script src="upgrade.js?v=1" defer></script>
 
 <script>
 (function(){var i=document.getElementById('search');if(!i)return;var b=document.createElement('button');b.type='button';b.className='search-clear';b.setAttribute('aria-label','Clear search');b.textContent='\u00d7';i.parentNode.appendChild(b);function sync(){b.classList.toggle('show',!!i.value)}i.addEventListener('input',sync);b.addEventListener('click',function(){i.value='';sync();i.dispatchEvent(new Event('input',{bubbles:true}));i.focus()});sync()})();
@@ -6117,7 +6180,7 @@ loadBrowse();
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=24" defer></script>
+<script src="deeplink.js?v=21" defer></script>
 <script>
 /* v16 movies fixes: row arrows, plain-nav reset, My List row. */
 (function(){
