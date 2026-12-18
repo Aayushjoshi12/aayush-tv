@@ -610,7 +610,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .dl-ep-row{content-visibility:auto;contain-intrinsic-size:auto 64px}
 .chips,.season-pills{overscroll-behavior-x:contain}
 </style>
-<link rel="stylesheet" href="redesign.css?v=26">
+<link rel="stylesheet" href="redesign.css?v=25">
 <style id="movies-compact-20261218">
 /* Compact redesign 18 Dec: search (header) -> compact hero -> browse
    grid first; Latest/Trending/Featured/New/Top rows below browse.
@@ -1871,18 +1871,13 @@ const WATCH_SOURCES = [
   // during the Skyflix check; the other three are verified live
   // in the user's browser instead. Order kept ahead of NetMirror.
   { id: "aura", label: "Server 5", base: "https://embedwave.cc/embed", suffix: "?autoplay=true" }, // 7 Dec 2026: Aura/vidgod.site is gone (DNS-dead since 21 Nov, service never came back) — Server 5 points at EmbedWave (same /movie|tv/ URL shape; its player is the nxsha player, same family as Servers 1-2). NOTE: this fix (f99e998) was accidentally reverted by the Server 8 removal built on a stale file copy (24cd92e) and is restored here — the revert, not EmbedWave, caused the "Server 5 down again" reports that evening.
-  // Nova (Server 6) is a NATIVE player now (21 Nov 2026), not an
-  // iframe: its Astra API returns direct signed HLS links
-  // (hscow/fcxmb, same pool as VidRift/Citadel), CORS *, no key —
-  // so it joins the race and gets subtitles + Skip Intro like the
-  // other natives, and the embed (with its redirect-to-flaxmovies
-  // behaviour) is gone. The API needs the Nova player page's
-  // Referer/Origin (Cloudflare 403s without them), so the
-  // resolver's ?astra= mode fetches it server-side; the page
-  // plays the direct link (no proxy in the play path).
-  { id: "nova", label: "Server 6", base: "https://vidlink.pro" }, // 18 Dec 2026: Astra upstream 429-dead (CF 1027, player host gone, all samples 502) — Server 6 is now a verified embed (200 movie+tv samples, 500 for fake ids); races as embed with grace period
-  { id: "filix", label: "Server 7", filix: true, base: "https://nhdapi.com", suffix: "?autoPlay=true" }, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
-  { id: "holly", label: "Server 8", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
+  // Server 6 REMOVED 18 Dec 2026: Astra died (429/CF1027), and
+  // its embed replacement returned 200 server-side but spun at
+  // 0:00 in the user's Chrome on Griffin/Inception/Breaking Bad
+  // (its player gates source fetch behind a WASM token step).
+  // Dead-server rule: no button. Filix/Holly renumbered 6/7.
+  { id: "filix", label: "Server 6", filix: true, base: "https://nhdapi.com", suffix: "?autoPlay=true" }, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
+  { id: "holly", label: "Server 7", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
   // Server 8 (NetMirror) REMOVED 7 Dec 2026 at the user's
   // request: net52 is serving its throttle slate for every title,
   // the Astro backup now demands a token, and pcmirror's CDN
@@ -2787,7 +2782,7 @@ function watchFallback() {
 // Astra's ?astra= fetch, which are not probed. If the race has a
 // bug, the worst case is it loses and the normal sequential
 // fallback takes over — the old renderers below are untouched.
-const RACE_SOURCES = ["direct", "skyflix", "cinesrc", "filix"]; // Server 6 races as embed (base) since 18 Dec
+const RACE_SOURCES = ["direct", "skyflix", "cinesrc", "filix"];
 function raceLabel(id) {
   const s = WATCH_SOURCES.find((x) => x.id === id);
   return s ? s.label : id;
@@ -2982,12 +2977,36 @@ async function raceNativePlayers(wrap, tmdb) {
   // embed waits a short grace period: a native that reaches
   // 'playing' in that window wins instead; if none does, the
   // embed wins as before. First actually-playing server wins.
+  // Native racers still resolving/buffering. A loaded embed is
+  // NOT proof of playback (18 Dec: the old Server 6 embed won
+  // Griffin on iframe load + 3.5s grace, then spun at 0:00 for
+  // 60s while proven Server 7 was destroyed). So an embed may
+  // only win once every native has settled (failed, or converted
+  // to its own embed fallback), or after a 12s cap — whichever
+  // comes first. fail() shortcuts the wait when natives settle.
+  const nativePending = new Set([...RACE_SOURCES, "holly"]);
   const embedWin = (racer) => {
     if (!alive() || winner || racer.embedWinTimer) return;
     racer.embedWinTimer = setTimeout(() => {
       racer.embedWinTimer = null;
       if (alive() && !winner) win(racer);
-    }, 3500);
+    }, 12000);
+  };
+  // Pending-embed preference: proven embeds first (Filix played
+  // Griffin in Chrome 18 Dec; Holly/EmbedWave embeds verified),
+  // unknown Server 4 last — iframe load is not playback proof.
+  const EMBED_PREF = ["filix", "holly", "cinesrc", "aura", "vidrift"];
+  const pickPendingEmbed = () =>
+    EMBED_PREF.map((id) => racers.find((x) => x.id === id && x.embedWinTimer)).find(Boolean) ||
+    racers.find((x) => x.embedWinTimer);
+  const maybeEmbedWinNow = () => {
+    if (!alive() || winner || nativePending.size) return;
+    const pending = pickPendingEmbed();
+    if (pending) {
+      clearTimeout(pending.embedWinTimer);
+      pending.embedWinTimer = null;
+      win(pending);
+    }
   };
   // Embed fallback inside the race (18 Dec): a native whose
   // resolver has no copy (Server 3 mint empty, Server 7 noSource,
@@ -2996,6 +3015,7 @@ async function raceNativePlayers(wrap, tmdb) {
   // Griffin in Summer showed "No server could play" while the
   // Server 8 embed was fine.
   const embedFallback = (id, url) => {
+    nativePending.delete(id); // native leg settled; embed leg races now
     if (!alive() || winner || !url) { fail(id); return; }
     const f = document.createElement("iframe");
     f.src = url;
@@ -3230,24 +3250,25 @@ async function raceNativePlayers(wrap, tmdb) {
   const fail = (id) => {
     if (!alive() || winner || failed.has(id)) return;
     failed.add(id);
+    nativePending.delete(id);
     setRow(id, "race-fail", "✕");
     const r = racers.find((x) => x.id === id);
     if (r) destroyRacer(r);
     if (failed.size >= raceTotal) { loseAll(); return; }
-    // A loaded embed waiting out its grace period is the only
-    // racer left: let it win now instead of waiting the grace out.
-    const pending = racers.find((x) => x.embedWinTimer);
-    if (pending && failed.size >= raceTotal - 1) {
-      clearTimeout(pending.embedWinTimer);
-      pending.embedWinTimer = null;
-      win(pending);
-    }
+    // All natives settled: a loaded embed waiting out its cap
+    // wins now instead of waiting (also covers last-racer-left).
+    maybeEmbedWinNow();
   };
 
   // 20s race clock (same as the single-player watchdog): if
   // nobody is playing by then, the natives have all stalled —
   // fall through to the embeds.
-  const timer = setTimeout(() => { if (alive() && !winner) loseAll(); }, 20000);
+  const timer = setTimeout(() => {
+    if (!alive() || winner) return;
+    const pending = pickPendingEmbed();
+    if (pending) { clearTimeout(pending.embedWinTimer); pending.embedWinTimer = null; win(pending); return; }
+    loseAll();
+  }, 20000);
 
   // Embed probe answers land as they settle: mark each embed
   // ✕ (no copy) or ✓ (has a copy) while the race is still
@@ -4749,13 +4770,13 @@ async function fetchHolly() {
 async function fetchHollyEmbed() { const g = await fetchHolly(); return g ? (g.hls || g.embed) : ""; }
 async function renderHollyPlayer(wrap, manualPick) {
   const myGen = watchRenderGen;
-  const loading = el("div", "watch-note", "Loading Server 8…");
+  const loading = el("div", "watch-note", "Loading Server 7…");
   wrap.appendChild(loading);
   const got = await fetchHolly().catch(() => null);
   if (myGen !== watchRenderGen) return;
   if (loading.parentNode) loading.parentNode.removeChild(loading);
   if (!got) {
-    if (manualPick) wrap.appendChild(el("div", "watch-note", "Server 8 has no copy of this title — tap another server above."));
+    if (manualPick) wrap.appendChild(el("div", "watch-note", "Server 7 has no copy of this title — tap another server above."));
     else watchFallback();
     return;
   }
@@ -5014,7 +5035,7 @@ async function renderNetMirrorPlayer(wrap) {
   // Show that NetMirror is being looked up, so the player area
   // is never a blank black box while the resolver works through
   // its chain (net52 -> LokLok -> Astro can take seconds).
-  const loading = el("div", "watch-note", "Loading Server 8…");
+  const loading = el("div", "watch-note", "Loading Server 7…");
   wrap.appendChild(loading);
   let id = null;
   let d = null;
