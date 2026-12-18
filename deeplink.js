@@ -47,7 +47,7 @@
       if (typeof window.__aatvJumpToMatch === "function") {
         window.__aatvJumpToMatch(mh2, ma2, ml2); return;
       }
-      location.replace("streams.html?embed=1&sv=29&mh=" +
+      location.replace("streams.html?embed=1&sv=30&mh=" +
         encodeURIComponent(mh2) + "&ma=" + encodeURIComponent(ma2) +
         (ml2 ? "&ml=" + encodeURIComponent(ml2) : ""));
       return;
@@ -224,7 +224,7 @@
           { type: "aatv-stream-search", mh: mh, ma: ma, ml: ml },
           location.origin); } catch (e) {}
       } else {
-        var src = "streams.html?embed=1&sv=29&mh=" + encodeURIComponent(mh) +
+        var src = "streams.html?embed=1&sv=30&mh=" + encodeURIComponent(mh) +
                   "&ma=" + encodeURIComponent(ma) +
                   (ml ? "&ml=" + encodeURIComponent(ml) : "");
         if (frame.getAttribute("src") !== src) frame.src = src;
@@ -334,20 +334,35 @@
       if (input) input.setAttribute("aria-expanded", "false");
     }
     var searched = false, opened = false, injected = sh + " " + sa,
-        scrolledId = null, unfiltered = false, jumpStart = Date.now(),
-        soonSince = 0;
-    var deadline = Date.now() + 45000, gatedMs = 0;
+        scrolledId = null, unfiltered = false, refiltered = false,
+        jumpStart = Date.now(), soonSince = 0;
+    var deadline = Date.now() + 60000, gatedMs = 0;
+    /* After settling on a future-only card, re-apply the outline
+       if a list rebuild (poll/score merge) replaces the node.
+       Stops when the user clears/types over our search. */
+    function keepHighlight() {
+      var until = Date.now() + 120000;
+      (function again() {
+        if (gen !== jumpGen || Date.now() > until) return;
+        var inp = document.getElementById("streamSearch");
+        if (!inp || inp.value !== injected) return;
+        var b = findBest();
+        if (b && b.card.style.outline.indexOf("solid") === -1) {
+          b.card.style.outline = "2px solid #ff5252";
+          b.card.style.outlineOffset = "2px";
+        }
+        closeDropdown();
+        setTimeout(again, 1500);
+      })();
+    }
     (function tick() {
       if (opened || gen !== jumpGen) return;
       var gated = paused || document.visibilityState !== "visible";
       if (Date.now() > deadline) {
-        /* Timeout: remove the search we injected (only if the
-           user has not typed over it) and close the dropdown. */
-        var input = document.getElementById("streamSearch");
-        if (input && searched && input.value === injected) {
-          input.value = "";
-          input.dispatchEvent(new Event("input", { bubbles: true }));
-        }
+        /* Timeout: NEVER silently drop to the generic list.
+           Keep our search/filter so the user sees the exact
+           teams they asked for (or an honest no-match), only
+           the dropdown closes. */
         closeDropdown();
         return;
       }
@@ -359,8 +374,16 @@
           input2.dispatchEvent(new Event("input", { bubbles: true }));
         }
         var best = findBest();
-        if (!best && searched && !unfiltered && Date.now() - jumpStart > 3000) {
-          /* Filter hid the target (name variant): unfilter, keep polling. */
+        if (!best && searched && !unfiltered && Date.now() - jumpStart > 25000) {
+          /* Only now may the filter be hiding a name variant.
+             Earlier unfiltering was the round-2 bug: the freeze
+             fix loads streams in pages (first 120, rest merged
+             in background) and a future card (SA vs England at
+             offset 135) had not arrived at 3s — clearing the
+             search then left the generic first-12 list, where
+             the target never renders. Keep the filter until the
+             background page has had time to land (15s fetch
+             timeout after the first page). */
           unfiltered = true;
           var inp = document.getElementById("streamSearch");
           if (inp && inp.value === injected) {
@@ -368,6 +391,23 @@
             inp.dispatchEvent(new Event("input", { bubbles: true }));
           }
           closeDropdown();
+        }
+        if (best && unfiltered && !refiltered) {
+          /* Found after unfiltering: restore the exact search so
+             the settled view is filtered to this match, never
+             the generic list. If the filter then hides it (name
+             variant), refiltered stops the loop and the next
+             unfilter/highlight settles unfiltered. */
+          refiltered = true; unfiltered = false;
+          jumpStart = Date.now() - 20000; /* retry unfilter in 5s if hidden */
+          var inp3 = document.getElementById("streamSearch");
+          if (inp3) {
+            inp3.value = injected;
+            inp3.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          closeDropdown();
+          setTimeout(tick, 500);
+          return;
         }
         if (best) {
           var bid = best.card.getAttribute("data-id") || best.card.textContent;
@@ -387,8 +427,8 @@
                honest opens time — search/filter stays, nothing
                autoplays, no 45s spin then silent unfilter. */
             if (!soonSince) soonSince = Date.now();
-            if (Date.now() - soonSince > 7000) {
-              opened = true; closeDropdown(); return;
+            if (Date.now() - soonSince > 15000) {
+              opened = true; closeDropdown(); keepHighlight(); return;
             }
           } else soonSince = 0;
           if (watch && !gated) {
