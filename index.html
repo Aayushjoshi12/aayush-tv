@@ -26,7 +26,7 @@
 <meta name="twitter:image" content="https://balenshah.tech/aayush-photo.webp">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="upgrade.css?v=1">
-<link rel="stylesheet" href="redesign.css?v=31">
+<link rel="stylesheet" href="redesign.css?v=32">
 <style>body{background:#050508}.app-view{display:none}.app-view.active{display:block}</style>
 </head>
 <body class="app-shell">
@@ -121,7 +121,7 @@
 <section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=31" title="TV Serials" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 <section class="app-view" id="view-biggboss" data-view="biggboss" aria-label="Bigg Boss"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="biggboss.html?embed=1&sv=26" title="Bigg Boss" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 <section class="app-view" id="view-latent" data-view="latent" aria-label="India's Got Latent"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="india.html?embed=1&sv=26" title="India's Got Latent" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
-<section class="app-view" id="view-live" data-view="live" aria-label="Live Sports"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="scoreboard.html?embed=1&sv=31" title="Live Sports" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-live" data-view="live" aria-label="Live Sports"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="scoreboard.html?embed=1&sv=32" title="Live Sports" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 
 <footer class="app-footer">
   <div class="foot-inner">
@@ -393,6 +393,19 @@ try{
    Card body opens match detail (?game=<id>); Watch goes
    straight to that match's stream via the mh/ma jump. */
 var clocks={},liveTimer=null;
+/* Shared monotonic clock store (same origin as scoreboard):
+   switching Home <-> Live Sports must never show a lower clock.
+   {id:{sec,at,period}} projected forward while fresh (<90s). */
+function clockStoreLoad(){try{return JSON.parse(localStorage.getItem("aatv-clock-v1")||"{}")||{};}catch(e){return{};}}
+function clockStoreSave(){try{var o=clockStoreLoad(),now=Date.now();
+ Object.keys(o).forEach(function(id){if(now-(o[id].at||0)>180000)delete o[id];});
+ Object.keys(clocks).forEach(function(id){var st=clocks[id];
+  if(!o[id]||st.sec>=o[id].sec||st.period!==o[id].period)o[id]={sec:Math.floor(st.sec),at:now,period:st.period||null};});
+ localStorage.setItem("aatv-clock-v1",JSON.stringify(o));}catch(e){}}
+function clockStoredSec(id,period,now){var o=clockStoreLoad()[id];if(!o)return 0;
+ var age=(now-(o.at||0))/1000;if(age<0||age>90)return 0;
+ if(period&&o.period&&period!==o.period)return 0;
+ return o.sec+age;}
 function mmss(sec){sec=Math.max(0,Math.floor(sec));var m=Math.floor(sec/60),s=sec%60;
  return (m<10?"0":"")+m+":"+(s<10?"0":"")+s;}
 var CLOCK_SPORTS=[1,2,3,7,8,13,14];
@@ -420,7 +433,7 @@ function homeVisible(){
 var liveKey="",cardsKind=null,cardsWall=0;
 /* cardsKind: featured|agg|generic|null; cardsWall: wall time the
    on-screen LIVE cards were last freshly confirmed. */
-function renderLive(games){
+function renderLive(games,payloadAt){
  if(!Array.isArray(games))return false;
  var live=games.filter(function(g){return g&&(g.status==="live"||g.status==="HT");}); /* all featured games, matching Live Sports */
  if(!live.length)return false; /* caller may use aggregator fallback */
@@ -434,9 +447,25 @@ function renderLive(games){
      isFinite(g.timerSec)&&g.timerSec>=0&&
      (g.sportId==null||CLOCK_SPORTS.indexOf(g.sportId)!==-1)){
    keep[g.id]=1;
-   var old=clocks[g.id];
-   if(!old||g.timerSec<old.feed-10)clocks[g.id]={sec:g.timerSec,feed:g.timerSec,at:now};
-   else{old.feed=g.timerSec;old.at=now;if(g.timerSec>old.sec)old.sec=g.timerSec;}
+   /* Anchor: timerSec was true at payload fetchedAt. */
+   var age=(payloadAt&&isFinite(payloadAt))?Math.min(120,Math.max(0,(now-payloadAt)/1000)):0;
+   var eff=g.timerSec+age,old=clocks[g.id];
+   var periodChanged=!!(old&&g.period&&old.period&&g.period!==old.period);
+   /* Genuine period restart only: new period + clock far lower.
+      Small/medium backward feed jitter NEVER moves display back;
+      it holds until the feed catches up. */
+   if(!old||(periodChanged&&eff<old.sec-120)){
+    var initSec=Math.max(eff,periodChanged?0:clockStoredSec(g.id,g.period,now));
+    clocks[g.id]={sec:initSec,feed:initSec,at:now,freshAt:now,period:g.period||null};
+   }else{
+    old.freshAt=now;if(g.period)old.period=g.period;
+    var stored=clockStoredSec(g.id,g.period,now);
+    if(stored>old.sec)old.sec=stored;
+    /* Lagging feed: keep the old anchor so the display keeps
+       ticking every second instead of holding until the feed
+       catches up. Only re-anchor when feed is at/ahead. */
+    if(eff>=old.sec){old.feed=eff;old.at=now;old.sec=eff;}
+   }
   }
  });
  Object.keys(clocks).forEach(function(id){if(!keep[id])delete clocks[id];});
@@ -475,12 +504,16 @@ function renderLive(games){
   var n=Date.now();
   document.querySelectorAll(".rd-js-clock").forEach(function(el){
    var st=clocks[el.getAttribute("data-id")];if(!st)return;
-   /* anchored tick, capped 20s past the last feed value so a
-      dead feed never shows a runaway clock */
-   var target=Math.min(st.feed+(n-st.at)/1000,st.feed+20);
+   /* Tick every second from the anchor. Hold only when no fresh
+      payload has confirmed the game for 90s (stale feed honest;
+      cards expire at 120s) — a 20s cap froze the clock between
+      30s polls. Never backwards. */
+   var cap=st.feed+Math.max(0,((st.freshAt||st.at)+90000-st.at)/1000);
+   var target=Math.min(st.feed+(n-st.at)/1000,cap);
    if(target>st.sec)st.sec=target;
    el.textContent=mmss(st.sec);
   });
+  clockStoreSave();
  },1000);
  return true;
 }
@@ -564,7 +597,7 @@ function loadLive(){
    if(Date.now()-at>180000)return; /* stale: keep fallback, never fake live */
    if(at<=liveRenderedAt)return; /* never go backwards / re-confirm old data */
    liveRenderedAt=at;
-   if(renderLive(r.games||[])){cardsKind="featured";cardsWall=Date.now();}
+   if(renderLive(r.games||[],at)){cardsKind="featured";cardsWall=Date.now();}
    else{
     /* Fresh feed says no live games: old LIVE cards are done. */
     if(cardsKind==="featured")liveSkeleton();
@@ -591,7 +624,7 @@ try{
  loadLive();
  setTimeout(liveGeneric,14000);
  setInterval(function(){
-  if(!document.hidden&&homeVisible())loadLive();},30000);
+  if(!document.hidden&&homeVisible())loadLive();},15000);
  document.addEventListener("visibilitychange",function(){
   if(!document.hidden&&homeVisible())loadLive();});
  /* Router calls this once when returning to home (fetch was
@@ -614,7 +647,7 @@ var VIEWS={
  serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=31"},
  biggboss:{title:"Bigg Boss — Aayush TV",src:"biggboss.html?embed=1&sv=26"},
  latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=26"},
- live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=31"}
+ live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=32"}
 };
 var MORE_VIEWS=["serials","biggboss","latent"];
 var current=null,homeScroll=0,forceHomeTop=false;
