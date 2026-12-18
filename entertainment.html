@@ -2058,15 +2058,20 @@ document.addEventListener("click",function(e){
     if (PREFETCH[key]) return PREFETCH[key];
     var ep = EP_MAP[guid]; if (!ep) return Promise.resolve(null);
     PREFETCH[key] = fetch(RESOLVER + "?url=" + encodeURIComponent(ep.link) + "&part=" + part + "&cb=" + Date.now())
-      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (r) { return r.json().catch(function(){ return null; }).then(function(d){
+        if (r.ok) return d;
+        // Transient (429/deadline/inconclusive) is NOT unavailable:
+        // only the server's definitive all-sources-absent verdict is.
+        return { __error: true, definitive: !!(d && d.definitive) };
+      }); })
       .then(function (d) {
         if (d && d.video && /megaplays|\.m3u8/.test(d.video)) {
           // Warm the slow manifest proxy (2-4s) ahead of the tap.
           fetch(d.video).then(function (r) { return r.text(); }).catch(function () {});
         }
         return d;
-      }).then(function(d){ if (!d) delete PREFETCH[key]; return d; })
-      .catch(function () { delete PREFETCH[key]; return null; });
+      }).then(function(d){ if (!d || d.__error) delete PREFETCH[key]; return d; })
+      .catch(function () { delete PREFETCH[key]; return { __error: true, definitive: false }; });
     return PREFETCH[key];
   }
   document.addEventListener("mouseover", function (e) {
@@ -2165,19 +2170,20 @@ document.addEventListener("click",function(e){
     // + hide card. Slow/unknown -> proceed, server now returns a
     // clean HTML unavailable page, never JSON.
     var gateDone=false;
-    var gateTimer=setTimeout(function(){ if(gateDone||gen!==playGen)return; gateDone=true; startStream(); },7000);
+    var gateTimer=setTimeout(function(){ if(gateDone||gen!==playGen)return; gateDone=true; startStream(); },12000);
     prefetchEpisode(guid, currentPart).then(function(d){
       if(gen!==playGen)return;
       if(d && d.parts && d.parts.length){ currentParts=d.parts; renderParts(currentParts,currentPart); }
       if(gateDone)return;
       gateDone=true; clearTimeout(gateTimer);
       if(d && d.video){ setPlayable(guid, ep.link, true); startStream(); return; }
+      if(!d || !d.definitive){ startStream(); return; } // unknown != dead: server stream page is clean if truly gone
       fr0.style.display="none";
       setPlayable(guid, ep.link, false);
       setStatus("Video unavailable — this episode is not on any source right now. Try another episode.", true);
       var pb2=document.getElementById("retryBtns"); pb2.innerHTML="";
       var rb2=document.createElement("button"); rb2.className="partBtn retryBtn"; rb2.textContent="↻ Retry";
-      rb2.onclick=function(){ delete PLAYABLE[guid]; delete PLAYABLE[epKeyFromLink(ep.link,guid)]; playEpisode(guid,currentPart); };
+      rb2.onclick=function(){ delete PLAYABLE[guid]; delete PLAYABLE[epKeyFromLink(ep.link,guid)]; delete PREFETCH[guid+"|"+currentPart]; playEpisode(guid,currentPart); };
       pb2.appendChild(rb2);
       settleCards(guid, false);
     });
