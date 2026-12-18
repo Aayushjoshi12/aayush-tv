@@ -624,6 +624,15 @@ html,body{overflow-x:clip!important;max-width:100%}#main{max-width:100%;overflow
 #browse-genres .chip::after{content:attr(data-count);margin-left:6px;font-size:11px;font-weight:700;opacity:.65}
 #browse-count{margin:2px 2px 10px;color:#9aa3b8;font-size:13px;font-weight:600}
 .card:focus-visible,#detail-panel:focus-visible,button:focus-visible{outline:2px solid #ff5c5c;outline-offset:2px}
+/* Audit 18 Dec part 3: toolbar selects/reset were unstyled (white
+   native controls on the dark page); search results use the same
+   poster grid as browse instead of fixed-width flex cards. */
+#browse-filters select,#browse-filters button{padding:9px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.055);color:#d7dbe5;font:inherit;font-size:13px;font-weight:700;cursor:pointer;max-width:100%}
+#browse-filters select:hover,#browse-filters button:hover{border-color:rgba(255,255,255,.35);color:#fff}
+#browse-filters select:focus-visible,#browse-filters button:focus-visible{outline:2px solid #ff5c5c;outline-offset:2px}
+#browse-filters option{background:#151522;color:#fff}
+#search-results .grid-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(165px,42vw),1fr));gap:24px 16px;padding:6px 2px 24px}
+#search-results .grid-row .card{width:auto}
 </style>
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
@@ -732,7 +741,7 @@ document.addEventListener("click",function(e){
       <div class="hero-content">
         <div class="hero-kicker" id="hero-kicker">Featured</div>
         <h2 class="hero-title" id="hero-title">Dhindora 2</h2>
-        <div class="hero-meta" id="hero-meta">Season 2 • Netflix • 2026</div>
+        <div class="hero-meta" id="hero-meta">Season 2 • 2026</div>
         <p class="hero-desc" id="hero-desc"></p>
         <div class="hero-actions">
           <button type="button" class="hero-play" id="hero-play">▶ Play</button>
@@ -751,13 +760,13 @@ document.addEventListener("click",function(e){
     <div id="browse-wrap">
       <div class="row-title" id="browse-loading" role="status" aria-live="polite">Trending Now — loading…</div>
       <div class="tabs" id="browse-tabs" role="tablist">
-        <button type="button" class="tab active" data-tab="movies">Movies</button>
-        <button type="button" class="tab" data-tab="all">All</button>
-        <button type="button" class="tab" data-tab="series">TV Shows</button>
-        <button type="button" class="tab" data-tab="top">Top Rated</button>
+        <button type="button" class="tab active" data-tab="movies" aria-selected="true">Movies</button>
+        <button type="button" class="tab" data-tab="all" aria-selected="false">All</button>
+        <button type="button" class="tab" data-tab="series" aria-selected="false">TV Shows</button>
+        <button type="button" class="tab" data-tab="top" aria-selected="false">Top Rated</button>
       </div>
       <div class="chips" id="browse-genres"></div>
-      <div id="browse-filters" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;max-width:100%"><select id="f-year" aria-label="Year filter"><option value="">All years</option><option value="2020">2020s</option><option value="2010">2010s</option><option value="2000">2000s</option><option value="1990">1990s</option><option value="older">Older</option></select><select id="f-rating" aria-label="Rating filter"><option value="0">Any rating</option><option value="8">★ 8+</option><option value="7">★ 7+</option><option value="6">★ 6+</option></select><select id="f-sort" aria-label="Sort"><option value="rating">Sort: Rating</option><option value="newest">Sort: Newest</option><option value="popularity">Sort: Popularity</option></select></div>
+      <div id="browse-filters" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;max-width:100%"><select id="f-year" aria-label="Year filter"><option value="">All years</option><option value="2020">2020s</option><option value="2010">2010s</option><option value="2000">2000s</option><option value="1990">1990s</option><option value="older">Older</option></select><select id="f-rating" aria-label="Rating filter"><option value="0">Any rating</option><option value="8">★ 8+</option><option value="7">★ 7+</option><option value="6">★ 6+</option></select><select id="f-sort" aria-label="Sort"><option value="rating">Sort: Rating</option><option value="newest">Sort: Newest</option><option value="popularity">Sort: Popularity</option></select><button type="button" id="f-reset">Reset filters</button></div>
       <div id="browse-grid-wrap"></div>
     </div>
     <div id="latest-row-wrap"></div>
@@ -972,7 +981,8 @@ function makeCard(item, onTap) {
   // images 403 since Nov 2026), so a broken or missing site
   // poster falls back to Cinemeta's poster, not the 🎬 tile.
   const series = isSeries(item);
-  const showNoImg = () => { const n=el("div","noimg"); n.style.flexDirection="column"; n.style.gap="8px"; n.style.padding="12px"; n.style.textAlign="center"; const t=decodeEntities(item.title||""); n.appendChild(el("div","",t.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase()||"🎬")); const cap=el("div","",t); cap.style.fontSize="13px"; cap.style.lineHeight="1.3"; n.appendChild(cap); poster.appendChild(n); };
+  let noImgShown = false;
+  const showNoImg = () => { if (noImgShown) return; noImgShown = true; const n=el("div","noimg"); n.style.flexDirection="column"; n.style.gap="8px"; n.style.padding="12px"; n.style.textAlign="center"; const t=decodeEntities(item.title||""); n.appendChild(el("div","",t.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase()||"🎬")); const cap=el("div","",t); cap.style.fontSize="13px"; cap.style.lineHeight="1.3"; n.appendChild(cap); poster.appendChild(n); };
   if (item.poster) {
     const img = document.createElement("img");
     img.alt = item.title || "";
@@ -1015,15 +1025,19 @@ function makeCard(item, onTap) {
     img.loading = "lazy";
     img.decoding = "async";
     img.width = 300; img.height = 450;
+    // Placeholder at once: a slow poster lookup used to leave a
+    // blank dark tile; it is swapped out when a poster arrives.
+    showNoImg();
     fetchPosterUrl(item.title, item.year, series, item.imdb).then((url) => {
       if (url) {
-        img.onerror = () => { img.remove(); showNoImg(); };
+        let settled = false;
+        img.onload = () => { settled = true; const ph = poster.querySelector(".noimg"); if (ph) ph.remove(); noImgShown = false; };
+        img.onerror = () => { settled = true; img.remove(); showNoImg(); };
         img.src = url;
         poster.appendChild(img);
-      } else {
-        showNoImg();
+        armPosterWatchdog(img, () => settled, () => { img.remove(); showNoImg(); });
       }
-    });
+    }).catch(() => {});
   }
   poster.appendChild(el("div", "badge" + (series ? "" : " movie"), series ? "SERIES" : "MOVIE"));
   const overlay = el("div", "watch-overlay");
@@ -1031,7 +1045,7 @@ function makeCard(item, onTap) {
   poster.appendChild(overlay);
   card.appendChild(poster);
   card.appendChild(el("div", "name", decodeEntities(item.title || "…")));
-  const yearLine = el("div", "year", item.year || (item.season ? "Season " + item.season : "") + (item.quality === "hdts" ? " · CAM" : ""));
+  const yearLine = el("div", "year", (item.year || (item.season ? "Season " + item.season : "")) + (item.quality === "hdts" ? " · CAM" : ""));
   if (item.rating) yearLine.appendChild(el("span", "rating", "★ " + item.rating));
   if (item.year || item.season || item.rating) card.appendChild(yearLine);
   // No server badge on cards (18 Dec): titles added from any
@@ -1141,14 +1155,17 @@ async function runSearch(q) {
   $("home-hint").style.display = "none";
   status.textContent = "Searching...";
   try {
-    const d = await searchJSON(MOVIE_RESOLVER + "?dq=" + encodeURIComponent(q), sig);
+    // All-catalogue search: if the modlist leg fails, the other
+    // catalogues below must still answer (was: whole search died).
+    const d = await searchJSON(MOVIE_RESOLVER + "?dq=" + encodeURIComponent(q), sig)
+      .catch((e) => { if (sig && sig.aborted) throw e; return { items: [] }; });
     if (gen !== searchGen) return; // a newer search started — drop this one
     const items = d.items || [];
     // Dhindora 2 (21 Nov 2026): Season 2 is a Netflix exclusive
     // and is not in the modlist index, so searching for it finds
     // nothing. Show it anyway — one tap opens Watch at S2 E1.
     if (/dhindora/i.test(q)) {
-      items.unshift({ title: "Dhindora 2", year: "2026", series: true, poster: DHINDORA_POSTER, siteName: "Season 2 • Netflix", rating: "8.7", dhindora2: true });
+      items.unshift({ title: "Dhindora 2", year: "2026", series: true, poster: DHINDORA_POSTER, siteName: "Season 2", rating: "8.7", dhindora2: true });
       // Live IMDb rating (26 Nov 2026) when the browse fetch has
       // already run — otherwise the hardcoded 8.7 stands until
       // the detail panel corrects it on tap.
@@ -1341,8 +1358,7 @@ async function runSearch(q) {
     resEl.innerHTML = "";
     if (true) {
       if (items.length) resEl.appendChild(el("div", "row-title", "Search results"));
-      const rowEl = el("div", "row");
-      rowEl.style.flexWrap = "wrap";
+      const rowEl = el("div", "grid-row");
       items.forEach((it) => {
         const card = makeCard(it, (item) => (item.dhindora2 ? openDhindora2() : openMoviesMod(item)));
         rowEl.appendChild(card);
@@ -1362,6 +1378,7 @@ async function runSearch(q) {
           if(gen!==searchGen)return;
           if(items.some(m=>sameSearchTitle(m,it)))continue;
           items.push(it);
+          if (!resEl.querySelector(".row-title")) resEl.insertBefore(el("div","row-title","Search results"), rowEl);
           rowEl.appendChild(makeCard(it,(item)=>openMoviesMod(item)));
           const n=rowEl.children.length;
           status.textContent=n+" result"+(n===1?"":"s")+' for "'+shown+'"';
@@ -3043,7 +3060,12 @@ async function raceNativePlayers(wrap, tmdb) {
   // the row — manual taps already did, the race did not, so
   // Griffin in Summer showed "No server could play" while the
   // Server 8 embed was fine.
+  const fallbackStarted = new Set();
   const embedFallback = (id, url) => {
+    // Video error + fatal HLS error can both fire for one racer;
+    // only the first may spawn the embed leg (was: two iframes).
+    if (fallbackStarted.has(id)) return;
+    fallbackStarted.add(id);
     nativePending.delete(id); // native leg settled; embed leg races now
     maybeEmbedWinNow();
     if (!alive() || winner || !url) { fail(id); return; }
@@ -3200,6 +3222,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // (a server tap resets the tried set) instead of re-rendering
     // a failed source and looping.
     if (list.parentNode) list.parentNode.removeChild(list);
+    abortRace(); // a resolver still in flight must not win after this verdict
     wrap.appendChild(el("div", "watch-note",
       "No server could play this title right now — tap a server above to try again, or tap Download for the file instead."));
   };
@@ -5806,6 +5829,7 @@ let heroIndex = 0;
 let heroTimer = null;
 let heroToken = 0;    // guards async meta fills against slide changes
 let heroPaused = false;
+let heroShownIndex = 0; // slide actually on screen (heroIndex moves first during the fade)
 
 function heroSlideFor(item, display, kicker, yearLabel) {
   return { item: item, display: display, kicker: kicker, rating: item.rating || "", yearLabel: yearLabel || item.year || "" };
@@ -5842,6 +5866,7 @@ function renderHeroSlide(i, animate) {
   const token = ++heroToken;
   const apply = () => {
     if (token !== heroToken) return; // a newer slide took over
+    heroShownIndex = ((i % heroSlides.length) + heroSlides.length) % heroSlides.length;
     const bg = $("hero-bg");
     const titleEl = $("hero-title");
     const kickerEl = $("hero-kicker");
@@ -5857,7 +5882,13 @@ function renderHeroSlide(i, animate) {
     hero.querySelectorAll(".hero-dot").forEach((d, di) => d.classList.toggle("on", di === heroIndex));
     cinemetaMetaCached(slide.item.title, slide.item.year, !!slide.item.series).then((m) => {
       if (token !== heroToken) return;
-      if (bg && m && m.background) bg.style.backgroundImage = heroBgUrl(m.background);
+      if (bg && m && m.background) {
+        // Preload first: a broken backdrop URL used to replace the
+        // working poster with a blank hero.
+        const pre = new Image();
+        pre.onload = () => { if (token === heroToken) bg.style.backgroundImage = heroBgUrl(m.background); };
+        pre.src = m.background;
+      }
       if (metaEl) metaEl.textContent = heroMetaLine(slide, m);
       if (descEl) descEl.textContent = (m && m.description) || HERO_DESC_FALLBACK;
     }).catch(() => {
@@ -5876,6 +5907,7 @@ function heroGo(i) { renderHeroSlide(i, true); resetHeroTimer(); }
 function startHeroTimer() {
   stopHeroTimer();
   if (heroSlides.length < 2 || heroPaused) return;
+  if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return; // no auto-rotate
   heroTimer = setInterval(heroNext, HERO_ROTATE_MS);
 }
 function stopHeroTimer() { if (heroTimer) { clearInterval(heroTimer); heroTimer = null; } }
@@ -5951,14 +5983,14 @@ function buildHeroSlides() {
   startHeroTimer();
 }
 function heroPlayCurrent() {
-  const slide = heroSlides[heroIndex];
+  const slide = heroSlides[heroShownIndex]; // play what is on screen, not the fading-in slide
   if (!slide) return;
   if (slide.item === FEATURED_ITEM) { openDhindora2(); return; }
   openMoviesMod(slide.item);
   watchTitle();
 }
 function heroInfoCurrent() {
-  const slide = heroSlides[heroIndex];
+  const slide = heroSlides[heroShownIndex];
   if (!slide) return;
   openMoviesMod(slide.item);
 }
@@ -5977,6 +6009,10 @@ function populateHero() {
   if (next) next.addEventListener("click", () => heroGo(heroIndex + 1));
   hero.addEventListener("mouseenter", () => { heroPaused = true; stopHeroTimer(); });
   hero.addEventListener("mouseleave", () => { heroPaused = false; startHeroTimer(); });
+  // Keyboard focus inside the hero pauses rotation too, so the
+  // slide cannot change under a focused Play/More Info button.
+  hero.addEventListener("focusin", () => { heroPaused = true; stopHeroTimer(); });
+  hero.addEventListener("focusout", (e) => { if (!hero.contains(e.relatedTarget)) { heroPaused = false; startHeroTimer(); } });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) stopHeroTimer();
     else if (!heroPaused) startHeroTimer();
@@ -6135,7 +6171,13 @@ function renderBrowseRows() {
   wrap.dataset.total = String(list.length); // BUGFIX 2026-12-11: count line shows loaded total, not rendered slice
   wrap.innerHTML = "";
   if (!list.length) {
-    wrap.appendChild(el("div", "row-title", "No titles in this genre yet."));
+    // Honest empty state: filters (not just genre) can empty the
+    // grid, and Reset is the way back.
+    wrap.appendChild(el("div", "row-title", "No titles match these filters."));
+    const rb = el("button", "more-btn", "Reset filters");
+    rb.type = "button";
+    rb.onclick = () => resetBrowseFilters();
+    wrap.appendChild(rb);
     return;
   }
   const row = el("div", "grid-row");
@@ -6157,8 +6199,9 @@ function renderBrowseRows() {
 // Tab buttons (static in the HTML): switch the one browse grid.
 document.querySelectorAll("#browse-tabs .tab").forEach((t) => {
   t.addEventListener("click", () => {
-    document.querySelectorAll("#browse-tabs .tab").forEach((x) => x.classList.remove("active"));
+    document.querySelectorAll("#browse-tabs .tab").forEach((x) => { x.classList.remove("active"); x.setAttribute("aria-selected", "false"); });
     t.classList.add("active");
+    t.setAttribute("aria-selected", "true");
     browseTab = t.dataset.tab;
     browseLimit = BROWSE_SHOW;
     // A genre picked on one tab must not silently filter the
@@ -6170,11 +6213,23 @@ document.querySelectorAll("#browse-tabs .tab").forEach((t) => {
 });
 
 ["f-year","f-rating","f-sort"].forEach(id=>{const n=$(id);if(n)n.addEventListener("change",()=>{browseYear=$("f-year").value;browseRating=parseFloat($("f-rating").value)||0;browseSort=$("f-sort").value;browseLimit=BROWSE_SHOW;renderBrowseRows();});});
+// Reset filters (18 Dec audit): genre/year/rating/sort back to
+// defaults in one tap; the tab stays where the user put it.
+function resetBrowseFilters() {
+  browseGenre = "All"; browseYear = ""; browseRating = 0; browseSort = "rating";
+  browseLimit = BROWSE_SHOW;
+  const y = $("f-year"), r = $("f-rating"), s = $("f-sort");
+  if (y) y.value = ""; if (r) r.value = "0"; if (s) s.value = "rating";
+  renderBrowseGenres(); renderBrowseRows();
+}
+{ const rb = $("f-reset"); if (rb) rb.addEventListener("click", resetBrowseFilters); }
 function renderBrowseGenres() {
   const wrap = $("browse-genres");
   if (!wrap) return;
   const counts = {};
-  browsePool().forEach((m) => {
+  // Same pool the grid shows (hero title excluded), so a chip
+  // count always equals what tapping it lists.
+  browsePool().filter((m) => !/dhindora/i.test(m.name || "")).forEach((m) => {
     (m.genres || m.genre || []).forEach((g) => { counts[g] = (counts[g] || 0) + 1; });
   });
   const genres = Object.keys(counts).sort((a, b) => counts[b] - counts[a]).slice(0, 12);
@@ -6202,6 +6257,7 @@ function browseFailed() {
   if (loading) loading.textContent = "Trending Now — couldn't load";
   const grid = $("browse-grid-wrap");
   if (!grid) return;
+  delete grid.dataset.total; // count line must not keep a stale total
   grid.innerHTML = "";
   grid.appendChild(el("div", "row-title", "Couldn't load titles. Check your connection and try again."));
   const retry = el("button", "more-btn", "Retry");
@@ -6303,11 +6359,11 @@ loadBrowse();
     var wrap = document.getElementById('browse-grid-wrap');
     var genres = document.getElementById('browse-genres');
     if(!wrap || !genres) return;
-    if(!countEl){ countEl = document.createElement('div'); countEl.id='browse-count'; genres.after(countEl); }
+    if(!countEl){ countEl = document.createElement('div'); countEl.id='browse-count'; var bf=document.getElementById('browse-filters'); (bf||genres).after(countEl); }
     var n = parseInt(wrap.dataset.total || '', 10); if(!(n>=0)) n = 0;
     var tab = document.querySelector('#browse-tabs .tab.active');
-    var word = tab && tab.dataset.tab==='series' ? 'series found' : tab && tab.dataset.tab==='top' ? 'titles found' : 'movies found';
-    var txt = n ? n.toLocaleString('en-IN') + ' ' + word : '';
+    var word = tab && tab.dataset.tab==='series' ? 'series found' : tab && tab.dataset.tab==='movies' ? 'movies found' : 'titles found';
+    var txt = wrap.dataset.total !== undefined && wrap.dataset.total !== '' ? n.toLocaleString('en-IN') + ' ' + word : '';
     /* Only write on change: countEl lives inside the observed
        #main subtree, so assigning textContent unconditionally
        retriggers the MutationObserver -> schedule -> updateCount
