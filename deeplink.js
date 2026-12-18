@@ -47,7 +47,7 @@
       if (typeof window.__aatvJumpToMatch === "function") {
         window.__aatvJumpToMatch(mh2, ma2, ml2); return;
       }
-      location.replace("streams.html?embed=1&sv=31&mh=" +
+      location.replace("streams.html?embed=1&sv=33&mh=" +
         encodeURIComponent(mh2) + "&ma=" + encodeURIComponent(ma2) +
         (ml2 ? "&ml=" + encodeURIComponent(ml2) : ""));
       return;
@@ -211,46 +211,14 @@
   if (page === "scoreboard") {
     var mh = cap(q.get("mh"), 80), ma = cap(q.get("ma"), 80), ml = cap(q.get("ml"), 80);
     if (!mh || !ma || q.get("game")) return;
-    var frame = document.querySelector(".rd-streams-frame, #liveStreams iframe");
-    if (frame) {
-      /* Jump in place once the streams frame's deeplink listener
-         actually exists. #streamSearch parses BEFORE the deferred
-         deeplink.js runs, so element-exists was a false "ready":
-         the postMessage was lost and the generic list stayed
-         (live v30 bug). __aatvJumpToMatch is defined in the same
-         script execution that registers the listener, so polling
-         for it guarantees delivery. Fall back to loading the
-         frame with mh params if it never becomes ready. */
-      var src = "streams.html?embed=1&sv=31&mh=" + encodeURIComponent(mh) +
-                "&ma=" + encodeURIComponent(ma) +
-                (ml ? "&ml=" + encodeURIComponent(ml) : "");
-      var tries = 0;
-      (function sendJump() {
-        var ready = false;
-        try { ready = typeof frame.contentWindow.__aatvJumpToMatch ===
-                      "function"; } catch (e) {}
-        if (ready) {
-          try { frame.contentWindow.postMessage(
-            { type: "aatv-stream-search", mh: mh, ma: ma, ml: ml },
-            location.origin); } catch (e) {}
-          return;
-        }
-        if (++tries > 50) { /* ~15s: load with params instead */
-          if (frame.getAttribute("src") !== src) frame.src = src;
-          return;
-        }
-        setTimeout(sendJump, 300);
-      })();
+    /* Live Streams moved to its own section (18 Dec 2026):
+       old Live Sports mh links land there instead. */
+    var qq = "mh=" + encodeURIComponent(mh) + "&ma=" + encodeURIComponent(ma) +
+             (ml ? "&ml=" + encodeURIComponent(ml) : "");
+    if (window.parent !== window) {
+      try { window.parent.postMessage({ type: "aatv-nav", view: "streams", query: qq }, location.origin); return; } catch (e) {}
     }
-    /* Land on Live Streams, not the scoreboard top: scroll now
-       and again as the frame lays out. */
-    [0, 600, 1500].forEach(function (ms) {
-      setTimeout(function () {
-        var sec = document.getElementById("liveStreams");
-        if (sec) sec.scrollIntoView({ behavior: ms ? "smooth" : "auto",
-                                      block: "start" });
-      }, ms);
-    });
+    location.replace("streams.html?" + qq);
     return;
   }
 

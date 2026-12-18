@@ -631,9 +631,9 @@ html,body{overflow-x:clip!important;max-width:100%}#main{max-width:100%;overflow
 (function(){try{
 var MAP={"index.html":"home","channels.html":"channels","movies.html":"movies",
 "entertainment.html":"serials","biggboss.html":"biggboss","india.html":"latent",
-"scoreboard.html":"live","streams.html":"live"};
+"scoreboard.html":"live","streams.html":"streams"};
 var FILE={home:"index.html",channels:"channels.html",movies:"movies.html",
-serials:"entertainment.html",biggboss:"biggboss.html",latent:"india.html",live:"scoreboard.html"};
+serials:"entertainment.html",biggboss:"biggboss.html",latent:"india.html",live:"scoreboard.html",streams:"streams.html"};
 window.addEventListener("message",function(e){
  if(e.origin!==location.origin||!e.data||e.data.type!=="aatv-nav"||!FILE[e.data.view])return;
  if(window.parent!==window){window.parent.postMessage(e.data,location.origin);return;}
