@@ -722,18 +722,23 @@ async function resolveYtLive(handle) {
   if (!author.endsWith("/@" + String(handle).toLowerCase())) return { live: false, mismatch: true };
   return { live: true, videoId: d.videoId };
 }
-let _ytProbeStarted = false;
+let _ytProbeAt = 0;
 function probeYtLiveStates() {
-  if (_ytProbeStarted || !window._chLoaded) return;
+  // Badge state must not go stale for the whole session: Avenues
+  // TV could sit on an Offline/Checking badge after its official
+  // live started (tap played it, badge disagreed). Re-probe when
+  // the last probe is >2min old; render as each answer lands.
+  if (!window._chLoaded || Date.now() - _ytProbeAt < 120000) return;
   const keys = [...new Set(allChannels.map(ytOnlyKey).filter(Boolean))];
   if (!keys.length) return;
-  _ytProbeStarted = true;
-  Promise.allSettled(keys.map(async (k) => {
+  _ytProbeAt = Date.now();
+  keys.forEach(async (k) => {
     try {
       const d = await resolveYtLive(YT_LIVE_CHANNELS[k]);
       window._ytLiveState[k] = d.live ? "live" : "offline";
     } catch (e) { window._ytLiveState[k] = "offline"; }
-  })).then(() => renderGrid());
+    renderGrid();
+  });
 }
 let hls = null;
 let playToken = 0;
@@ -910,6 +915,7 @@ function renderGrid() {
   const _view = list.slice(0, window._chShowCount || 80);
   // Count = grouped cards actually in list; note the render cap so
   // the number never disagrees with what is on screen.
+  probeYtLiveStates();
   const _offlineCount = window._chLoaded ? list.filter(ch => isDeadGroup(ch) || window._ytLiveState[ytOnlyKey(ch)] === "offline").length : 0;
   if (!window._chLoaded) $("status").textContent = "Loading channels…";
   else $("status").textContent = list.length ? `${list.length} ${activeCat === PREMIUM_CAT ? "Premium " : ""}channel${list.length === 1 ? "" : "s"}${_offlineCount ? ` · ${_offlineCount} offline` : ""}${_view.length < list.length ? ` · showing ${_view.length}` : ""}${window._chLoadNote ? " · " + window._chLoadNote : ""}`

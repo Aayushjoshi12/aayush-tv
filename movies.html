@@ -1702,6 +1702,7 @@ function openMoviesMod(item, cardEl) {
   top.appendChild(poster);
   const info = el("div", "");
   const camCopy = isCamItem(item);
+  window._currentCamCopy = camCopy;
   const tagEl = el("div", "tag" + (series ? " series" : ""), (series ? "TV SERIES" : "MOVIE") + (camCopy ? " · CAM" : ""));
   info.appendChild(tagEl);
   const titleEl = el("h2", "", currentTitle); titleEl.id = "detail-title"; info.appendChild(titleEl);
@@ -2374,7 +2375,7 @@ async function watchTitle() {
   btn.disabled = false;
   btn.textContent = "▶ Play";
   const sheet = $("detail-panel");
-  if (sheet) sheet.scrollTo({ top: Math.max(0, wrap.offsetTop - 14), behavior: "smooth" });
+  if (sheet) sheet.scrollTo({ top: Math.max(0, wrap.offsetTop - 170), behavior: "smooth" }); // keep dialog title/meta in view (was -14: title clipped above viewport)
 }
 
 // Server 4 (VidRift) wrapper (3 Dec 2026): VidRift gates playback on the
@@ -3102,7 +3103,7 @@ async function raceNativePlayers(wrap, tmdb) {
   // and showed a broken-page icon blank for 60s in Chrome while
   // its host page is 200 with the right title (no frame block).
   // Iframe load is not playback proof.
-  const EMBED_PREF = ["filix", "holly", "cinesrc", "vidrift", "aura"];
+  const EMBED_PREF = window._currentCamCopy ? ["holly", "filix", "cinesrc", "vidrift", "aura"] : ["filix", "holly", "cinesrc", "vidrift", "aura"];
   const pickPendingEmbed = () =>
     EMBED_PREF.map((id) => racers.find((x) => x.id === id && x.embedWinTimer)).find(Boolean) ||
     racers.find((x) => x.embedWinTimer);
@@ -3313,8 +3314,27 @@ async function raceNativePlayers(wrap, tmdb) {
     retryBtn.onclick = () => retryWatch();
     wrap.appendChild(retryBtn);
   };
-  const win = (racer) => {
+  // CAM titles: only the catalogue server (holly) is known to
+  // carry this exact CAM copy; other servers won with a different
+  // film (Avengers: Doomsday played Infinity War footage). Hold a
+  // non-holly win until holly settles or 12s pass.
+  let camHeldWin = null, camHoldTimer = null;
+  const releaseCamHold = () => {
+    if (camHoldTimer) { clearTimeout(camHoldTimer); camHoldTimer = null; }
+    const held = camHeldWin; camHeldWin = null;
+    if (held && alive() && !winner) win(held, true);
+  };
+  const win = (racer, force) => {
     if (!alive() || winner) return;
+    if (!force && window._currentCamCopy && racer.id !== "holly" && nativePending.has("holly") && Date.now() - raceStart < 12000) {
+      if (!camHeldWin) {
+        camHeldWin = racer;
+        camHoldTimer = setTimeout(releaseCamHold, Math.max(0, 12000 - (Date.now() - raceStart)));
+      }
+      return;
+    }
+    if (camHoldTimer) { clearTimeout(camHoldTimer); camHoldTimer = null; }
+    camHeldWin = null;
     winner = racer;
     clearTimeout(timer);
     raceCleanupFn = null;
@@ -3405,6 +3425,7 @@ async function raceNativePlayers(wrap, tmdb) {
     if (!alive() || winner || failed.has(id)) return;
     failed.add(id);
     nativePending.delete(id);
+    if (id === "holly") releaseCamHold();
     setRow(id, "race-fail", "✕");
     const r = racers.find((x) => x.id === id);
     if (r) destroyRacer(r);
