@@ -52,6 +52,20 @@
     for (var i = 0; i < els.length; i++) if (isShown(els[i])) return els[i];
     return els[0] || null;
   }
+  /* Mark the ACTUAL shown video/iframe (not hidden race
+     candidates) + its holder chain, so Theater/Mini CSS can
+     resize the real picture instead of only the container. */
+  function markLiveMedia() {
+    if (!state.wrap) return null;
+    var old = state.wrap.querySelectorAll('.atv-live-media, .atv-live-holder');
+    for (var i = 0; i < old.length; i++) old[i].classList.remove('atv-live-media', 'atv-live-holder');
+    var m = mediaIn(state.wrap);
+    if (!m) return null;
+    m.classList.add('atv-live-media');
+    var el = m.parentElement;
+    while (el && el !== state.wrap) { el.classList.add('atv-live-holder'); el = el.parentElement; }
+    return m;
+  }
   function mainVideo() {
     if (state.wrap) { var v = state.wrap.querySelector('video'); if (v) return v; }
     var all = document.querySelectorAll('video');
@@ -108,6 +122,7 @@
       var act = btn.getAttribute('data-act');
       if (act === 'fs') doFullscreen();
       else if (act === 'theater') {
+        markLiveMedia();
         var on = document.body.classList.toggle('atv-theater');
         btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on ? 'true' : 'false');
         toast(on ? '🎬 Theater on' : '🎬 Theater off');
@@ -185,6 +200,7 @@
   function enterMini() {
     var wrap = state.wrap;
     if (!wrap || state.mini) return;
+    markLiveMedia();
     tagKeepChain(wrap);
     var spacer = document.createElement('div');
     spacer.className = 'atv-spacer';
@@ -246,6 +262,7 @@
         if (!state.wrap) return;
       }
       syncToolbar();
+      markLiveMedia();
       hookVideos();
       var active = isActive(state.wrap);
       syncMiniBtn();
