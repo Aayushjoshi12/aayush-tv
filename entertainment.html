@@ -400,6 +400,10 @@ main>h2::before{width:5px;height:22px;margin-right:10px;border-radius:99px;backg
 #search:focus{border-color:rgba(124,92,255,.8) !important;box-shadow:0 0 0 4px rgba(124,92,255,.2),0 16px 38px rgba(0,0,0,.45) !important;outline:none}
 
 /* ---- channel chips: one swipeable row ---- */
+.ep-row.skel{min-height:76px;border-radius:14px;background:linear-gradient(100deg,rgba(255,255,255,.05) 40%,rgba(255,255,255,.12) 50%,rgba(255,255,255,.05) 60%);background-size:200% 100%;animation:skel 1.2s infinite;margin-bottom:10px}
+@keyframes skel{to{background-position:-200% 0}}
+#playerBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+@media (max-width:600px){.ep-row{gap:10px;padding:10px}.ep-row img,.ep-row .noimg{width:64px;height:64px;flex:0 0 64px}.showcard .sname{font-size:.9rem}#search{top:8px}}
 .channels{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;padding:4px 2px 10px;scrollbar-width:none;
   -webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
 .channels::-webkit-scrollbar{display:none}
@@ -1257,7 +1261,7 @@ document.addEventListener("click",function(e){
       // visits settle from cache instead of re-probing every source.
       var opts = {};
       if (ctrl) opts.signal = ctrl.signal;
-      return fetch(RESOLVER + "?check=1&url=" + encodeURIComponent(it.link) + "&cb=" + Date.now(), opts)
+      return fetch(RESOLVER + "?check=1&url=" + encodeURIComponent(it.link) + "", opts)
         .then(function (r) {
           if (r.status === 429) return "retry";
           return r.ok ? r.json() : null;
@@ -1292,7 +1296,7 @@ document.addEventListener("click",function(e){
   }
   var VERIFY_QUEUE = [], VERIFY_ACTIVE = 0, VERIFY_QUEUED = {}, VERIFY_WAITERS = {};
   function pumpVerifyQueue() {
-    while (VERIFY_ACTIVE < 14 && VERIFY_QUEUE.length) {
+    while (VERIFY_ACTIVE < 8 && VERIFY_QUEUE.length) {
       var job = VERIFY_QUEUE.shift();
       VERIFY_ACTIVE++;
       // Promise.resolve().then: a synchronous throw in verifyOne
@@ -1346,7 +1350,7 @@ document.addEventListener("click",function(e){
     if (playable === false && typeof renderChannels === "function") renderChannels();
     if (typeof updateUpdatedLabel === "function") updateUpdatedLabel();
   }
-  var CHECK_DEADLINE_MS = 25000;
+  var CHECK_DEADLINE_MS = 18000;
   setInterval(function () {
     if (showState) updatePlayLatest(showState);
     var now = Date.now();
@@ -1399,7 +1403,7 @@ document.addEventListener("click",function(e){
                 btn.setAttribute("aria-label", "Watch episode, availability still checking");
               });
             }
-          }, 2000);
+          }, 700);
         })(it.guid);
       }
     });
@@ -1465,6 +1469,9 @@ document.addEventListener("click",function(e){
   // episodes. A real channel always wins over "Other", and a
   // channel-qualified slug wins over a flat one.
   function allShows(){
+    try {
+      var _known = JSON.parse(localStorage.getItem("serialsKnownShowsV1") || "[]");
+    } catch (e) { var _known = []; }
     var rows = [];
     var byKey = {};
     function addRow(row){
@@ -1512,8 +1519,10 @@ document.addEventListener("click",function(e){
       if (!nm) return;
       addRow({ slug: channelSlugFor(e.channel) + "/" + heroShowSlug(e), name: nm, channel: (e.channel||"").replace(/^sab tv$/i,"SAB TV") });
     });
+    (_known || []).forEach(function(r){ if (r && r.slug && r.name) addRow(r); });
     var seen={}, out=[];
     rows.forEach(function(r){ var k=normShowName(r.name).replace(/ /g,""); if(k && !seen[k]){seen[k]=1; out.push(r);} });
+    try { localStorage.setItem("serialsKnownShowsV1", JSON.stringify(out.slice(0, 400))); } catch (e) {}
     return out;
   }
   var showChannel = "All";
@@ -1614,10 +1623,10 @@ document.addEventListener("click",function(e){
       moreBtn.textContent = "Show more shows (" + (list.length - shown.length) + " more)";
       moreBtn.onclick = function(){ SHOW_LIMIT += 60; renderShowBrowse(); };
     }
-    document.getElementById("showGrid").innerHTML = shown.map(function(r){
+    document.getElementById("showGrid").innerHTML = shown.map(function(r, _i){
       var poster = posterByShow[normShowName(r.name)] || POSTER_CACHE[r.slug] || "";
       var img = poster
-        ? '<img src="'+esc(poster)+'" alt="'+esc(r.name)+' poster" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg ph&quot;><b>S</b></div>\'">'
+        ? '<img src="'+esc(poster)+'" alt="'+esc(r.name)+' poster" loading="'+(_i<10?"eager":"lazy")+'" fetchpriority="'+(_i<5?"high":"auto")+'" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg ph&quot;><b>S</b></div>\'">'
         : placeholderHtml(r.name);
       return '<button class="showcard" type="button" data-slug="'+esc(r.slug)+'" data-name="'+esc(r.name)+'" data-ch="'+esc(r.channel)+'">' + img +
         '<div class="sbody"><div class="sname">'+esc(r.name)+'</div>' +
@@ -1773,7 +1782,7 @@ document.addEventListener("click",function(e){
     for (var i = 0; i < EPISODES.length; i++) { if (normShowName(EPISODES[i].show) === normShowName(name)) { local = EPISODES[i]; break; } }
     if (local && local.poster) { posterEl.src = local.poster; posterEl.style.display = ""; }
     else { posterEl.removeAttribute("src"); posterEl.style.display = "none"; }
-    document.getElementById("showGrid2").innerHTML = "";
+    document.getElementById("showGrid2").innerHTML = '<div class="ep-row skel" aria-hidden="true"></div><div class="ep-row skel" aria-hidden="true"></div><div class="ep-row skel" aria-hidden="true"></div>';
     document.getElementById("showStatus").textContent = "Loading episodes…";
     var lmReset = document.getElementById("loadMore");
     lmReset.classList.remove("show"); lmReset.disabled = false; lmReset.textContent = "Load more episodes";
@@ -1802,7 +1811,7 @@ document.addEventListener("click",function(e){
     st.loading = true;
     var lmBtn = document.getElementById("loadMore");
     lmBtn.disabled = true; lmBtn.textContent = "Loading…";
-    fetch(RESOLVER + "?show=" + encodeURIComponent(st.slug) + "&page=" + requestedPage, { cache: "no-store" })
+    fetch(RESOLVER + "?show=" + encodeURIComponent(st.slug) + "&page=" + requestedPage)
       .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
       .then(function(res){
         // BUGFIX 2026-12-11: bare slugs (no channel/) 502 on the API;
@@ -1813,7 +1822,7 @@ document.addEventListener("click",function(e){
         try { allShows().forEach(function(r){ if (r.slug && r.slug.split("/").pop() === tail && r.slug.indexOf("/") > -1) match = r; }); } catch (e) {}
         if (!match) return res;
         st.__bareRetried = true; st.slug = match.slug;
-        return fetch(RESOLVER + "?show=" + encodeURIComponent(st.slug) + "&page=" + requestedPage, { cache: "no-store" })
+        return fetch(RESOLVER + "?show=" + encodeURIComponent(st.slug) + "&page=" + requestedPage)
           .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); });
       })
       .then(function(res){
@@ -1849,6 +1858,7 @@ document.addEventListener("click",function(e){
           return { guid: e.guid, show: st.name, channel: st.channel, date: e.date, episode: e.episode, link: e.url, poster: e.poster };
         }));
         var grid = document.getElementById("showGrid2");
+        if (st.page === 1) grid.innerHTML = "";
         document.getElementById("showStatus").textContent = "";
         if (st.page === 1 && eps.length) {
           st.latestGuid = eps[0].guid;
@@ -2057,7 +2067,7 @@ document.addEventListener("click",function(e){
     var key = guid + "|" + part;
     if (PREFETCH[key]) return PREFETCH[key];
     var ep = EP_MAP[guid]; if (!ep) return Promise.resolve(null);
-    PREFETCH[key] = fetch(RESOLVER + "?url=" + encodeURIComponent(ep.link) + "&part=" + part + "&cb=" + Date.now())
+    PREFETCH[key] = fetch(RESOLVER + "?url=" + encodeURIComponent(ep.link) + "&part=" + part + "")
       .then(function (r) { return r.json().catch(function(){ return null; }).then(function(d){
         if (r.ok) return d;
         // Transient (429/deadline/inconclusive) is NOT unavailable:
@@ -2284,6 +2294,13 @@ document.addEventListener("click",function(e){
     if (document.getElementById("playerWrap").classList.contains("open")) closePlayer();
     else if (document.getElementById("showView").classList.contains("open")) document.getElementById("showBack").click();
   });
+  try {
+    var _lastLatest = JSON.parse(localStorage.getItem("serialsLatestV1") || "null");
+    if (_lastLatest && _lastLatest.episodes && _lastLatest.episodes.length &&
+        Date.now() - (_lastLatest.at || 0) < 6 * 3600 * 1000) {
+      EPISODES = normalizeEpisodes(_lastLatest.episodes);
+    }
+  } catch (e) {}
   indexEpisodes(EPISODES); render(); renderShowBrowse();
   var epsCtl = ("AbortController" in window) ? new AbortController() : null;
   var epsTimer = epsCtl ? setTimeout(function(){ epsCtl.abort(); }, 4000) : null;
@@ -2306,7 +2323,7 @@ document.addEventListener("click",function(e){
   // their own without any file update or scheduled job. Skipped while
   // the player is open, so it never interrupts playback.
   function refreshLatest(){
-    fetch(RESOLVER + "?latest=1", { cache: "no-store" })
+    fetch(RESOLVER + "?latest=1")
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(data){
         if (!data || !data.episodes || !data.episodes.length) return;
@@ -2326,6 +2343,7 @@ document.addEventListener("click",function(e){
         // on-screen listings are not from now, so keep render()'s
         // episode-date stamp instead of claiming otherwise. Set it
         // AFTER render(), which resets the stamp (27 Nov 2026).
+        try { localStorage.setItem("serialsLatestV1", JSON.stringify({ at: Date.now(), episodes: data.episodes })); } catch (e) {}
         if (applied) {
           window.__serialsLiveApplied = true;
           var u = document.getElementById("updated");
