@@ -282,6 +282,58 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .bb-card .live-dot{backdrop-filter:none;-webkit-backdrop-filter:none}
 </style>
 <link rel="stylesheet" href="redesign.css?v=34">
+<style id="bb-layout-fix-20261219">
+/* Bigg Boss layout (19 Dec 2026): full-width search/filter toolbar
+   (search was capped at 520px in a 1280px page, filters huddled
+   left), a true 16/9 black player stage with a height cap (the
+   16/10 "tall" embed + grey panel showed as a tall pillarbox),
+   and per-group grids sized to their card counts (auto-fill left
+   dead tracks on the right). Presentation only: feed URLs, player
+   plumbing and badge checks are untouched. */
+.hero p{max-width:900px}
+.bb-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0 2px}
+.bb-toolbar .page-search{flex:1 1 340px;width:auto;max-width:none;margin:0;min-height:52px}
+.bb-toolbar .bb-filters{flex:0 1 auto;display:flex;flex-wrap:wrap;gap:8px;margin:0}
+.bb-toolbar .bb-chip{min-height:46px;padding:10px 18px}
+@media(max-width:760px){
+  .bb-toolbar{flex-direction:column;align-items:stretch}
+  .bb-toolbar .page-search{flex:none;width:100%}
+  .bb-toolbar .bb-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;width:100%;min-width:0;box-sizing:border-box}
+  .bb-toolbar .bb-filters::-webkit-scrollbar{display:none}
+  .bb-toolbar .bb-chip{flex:1 0 auto;padding:10px 13px;font-size:14px}
+}
+/* Player: padded panel, centred black 16/9 stage, height-capped
+   so title + sources + picture fit one screen on desktop. */
+#bb-player{padding:18px 20px 20px;box-sizing:border-box}
+#bb-player.atv-mini{padding:6px}
+#bb-screen{background:#000;border-radius:16px;overflow:hidden;margin-inline:auto;width:100%}
+#bb-screen:has(>iframe),#bb-screen:has(>video){aspect-ratio:16/9}
+#bb-screen iframe,#bb-screen iframe.tall,#bb-screen video{
+  width:100%;height:100%;aspect-ratio:16/9;max-height:none;
+  border:0;border-radius:0;background:#000;display:block;margin:0;object-fit:contain}
+@media(min-width:641px){
+  /* Panel hugs the stage: no grey pillarbox flanks. Theater/mini
+     widths in upgrade.css are !important and still win. */
+  #bb-player{max-width:min(100%,calc(68vh * 16 / 9 + 40px));max-width:min(100%,calc(68dvh * 16 / 9 + 40px));margin-inline:auto}
+  #bb-screen{width:min(100%,calc(68vh * 16 / 9));width:min(100%,calc(68dvh * 16 / 9));max-height:68vh;max-height:68dvh}
+  body.atv-theater #bb-screen{max-height:calc(100dvh - 96px)}
+}
+@media(max-width:640px){#bb-player{padding:14px 14px 16px}}
+/* Groups: columns match card counts, so no dead right-hand tracks
+   and cards keep one size while searching/filtering. */
+.grid-row[data-group="watchparty"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid-row[data-group="feed247"]{grid-template-columns:repeat(5,minmax(0,1fr))}
+.grid-row[data-group="livetv"]{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1024px){
+  .grid-row[data-group="feed247"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .grid-row[data-group="livetv"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:640px){
+  .grid-row[data-group="watchparty"],.grid-row[data-group="feed247"],.grid-row[data-group="livetv"]{
+    grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.row-title .row-note{font-size:13px;font-weight:600;color:#9aa1b2;letter-spacing:0}
+</style>
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -390,22 +442,24 @@ document.addEventListener("click",function(e){
   <div class="hero">
     <h2>Bigg Boss — <em>Watchparty &amp; feeds</em></h2>
     <p>Watchparty (live at episode time), 24/7 house feeds and the TV channels that air the daily episode. Cards show LIVE NOW or OFFLINE — tap a live card to play it here. Daily episodes to watch later are in <a href="entertainment.html">TV Serials</a> (search “Bigg Boss”).</p>
-    <div class="ep-time">🕘 New episode every day at 9:15 PM</div>
+    <div class="ep-time">🕘 New episode daily · 9:15&nbsp;PM</div>
   </div>
-  <input class="page-search" id="page-search" type="search" placeholder="Search Bigg Boss — Mogambo, Hindi, Colors…" aria-label="Search Bigg Boss — Mogambo, Hindi, Colors…" autocomplete="off">
+  <div class="bb-toolbar">
+    <input class="page-search" id="page-search" type="search" placeholder="Search Bigg Boss — Mogambo, Hindi, Colors…" aria-label="Search Bigg Boss — Mogambo, Hindi, Colors…" autocomplete="off">
+    <div class="bb-filters" role="group" aria-label="Filter Bigg Boss cards">
+      <button type="button" class="bb-chip on" data-filter="all" aria-pressed="true">All</button>
+      <button type="button" class="bb-chip" data-filter="watchparty" aria-pressed="false">Watchparty</button>
+      <button type="button" class="bb-chip" data-filter="feed247" aria-pressed="false">24/7 feeds</button>
+      <button type="button" class="bb-chip" data-filter="livetv" aria-pressed="false">Live TV</button>
+    </div>
+  </div>
   <div class="search-none" id="search-none" role="status">No matches.</div>
 
-  <div class="bb-filters" role="group" aria-label="Filter Bigg Boss cards">
-    <button type="button" class="bb-chip on" data-filter="all" aria-pressed="true">All</button>
-    <button type="button" class="bb-chip" data-filter="watchparty" aria-pressed="false">Watchparty</button>
-    <button type="button" class="bb-chip" data-filter="feed247" aria-pressed="false">24/7 feeds</button>
-    <button type="button" class="bb-chip" data-filter="livetv" aria-pressed="false">Live TV</button>
-  </div>
-  <div class="row-title" data-group-title="watchparty">Watchparty</div>
+  <div class="row-title" data-group-title="watchparty">Watchparty <span class="row-note">live only while the episode is on — badge is checked live</span></div>
   <div class="grid-row" id="live-grid" data-group="watchparty"></div>
-  <div class="row-title" data-group-title="feed247">🏠 24/7 house feeds</div>
+  <div class="row-title" data-group-title="feed247">🏠 24/7 house feeds <span class="row-note">Hindi checked live · other languages may be frozen</span></div>
   <div class="grid-row" id="feed-grid" data-group="feed247"></div>
-  <div class="row-title" data-group-title="livetv">📺 Live TV channels</div>
+  <div class="row-title" data-group-title="livetv">📺 Live TV channels <span class="row-note">broadcast channel — episode at its scheduled time, not the 24/7 feed</span></div>
   <div class="grid-row" id="tv-grid" data-group="livetv"></div>
 
   <p class="hint">Watchparty cards show LIVE NOW / OFFLINE from a live check. The Hindi 24/7 feed plays here when its card says LIVE NOW; the Tamil, Telugu, Malayalam and Kannada 24/7 feeds go through the India server and may be frozen or unavailable (upstream stopped 30 Nov) — tap to check. Live TV tiles are broadcast channels (Colors, Star Maa, Asianet, Colors Kannada) checked on load: the Bigg Boss episode airs at its scheduled time — they are not the 24/7 house feed.</p>
@@ -524,7 +578,7 @@ function renderTiles() {
     var g = grids[feedGroup(f)] || grids.watchparty;
     var big = f.big || (f.kind === "kick" ? "KICK" : f.name.replace("Bigg Boss ", "").toUpperCase());
     g.insertAdjacentHTML('beforeend', '<div class="bb-card ' + f.cls + '" data-key="' + f.key + '" data-group="' + feedGroup(f) + '" tabindex="0" role="button" aria-label="Play ' + esc(f.name) + '">' +
-      '<div class="poster"><span class="live-dot' + (f.kind === "kick" ? " off" : f.kind === "lang" ? " off" : "") + '" data-badge>' + esc(f.kind === "kick" ? "CHECKING…" : (f.badge || "24/7 FEED · MAY BE FROZEN")) + '</span><span class="big">' + esc(big) + '</span></div>' +
+      '<div class="poster"><span class="live-dot off" data-badge>' + esc(f.kind === "lang" ? "24/7 FEED · MAY BE FROZEN" : "CHECKING…") + '</span><span class="big">' + esc(big) + '</span></div>' +
       '<div class="name">' + esc(f.name) + '</div><div class="sub">' + esc(f.sub) + '</div></div>');
   });
   document.querySelectorAll(".bb-card").forEach(function (el) {
