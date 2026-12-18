@@ -1915,7 +1915,16 @@ document.addEventListener("click",function(e){
           : "");
       var moreBtn = $("streamsMore");
       if (moreBtn) moreBtn.addEventListener("click", function(){
-        renderLimit += 24; lastStreamsKey = ""; renderStreams();
+        /* Searching shows max(renderLimit,50): +24 from 12 stayed
+           under 50, so the first click changed nothing. Advance
+           past what is actually shown. Keep focus on the new
+           Show-more (or last card) without scrolling — the rebuild
+           otherwise drops focus to body. */
+        renderLimit = Math.max(renderLimit, shown.length) + 24;
+        lastStreamsKey = ""; renderStreams();
+        var nb = $("streamsMore");
+        var tgt = nb || games.querySelector(".game:last-of-type");
+        if (tgt) { try { tgt.focus({ preventScroll: true }); } catch (e) { tgt.focus(); } }
       });
       clockEls = Array.prototype.slice.call(games.querySelectorAll(".js-clock"));
       none.style.display = "none";
