@@ -1823,7 +1823,9 @@ document.addEventListener("click",function(e){
       // an expired "live" entry renders no card there.
       var hint = (m.sport || "") + " " + (m.league || "");
       var cap = /tennis|golf/i.test(hint) ? 8 * 3600
-        : /cricket|big bash|one[- ]day|\bodi\b/i.test(hint) ? 6 * 3600
+        : /cricket|big bash|one[- ]day|\bodi\b|t20|twenty20/i.test(hint)
+          ? (/\btest\b|trans[- ]tasman|ashes/i.test(hint) ? 9 * 3600
+            : /t20|big bash|twenty20/i.test(hint) ? 4 * 3600 : 6 * 3600)
         : /baseball|mlb/i.test(hint) ? 5 * 3600
         : /basketball|nba|football|soccer|laliga|premier|serie|bundesliga|ligue|eredivisie|championship|champions league|europa|conference league|primeira|super lig|allsvenskan|eliteserien|a-league|mls|liga mx|copa/i.test(hint) ? 2.5 * 3600
         : 3 * 3600;
@@ -1870,9 +1872,14 @@ document.addEventListener("click",function(e){
         var mFam2 = aggSportFamily(m.sport);
         if (qFam && mFam2 && qFam !== mFam2) return false;
         var ew = aggCoreWords(m.league || m.home).filter(function(w){ return !/^20\d\d$/.test(w); });
-        return ew.length >= 2 && ew.every(function(w){
+        if (ew.length < 2) return false;
+        if (ew.every(function(w){
           return leagueWords.some(function(v){ return aggWordMatch(w, v); });
-        });
+        })) return true;
+        // Abbreviated league ("ILT20" = International League
+        // T20): initials + numeric format word as one token.
+        var acronym = ew.map(function(w){ return /\d/.test(w) ? w : w[0]; }).join("");
+        return leagueWords.indexOf(acronym) !== -1;
       });
       var phKeys = {};
       ph.forEach(function(m){ phKeys[aggCoreWords(m.league || m.home).filter(function(w){ return !/^20\d\d$/.test(w); }).join(" ")] = m; });

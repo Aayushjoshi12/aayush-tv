@@ -1788,13 +1788,41 @@ document.addEventListener("click",function(e){
   // Exact pair (either orientation, league subset when given)
   // opens that card's player directly, once the full list has
   // loaded (first page is 120; the card may be in the rest).
+  // Placeholder league-event card ("ILT T20 vs ILT T20") can
+  // never pair-match: it opens ONLY with ml+ms proof — league
+  // words subset (or its acronym, ILT20) + start within 45m +
+  // unique fit, same proof as Live Sports/Home. Bare mh/ma
+  // with no league/start stays honest no-match, never a guess.
   var mhMa = (function(){
     try {
       var q = new URLSearchParams(location.search);
       var mh = q.get("mh") || "", ma = q.get("ma") || "", ml = q.get("ml") || "";
-      return (mh && ma) ? { mh: mh, ma: ma, ml: ml, done: false } : null;
+      var ms = parseInt(q.get("ms"), 10) > 0 ? parseInt(q.get("ms"), 10) : null;
+      return (mh && ma) ? { mh: mh, ma: ma, ml: ml, ms: ms, done: false } : null;
     } catch (e) { return null; }
   })();
+  function mhMaPlaceholderHit(cards){
+    if (!mhMa.ml || !mhMa.ms) return null;
+    var leagueWords = norm(mhMa.ml).split(" ").filter(function(w){ return w.length > 1; });
+    var ph = (cards || []).filter(function(g){
+      if (!g || !streamHref(g)) return false;
+      if (!norm(g.home) || norm(g.home) !== norm(g.away)) return false;
+      if (!g.startTs || Math.abs(g.startTs - mhMa.ms) > 45 * 60) return false;
+      var ew = norm(g.league || g.home).split(" ")
+        .filter(function(w){ return w.length > 1 && !/^20\d\d$/.test(w); });
+      if (ew.length < 2) return false;
+      if (ew.every(function(w){ return leagueWords.indexOf(w) !== -1; })) return true;
+      var acronym = ew.map(function(w){ return /\d/.test(w) ? w : w[0]; }).join("");
+      return leagueWords.indexOf(acronym) !== -1;
+    });
+    var keys = {};
+    ph.forEach(function(g){
+      keys[norm(g.league || g.home).split(" ")
+        .filter(function(w){ return w.length > 1 && !/^20\d\d$/.test(w); }).join(" ")] = g;
+    });
+    var list = Object.keys(keys).map(function(k){ return keys[k]; });
+    return list.length === 1 ? list[0] : null;
+  }
   var aggListComplete = false;
   function tryMhMaJump(cards){
     if (!mhMa || mhMa.done || !aggAnswered) return;
@@ -1810,12 +1838,18 @@ document.addEventListener("click",function(e){
       }
       hit = g;
     });
+    var placeholder = false;
+    if (!hit) { hit = mhMaPlaceholderHit(cards); placeholder = !!hit; }
     if (hit) {
       mhMa.done = true;
-      storeSources(hit, true);
-      var href = streamHref(hit);
+      // Placeholder: player title/key are the real fixture
+      // names from mh/ma; sources/start/league are the card's.
+      var card = placeholder
+        ? Object.assign({}, hit, { home: mhMa.mh, away: mhMa.ma }) : hit;
+      storeSources(card, true);
+      var href = streamHref(card);
       if (typeof openPlayer === "function") {
-        openPlayer(href, cleanDisplayName(hit.home) + " vs " + cleanDisplayName(hit.away));
+        openPlayer(href, cleanDisplayName(card.home) + " vs " + cleanDisplayName(card.away));
       } else {
         location.href = href;
       }
