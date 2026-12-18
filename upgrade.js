@@ -348,7 +348,8 @@
     try { initChrome(); } catch (e) {}
     state.wrap = findWrap();
     if (state.wrap) { try { state.toolbar = buildToolbar(state.wrap); } catch (e) {} }
-    state.tickTimer = setInterval(tick, 900);
+    state.tickTimer = setInterval(tick, 400);
+    try { new MutationObserver(function(){ tick(); }).observe(document.body,{childList:true,subtree:true}); } catch(e) {}
     tick();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

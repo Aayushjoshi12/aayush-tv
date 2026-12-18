@@ -157,3 +157,26 @@ body.atv-mini-on .atv-top { bottom: auto; top: 76px; }
   .atv-tbtn { padding: 7px 10px; font-size: 12px; }
   .atv-toolbar .atv-tlabel { width: 100%; margin: 0; }
 }
+
+/* ===== Player dialog layout fix (18 Dec 2026) =====
+   Toolbar must never become a flex sibling that squeezes the
+   Movies/Serials dialog panel into a narrow column. */
+#detail-wrap.open,#showView.open{flex-direction:column!important;align-items:center!important;justify-content:center!important;box-sizing:border-box!important}
+#detail-wrap.open>#detail-panel,#showView.open>.show-sheet{flex:0 1 auto!important;width:min(980px,100%)!important;max-width:100%!important;min-width:0!important;margin-inline:auto!important;box-sizing:border-box!important}
+body.atv-theater #detail-wrap.open>#detail-panel,body.atv-theater #showView.open>.show-sheet{width:min(1280px,100%)!important}
+#detail-wrap.open>.atv-toolbar,#showView.open>.atv-toolbar{flex:0 0 auto!important;width:min(980px,100%)!important;max-width:100%!important;margin:10px auto 0!important;box-sizing:border-box!important}
+#detail-panel .atv-toolbar,.show-sheet .atv-toolbar{width:100%!important;max-width:100%!important;flex-wrap:wrap!important;box-sizing:border-box!important}
+#detail-panel #watch-wrap,.show-sheet #playerWrap{width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important}
+#detail-panel #watch-wrap iframe,#detail-panel #watch-wrap video,#detail-panel .clean-wrap,
+.show-sheet #player,.show-sheet #playerFrame{display:block!important;margin-inline:auto!important;width:min(100%,calc((100dvh - 240px)*16/9))!important;max-width:100%!important;aspect-ratio:16/9!important;max-height:calc(100dvh - 240px)!important;box-sizing:border-box!important}
+#detail-panel .watch-srcs,.show-sheet #playerBar,.show-sheet #serverBtns{display:flex!important;flex-wrap:wrap!important;gap:8px!important;max-width:100%!important;box-sizing:border-box!important}
+#detail-panel .wsrc,.show-sheet #serverBtns button{flex:0 1 auto!important;min-width:0!important;max-width:100%!important;white-space:normal!important}
+.atv-toolbar{flex-wrap:wrap!important;min-width:0!important}
+.atv-tbtn{flex:0 1 auto!important;min-width:0!important;white-space:nowrap}
+@media(max-width:640px){
+ #detail-wrap.open,#showView.open{padding:8px!important;justify-content:flex-start!important}
+ #detail-wrap.open>#detail-panel,#showView.open>.show-sheet{width:100%!important;max-height:calc(100dvh - 16px)!important}
+ #detail-panel #watch-wrap iframe,#detail-panel #watch-wrap video,#detail-panel .clean-wrap,
+ .show-sheet #player,.show-sheet #playerFrame{width:100%!important;max-height:none!important}
+ .atv-tbtn{white-space:normal!important;text-align:center}
+}
