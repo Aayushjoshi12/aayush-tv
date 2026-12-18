@@ -365,7 +365,7 @@ main>h2::before{width:5px;height:22px;margin-right:10px;border-radius:99px;backg
 ::selection{background:rgba(124,92,255,.5)}
 
 /* ---- hero: cinematic rounded banner ---- */
-#hero{margin:0 0 8px;min-height:clamp(400px,58vh,560px);border:1px solid var(--sm-line);
+#hero{margin:0 0 8px;min-height:clamp(290px,40vh,370px);border:1px solid var(--sm-line);
   border-radius:26px;background:linear-gradient(135deg,#171126,#0b0e18 55%,#1c0f14);
   box-shadow:0 30px 70px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)}
 .hero-bg{transform:scale(1.04);animation:smHeroDrift 18s var(--sm-ease) infinite alternate;will-change:transform}
@@ -375,11 +375,11 @@ main>h2::before{width:5px;height:22px;margin-right:10px;border-radius:99px;backg
   linear-gradient(0deg,rgba(5,6,10,.94) 0%,rgba(5,6,10,0) 46%),
   linear-gradient(180deg,rgba(5,6,10,.45),rgba(5,6,10,0) 26%),
   radial-gradient(560px 260px at 12% 88%,rgba(255,59,59,.22),transparent 70%)}
-.hero-inner{max-width:none;margin:0;padding:0 clamp(20px,4vw,52px) clamp(30px,5vh,52px)}
+.hero-inner{max-width:none;margin:0;padding:0 clamp(20px,4vw,52px) clamp(20px,3.5vh,34px)}
 .hero-kicker{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;
   background:rgba(255,255,255,.08);border:1px solid var(--sm-line);backdrop-filter:blur(6px);
   -webkit-backdrop-filter:blur(6px);color:#ffb59d;font-size:.72rem;letter-spacing:.16em}
-.hero-title{font-size:clamp(2.1rem,5.4vw,3.7rem);letter-spacing:-.03em;max-width:16ch;text-wrap:balance}
+.hero-title{font-size:clamp(1.8rem,4.4vw,2.9rem);letter-spacing:-.03em;max-width:16ch;text-wrap:balance}
 .hero-meta{color:#cdd5e6;font-size:1.02rem;max-width:60ch}
 .hero-btn{border-radius:99px;padding:13px 26px;transition:transform .25s var(--sm-ease),box-shadow .25s,background .25s}
 .hero-btn:active{transform:scale(.97)}
@@ -513,7 +513,7 @@ footer{border-top:1px solid var(--sm-line)}
 /* ---- mobile: 2-col shows, peek rail, compact episodes ---- */
 @media (max-width:760px){
   main{padding:14px 14px 56px}
-  #hero{min-height:430px;border-radius:20px}
+  #hero{min-height:300px;border-radius:20px}
   .hero-inner{padding:0 20px 30px}
   .hero-btn{padding:12px 20px;font-size:.96rem}
   #search{top:64px;margin-top:16px} /* clears the floating menu button */
@@ -659,7 +659,7 @@ document.addEventListener("click",function(e){
     </div>
   </section>
 
-  <input id="search" class="search" type="search" placeholder="Search shows, e.g. Anupama, Bigg Boss…" aria-label="Search shows">
+  <input id="search" class="search" type="search" placeholder="Search shows or episodes — Anupama, Bigg Boss 20, Episode 104…" aria-label="Search shows or episodes">
 
   <h2>Latest episodes</h2>
   <div id="channels" class="channels"></div>
@@ -667,7 +667,7 @@ document.addEventListener("click",function(e){
   <p id="empty" class="empty" role="status" aria-live="polite" hidden>No episodes match that search.</p>
 
   <h2>All shows</h2>
-  <p class="sub" style="margin-bottom:12px">Every channel and show — pick one to see its episodes.</p>
+  <p class="sub" style="margin-bottom:12px">Every channel and show — pick one to see its episodes. Bigg Boss daily episodes are here (search “Bigg Boss”); the live watchparty and 24/7 feeds are in the <a href="biggboss.html">Bigg Boss</a> section.</p>
   <div id="showChannels" class="channels" style="margin-bottom:14px"></div>
   <div id="showGrid" class="showgrid"></div>
   <button id="showMore" type="button" hidden>Show more shows</button>
@@ -950,12 +950,12 @@ document.addEventListener("click",function(e){
     });
     if (activeChannel !== "All" && !counts[activeChannel]) activeChannel = "All";
     var wrap = document.getElementById("channels");
-    var html = '<button class="chip'+(activeChannel==="All"?" on":"")+'" data-ch="All" aria-pressed="'+(activeChannel==="All")+'">All channels</button>';
+    var html = '<button class="chip'+(activeChannel==="All"?" on":"")+'" data-ch="All" aria-pressed="'+(activeChannel==="All")+'">All channels ('+listed+')</button>';
     var ordered = [];
     try { CATALOG.channels.forEach(function(c){ if (counts[c.name]) ordered.push(c.name); }); } catch (e) {}
     Object.keys(counts).sort().forEach(function(ch){ if (ordered.indexOf(ch) === -1) ordered.push(ch); });
     ordered.forEach(function(ch){
-      html += '<button class="chip'+(activeChannel===ch?" on":"")+'" data-ch="'+esc(ch)+'" aria-pressed="'+(activeChannel===ch)+'">'+esc(ch)+'</button>';
+      html += '<button class="chip'+(activeChannel===ch?" on":"")+'" data-ch="'+esc(ch)+'" aria-pressed="'+(activeChannel===ch)+'">'+esc(ch)+' ('+(counts[ch]||0)+')</button>';
     });
     wrap.innerHTML = html;
     wrap.querySelectorAll(".chip").forEach(function(b){
@@ -977,7 +977,7 @@ document.addEventListener("click",function(e){
     var list = EPISODES.filter(function(e){
       if (playableState(e.guid, e.link) === false) return false; // verified unplayable — don't list it
       if (activeChannel !== "All" && e.channel !== activeChannel) return false;
-      if (!matchesQuery(e.show + " " + e.channel + " " + e.date)) return false;
+      if (!matchesQuery(e.show + " " + e.channel + " " + e.date + (e.episode ? " episode " + e.episode + " ep " + e.episode : ""))) return false;
       return true;
     });
     var grid = document.getElementById("grid");
@@ -1595,8 +1595,10 @@ document.addEventListener("click",function(e){
     rows.forEach(function(r){ if (chs.indexOf(r.channel) === -1) chs.push(r.channel); });
     if (chs.indexOf(showChannel) === -1) showChannel = "All";
     var wrap = document.getElementById("showChannels");
+    var chCounts = {}; rows.forEach(function(r){ chCounts[r.channel] = (chCounts[r.channel]||0)+1; });
     wrap.innerHTML = chs.map(function(c){
-      return '<button class="chip'+(showChannel===c?" on":"")+'" data-sc="'+esc(c)+'" aria-pressed="'+(showChannel===c)+'">'+esc(c)+'</button>';
+      var n = c === "All" ? rows.length : (chCounts[c]||0);
+      return '<button class="chip'+(showChannel===c?" on":"")+'" data-sc="'+esc(c)+'" aria-pressed="'+(showChannel===c)+'">'+esc(c)+' ('+n+')</button>';
     }).join("");
     wrap.querySelectorAll(".chip").forEach(function(b){
       b.addEventListener("click", function(){ showChannel = b.getAttribute("data-sc"); SHOW_LIMIT = 60; renderShowBrowse(); });

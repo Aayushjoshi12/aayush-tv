@@ -43,6 +43,9 @@
 
   main { max-width: 1440px; margin: 0 auto; padding: 18px 20px 36px; }
   .hero { padding: 26px 4px 6px; }
+  .bb-filters{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+  .bb-chip{padding:8px 16px;border-radius:99px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:inherit;font:inherit;font-weight:700;cursor:pointer}
+  .bb-chip.on{background:#e50914;border-color:transparent;color:#fff}
   .hero h2 { font-size: clamp(28px, 4vw, 36px); font-weight: 900; line-height: 1.15; letter-spacing: -.8px; margin: 0; }
   .hero h2 em { font-style: normal; background: linear-gradient(90deg, #ff3b3b, #ff8a5c); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
   .hero p { color: #9aa1b2; font-size: 15px; line-height: 1.6; margin-top: 8px; max-width: 640px; }
@@ -384,16 +387,26 @@ document.addEventListener("click",function(e){
 
   <div class="hero">
     <h2>Bigg Boss — <em>Watchparty &amp; feeds</em></h2>
-    <p>The live watchparty streams (Mogambo, Neyoo Gaming and KaashPlays) and the live TV channels that air the daily episode, plus the Hindi 24/7 live house feed, and the Tamil, Telugu, Malayalam and Kannada 24/7 feeds, which may be frozen (upstream stopped 30 Nov). Tap a card and it plays here.</p>
+    <p>Live watchparty, 24/7 house feeds and the TV channels that air the daily episode — tap a card and it plays here. Daily episodes to watch later are in <a href="entertainment.html">TV Serials</a> (search “Bigg Boss”).</p>
     <div class="ep-time">🕘 New episode every day at 9:15 PM</div>
   </div>
   <input class="page-search" id="page-search" type="search" placeholder="Search Bigg Boss — Mogambo, Hindi, Colors…" aria-label="Search Bigg Boss — Mogambo, Hindi, Colors…" autocomplete="off">
   <div class="search-none" id="search-none" role="status">No matches.</div>
 
-  <div class="row-title">🔴 Watchparty, Hindi 24/7 &amp; Live TV</div>
-  <div class="grid-row" id="live-grid"></div>
+  <div class="bb-filters" role="group" aria-label="Filter Bigg Boss cards">
+    <button type="button" class="bb-chip on" data-filter="all" aria-pressed="true">All</button>
+    <button type="button" class="bb-chip" data-filter="watchparty" aria-pressed="false">Watchparty</button>
+    <button type="button" class="bb-chip" data-filter="feed247" aria-pressed="false">24/7 feeds</button>
+    <button type="button" class="bb-chip" data-filter="livetv" aria-pressed="false">Live TV</button>
+  </div>
+  <div class="row-title" data-group-title="watchparty">🔴 Watchparty</div>
+  <div class="grid-row" id="live-grid" data-group="watchparty"></div>
+  <div class="row-title" data-group-title="feed247">🏠 24/7 house feeds</div>
+  <div class="grid-row" id="feed-grid" data-group="feed247"></div>
+  <div class="row-title" data-group-title="livetv">📺 Live TV channels</div>
+  <div class="grid-row" id="tv-grid" data-group="livetv"></div>
 
-  <p class="hint">The watchparty streams play right here, inside this site. The Hindi 24/7 house feed plays here directly. The Tamil, Telugu, Malayalam and Kannada 24/7 feeds play through the India server, but may be frozen — upstream stopped 30 Nov. The Live TV tiles are the broadcast channels (Colors, Star Maa, Asianet, Colors Kannada) — they air the daily episode live, not the 24/7 house feed. Bigg Boss Hindi airs at 9 PM.</p>
+  <p class="hint">Watchparty cards show LIVE NOW / OFFLINE from a live check. The Hindi 24/7 feed plays here directly; the Tamil, Telugu, Malayalam and Kannada 24/7 feeds play through the India server and may be frozen (upstream stopped 30 Nov) — tap to check. Live TV tiles are broadcast channels (Colors, Star Maa, Asianet, Colors Kannada): the channel is live, but the Bigg Boss episode airs at its scheduled time — they are not the 24/7 house feed.</p>
 </main>
 
 <footer>
@@ -463,13 +476,13 @@ var BB_PROXY = "https://aayush-bb-proxy.azurewebsites.net/bb?lang=";
 
 var FEEDS = [
   { key: "kick",      name: "Mogambo",               sub: "Server 1 • live when the episode is on", cls: "kick",      kind: "kick", big: "MOGAMBO", channel: "mogambo" },
-  { key: "kick-neyoo", name: "Neyoo Gaming",          sub: "Server 2 • Bigg Boss watchparty",         cls: "kick",      kind: "kick", big: "NEYOO",   channel: "neyoo_gaming" },
-  { key: "kick-kaash", name: "KaashPlays",            sub: "Server 3 • Bigg Boss watchparty",         cls: "kick",      kind: "kick", big: "KAASH",   channel: "kaashplays" },
-  { key: "hindi",     name: "Bigg Boss Hindi",       sub: "Season 20 • 24/7 live feed", cls: "kick",      kind: "kick", big: "HINDI", badge: "24/7 LIVE", channel: "mufijulgaming", feedNote: "24/7 live house feed — playing here directly. New episode every day at <b>9:15 PM</b>.", offlineNote: "The 24/7 feed is offline right now — tap the card again in a bit and it will retry." },
-  { key: "tamil",     name: "Bigg Boss Tamil",       sub: "Season 10",               cls: "",          kind: "lang", short: "https://maskr.blog/58TyuQQRSPFmvge8oLQq" },
-  { key: "telugu",    name: "Bigg Boss Telugu",      sub: "Season 10",                 cls: "",          kind: "lang", short: "https://maskr.blog/MNH5dIkHE9xF09T0aNAk" },
-  { key: "malayalam", name: "Bigg Boss Malayalam",   sub: "Season 8",                 cls: "",          kind: "lang", short: "https://maskr.blog/AUPMfoXAbYeRBr0sKFtX" },
-  { key: "kannada",   name: "Bigg Boss Kannada",     sub: "Season 13",         cls: "",          kind: "lang", short: "https://maskr.blog/OVxQxTdI9nxYdJVewO9S" },
+  { key: "kick-neyoo", name: "Neyoo Gaming",          sub: "Server 2 • live when streaming",         cls: "kick",      kind: "kick", big: "NEYOO",   channel: "neyoo_gaming" },
+  { key: "kick-kaash", name: "KaashPlays",            sub: "Server 3 • live when streaming",         cls: "kick",      kind: "kick", big: "KAASH",   channel: "kaashplays" },
+  { key: "hindi",     name: "Bigg Boss Hindi",       sub: "Season 20 • 24/7 live feed", cls: "kick",      kind: "kick", big: "HINDI", badge: "24/7 FEED", channel: "mufijulgaming", feedNote: "24/7 live house feed — playing here directly. New episode every day at <b>9:15 PM</b>.", offlineNote: "The 24/7 feed is offline right now — tap the card again in a bit and it will retry." },
+  { key: "tamil",     name: "Bigg Boss Tamil",       sub: "Season 10 • 24/7 feed · may be frozen", cls: "", kind: "lang", short: "https://maskr.blog/58TyuQQRSPFmvge8oLQq" },
+  { key: "telugu",    name: "Bigg Boss Telugu",      sub: "Season 10 • 24/7 feed · may be frozen", cls: "", kind: "lang", short: "https://maskr.blog/MNH5dIkHE9xF09T0aNAk" },
+  { key: "malayalam", name: "Bigg Boss Malayalam",   sub: "Season 8 • 24/7 feed · may be frozen", cls: "", kind: "lang", short: "https://maskr.blog/AUPMfoXAbYeRBr0sKFtX" },
+  { key: "kannada",   name: "Bigg Boss Kannada",     sub: "Season 13 • 24/7 feed · may be frozen", cls: "", kind: "lang", short: "https://maskr.blog/OVxQxTdI9nxYdJVewO9S" },
   /* Live TV channels (30 Nov 2026) — the broadcast channels that air
      the daily episode. All four are free direct .m3u8, CORS *,
      verified live 30 Nov (chunklist media sequence advancing):
@@ -480,10 +493,10 @@ var FEEDS = [
      (zoloj's backend is dead; only a paid JioHotstar login would
      restore them). Tamil has no channel here: Bigg Boss Tamil airs
      on Star Vijay, which is in no public list. */
-  { key: "tv-hindi",    name: "Colors Hindi — Live TV",  sub: "Daily episode, live now", cls: "tv", kind: "direct", big: "COLORS",         badge: "LIVE TV", m3u8: "https://raw.githubusercontent.com/amazeyourself/adaptive-streams/refs/heads/main/streams/sg/YuppTV/ColorsAPAC.m3u8", note: "Live TV channel — the daily Bigg Boss Hindi episode airs here at <b>10:45 PM</b>. This is the broadcast channel, not the 24/7 house feed." },
-  { key: "tv-telugu",   name: "Star Maa — Live TV",      sub: "Daily episode, live now", cls: "tv", kind: "direct", big: "STAR MAA",      badge: "LIVE TV", m3u8: "https://da86m1sqpm3o0.cloudfront.net/28072023/smil:starmaa1.smil/chunklist_b2628000.m3u8", note: "Live TV channel — the daily Bigg Boss Telugu episode airs here. This is the broadcast channel, not the 24/7 house feed." },
-  { key: "tv-malayalam", name: "Asianet — Live TV",       sub: "Daily episode, live now", cls: "tv", kind: "direct", big: "ASIANET",       badge: "LIVE TV", m3u8: "https://da86m1sqpm3o0.cloudfront.net/28072023/smil:starasianet.smil/chunklist_b1928000.m3u8", note: "Live TV channel — the daily Bigg Boss Malayalam episode airs here. This is the broadcast channel, not the 24/7 house feed." },
-  { key: "tv-kannada",  name: "Colors Kannada — Live TV", sub: "Daily episode, live now", cls: "tv", kind: "direct", big: "COLORS KANNADA", badge: "LIVE TV", m3u8: "https://da86m1sqpm3o0.cloudfront.net/28072023/smil:colorskannadahd1.smil/playlist.m3u8", note: "Live TV channel — the daily Bigg Boss Kannada episode airs here. This is the broadcast channel, not the 24/7 house feed." }
+  { key: "tv-hindi",    name: "Colors Hindi — Live TV",  sub: "Broadcast channel • daily episode", cls: "tv", kind: "direct", big: "COLORS",         badge: "LIVE TV", m3u8: "https://raw.githubusercontent.com/amazeyourself/adaptive-streams/refs/heads/main/streams/sg/YuppTV/ColorsAPAC.m3u8", note: "Live TV channel — the daily Bigg Boss Hindi episode airs here at its scheduled time. This is the broadcast channel, not the 24/7 house feed." },
+  { key: "tv-telugu",   name: "Star Maa — Live TV",      sub: "Broadcast channel • daily episode", cls: "tv", kind: "direct", big: "STAR MAA",      badge: "LIVE TV", m3u8: "https://da86m1sqpm3o0.cloudfront.net/28072023/smil:starmaa1.smil/chunklist_b2628000.m3u8", note: "Live TV channel — the daily Bigg Boss Telugu episode airs here. This is the broadcast channel, not the 24/7 house feed." },
+  { key: "tv-malayalam", name: "Asianet — Live TV",       sub: "Broadcast channel • daily episode", cls: "tv", kind: "direct", big: "ASIANET",       badge: "LIVE TV", m3u8: "https://da86m1sqpm3o0.cloudfront.net/28072023/smil:starasianet.smil/chunklist_b1928000.m3u8", note: "Live TV channel — the daily Bigg Boss Malayalam episode airs here. This is the broadcast channel, not the 24/7 house feed." },
+  { key: "tv-kannada",  name: "Colors Kannada — Live TV", sub: "Broadcast channel • daily episode", cls: "tv", kind: "direct", big: "COLORS KANNADA", badge: "LIVE TV", m3u8: "https://da86m1sqpm3o0.cloudfront.net/28072023/smil:colorskannadahd1.smil/playlist.m3u8", note: "Live TV channel — the daily Bigg Boss Kannada episode airs here. This is the broadcast channel, not the 24/7 house feed." }
 ];
 
 /* Bigg Boss Hindi (Season 20, Colors TV) sits in the Live grid now,
@@ -501,15 +514,18 @@ function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); } // AUDIT-FIX 2026-12-05 (BUG-07): full escaping
 
 /* ---- tiles ---- */
+function feedGroup(f){ return f.kind === "direct" ? "livetv" : (f.key === "hindi" || f.kind === "lang") ? "feed247" : "watchparty"; }
 function renderTiles() {
-  var g = $("live-grid");
-  g.innerHTML = FEEDS.map(function (f) {
+  var grids = { watchparty: $("live-grid"), feed247: $("feed-grid"), livetv: $("tv-grid") };
+  Object.keys(grids).forEach(function (k) { if (grids[k]) grids[k].innerHTML = ""; });
+  FEEDS.forEach(function (f) {
+    var g = grids[feedGroup(f)] || grids.watchparty;
     var big = f.big || (f.kind === "kick" ? "KICK" : f.name.replace("Bigg Boss ", "").toUpperCase());
-    return '<div class="bb-card ' + f.cls + '" data-key="' + f.key + '" tabindex="0" role="button" aria-label="Play ' + esc(f.name) + '">' +
-      '<div class="poster"><span class="live-dot">' + esc(f.badge || (f.kind === "kick" ? "WATCHPARTY" : "24/7 FEED · MAY BE FROZEN")) + '</span><span class="big">' + esc(big) + '</span></div>' +
-      '<div class="name">' + esc(f.name) + '</div><div class="sub">' + esc(f.sub) + '</div></div>';
-  }).join("");
-  g.querySelectorAll(".bb-card").forEach(function (el) {
+    g.insertAdjacentHTML('beforeend', '<div class="bb-card ' + f.cls + '" data-key="' + f.key + '" data-group="' + feedGroup(f) + '" tabindex="0" role="button" aria-label="Play ' + esc(f.name) + '">' +
+      '<div class="poster"><span class="live-dot" data-badge>' + esc(f.badge || (f.kind === "kick" ? "WATCHPARTY" : "24/7 FEED · MAY BE FROZEN")) + '</span><span class="big">' + esc(big) + '</span></div>' +
+      '<div class="name">' + esc(f.name) + '</div><div class="sub">' + esc(f.sub) + '</div></div>');
+  });
+  document.querySelectorAll(".bb-card").forEach(function (el) {
     el.addEventListener("click", function () { openFeed(el.getAttribute("data-key")); });
     el.addEventListener("keydown", function (e) {
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openFeed(el.getAttribute("data-key")); }
@@ -835,6 +851,20 @@ function playProxy(f) {
 }
 
 renderTiles();
+/* Honest availability (18 Dec 2026 audit): watchparty + Hindi 24/7
+   badges come from a live channel check, not a static LIVE claim.
+   A failed check leaves the original badge untouched. */
+FEEDS.filter(function (f) { return f.kind === "kick" && f.channel; }).forEach(function (f) {
+  fetch("https://kick.com/api/v2/channels/" + f.channel, { cache: "no-store" })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      if (!d) return;
+      var live = !!(d.livestream && d.livestream.is_live);
+      var card = document.querySelector('.bb-card[data-key="' + f.key + '"]');
+      var badge = card && card.querySelector("[data-badge]");
+      if (badge) badge.textContent = live ? (f.key === "hindi" ? "24/7 LIVE NOW" : "LIVE NOW") : "OFFLINE";
+    }).catch(function () {});
+});
 </script>
 
 <script>
@@ -867,11 +897,23 @@ renderTiles();
 (function(){
   var input=document.getElementById('page-search'); if(!input) return;
   var none=document.getElementById('search-none');
+  var groupFilter='all';
+  document.querySelectorAll('.bb-chip[data-filter]').forEach(function(chip){
+    chip.addEventListener('click',function(){
+      groupFilter=chip.getAttribute('data-filter');
+      document.querySelectorAll('.bb-chip[data-filter]').forEach(function(x){
+        var on=x===chip; x.classList.toggle('on',on); x.setAttribute('aria-pressed',on?'true':'false');
+      });
+      apply();
+    });
+  });
   function apply(){
     var q=input.value.trim().toLowerCase().replace(/\s+/g,' ');
     var visible=0;
     document.querySelectorAll('.bb-card').forEach(function(c){
-      var hit=!q || c.textContent.toLowerCase().replace(/\s+/g,' ').indexOf(q)>-1;
+      var row=c.closest('.grid-row');
+      var grp=c.getAttribute('data-group') || (row && row.getAttribute('data-group')) || 'all';
+      var hit=(groupFilter==='all' || grp===groupFilter) && (!q || c.textContent.toLowerCase().replace(/\s+/g,' ').indexOf(q)>-1);
       c.style.display=hit?'':'none'; if(hit) visible++;
     });
     document.querySelectorAll('.grid-row').forEach(function(row){
@@ -882,7 +924,7 @@ renderTiles();
       while(title && !title.classList.contains('row-title')) title=title.previousElementSibling;
       if(title) title.style.display=any?'':'none';
     });
-    if(none) none.style.display=(q && !visible)?'block':'none';
+    if(none) none.style.display=((q || groupFilter!=='all') && !visible)?'block':'none';
   }
   input.addEventListener('input',apply);
   // Bigg Boss tiles render async: re-apply when grid changes
