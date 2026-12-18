@@ -1875,7 +1875,7 @@ document.addEventListener("click",function(e){
         });
       });
       var phKeys = {};
-      ph.forEach(function(m){ phKeys[norm(m.home) + "|" + m.startTs] = m; });
+      ph.forEach(function(m){ phKeys[aggCoreWords(m.league || m.home).filter(function(w){ return !/^20\d\d$/.test(w); }).join(" ")] = m; });
       var phList = Object.keys(phKeys).map(function(k){ return phKeys[k]; });
       if (phList.length !== 1) return null;
       var pm = phList[0];
