@@ -1603,11 +1603,12 @@ function closeDetail(restoreScroll) {
   const wasOpen = wrap.classList.contains("open");
   const y = detailScrollY;
   const back = wasOpen ? detailReturnFocus : null;
-  stopWatchPlayer();
+  const miniPersisted = !!(window.__atvMiniPersistOnClose && window.__atvMiniPersistOnClose());
+  if (!miniPersisted) stopWatchPlayer();
   wrap.classList.remove("open");
   document.body.classList.remove("nfx-lock");
   detailReturnFocus = null;
-  $("watch-wrap").classList.remove("show"); $("watch-wrap").innerHTML = "";
+  if (!miniPersisted) { $("watch-wrap").classList.remove("show"); $("watch-wrap").innerHTML = ""; }
   /* No stale dialog: rescue the singleton buttons, then wipe the
      panel and current-title state so a previous title (e.g.
      Inception) can never reappear behind/under the next one. */
@@ -2093,9 +2094,9 @@ const WATCH_SOURCES = [
   // during the Skyflix check; the other three are verified live
   // in the user's browser instead. Order kept ahead of NetMirror.
   { id: "aura", label: "Server 5", base: "https://embedwave.cc/embed", suffix: "?autoplay=true" }, // 7 Dec 2026: Aura/vidgod.site is gone (DNS-dead since 21 Nov, service never came back) — Server 5 points at EmbedWave (same /movie|tv/ URL shape; its player is the nxsha player, same family as Servers 1-2). NOTE: this fix (f99e998) was accidentally reverted by the Server 8 removal built on a stale file copy (24cd92e) and is restored here — the revert, not EmbedWave, caused the "Server 5 down again" reports that evening.
-  // Astra (old Server 6) REMOVED again 18 Dec: dead upstream, concurrent push had reverted removal.
-  { id: "filix", label: "Server 6", filix: true, base: "https://nhdapi.com", suffix: "?autoPlay=true" }, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
-  { id: "holly", label: "Server 7", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
+  { id: "astra", label: "Server 6", astra: true, native: true },
+  { id: "filix", label: "Server 7", filix: true, base: "https://nhdapi.com", suffix: "?autoPlay=true" }, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
+  { id: "holly", label: "Server 8", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
   // Server 8 (NetMirror) REMOVED 7 Dec 2026 at the user's
   // request: net52 is serving its throttle slate for every title,
   // the Astro backup now demands a token, and pcmirror's CDN
@@ -3074,7 +3075,7 @@ function watchFallback() {
 // Astra's ?astra= fetch, which are not probed. If the race has a
 // bug, the worst case is it loses and the normal sequential
 // fallback takes over — the old renderers below are untouched.
-const RACE_SOURCES = ["direct", "skyflix", "cinesrc", "filix"];
+const RACE_SOURCES = ["direct", "skyflix", "cinesrc", "astra", "filix"];
 function raceLabel(id) {
   const s = WATCH_SOURCES.find((x) => x.id === id);
   return s ? s.label : id;
@@ -6860,7 +6861,7 @@ loadBrowse();
    if(!q) items=recent().map(function(x){return{t:x,k:'Recent'}});
    else{
      items=recent().filter(function(x){return x.toLowerCase().includes(q)}).map(function(x){return{t:x,k:'Recent'}});
-     var seen={}; document.querySelectorAll('.card .name').forEach(function(n){var t=n.textContent.trim();if(t.toLowerCase().includes(q)&&!seen[t]&&items.length<8){seen[t]=1;items.push({t:t,k:'Title'})}});
+     var seen={}; items.forEach(function(x){seen[x.t.toLowerCase()]=1}); document.querySelectorAll('.card .name').forEach(function(n){var t=n.textContent.trim();if(t.toLowerCase().includes(q)&&!seen[t.toLowerCase()]&&items.length<8){seen[t.toLowerCase()]=1;items.push({t:t,k:'Title'})}});
    }
    if(!items.length){box.style.display='none';inp.setAttribute('aria-expanded','false');return}
    box.innerHTML=''; sel=-1;
@@ -6881,7 +6882,7 @@ loadBrowse();
    var opts=box.querySelectorAll('button');
    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(box.style.display==='none')show();sel=e.key==='ArrowDown'?Math.min(sel+1,opts.length-1):Math.max(sel-1,0);opts.forEach(function(o,i){o.style.background=i===sel?'rgba(124,92,255,.25)':''})}
    else if(e.key==='Enter'){if(sel>=0&&opts[sel]){opts[sel].dispatchEvent(new Event('mousedown'))}else save(inp.value);hide()}
-   else if(e.key==='Escape')hide();
+   else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();hide();inp.blur();}
  });
  // Modal focus trap + similar titles
  document.addEventListener('keydown',function(e){
@@ -6947,6 +6948,9 @@ html body #detail-wrap.open{box-sizing:border-box;padding:max(12px,env(safe-area
 #detail-panel h2#detail-title{display:block!important;visibility:visible!important;opacity:1!important;
  position:relative;z-index:1;color:#fff}
 #watch-wrap .wsrc-unavailable{opacity:.45}
+#detail-panel{animation:none!important;transform:none!important;margin-top:0!important}
+html body #detail-wrap.open{align-items:flex-start!important;overflow-y:auto}
+#detail-panel .d-close{position:absolute!important;top:12px;right:12px;margin:0!important}
 </style>
 <script>
 (function(){
