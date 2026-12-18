@@ -269,7 +269,15 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 #cats{overscroll-behavior-x:contain}
 .card{content-visibility:auto;contain-intrinsic-size:auto 150px}
 </style>
-<link rel="stylesheet" href="redesign.css?v=26">
+<link rel="stylesheet" href="redesign.css?v=33">
+<style id="channels-audit-20261218">
+/* Count sits above the grid (was below 80 cards, y~5100 on phone):
+   search -> categories -> count -> cards, all visible together. */
+#status{max-width:1440px;margin:0 auto;padding:10px 20px 0;text-align:left;font-size:13px}
+#grid .ch-empty{grid-column:1/-1;text-align:center;color:#9aa1b2;padding:36px 18px;line-height:1.6}
+#grid .ch-empty button{margin-top:12px;padding:10px 20px;min-height:44px;border-radius:999px;border:1px solid #2a3040;background:#151a26;color:#e8eaf0;cursor:pointer;font-weight:700}
+#ch-show-all{min-height:44px}
+</style>
 <style id="channels-v23">
 .card .name{height:auto!important;min-height:2.6em;display:block!important;-webkit-line-clamp:unset!important;overflow:visible!important;overflow-wrap:anywhere}
 #now-playing{overflow-wrap:anywhere}
@@ -390,8 +398,8 @@ document.addEventListener("click",function(e){
   <div id="offline-note" role="status" aria-live="polite" style="display:none;padding:28px 18px;text-align:center;color:#9aa1b2;font-size:15px;line-height:1.6"></div>
 </div>
 
-<div id="grid"></div>
 <div id="status" role="status" aria-live="polite">Loading channels...</div>
+<div id="grid"></div>
 
 <footer>
   <div class="foot-inner">
@@ -796,25 +804,37 @@ function displayName(name) {
 function renderGrid() {
   const q = $("search").value.toLowerCase().trim();
   const qNorm = normSearch(SEARCH_ALIASES[normSearch(q)] || q);
-  const qTokens = q.split(/\s+/).filter(Boolean);
+  const qTokens = q.split(/\s+/).filter(Boolean).map(t => SEARCH_ALIASES[normSearch(t)] || t);
   const list = allChannels.filter(ch => {
     if (activeCat !== CATS[0] && !(ch.cats || [ch.category]).includes(activeCat)) return false;
     if (!q) return true;
     const hay = (ch.name + " " + (ch.cats || []).join(" ") + " " + (ch.variants || []).map(v => v.name).join(" ")).toLowerCase();
     if (qNorm && normSearch(hay).includes(qNorm)) return true;
-    return qTokens.every(t => hay.includes(t) || (normSearch(t) && normSearch(hay).includes(normSearch(t))));
+    // Word-prefix match: "kant" finds Kantipur, but alias "epl"
+    // (-> premierleague) must not match inside "Cineplex".
+    const words = hay.split(/[^a-z0-9]+/).filter(Boolean);
+    return qTokens.every(t => { const nt = normSearch(t); return words.some(w => w.startsWith(t) || (nt && normSearch(w).startsWith(nt))); });
   }).sort((a, b) => {
     if (!q) return 0;
-    const rank = (ch) => { const n = ch.name.toLowerCase(); return n === q ? 0 : n.startsWith(q) ? 1 : normSearch(n).startsWith(qNorm) ? 2 : 3; };
+    const rank = (ch) => { const n = ch.name.toLowerCase(); return n === q ? 0 : n.startsWith(q) ? 1 : normSearch(n).startsWith(qNorm) ? 2 : (qNorm && normSearch(n).includes(qNorm)) ? 3 : 4; };
     return rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true });
   });
   const _sig = activeCat + "|" + q;
-  if (_sig !== window._chSig) { window._chSig = _sig; window._chShowAll = false; }
-  const _view = window._chShowAll ? list : list.slice(0, 80); // AUDIT-FIX BUG-12 render cap
+  if (_sig !== window._chSig) { window._chSig = _sig; window._chShowCount = 80; }
+  // Lazy render in steps of 80: "show all" used to build every
+  // card + logo at once (487 cards / 482 imgs), freezing phones.
+  const _view = list.slice(0, window._chShowCount || 80);
   // Count = grouped cards actually in list; note the render cap so
   // the number never disagrees with what is on screen.
   if (!window._chLoaded) $("status").textContent = "Loading channels…";
-  else $("status").textContent = list.length ? `${list.length} ${activeCat === PREMIUM_CAT ? "Premium " : ""}channel${list.length === 1 ? "" : "s"}${_view.length < list.length ? ` · showing ${_view.length}` : ""}${window._chLoadNote ? " · " + window._chLoadNote : ""}` : "No channels match.";
+  else $("status").textContent = list.length ? `${list.length} ${activeCat === PREMIUM_CAT ? "Premium " : ""}channel${list.length === 1 ? "" : "s"}${_view.length < list.length ? ` · showing ${_view.length}` : ""}${window._chLoadNote ? " · " + window._chLoadNote : ""}`
+    : `No channels match${q ? ` "${q}"` : ""}${activeCat !== CATS[0] ? ` in ${activeCat}` : ""}.`;
+  if (!list.length && window._chLoaded) {
+    $("grid").innerHTML = `<div class="ch-empty">No channels here${q ? ` for "${esc(q)}"` : ""}${activeCat !== CATS[0] ? ` in ${esc(activeCat)}` : ""}.<br><button id="ch-clear-filter" type="button">Show all channels</button></div>`;
+    const _cf = document.getElementById("ch-clear-filter");
+    if (_cf) _cf.addEventListener("click", () => { $("search").value = ""; activeCat = CATS[0]; renderCats(); renderGrid(); $("search").focus(); });
+    return;
+  }
   $("grid").innerHTML = _view.map(ch => {
     // Card server count = player server buttons (variants + alt
     // copies), so the badge never disagrees with the player.
@@ -831,9 +851,9 @@ function renderGrid() {
       <div class="name" title="${esc(displayName(ch.name))}">${esc(displayName(ch.name))}</div>
       ${srcInfo ? `<div class="src ${srcInfo[1]}">${srcInfo[0]}</div>` : ""}
     </div>`;
-  }).join("") + (list.length > _view.length ? `<button id="ch-show-all" style="grid-column:1/-1;margin:14px auto;padding:10px 22px;border-radius:10px;border:1px solid #232838;background:#12151d;color:#e8eaf0;cursor:pointer;font-size:14px">Show all ${list.length} channel${list.length === 1 ? "" : "s"}</button>` : "");
+  }).join("") + (list.length > _view.length ? `<button id="ch-show-all" type="button" style="grid-column:1/-1;margin:14px auto;padding:10px 22px;border-radius:10px;border:1px solid #232838;background:#12151d;color:#e8eaf0;cursor:pointer;font-size:14px">Show more channels (${list.length - _view.length} more)</button>` : "");
   const _sa = document.getElementById("ch-show-all");
-  if (_sa) _sa.addEventListener("click", () => { window._chShowAll = true; renderGrid(); });
+  if (_sa) _sa.addEventListener("click", () => { window._chShowCount = (window._chShowCount || 80) + 80; renderGrid(); const nb = document.getElementById("ch-show-all"); if (nb) nb.focus(); });
   document.querySelectorAll(".card").forEach(card => {
     card.addEventListener("click", () => playChannel(card.dataset.id, card.dataset.name));
     card.addEventListener("keydown", (e) => {
@@ -1015,7 +1035,8 @@ function currentServerNumber() {
     const i = opts.findIndex(o => o.kind === "alt" ? (cur.opts && cur.opts._altOnly === o.url) : (!(cur.opts && cur.opts._altOnly) && String(o.id) === String(cur.id)));
     if (i >= 0) return i + 1;
   }
-  return premiumEmbedIndex + 1;
+  if (premiumEmbeds.length || premiumWatchUrl) return premiumEmbedIndex + 1;
+  return 1;
 }
 function premiumShieldStatus(text) {
   const np = $("now-playing");
@@ -1239,24 +1260,37 @@ function updateSourceSwitch(name) {
   }));
 }
 
-// AUDIT-FIX 2026-12-05 (BUG-12): player close button
-$("player-close").addEventListener("click", () => {
+// AUDIT-FIX 2026-12-05 (BUG-12): player close button.
+// Close and the shell's aayush:pause share this clear: previously
+// pause (and the hidden wrap after close) kept the old "Now
+// playing … LIVE" label, Server buttons and _chPlayingId, so the
+// same card could not be replayed and stale state resurfaced.
+function clearChannelPlayer() {
   window._chPlayingId = "";
+  window._chCurrent = null;
+  window._chTryNextVariant = null;
   playToken++; // invalidate any in-flight playChannel await (checked after each await below)
   premiumPlayGen++; // invalidate any in-flight Premium native mint
   premiumEmbedName = "";
+  premiumEmbedIndex = 0;
   showPremiumEmbed._nativeTried = null;
   premiumEmbeds = [];
   premiumWatchUrl = "";
   const wrap = $("player-wrap"), video = $("player"), fr = $("frame-player");
   if (hls) { hls.destroy(); hls = null; }
+  video.onerror = null;
   try { video.pause(); } catch (e) {}
   video.removeAttribute("src"); try { video.load(); } catch (e) {}
+  video.style.display = "";
   fr.src = "about:blank"; fr.classList.remove("open");
   clearPremiumEmbedTimer();
   disarmPremiumShield();
+  $("now-playing").textContent = "";
+  const sw = $("source-switch"); sw.style.display = "none"; sw.innerHTML = "";
+  const note = $("offline-note"); note.style.display = "none"; note.textContent = "";
   wrap.classList.remove("open");
-});
+}
+$("player-close").addEventListener("click", clearChannelPlayer);
 
 // Server buttons + variant failover (v22): previously this block
 // sat inside prefetchStream referencing undefined opts/name and a
@@ -1343,9 +1377,14 @@ async function playChannel(id, name, opts) {
   if (offEl) { offEl.style.display = "none"; offEl.textContent = ""; }
   premiumEmbeds = [];
   premiumWatchUrl = "";
+  premiumEmbedIndex = 0;
   video.style.display = "";
   if (hls) { hls.destroy(); hls = null; }
+  // Blank the previous channel's picture while this one loads
+  // (onerror cleared first so clearing src cannot fail the old attempt).
+  video.onerror = null;
   try { video.pause(); } catch (e) {}
+  video.removeAttribute("src"); try { video.load(); } catch (e) {}
   wrap.classList.add("open");
   $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> — fetching stream...`;
   wrap.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1365,7 +1404,7 @@ async function playChannel(id, name, opts) {
     const retryFreshOnce = () => {
       if (usedCachedStream && !(opts && opts.freshRetry)) {
         clearCachedStream(id);
-        playChannel(id, name, { freshRetry: true }); // same click, fresh mint
+        playChannel(id, name, { ...(opts || {}), force: true, freshRetry: true }); // same click, fresh mint, same Server choice
         return true;
       }
       return false;
@@ -1385,6 +1424,7 @@ async function playChannel(id, name, opts) {
     };
     const ytKey = String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(hd|tv|television|channel)$/, "");
     const ytFallback = () => {
+      if (myPlay !== playToken) return false;
       const handle = YT_LIVE[ytKey];
       if (!handle) return false;
       // Resolve current live video id (channel embed fails with
@@ -1397,12 +1437,20 @@ async function playChannel(id, name, opts) {
             premiumEmbeds = [{ url: "https://www.youtube.com/embed/" + d.videoId + "?autoplay=1" }];
             showPremiumEmbed(premiumEmbeds[0].url, name);
           } else {
-            $("now-playing").innerHTML = esc(name) + ' is not live right now on its official channel. <a href="https://webtv.nettv.com.np/livetv" target="_blank" rel="noopener" style="color:#ff5252;font-weight:700">Watch on NetTV \u2197</a>';
+            // Unavailable state, not a black box: hide the video,
+            // explain in the offline note with the NetTV link-out.
+            $("player").style.display = "none";
+            $("now-playing").innerHTML = `<b>${esc(name)}</b> <span style="color:#ff5252">● OFFLINE</span>`;
+            const note = $("offline-note");
+            note.innerHTML = esc(name) + ' is not live right now on its official channel. <a href="https://webtv.nettv.com.np/livetv" target="_blank" rel="noopener" style="color:#ff5252;font-weight:700">Watch on NetTV \u2197</a>';
+            note.style.display = "block";
+            renderServerButtons(id, name, opts);
           }
         })
-        .catch(() => { if (myPlay === playToken) $("now-playing").textContent = "Could not check " + name + " live status."; });
+        .catch(() => { if (myPlay === playToken) showAllFailed(id, name); });
       return true;
     };
+    window._chYtFallback = ytFallback; // mint-failure catch below uses it
     const entry = (allChannels.flatMap(c => c.variants || [c]).find(c => String(c.id) === String(id))) || {};
     if (entry.source === "premium") {
       let sources = null;
@@ -1536,7 +1584,7 @@ async function playChannel(id, name, opts) {
       // Direct-file branch with fallbacks: main, then alternate,
       // then Premium embed, then one fresh-mint retry.
       const directQueue = [url];
-      if (altUrl && altUrl !== url) directQueue.push(altUrl);
+      if (altUrl && altUrl !== url && !(opts && opts.manual)) directQueue.push(altUrl);
       let directIdx = 0;
       const tryDirect = () => {
         if (myPlay !== playToken) return;
@@ -1574,12 +1622,14 @@ async function playChannel(id, name, opts) {
     const candidates = premiumHls.length
       ? premiumHls.map(u => ({ url: u }))
       : [{ url }];
-    if (!premiumHls.length) {
+    // Manual Server pick sticks: alt copies are their own Server
+    // buttons, so they are candidates only on the automatic path.
+    if (!premiumHls.length && !(opts && opts.manual)) {
       for (const u of (entry.altUrls || [])) {
         if (u && u !== url && u !== altUrl) candidates.push({ url: u });
       }
     }
-    if (!premiumHls.length && altUrl) {
+    if (!premiumHls.length && altUrl && !(opts && opts.manual)) {
       // https alternate first: minted http links 403 since 13 Dec 2026,
       // the independent https copy is proven playing.
       if (altUrl.startsWith("https:")) candidates.unshift({ url: altUrl });
@@ -1657,9 +1707,13 @@ async function playChannel(id, name, opts) {
       }
       attemptCount++;
       if (attemptCount > 1) {
-        $("now-playing").innerHTML = `Server ${attemptCount - 1} failed for <b>${esc(name)}</b> — trying Server ${attemptCount}…`;
+        $("now-playing").innerHTML = `That source didn't start for <b>${esc(name)}</b> — trying another source…`;
       }
       const cand = candidates[candIndex];
+      if (serverOptions(id).length > 1) {
+        const altOpt = serverOptions(id).find(o => o.kind === "alt" && o.url === cand.url);
+        renderServerButtons(id, name, altOpt ? { _altOnly: cand.url } : opts);
+      }
       startHls(candMode === "proxy" ? proxiedFor(cand.url) : cand.url);
     };
     const startHls = (src) => {
@@ -1935,12 +1989,7 @@ document.addEventListener("keydown", (e) => {
 window.addEventListener("message", (e) => {
   if (e.origin !== location.origin || !e.data) return;
   if (e.data.type === "aayush:pause") {
-    playToken++; premiumPlayGen++;
-    const v = $("player"), fr = $("frame-player");
-    if (hls) { hls.destroy(); hls = null; }
-    try { v.pause(); } catch (_) {}
-    v.removeAttribute("src"); try { v.load(); } catch (_) {}
-    fr.src = "about:blank"; fr.classList.remove("open");
+    clearChannelPlayer();
     try { if (document.pictureInPictureElement) document.exitPictureInPicture(); } catch (_) {}
   }
   if (e.data.type === "aayush:reset-plain") {
