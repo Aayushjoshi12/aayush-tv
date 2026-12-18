@@ -1576,6 +1576,7 @@ function closeDetail(restoreScroll) {
     restore();
   }, 180);
   setTimeout(restore, 420);
+  setTimeout(restore, 750); /* late poster/hero layout shift */
 }
 function myList() { try { return JSON.parse(localStorage.getItem("aayush-my-list-v1") || "[]"); } catch { return []; } }
 function openMoviesMod(item, cardEl) {

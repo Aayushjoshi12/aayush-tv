@@ -2134,6 +2134,20 @@ document.addEventListener("click",function(e){
     s.id = "playerStatus";
   }
 
+  function focusShowCloseSoon(){
+    var grab = function(){
+      var sv = document.getElementById("showView"), pw = document.getElementById("playerWrap");
+      if (!sv.classList.contains("open") || pw.classList.contains("open")) return;
+      var sheet = document.getElementById("showSheet");
+      if (sheet && sheet.contains(document.activeElement)) return;
+      var sc = document.getElementById("showClose");
+      try { (sc || sv).focus({ preventScroll: true }); } catch (e) {}
+    };
+    grab();
+    requestAnimationFrame(grab);
+    setTimeout(grab, 60);
+    setTimeout(grab, 300);
+  }
   function closePlayer(backToList){
     playGen++; // invalidate any in-flight resolve / pending autoplay
     if (errTimer) { clearTimeout(errTimer); errTimer = null; }
@@ -2150,10 +2164,16 @@ document.addEventListener("click",function(e){
     document.getElementById("serverBtns").innerHTML = "";
     if (backToList && document.getElementById("showView").classList.contains("open")) {
       /* Focus an always-enabled control in this document so the
-         next Escape closes the dialog (focusing a disabled Play
-         button / the section left focus in the player frame). */
-      var sc = document.getElementById("showClose");
-      try { (sc || document.getElementById("showView")).focus({ preventScroll: true }); } catch (e) {}
+         next Escape closes the dialog. The playerFrame
+         about:blank navigation above completes async and Chrome
+         then moves focus back to that (hidden) frame / shell
+         body, so a single synchronous focus() was lost live:
+         first Esc -> list, second Esc did nothing until a click
+         inside the dialog. Blur the frame and re-assert focus
+         on showClose over the next ~300ms (and on frame load,
+         below) while the dialog is open and player closed. */
+      try { fr2.blur(); } catch (e) {}
+      focusShowCloseSoon();
     }
     if (window.__serialsRefreshPending) { window.__serialsRefreshPending = false; refreshLatest(); }
   }
@@ -2433,6 +2453,10 @@ document.addEventListener("click",function(e){
     if (e.origin !== location.origin) return;
     var type = typeof e.data === "string" ? e.data : (e.data && e.data.type);
     if (type === "aayush:pause") { closePlayer(); }
+    /* Shell forwards Escape when focus was lost to the shell
+       document/body (keyboard events then never reach this
+       frame): same player->list->close sequence. */
+    if (type === "aayush:escape") { serialsEscape({ key: "Escape", preventDefault: function(){}, stopPropagation: function(){} }); }
     if (type === "aayush:reset-plain") {
       closePlayer();
       document.getElementById("showView").classList.remove("open");
@@ -2468,6 +2492,18 @@ document.addEventListener("click",function(e){
     try {
       this.contentWindow.addEventListener("keydown", serialsEscape, true);
     } catch (e) {}
+    /* about:blank load after closePlayer can steal focus to the
+       hidden frame: pull it back to the dialog close button. */
+    focusShowCloseSoon();
+  });
+  /* While the dialog is open with no player, focus must stay in
+     the sheet; anything landing outside (body/frame) is pulled
+     back so the next Escape reaches serialsEscape. */
+  document.addEventListener("focusin", function(e){
+    var sv = document.getElementById("showView"), pw = document.getElementById("playerWrap");
+    if (!sv.classList.contains("open") || pw.classList.contains("open")) return;
+    var sheet = document.getElementById("showSheet");
+    if (sheet && !sheet.contains(e.target)) focusShowCloseSoon();
   });
   try {
     var _lastLatest = JSON.parse(localStorage.getItem("serialsLatestV1") || "null");
