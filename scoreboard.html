@@ -1424,9 +1424,9 @@ document.addEventListener("click",function(e){
     // stream for this exact match (checkAggStream). No stream
     // there = no Watch button at all. Click goes straight to
     // that match's player in the Live Streams section.
-    if (!isFinished(d) && d._aggHasStream === true) {
-      var liveNow = String(d.status || "").toLowerCase() === "live" || String(d.status || "").toLowerCase() === "ht";
-      h += '<button type="button" class="watch watch-streams" data-mh="' + esc(d.home || "") + '" data-ma="' + esc(d.away || "") + '" data-ml="' + esc(d.league || "") + '">▶ Watch' + (liveNow ? " live" : "") + '</button>';
+    if (!isFinished(d) && d._aggHasStream === true && d._aggMatch) {
+      var liveNow = d._aggMatch.status === "live";
+      h += '<button type="button" class="watch watch-streams" data-mh="' + esc(d._aggMatch.home || "") + '" data-ma="' + esc(d._aggMatch.away || "") + '" data-ml="' + esc(d._aggMatch.league || "") + '">▶ Watch' + (liveNow ? " live" : "") + '</button>';
     }
     if (adv && d.stats && d.stats.length) {
       h += '<h4>Match stats</h4><table class="stats"><tr><th></th><th>' + esc(d.home) + '</th><th>' + esc(d.away) + '</th></tr>' +
@@ -1648,26 +1648,147 @@ document.addEventListener("click",function(e){
     if (typeof from.tvappAvailable === "boolean") { to.tvappAvailable = from.tvappAvailable; to.tvappCheckedAt = from.tvappCheckedAt; }
     if (typeof from.fbAvailable === "boolean") { to.fbAvailable = from.fbAvailable; to.fbCheckedAt = from.fbCheckedAt; }
     if (from.streamSoon) to.streamSoon = true;
-    if (typeof from._aggHasStream === "boolean") { to._aggHasStream = from._aggHasStream; to._aggCheckedAt = from._aggCheckedAt; }
+    if (typeof from._aggHasStream === "boolean") { to._aggHasStream = from._aggHasStream; to._aggCheckedAt = from._aggCheckedAt; to._aggMatch = from._aggMatch || null; }
     return to;
   }
-  // Confirm this exact match has a stream in the Live Streams
-  // section (aggregator single-match lookup). Only a confirmed
-  // sources list earns the Watch button; no answer / no sources
-  // = no button. Throttled to one check per minute per panel.
+  // Watch gate (18 Dec 2026, Volzhanin false positive): the
+  // single-match ?home=&away= sources lookup GUESSES — fuzzy
+  // pair matching returned sources for a match that is NOT in
+  // the Live Streams section, so Watch redirected to nothing.
+  // The ONLY proof now is an entry in the exact list the Live
+  // Streams section renders (?list=1, all matches): both teams
+  // must pair-match that entry (either orientation, qualifiers
+  // equal, unique best — ambiguous = no Watch), it must carry
+  // sources, and it must be a card that section actually shows
+  // (live not past its cap, or upcoming within 24h). The button
+  // carries the LIST entry's own names/league, so the mh/ma
+  // jump in Live Streams exact-matches that card and opens its
+  // player directly. No list entry = no Watch button at all.
+  var aggListCache = null, aggListAt = 0, aggListPromise = null;
+  function fetchAggList(){
+    if (aggListCache && Date.now() - aggListAt < 60000) return Promise.resolve(aggListCache);
+    if (aggListPromise) return aggListPromise;
+    aggListPromise = fetchJson(SOURCES_API + "?list=1&limit=600", 15000)
+      .then(function(j){
+        aggListPromise = null;
+        if (!j || !Array.isArray(j.matches)) throw new Error("bad list");
+        aggListCache = j.matches; aggListAt = Date.now();
+        return aggListCache;
+      }).catch(function(e){ aggListPromise = null; throw e; });
+    return aggListPromise;
+  }
+  var AGG_CLUB = { sc:1, fc:1, afc:1, cf:1, ac:1, as:1, ss:1, us:1, cd:1, sd:1,
+    rc:1, ca:1, sv:1, vfl:1, vfb:1, tsg:1, rb:1, nk:1, fk:1, sk:1, ifk:1, bk:1,
+    de:1, club:1, stade:1, al:1, el:1, bc:1 };
+  var AGG_ALIAS = { rennais:"rennes", brestois:"brest", ob:"odense",
+    quadisiya:"qadsiah", qadisiya:"qadsiah", quadisiyah:"qadsiah", qadisiyah:"qadsiah" };
+  function aggCoreWords(name){
+    return norm(String(name || "").replace(/\([^)]*\)/g, " ")
+      .replace(/\b(?:u|under)[-\s]?(1[5-9]|2[0-3])\b/gi, "u$1"))
+      .split(" ").map(function(w){ return AGG_ALIAS[w] || w; })
+      .filter(function(w){ return w && (w.length > 1 || /^\d+$/.test(w)) && !AGG_CLUB[w]; });
+  }
+  function aggQuals(name){
+    var q = { women:1, woman:1, female:1, ladies:1, ii:1, iii:1, lions:1,
+      u17:1, u18:1, u19:1, u20:1, u21:1, u23:1, reserve:1, reserves:1, youth:1, academy:1 };
+    return aggCoreWords(name).filter(function(w){ return q[w]; }).sort().join(",");
+  }
+  function aggWordMatch(w, v){
+    if (w === v) return true;
+    if (w.length === 3 && v.length > 3 && v.indexOf(w) === 0) return true;
+    if (v.length === 3 && w.length > 3 && w.indexOf(v) === 0) return true;
+    var i = 0;
+    while (i < w.length && i < v.length && w[i] === v[i]) i++;
+    return i >= 4 && i >= Math.min(w.length, v.length) - 1;
+  }
+  // 3 = same core words, 1 = subset variant ("Cambuur" in
+  // "SC Cambuur", "Inter Milan" ~ "Internazionale Milano"),
+  // 0 = different team. Qualifier mismatch is always 0, so a
+  // Women/II/U21/reserve card never earns the main team's Watch.
+  function aggTeamScore(a, b){
+    if (aggQuals(a) !== aggQuals(b)) return 0;
+    var aw = aggCoreWords(a), bw = aggCoreWords(b);
+    if (!aw.length || !bw.length) return 0;
+    var side = function(short, long){
+      return short.every(function(w){
+        return long.some(function(v){ return aggWordMatch(w, v); });
+      });
+    };
+    if (aw.length === bw.length && side(aw, bw) && side(bw, aw)) return 3;
+    if (side(aw, bw) || side(bw, aw)) return 1;
+    return 0;
+  }
+  function aggCardShown(m){
+    if (!m || !m.home || !m.away) return false;
+    if (!Array.isArray(m.sources) || !m.sources.length) return false;
+    var st = String(m.status || "").toLowerCase();
+    if (st === "finished" || st === "ft") return false;
+    var nowSec = Math.floor(Date.now() / 1000);
+    var startTs = (typeof m.startTs === "number" && m.startTs > 0) ? m.startTs : null;
+    if (st === "live") {
+      if (startTs && startTs > nowSec) return false;
+      // Mirror streams.html live cap (default 3h, hockey 3h,
+      // football/basketball shorter, cricket/tennis longer):
+      // an expired "live" entry renders no card there.
+      var hint = (m.sport || "") + " " + (m.league || "");
+      var cap = /tennis|golf/i.test(hint) ? 8 * 3600
+        : /cricket|big bash|one[- ]day|\bodi\b/i.test(hint) ? 6 * 3600
+        : /baseball|mlb/i.test(hint) ? 5 * 3600
+        : /basketball|nba|football|soccer|laliga|premier|serie|bundesliga|ligue|eredivisie|championship|champions league|europa|conference league|primeira|super lig|allsvenskan|eliteserien|a-league|mls|liga mx|copa/i.test(hint) ? 2.5 * 3600
+        : 3 * 3600;
+      if (startTs && nowSec >= startTs + cap) return false;
+      return true;
+    }
+    // Upcoming card only inside the section's 24h window.
+    return !!(startTs && startTs > nowSec && startTs <= nowSec + 24 * 3600);
+  }
+  function findAggListMatch(home, away, league, startTs){
+    if (!aggListCache) return null;
+    var hits = [];
+    aggListCache.forEach(function(m){
+      if (!aggCardShown(m)) return;
+      if (startTs && m.startTs && Math.abs(m.startTs - startTs) > 6 * 3600) return;
+      var straight = Math.min(aggTeamScore(home, m.home), aggTeamScore(away, m.away))
+        ? aggTeamScore(home, m.home) + aggTeamScore(away, m.away) : 0;
+      var swapped = Math.min(aggTeamScore(home, m.away), aggTeamScore(away, m.home))
+        ? aggTeamScore(home, m.away) + aggTeamScore(away, m.home) : 0;
+      var pair = Math.max(straight, swapped);
+      if (!pair) return;
+      var nl = norm(league || ""), ml = norm(m.league || "");
+      var leagueScore = !nl || !ml ? 0 : ml === nl ? 2
+        : (ml.indexOf(nl) !== -1 || nl.indexOf(ml) !== -1) ? 1 : 0;
+      hits.push({ m: m, pair: pair, league: leagueScore,
+        live: String(m.status || "").toLowerCase() === "live" ? 1 : 0 });
+    });
+    if (!hits.length) return null;
+    hits.sort(function(a, b){
+      return b.pair - a.pair || b.live - a.live || b.league - a.league;
+    });
+    var best = hits[0];
+    // Ambiguous best (same pair/live/league, different entry):
+    // fail closed — a guessed Watch is the bug being fixed.
+    if (hits.length > 1 && hits[1].pair === best.pair &&
+        hits[1].live === best.live && hits[1].league === best.league &&
+        (norm(hits[1].m.home) !== norm(best.m.home) ||
+         norm(hits[1].m.away) !== norm(best.m.away))) return null;
+    return { home: best.m.home, away: best.m.away,
+      league: best.m.league || "",
+      status: String(best.m.status || "").toLowerCase() };
+  }
   function checkAggStream(id, d){
     if (!d || !d.home || !d.away || isFinished(d)) return;
     if (d._aggCheckedAt && Date.now() - d._aggCheckedAt < 60000) return;
     d._aggCheckedAt = Date.now();
-    var home = d.home, away = d.away;
-    fetchJson(SOURCES_API + "?home=" + encodeURIComponent(home) + "&away=" + encodeURIComponent(away), 12000)
-      .then(function(j){
-        if (detailId !== id || !detailData) return;
-        if (detailData.home !== home || detailData.away !== away) return;
-        detailData._aggHasStream = !!(j && Array.isArray(j.sources) && j.sources.length);
-        detailData._aggCheckedAt = Date.now();
-        renderDetail(detailData);
-      }).catch(function(){ if (detailData) detailData._aggCheckedAt = 0; });
+    var home = d.home, away = d.away, league = d.league || "", startTs = d.startTs || null;
+    fetchAggList().then(function(){
+      if (detailId !== id || !detailData) return;
+      if (detailData.home !== home || detailData.away !== away) return;
+      var match = findAggListMatch(home, away, league, startTs);
+      detailData._aggMatch = match;
+      detailData._aggHasStream = !!match;
+      detailData._aggCheckedAt = Date.now();
+      renderDetail(detailData);
+    }).catch(function(){ if (detailData) detailData._aggCheckedAt = 0; });
   }
   function openDetail(id, prefill){
     mainSearchToken++; // opening a match supersedes any pending main search/AI result
