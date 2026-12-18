@@ -646,15 +646,29 @@ document.addEventListener("click",function(e){
     if (/cau lac bo|Câu lạc bộ/i.test(t)) score -= 30;
     return score;
   }
+  // Cached core words + pair key per card object (18 Dec 2026
+  // freeze fix): dedupe/render recomputed coreWords (11 alias
+  // regexes + norm) for both cards on every one of ~138k pair
+  // comparisons, every 5s scores poll — the list froze.
+  function cardCore(g){
+    var raw = (g.home || "") + "|" + (g.away || "");
+    if (g._cwRaw !== raw) {
+      g._cwRaw = raw;
+      g._cwHome = coreWords(g.home);
+      g._cwAway = coreWords(g.away);
+      var fold = function(words){ return words.map(function(w){ return w.length >= 6 ? wordSkeleton(w) : w; }).sort().join(" "); };
+      var a = fold(g._cwHome) || norm(g.home);
+      var b = fold(g._cwAway) || norm(g.away);
+      g._pk = a < b ? a + "|" + b : b + "|" + a;
+    }
+    return g;
+  }
   function pairKey(g){
     if (!g || !g.home || !g.away) return "id:" + String(g && g.id);
     // Word order inside a team name varies by source ("East
     // Bengal" / "Bengal East" class): sort before folding so
     // variants share one pair key and dedupe to one card.
-    var fold = function(words){ return words.map(function(w){ return w.length >= 6 ? wordSkeleton(w) : w; }).sort().join(" "); };
-    var a = fold(coreWords(g.home)) || norm(g.home);
-    var b = fold(coreWords(g.away)) || norm(g.away);
-    return a < b ? a + "|" + b : b + "|" + a;
+    return cardCore(g)._pk;
   }
   var GENERIC_TOKENS = { state:1, university:1, universitatea:1, college:1, city:1,
     united:1, real:1, sporting:1, olympic:1, national:1, central:1, north:1,
@@ -699,7 +713,21 @@ document.addEventListener("click",function(e){
            teamNamesMatchWords(kHome, gAway) || teamNamesMatchWords(kAway, gHome);
   }
   function sameFixtureCards(k, g){
-    return sameFixture(k, g, coreWords(k.home), coreWords(k.away), coreWords(g.home), coreWords(g.away));
+    cardCore(k); cardCore(g);
+    return sameFixture(k, g, k._cwHome, k._cwAway, g._cwHome, g._cwAway);
+  }
+  // Candidate index keys for dedupe: wordMatch() can only be
+  // true when two words share a 3-letter prefix or a consonant
+  // skeleton, so kept cards sharing neither with the new card
+  // can never be the same fixture and are never compared.
+  function dedupeIndexKeys(home, away){
+    var keys = {}, out = [];
+    (home || []).concat(away || []).forEach(function(w){
+      [w.slice(0, 3), wordSkeleton(w)].forEach(function(k){
+        if (k && !keys[k]) { keys[k] = 1; out.push(k); }
+      });
+    });
+    return out;
   }
   function dedupeCards(list){
     // Cached pair keys / core words / markers per kept card:
@@ -707,6 +735,7 @@ document.addEventListener("click",function(e){
     // render (round 21), and recomputing pairKey+coreWords for
     // every pair made that quadratic in string work.
     var seenId = {}, out = [], outKey = [], outHome = [], outAway = [], outMark = [];
+    var candIndex = {}; // dedupeIndexKeys -> [kept indices]
     (list || []).forEach(function(g){
       if (!g) return;
       var idk = String(g.id);
@@ -714,10 +743,22 @@ document.addEventListener("click",function(e){
       // Title variants of one match ("Heerenveen vs Cambuur" +
       // "Heerenveen vs SC Cambuur" from different legs) are ONE
       // card: merge sources/ids into the kept card.
-      var gKey = pairKey(g), gHome = coreWords(g.home), gAway = coreWords(g.away);
+      cardCore(g);
+      var gKey = g._pk, gHome = g._cwHome, gAway = g._cwAway;
       var gMark = bintvMarker(g.home + " " + g.away);
       var kept = null, keptIdx = -1;
-      for (var i = 0; i < out.length; i++) {
+      // Only kept cards sharing a prefix/skeleton token can
+      // match (see dedupeIndexKeys): ~5k comparisons instead
+      // of ~138k for a 525-card list, same merge outcome.
+      var candSeen = {}, cand = [];
+      dedupeIndexKeys(gHome, gAway).forEach(function(key){
+        (candIndex[key] || []).forEach(function(i){
+          if (!candSeen[i]) { candSeen[i] = 1; cand.push(i); }
+        });
+      });
+      cand.sort(function(a, b){ return a - b; }); // first-kept wins, as before
+      for (var ci2 = 0; ci2 < cand.length; ci2++) {
+        var i = cand[ci2];
         var k = out[i];
         if (outMark[i] === gMark && sameFixture(k, g, outHome[i], outAway[i], gHome, gAway)) {
           // Same pair far apart in time = different fixture —
@@ -762,15 +803,25 @@ document.addEventListener("click",function(e){
         }
         if (g.league && String(g.league).length > String(kept.league || "").length) kept.league = g.league;
         if (!kept.sport && g.sport) kept.sport = g.sport;
-        // Title may have been upgraded above: refresh the cache.
-        outKey[keptIdx] = pairKey(kept);
-        outHome[keptIdx] = coreWords(kept.home);
-        outAway[keptIdx] = coreWords(kept.away);
+        // Title may have been upgraded above: refresh the cache
+        // and index the new title's tokens too (old tokens stay,
+        // harmless extra candidates).
+        cardCore(kept);
+        outKey[keptIdx] = kept._pk;
+        outHome[keptIdx] = kept._cwHome;
+        outAway[keptIdx] = kept._cwAway;
         outMark[keptIdx] = bintvMarker(kept.home + " " + kept.away);
+        dedupeIndexKeys(outHome[keptIdx], outAway[keptIdx]).forEach(function(key){
+          (candIndex[key] = candIndex[key] || []).push(keptIdx);
+        });
         return;
       }
       seenId[idk] = true;
+      var newIdx = out.length;
       out.push(g); outKey.push(gKey); outHome.push(gHome); outAway.push(gAway); outMark.push(gMark);
+      dedupeIndexKeys(gHome, gAway).forEach(function(key){
+        (candIndex[key] = candIndex[key] || []).push(newIdx);
+      });
     });
     return out;
   }
@@ -993,27 +1044,58 @@ document.addEventListener("click",function(e){
       if (j && Array.isArray(j.matches) && Date.now() - j.ts < 5 * 60000) bintvMatches = j.matches;
     } catch (e) {}
   }
+  var bintvSig = "", bintvChanged = true;
   function bintvFetch(){
-    if (bintvFetching || Date.now() - bintvFetchAt < 30000) return Promise.resolve(bintvMatches);
+    if (bintvFetching || Date.now() - bintvFetchAt < 30000) { bintvChanged = false; return Promise.resolve(bintvMatches); }
     bintvFetching = true; bintvFetchAt = Date.now();
     return fetchJson(BINTV_API, 9000).then(function(api){
       var trimmed = bintvTrim(api);
       if (trimmed.length) {
-        bintvMatches = trimmed;
-        try { localStorage.setItem("aayush-bintv-matches",
-          JSON.stringify({ ts: Date.now(), matches: trimmed })); } catch (e) {}
-      }
+        // Unchanged BINTV leg: skip rebuild+render entirely
+        // (freeze fix) — probeStreams checks bintvChanged.
+        var sig = trimmed.map(function(m){
+          return m.home + "|" + m.away + "|" + m.startTs + "|" + (m.appLive ? 1 : 0) + "|" +
+            m.sources.map(function(s){ return s.kind + ":" + s.ref; }).join(",");
+        }).join("\n");
+        bintvChanged = sig !== bintvSig;
+        bintvSig = sig;
+        if (bintvChanged) {
+          bintvMatches = trimmed;
+          try { localStorage.setItem("aayush-bintv-matches",
+            JSON.stringify({ ts: Date.now(), matches: trimmed })); } catch (e) {}
+        }
+      } else bintvChanged = false;
       return bintvMatches;
-    }).catch(function(){ return bintvMatches; })
+    }).catch(function(){ bintvChanged = false; return bintvMatches; })
       .then(function(v){ bintvFetching = false; return v; });
   }
   function mergeBintvCards(cards){
     if (!bintvMatches || !bintvMatches.length) return cards;
+    // Candidate index (freeze fix): scanning all ~525 cards
+    // with sameFixture for each of ~100 BINTV matches was
+    // another quadratic block on every probe.
+    var candIndex = {};
+    var indexCard = function(c, i){
+      cardCore(c);
+      dedupeIndexKeys(c._cwHome, c._cwAway).forEach(function(key){
+        (candIndex[key] = candIndex[key] || []).push(i);
+      });
+    };
+    cards.forEach(indexCard);
     bintvMatches.forEach(function(m){
       var status = bintvStatus(m);
       if (!status) return;
       var card = null;
-      for (var i = 0; i < cards.length; i++) {
+      cardCore(m);
+      var candSeen = {}, cand = [];
+      dedupeIndexKeys(m._cwHome, m._cwAway).forEach(function(key){
+        (candIndex[key] || []).forEach(function(i){
+          if (!candSeen[i]) { candSeen[i] = 1; cand.push(i); }
+        });
+      });
+      cand.sort(function(a, b){ return a - b; });
+      for (var ci3 = 0; ci3 < cand.length; ci3++) {
+        var i = cand[ci3];
         if (bintvSameMatch(m, cards[i].home, cards[i].away, cards[i].startTs, cards[i].sport)) { card = cards[i]; break; }
       }
       if (card) {
@@ -1038,7 +1120,7 @@ document.addEventListener("click",function(e){
       } else {
         var c = aggMatchToCard({ home: m.home, away: m.away, league: m.league,
           sport: m.sport, startTs: m.startTs, status: status, sources: m.sources });
-        if (c) cards.push(c);
+        if (c) { cards.push(c); indexCard(c, cards.length - 1); }
       }
     });
     return dedupeCards(cards);
@@ -1620,6 +1702,12 @@ document.addEventListener("click",function(e){
     return teamNamesMatchWords(coreWords(a), coreWords(b));
   }
   var lastStreamsKey = "";
+  // Freeze fix (18 Dec 2026): cap rendered DOM cards. Building
+  // + laying out 525 cards on every score-change rebuild froze
+  // scroll; live cards sort first, so they are always inside
+  // the cap. "Show more" raises it; search renders all matches.
+  var renderLimit = 150;
+  var clockEls = [];
   // Header counts are recomputed from the full card list on
   // every render (including the skey early-return), so header
   // and list never describe different snapshots. While the
@@ -1708,7 +1796,10 @@ document.addEventListener("click",function(e){
     // upcoming card, so the header count is the top-of-list count.
     cards = dedupeCards(cards);
     cards.sort(cardSort);
-    cards.forEach(function(g){ storeSources(g); });
+    // Only live/soon cards need the player handoff pre-stored;
+    // a tap stores any other card at click time. Storing all
+    // ~525 (JSON + storage writes) on every render froze.
+    cards.forEach(function(g){ if (g.streamAvailable && !g.streamSoon) storeSources(g); });
     lastCards = cards; // current merged list, for the search dropdown
     // Aggregator-only cards never went through the feed mapping
     // above, so a live one showed "vs" with no score, clock or
@@ -1774,14 +1865,17 @@ document.addEventListener("click",function(e){
     // >120s plain "Live") so those flips still re-render.
     var feedAgeSec = fetchedAt ? Math.floor((Date.now() - fetchedAt) / 1000) : 0;
     var clockMode = !fetchedAt ? 0 : feedAgeSec > 120 ? 2 : feedAgeSec > 60 ? 1 : 0;
-    var skey = JSON.stringify([streamProbed, streamProbeFailed, listSettled(), fallbackShown,
-      searching ? query : "", clockMode,
-      visible.map(function(g){ return [g.id, g.home, g.away, g.league, g.sport, g.sportId,
+    var shown = searching ? visible : visible.slice(0, renderLimit);
+    var skey = [streamProbed, streamProbeFailed, listSettled(), fallbackShown,
+      searching ? query : "", clockMode, shown.length, visible.length,
+      shown.map(function(g){ return [g.id, g.home, g.away, g.league, g.sport, g.sportId,
         g.homeScore, g.awayScore, g.period, g.currentPeriodName,
         /^\d+\s*:\s*\d+/.test(String(g.clock || "")) ? "" : (g.clock || ""),
         g.cricket ? ((g.cricket.isBreak ? 1 : 0) + ":" + (g.cricket.overStr || "")) : "",
         g.status, isHalfTimeCard(g) ? 1 : 0, g.startTs || 0,
-        g.streamAvailable, g.streamSoon, g.openAt, JSON.stringify(g.sources || [])]; })]);
+        g.streamAvailable, g.streamSoon, g.openAt,
+        (g.sources || []).map(function(s){ return s.kind + ":" + s.ref + ":" + (s.quality || ""); }).join(",")
+      ].join("|"); }).join("\n")].join("\n");
     if (skey === lastStreamsKey) {
       updateHeroCounts(cards.length, liveTotal);
       ssRefreshOpenDrop();
@@ -1804,7 +1898,15 @@ document.addEventListener("click",function(e){
       }
     }
     if (visible.length) {
-      games.innerHTML = visible.map(streamCardHtml).join("");
+      games.innerHTML = shown.map(streamCardHtml).join("") +
+        (shown.length < visible.length
+          ? '<button type="button" id="streamsMore" style="display:block;width:100%;padding:14px;margin:8px 0;background:#12162a;border:1px solid #262d42;border-radius:14px;color:#fff;font:inherit;cursor:pointer">Show more matches (' + (visible.length - shown.length) + ' more)</button>'
+          : "");
+      var moreBtn = $("streamsMore");
+      if (moreBtn) moreBtn.addEventListener("click", function(){
+        renderLimit += 150; lastStreamsKey = ""; renderStreams();
+      });
+      clockEls = Array.prototype.slice.call(games.querySelectorAll(".js-clock"));
       none.style.display = "none";
     } else {
       games.innerHTML = "";
@@ -2262,6 +2364,9 @@ document.addEventListener("click",function(e){
       // first fetch is still in flight: only a genuine settle
       // (bintvFetching cleared by bintvFetch itself) counts.
       if (!bintvFetching) bintvSettled = true;
+      // Unchanged BINTV leg + list already settled: nothing to
+      // rebuild (the aggregator leg rebuilds on its own poll).
+      if (!bintvChanged && aggAnswered && listSettled()) { stampUpdated(); return; }
       if (aggMatches) { rebuildAggCards(); renderStreams(); stampUpdated(); }
       else if (fallbackShown && bintvMatches && bintvMatches.length) {
         rebuildAggCards(); renderStreams(); stampUpdated();
@@ -2403,6 +2508,7 @@ document.addEventListener("click",function(e){
   // the live leg matches against.
   var _rfBusy = false;
   var scoresStale = false;
+  var lastTopSig = null;
   function stampUpdated(){
     var el = $("updated"); if (!el) return;
     if (!aggServedAt) {
@@ -2465,7 +2571,14 @@ document.addEventListener("click",function(e){
       if (!res.stale) {
         try { localStorage.setItem("streams-last-scores", JSON.stringify({ at: fetchedAt, games: top })); } catch (e) {}
       }
-      renderStreams();
+      // Freeze fix: a 5s poll whose scores/periods/statuses
+      // did not change must not re-run dedupe+render — tick()
+      // already advances clocks in place every second.
+      var topSig = top.map(function(g){
+        return g.id + ":" + g.homeScore + "-" + g.awayScore + ":" + g.period + ":" + g.status + ":" +
+          (g.cricket ? (g.cricket.overStr || "") + (g.cricket.isBreak ? "b" : "") : "");
+      }).join("\n") + "|" + (scoresStale ? 1 : 0);
+      if (topSig !== lastTopSig) { lastTopSig = topSig; renderStreams(); }
       stampUpdated();
     }).then(function(){ _rfBusy = false; }, function(){ _rfBusy = false; }); // reset on rejection too — a throw above must not mute the feed for the rest of the session
   }
@@ -2492,7 +2605,9 @@ document.addEventListener("click",function(e){
           liveExpired(g.startTs, (g.sport || "") + " " + (g.league || ""))) expiryFlip = true;
     });
     if (halfFlip || expiryFlip) renderStreams();
-    document.querySelectorAll(".js-clock").forEach(function(el){
+    if (!clockEls.length) clockEls = Array.prototype.slice.call(document.querySelectorAll(".js-clock"));
+    clockEls.forEach(function(el){
+      if (!el.isConnected) return;
       var ko = parseInt(el.getAttribute("data-kickoff") || "0", 10);
       if (el.getAttribute("data-kickoff-first") && ko) {
         var d0 = kickoffClockSec(ko);
