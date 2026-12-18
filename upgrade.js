@@ -25,7 +25,7 @@
   var WRAP_PROBE = ['#player-wrap', '#playerWrap', '#watch-wrap', '#bb-player'];
 
   var state = {
-    wrap: null, toolbar: null, spacer: null, miniBar: null,
+    wrap: null, toolbar: null, spacer: null, miniBar: null, miniResize: null,
     mini: false, autoMini: true, manualMini: false, tickTimer: null, volApplied: {}
   };
 
@@ -197,6 +197,78 @@
       } else wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (e) {}
   }
+  /* Corner resize: mini is anchored bottom-right, so the
+     top-left corner grip grows it left/up. Width persists. */
+  function miniWidthLimits() {
+    var vw = window.innerWidth || 360, vh = window.innerHeight || 640;
+    var max = Math.max(200, Math.min(760, vw - 16, (vh - 96) * 16 / 9));
+    return { min: Math.min(240, max), max: max };
+  }
+  function applyMiniWidth(w, save) {
+    if (!state.wrap) return;
+    var lim = miniWidthLimits();
+    w = Math.round(Math.max(lim.min, Math.min(lim.max, w)));
+    /* w is outer width; content-box pages add padding/border
+       on top of CSS width, which grew the mini every restore */
+    var extra = 0;
+    try {
+      var cs = getComputedStyle(state.wrap);
+      if (cs.boxSizing !== 'border-box')
+        extra = Math.max(0, state.wrap.getBoundingClientRect().width - parseFloat(cs.width || '0'));
+    } catch (e) {}
+    state.wrap.style.setProperty('width', Math.max(0, w - extra) + 'px', 'important');
+    state.wrap.style.setProperty('max-width', Math.max(0, w - extra) + 'px', 'important');
+    if (save) { try { localStorage.setItem('atv-mini-w', String(w)); } catch (e) {} }
+    return w;
+  }
+  function resetMiniWidth() {
+    if (!state.wrap) return;
+    state.wrap.style.removeProperty('width');
+    state.wrap.style.removeProperty('max-width');
+    try { localStorage.removeItem('atv-mini-w'); } catch (e) {}
+  }
+  function buildMiniResize(wrap) {
+    var grip = document.createElement('button');
+    grip.type = 'button';
+    grip.className = 'atv-mini-resize';
+    grip.title = 'Drag to resize mini player (double-click to reset)';
+    grip.setAttribute('aria-label', 'Resize mini player. Drag, or use arrow keys. Double-click to reset size.');
+    grip.innerHTML = '<span aria-hidden="true"></span>';
+    var drag = null;
+    grip.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation();
+      drag = { x: e.clientX, y: e.clientY, w: wrap.getBoundingClientRect().width };
+      try { grip.setPointerCapture(e.pointerId); } catch (err) {}
+      document.body.classList.add('atv-mini-resizing');
+    });
+    grip.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      e.preventDefault(); e.stopPropagation();
+      var delta = Math.max(drag.x - e.clientX, (drag.y - e.clientY) * 1.4);
+      applyMiniWidth(drag.w + delta, false);
+    });
+    function endDrag(e) {
+      if (!drag) return;
+      drag = null;
+      document.body.classList.remove('atv-mini-resizing');
+      applyMiniWidth(wrap.getBoundingClientRect().width, true);
+      if (e) e.stopPropagation();
+    }
+    grip.addEventListener('pointerup', endDrag);
+    grip.addEventListener('pointercancel', endDrag);
+    grip.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); });
+    grip.addEventListener('dblclick', function (e) {
+      e.preventDefault(); e.stopPropagation(); resetMiniWidth(); toast('📌 Mini size reset');
+    });
+    grip.addEventListener('keydown', function (e) {
+      var w = wrap.getBoundingClientRect().width, step = e.shiftKey ? 48 : 16;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); applyMiniWidth(w + step, true); }
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); applyMiniWidth(w - step, true); }
+      else if (e.key === 'Home' || e.key === '0') { e.preventDefault(); resetMiniWidth(); }
+    });
+    return grip;
+  }
   function enterMini() {
     var wrap = state.wrap;
     if (!wrap || state.mini) return;
@@ -221,10 +293,23 @@
       if (b.getAttribute('data-mact') === 'close') state.autoMini = false;
       exitMini(true);
     });
+    /* Ancestors with a filled transform animation (main page-in,
+       dialog in) become the containing block for position:fixed,
+       so the mini anchored to the page bottom, not the viewport
+       corner. Tag them; CSS neutralises transform/animation
+       while mini is on. No DOM move: iframes must not reload. */
+    var anc = wrap.parentElement;
+    while (anc && anc !== document.body) { anc.classList.add('atv-mini-ancestor'); anc = anc.parentElement; }
     wrap.insertBefore(bar, wrap.firstChild);
     state.miniBar = bar;
+    state.miniResize = buildMiniResize(wrap);
+    wrap.appendChild(state.miniResize);
 
     wrap.classList.add('atv-mini');
+    try {
+      var savedW = parseFloat(localStorage.getItem('atv-mini-w') || '');
+      if (savedW > 0) applyMiniWidth(savedW, false);
+    } catch (e) {}
     document.body.classList.add('atv-mini-on');
     state.mini = true;
     syncMiniBtn();
@@ -241,6 +326,13 @@
     if (!wrap || !state.mini) return;
     wrap.classList.remove('atv-mini');
     document.body.classList.remove('atv-mini-on');
+    document.body.classList.remove('atv-mini-resizing');
+    /* clear corner-resize inline width or the full player stays shrunk */
+    wrap.style.removeProperty('width');
+    wrap.style.removeProperty('max-width');
+    if (state.miniResize) { state.miniResize.remove(); state.miniResize = null; }
+    var ancs = document.querySelectorAll('.atv-mini-ancestor');
+    for (var i = 0; i < ancs.length; i++) ancs[i].classList.remove('atv-mini-ancestor');
     if (state.miniBar) { state.miniBar.remove(); state.miniBar = null; }
     if (state.spacer) { state.spacer.remove(); state.spacer = null; }
     state.mini = false; state.manualMini = false;

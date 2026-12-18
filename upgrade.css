@@ -9,7 +9,7 @@
 html { scroll-behavior: smooth; }
 ::selection { background: #ff3b3b; color: #fff; }
 body { -webkit-tap-highlight-color: transparent; }
-main { animation: atvFade .35s ease both; }
+main { animation: atvFade .35s ease; }
 @keyframes atvFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -99,10 +99,10 @@ body.atv-theater #watch-wrap, body.atv-theater #bb-player { width: 100%; }
   padding: 6px;
   margin: 0 !important;
   cursor: pointer;
-  animation: atvMiniIn .25s ease both;
+  animation: atvMiniIn .25s ease;
 }
 @keyframes atvMiniIn { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
-.atv-mini > *:not(.atv-keep):not(video):not(iframe):not(.atv-mini-bar) { display: none !important; }
+.atv-mini > *:not(.atv-keep):not(video):not(iframe):not(.atv-mini-bar):not(.atv-mini-resize) { display: none !important; }
 .atv-mini video, .atv-mini iframe { width: 100% !important; border-radius: 9px; display: block; }
 .atv-mini-bar {
   display: flex; align-items: center; gap: 8px;
@@ -243,4 +243,42 @@ body.atv-theater .clean-wrap.atv-live-holder{aspect-ratio:16/9!important}
   body.atv-theater .atv-live-media:not(.clean-embed){
     width:100%!important;max-height:none!important}
   body.atv-theater .atv-live-holder{width:100%!important}
+}
+
+/* ===== Mini resize corner (19 Dec 2026) =====
+   Mini anchors bottom-right; grip sits inside its top-left
+   corner (overflow:hidden would clip an outside grip) and
+   drags left/up to grow. Inline !important width set by
+   upgrade.js wins over the fixed mini widths above. */
+.atv-mini .atv-mini-bar{padding-left:36px}
+.atv-mini-resize{
+  position:absolute!important;top:0;left:0;z-index:20;
+  width:30px;height:30px;padding:0;margin:0;
+  border:0;border-radius:14px 0 14px 0;
+  background:linear-gradient(135deg,rgba(255,59,59,.95) 0 42%,rgba(255,59,59,0) 43%);
+  cursor:nwse-resize;touch-action:none;
+  -webkit-tap-highlight-color:transparent;
+}
+.atv-mini-resize span{
+  position:absolute;top:5px;left:5px;width:12px;height:12px;
+  border-top:2px solid #fff;border-left:2px solid #fff;border-radius:3px 0 0 0;
+  opacity:.95;pointer-events:none;
+}
+.atv-mini-resize:hover,.atv-mini-resize:focus-visible{
+  background:linear-gradient(135deg,#ff3b3b 0 58%,rgba(255,59,59,0) 59%);
+  outline:2px solid #fff;outline-offset:-2px;
+}
+body.atv-mini-resizing{cursor:nwse-resize!important;user-select:none!important}
+body.atv-mini-resizing .atv-mini video,
+body.atv-mini-resizing .atv-mini iframe{pointer-events:none!important}
+
+/* Mini corner anchor: filled page/dialog animations leave an
+   identity transform on ancestors, which becomes the fixed
+   containing block (mini sat at page bottom, off-screen).
+   Neutralise while mini is on; restored on exit. */
+.atv-mini-ancestor{
+  animation:none!important;transform:none!important;
+  filter:none!important;backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important;
+  will-change:auto!important;perspective:none!important;contain:none!important;
 }
