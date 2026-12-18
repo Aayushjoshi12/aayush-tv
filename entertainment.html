@@ -650,7 +650,7 @@ document.addEventListener("click",function(e){
   <section id="playerWrap" aria-label="Episode player">
     <div id="playerHead">
       <div id="playerTitle">Episode</div>
-      <button id="playerClose" type="button">✕ Close</button>
+      <button id="playerClose" type="button">← Episodes</button>
     </div>
     <video id="player" controls autoplay muted playsinline preload="auto" referrerpolicy="no-referrer"></video><iframe id="playerFrame" title="Episode player" allow="autoplay; fullscreen" allowfullscreen style="display:none;width:100%;aspect-ratio:16/9;max-height:80vh;border:0;background:#000"></iframe>
     <div id="playerBar">
@@ -673,8 +673,10 @@ document.addEventListener("click",function(e){
   <button id="showMore" type="button" hidden>Show more shows</button>
   <p id="showEmpty" class="empty" role="status" aria-live="polite" hidden>No shows match that search.</p>
 
-  <section id="showView" aria-label="Show episodes">
+  <section id="showView" role="dialog" aria-modal="true" aria-labelledby="showViewTitle" tabindex="-1">
+   <div class="show-sheet" id="showSheet">
     <button id="showBack" type="button">← All shows</button>
+    <button id="showClose" type="button" aria-label="Close details">✕</button>
     <div id="showHeader">
       <img id="showPoster" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'">
       <div class="show-info">
@@ -691,6 +693,7 @@ document.addEventListener("click",function(e){
     <div id="showGrid2" class="eplist"></div>
     <p id="showStatus" class="empty" role="status" aria-live="polite"></p>
     <button id="loadMore" type="button">Load more episodes</button>
+   </div>
   </section>
 
   <p id="updated" class="updated" role="status" aria-live="polite"></p>
@@ -995,8 +998,8 @@ document.addEventListener("click",function(e){
         (fut
           ? '<button class="watch" type="button" disabled aria-disabled="true">Upcoming</button>'
           : playableState(e.guid, e.link) === true
-          ? '<button class="watch" type="button" data-watch-label="▶ Watch episode">▶ Watch episode</button>'
-          : '<button class="watch" type="button" data-watch-label="▶ Watch episode" disabled aria-disabled="true">Checking availability…</button>') +
+          ? '<button class="watch" type="button" data-watch-label="▶ Play episode">▶ Play episode</button>'
+          : '<button class="watch" type="button" data-watch-label="▶ Play episode" disabled aria-disabled="true">Checking availability…</button>') +
         '</div></article>';
     }).join("");
     addRatingsToCards(grid); // IMDb ★ per show (25 Nov 2026)
@@ -1338,7 +1341,7 @@ document.addEventListener("click",function(e){
         if (btn) {
           btn.disabled = false;
           btn.removeAttribute("aria-disabled");
-          btn.textContent = btn.getAttribute("data-watch-label") || "▶ Watch";
+          btn.textContent = btn.getAttribute("data-watch-label") || "▶ Play";
         }
       }
     });
@@ -1399,8 +1402,8 @@ document.addEventListener("click",function(e){
               document.querySelectorAll('[data-guid="' + (window.CSS && CSS.escape ? CSS.escape(guid) : guid) + '"] .watch, [data-guid="' + (window.CSS && CSS.escape ? CSS.escape(guid) : guid) + '"] .ep-watch').forEach(function (btn) {
                 if (btn.textContent === "Upcoming") return;
                 btn.disabled = false; btn.removeAttribute("aria-disabled");
-                btn.textContent = (btn.getAttribute("data-watch-label") || "▶ Watch") + " · checking";
-                btn.setAttribute("aria-label", "Watch episode, availability still checking");
+                btn.textContent = (btn.getAttribute("data-watch-label") || "▶ Play") + " · checking";
+                btn.setAttribute("aria-label", "Play episode, availability still checking");
               });
             }
           }, 700);
@@ -1766,7 +1769,19 @@ document.addEventListener("click",function(e){
   }
 
   var showState = null; // { slug, name, channel, page, hasMore, latestGuid, loaded }
+  var showReturnFocus = null, showScrollY = 0;
+  function captureShowReturn(){
+    if (document.getElementById("showView").classList.contains("open")) return;
+    showScrollY = window.scrollY;
+    var a = document.activeElement;
+    showReturnFocus = (a && a !== document.body && !document.getElementById("showView").contains(a)) ? a : null;
+  }
+  function scrollSheetToPlayer(){
+    var sheet = document.getElementById("showSheet"), pw = document.getElementById("playerWrap");
+    if (sheet && pw) sheet.scrollTo({ top: Math.max(0, pw.offsetTop - 12), behavior: "smooth" });
+  }
   function openShow(slug, name, channel){
+    captureShowReturn();
     showState = { slug: slug, name: name, channel: channel, page: 1, hasMore: false, latestGuid: null, loaded: 0 };
     document.getElementById("showViewTitle").textContent = name;
     document.getElementById("showMeta").innerHTML = "";
@@ -1788,9 +1803,10 @@ document.addEventListener("click",function(e){
     document.getElementById("showStatus").textContent = "Loading episodes…";
     var lmReset = document.getElementById("loadMore");
     lmReset.classList.remove("show"); lmReset.disabled = false; lmReset.textContent = "Load more episodes";
-    document.body.classList.add("show-open");
+    document.body.classList.add("nfx-lock");
     document.getElementById("showView").classList.add("open");
-    document.getElementById("showView").scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById("showSheet").scrollTop = 0;
+    try { document.getElementById("showView").focus({ preventScroll: true }); } catch (e) {}
     // Header details (★ rating, year, genres, description) from
     // the same Cinemeta lookup the cards use (26 Nov 2026).
     showMeta(name).then(function(m){
@@ -1899,8 +1915,8 @@ document.addEventListener("click",function(e){
             (fut2
               ? '<button class="ep-watch" type="button" disabled aria-disabled="true">Upcoming</button>'
               : playableState(e.guid, e.url) === true
-              ? '<button class="ep-watch" type="button" data-watch-label="▶ Watch">▶ Watch</button>'
-              : '<button class="ep-watch" type="button" data-watch-label="▶ Watch" disabled aria-disabled="true">Checking availability…</button>') +
+              ? '<button class="ep-watch" type="button" data-watch-label="▶ Play">▶ Play</button>'
+              : '<button class="ep-watch" type="button" data-watch-label="▶ Play" disabled aria-disabled="true">Checking availability…</button>') +
             '</article>';
         }).join(""));
         // Verify these episodes can actually play; hide the ones
@@ -1967,15 +1983,22 @@ document.addEventListener("click",function(e){
     showState.page += 1;
     loadShowPage();
   });
-  document.getElementById("showBack").addEventListener("click", function(){
+  function closeShow(){
     closePlayer();
     var lmBack = document.getElementById("loadMore");
     lmBack.classList.remove("show"); lmBack.disabled = false; lmBack.textContent = "Load more episodes";
     document.getElementById("showView").classList.remove("open");
     document.body.classList.remove("show-open");
+    document.body.classList.remove("nfx-lock");
     showState = null;
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  });
+    window.scrollTo({ top: showScrollY, behavior: "instant" });
+    if (showReturnFocus && showReturnFocus.isConnected) {
+      try { showReturnFocus.focus({ preventScroll: true }); } catch (e) {}
+    }
+    showReturnFocus = null;
+  }
+  document.getElementById("showBack").addEventListener("click", closeShow);
+  document.getElementById("showClose").addEventListener("click", closeShow);
 
   // ---- in-site player ----
   // The video host (Yandex Disk) 403s on ANY Referer and only serves the
@@ -2084,7 +2107,7 @@ document.addEventListener("click",function(e){
     s.id = "playerStatus";
   }
 
-  function closePlayer(){
+  function closePlayer(backToList){
     playGen++; // invalidate any in-flight resolve / pending autoplay
     if (errTimer) { clearTimeout(errTimer); errTimer = null; }
     var v = document.getElementById("player");
@@ -2097,10 +2120,14 @@ document.addEventListener("click",function(e){
     document.getElementById("playerWrap").classList.remove("open");
     currentEp = null; currentServers = []; activeServer = null; deadServers = {}; playPos = 0; serverStarted = false;
     document.getElementById("serverBtns").innerHTML = "";
+    if (backToList && document.getElementById("showView").classList.contains("open")) {
+      var pl = document.getElementById("showPlayLatest");
+      try { (pl && !pl.disabled ? pl : document.getElementById("showView")).focus({ preventScroll: true }); } catch (e) {}
+    }
     if (window.__serialsRefreshPending) { window.__serialsRefreshPending = false; refreshLatest(); }
   }
 
-  document.getElementById("playerClose").addEventListener("click", closePlayer);
+  document.getElementById("playerClose").addEventListener("click", function(){ closePlayer(true); });
 
   function renderParts(parts, active){
     var wrap = document.getElementById("partBtns");
@@ -2154,6 +2181,26 @@ document.addEventListener("click",function(e){
   }, { passive: true });
   function playEpisode(guid, part, serverCode, startAt){
     if (!guid) return;
+    // Episode Play from catalogue/hero/deeplink opens the show panel
+    // first (catalogue state preserved behind it); inside the panel
+    // the player is already in the sheet.
+    var ep0 = EP_MAP[guid] || null;
+    var sv0 = document.getElementById("showView");
+    if (ep0 && !(sv0.classList.contains("open") && showState && normShowName(showState.name) === normShowName(ep0.show))) {
+      openShowForEpisode(guid);
+    } else if (!ep0 && !sv0.classList.contains("open")) {
+      captureShowReturn();
+      document.getElementById("showViewTitle").textContent = "Episode unavailable";
+      document.getElementById("showMeta").innerHTML = "";
+      var d0 = document.getElementById("showDesc"); d0.textContent = ""; d0.hidden = true;
+      document.getElementById("showGrid2").innerHTML = "";
+      document.getElementById("showStatus").textContent = "";
+      document.getElementById("showCount").textContent = "";
+      var pl0 = document.getElementById("showPlayLatest"); pl0.disabled = true; pl0.textContent = "▶ Not available yet";
+      document.body.classList.add("nfx-lock");
+      sv0.classList.add("open");
+      document.getElementById("showSheet").scrollTop = 0;
+    }
     // Defence in depth: never resolve an episode that has not
     // verified playable (buttons are disabled until then too).
     // Part autoplay reuses the same verified guid.
@@ -2172,7 +2219,11 @@ document.addEventListener("click",function(e){
       var dw = document.getElementById("playerWrap");
       dw.classList.add("open");
       setStatus("Video unavailable — this episode is not on any source right now. Try another episode.", true);
-      dw.scrollIntoView({ behavior: "smooth", block: "start" });
+      var rpb = document.getElementById("retryBtns"); rpb.innerHTML = "";
+      var rrb = document.createElement("button"); rrb.className = "partBtn retryBtn"; rrb.textContent = "↻ Retry";
+      rrb.onclick = function(){ delete PLAYABLE[guid]; delete PLAYABLE[epKeyFromLink(ep.link,guid)]; delete PREFETCH[guid+"|"+(part||1)]; playEpisode(guid, part||1); };
+      rpb.appendChild(rrb);
+      scrollSheetToPlayer();
       settleCards(guid, false);
       return;
     }
@@ -2189,7 +2240,11 @@ document.addEventListener("click",function(e){
       var uw = document.getElementById("playerWrap");
       uw.classList.add("open");
       setStatus("This episode is not posted on any source yet. Try another episode.", true);
-      uw.scrollIntoView({ behavior: "smooth", block: "start" });
+      var upb = document.getElementById("retryBtns"); upb.innerHTML = "";
+      var urb = document.createElement("button"); urb.className = "partBtn retryBtn"; urb.textContent = "↻ Retry";
+      urb.onclick = function(){ playEpisode(guid, part||1); };
+      upb.appendChild(urb);
+      scrollSheetToPlayer();
       return;
     }
     currentEp = ep;
@@ -2205,7 +2260,7 @@ document.addEventListener("click",function(e){
     var v = document.getElementById("player");
     document.getElementById("playerTitle").textContent = ep.show + (ep.episode ? " · Episode " + ep.episode : "") + " — " + ep.date;
     wrap.classList.add("open");
-    wrap.scrollIntoView({ behavior: "smooth", block: "start" });
+    scrollSheetToPlayer();
     // Do NOT clear the src / call load() here (27 Nov 2026):
     // load() with no src makes Chrome show its own "Unable to
     // play media" overlay for the ~10 s the resolver takes, on
@@ -2350,7 +2405,8 @@ document.addEventListener("click",function(e){
       closePlayer();
       document.getElementById("showView").classList.remove("open");
       document.body.classList.remove("show-open");
-      showState = null;
+      document.body.classList.remove("nfx-lock");
+      showState = null; showReturnFocus = null;
       var inp = document.getElementById("search");
       if (inp) inp.value = "";
       query = ""; activeChannel = "All"; showChannel = "All";
@@ -2361,8 +2417,9 @@ document.addEventListener("click",function(e){
   });
   document.addEventListener("keydown", function(e){
     if (e.key !== "Escape") return;
-    if (document.getElementById("playerWrap").classList.contains("open")) closePlayer();
+    if (document.getElementById("playerWrap").classList.contains("open") && document.getElementById("showView").classList.contains("open")) closePlayer(true);
     else if (document.getElementById("showView").classList.contains("open")) document.getElementById("showBack").click();
+    else if (document.getElementById("playerWrap").classList.contains("open")) closePlayer();
   });
   try {
     var _lastLatest = JSON.parse(localStorage.getItem("serialsLatestV1") || "null");
@@ -2462,5 +2519,51 @@ document.addEventListener("click",function(e){
 (function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function set(open){rail.classList.toggle('expanded',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});})();
 </script>
 <script src="deeplink.js?v=23" defer></script>
+<style id="nfx-panel">
+/* Netflix-style show overlay (18 Dec 2026): catalogue stays intact
+   behind the backdrop (body.show-open hiding no longer applied),
+   sheet scrolls, background locked. Player lives in the sheet. */
+body.nfx-lock{overflow:hidden!important}
+html:has(>body.nfx-lock){overflow:hidden!important}
+#showView:focus{outline:none}
+#showView.open{position:fixed;inset:0;z-index:400;display:flex!important;align-items:center;justify-content:center;
+ padding:22px;background:rgba(3,3,8,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.show-sheet{position:relative;width:min(980px,100%);max-height:calc(100dvh - 44px);overflow-y:auto;overscroll-behavior:contain;
+ scrollbar-width:thin;padding:26px;border-radius:24px;border:1px solid rgba(255,255,255,.1);
+ background:linear-gradient(160deg,#17172a,#0d0d17);box-shadow:0 30px 80px rgba(0,0,0,.65);
+ animation:nfxIn .28s cubic-bezier(.2,.9,.3,1) both}
+@keyframes nfxIn{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
+#showClose{position:absolute;top:14px;right:14px;z-index:3;width:42px;height:42px;border-radius:50%;
+ border:1px solid rgba(255,255,255,.22);background:rgba(5,5,10,.62);color:#fff;font-size:17px;cursor:pointer}
+#showClose:hover{background:rgba(255,59,59,.85)}
+.show-sheet #playerWrap{margin:14px 0 20px}
+.show-sheet #showHeader{margin-top:10px}
+@media(max-width:640px){
+ #showView.open{padding:0;align-items:stretch}
+ .show-sheet{width:100%;max-height:none;height:100dvh;border-radius:0;border:0;padding:18px 14px 36px}
+}
+@media(prefers-reduced-motion:reduce){.show-sheet{animation:none}}
+</style>
+<script>
+(function(){
+ var sv=document.getElementById('showView'),sheet=document.getElementById('showSheet'),
+     pw=document.getElementById('playerWrap'),head=document.getElementById('showHeader');
+ if(!sv||!sheet||!pw) return;
+ if(pw.parentNode!==sheet) sheet.insertBefore(pw,head);
+ document.body.appendChild(sv); /* escape transformed main: fixed must mean viewport */
+ sv.addEventListener('click',function(e){
+   if(e.target===sv){ var b=document.getElementById('showBack'); if(b) b.click(); }
+ });
+ document.addEventListener('keydown',function(e){
+   if(e.key!=='Tab'||!sv.classList.contains('open')) return;
+   var f=[].slice.call(sheet.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),[tabindex="0"],video[controls]'))
+     .filter(function(x){return x.offsetParent!==null||x===document.activeElement});
+   if(!f.length) return;
+   var first=f[0],last=f[f.length-1],inside=f.indexOf(document.activeElement)>-1;
+   if(e.shiftKey&&(!inside||document.activeElement===first)){e.preventDefault();last.focus()}
+   else if(!e.shiftKey&&(!inside||document.activeElement===last)){e.preventDefault();first.focus()}
+ });
+})();
+</script>
 </body>
 </html>

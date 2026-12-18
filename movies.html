@@ -718,9 +718,9 @@ document.addEventListener("click",function(e){
 
 
 <div id="detail-wrap">
-  <div id="detail-panel" role="dialog" aria-label="Title details" tabindex="-1"></div>
+  <div id="detail-panel" role="dialog" aria-modal="true" aria-labelledby="detail-title" tabindex="-1"></div>
   <button id="dl-btn" type="button">⬇ Download</button>
-  <button id="watch-btn" type="button">▶ Watch</button>
+  <button id="watch-btn" type="button">▶ Play</button>
   <div id="dl-note" aria-live="polite"></div>
   <div id="watch-wrap" aria-live="polite"></div>
 </div>
@@ -1514,13 +1514,14 @@ function closeDetail(restoreScroll) {
   if (!wrap.classList.contains("open")) return;
   stopWatchPlayer();
   wrap.classList.remove("open");
+  document.body.classList.remove("nfx-lock");
   if (detailReturnFocus && detailReturnFocus.isConnected) {
     try { detailReturnFocus.focus({ preventScroll: true }); } catch {}
   }
   detailReturnFocus = null;
   $("watch-wrap").classList.remove("show"); $("watch-wrap").innerHTML = "";
   if (typeof startHeroTimer === "function") startHeroTimer();
-  if (restoreScroll) window.scrollTo({ top: detailScrollY, behavior: "smooth" });
+  if (restoreScroll) window.scrollTo({ top: detailScrollY, behavior: "instant" });
 }
 function myList() { try { return JSON.parse(localStorage.getItem("aayush-my-list-v1") || "[]"); } catch { return []; } }
 function openMoviesMod(item) {
@@ -1538,10 +1539,12 @@ function openMoviesMod(item) {
   currentWatchMeta = null; currentWatchMetaTitle = "";
   lastWatchTitleKey = "";
   currentOnlyServer = ""; // catalogue titles are normal titles: all 8 servers race (18 Dec)
-  detailScrollY = window.scrollY;
-  if (document.activeElement && document.activeElement !== document.body &&
-      !$("detail-wrap").contains(document.activeElement)) {
-    detailReturnFocus = document.activeElement;
+  if (!$("detail-wrap").classList.contains("open")) {
+    detailScrollY = window.scrollY;
+    if (document.activeElement && document.activeElement !== document.body &&
+        !$("detail-wrap").contains(document.activeElement)) {
+      detailReturnFocus = document.activeElement;
+    }
   }
   if (typeof stopHeroTimer === "function") stopHeroTimer();
   currentTitle = decodeEntities(item.title || "");
@@ -1586,7 +1589,7 @@ function openMoviesMod(item) {
   // moved into the panel on first open, so panel.innerHTML="" on a
   // title switch destroyed them and the next title (e.g. Endgame)
   // showed no Watch button at all.
-  for (const id of ["dl-btn", "watch-btn"]) { const b = $(id); if (b && panel.contains(b)) wrap.insertBefore(b, $("dl-note")); }
+  for (const id of ["dl-btn", "watch-btn", "dl-note", "watch-wrap"]) { const b = $(id); if (b && panel.contains(b)) wrap.appendChild(b); }
   panel.innerHTML = "";
   panel.style.backgroundImage = "";
   const top = el("div", "d-top");
@@ -1637,7 +1640,7 @@ function openMoviesMod(item) {
   const info = el("div", "");
   const tagEl = el("div", "tag" + (series ? " series" : ""), series ? "TV SERIES" : "MOVIE");
   info.appendChild(tagEl);
-  info.appendChild(el("h2", "", currentTitle));
+  const titleEl = el("h2", "", currentTitle); titleEl.id = "detail-title"; info.appendChild(titleEl);
   info.appendChild(
     el("div", "meta", currentYear || "")
   );
@@ -1732,7 +1735,7 @@ function openMoviesMod(item) {
   let dlBtn = $("dl-btn");
   if (!dlBtn) { dlBtn = el("button", "", "⬇ Download"); dlBtn.id = "dl-btn"; dlBtn.type = "button"; }
   let watchBtnEl = $("watch-btn");
-  if (!watchBtnEl) { watchBtnEl = el("button", "", "▶ Watch"); watchBtnEl.id = "watch-btn"; watchBtnEl.type = "button"; }
+  if (!watchBtnEl) { watchBtnEl = el("button", "", "▶ Play"); watchBtnEl.id = "watch-btn"; watchBtnEl.type = "button"; }
   dlBtn.disabled = false;
   dlBtn.classList.add("show");
   dlBtn.textContent = series ? "⬇ Get season / episodes" : "⬇ Download";
@@ -1740,7 +1743,7 @@ function openMoviesMod(item) {
   const watchBtn = watchBtnEl;
   watchBtn.classList.add("show");
   watchBtn.disabled = false;
-  watchBtn.textContent = "▶ Watch";
+  watchBtn.textContent = "▶ Play";
   watchBtn.onclick = watchTitle;
   const act = panel.querySelector(".d-actions");
   if (act) { act.insertBefore(dlBtn, act.firstChild); act.insertBefore(watchBtn, dlBtn.nextSibling); }
@@ -1749,7 +1752,10 @@ function openMoviesMod(item) {
   $("watch-wrap").innerHTML = "";
   $("dl-note").classList.remove("show");
   $("dl-note").innerHTML = "";
-  wrap.scrollIntoView({ behavior: "smooth", block: "start" });
+  panel.appendChild($("dl-note"));
+  panel.appendChild($("watch-wrap"));
+  document.body.classList.add("nfx-lock");
+  panel.scrollTop = 0;
   try { panel.focus({ preventScroll: true }); } catch {}
 }
 
@@ -1800,7 +1806,7 @@ async function downloadTitle() {
   }
   try {
     if (!res || !d || d.noSource) {
-      note.textContent = "No download found for this title yet. Try Watch above to stream it instead.";
+      note.textContent = "No download found for this title yet. Try Play above to stream it instead.";
       note.classList.add("show");
       return;
     }
@@ -1811,7 +1817,7 @@ async function downloadTitle() {
     } else {
       const quals = d.qualities || [];
       if (!quals.length) {
-        note.textContent = "No download found for this title yet. Try Watch above to stream it instead.";
+        note.textContent = "No download found for this title yet. Try Play above to stream it instead.";
         note.classList.add("show");
         return;
       }
@@ -2262,7 +2268,7 @@ async function watchTitle() {
       tmdb = await resolveTmdbId(title, currentYear);
     }
   } catch { tmdb = null; }
-  if (title !== currentTitle) { btn.disabled = false; btn.textContent = "▶ Watch"; return; }
+  if (title !== currentTitle) { btn.disabled = false; btn.textContent = "▶ Play"; return; }
   // No TMDB id is not a dead end (18 Dec): every server still
   // gets checked in the race — title-based Server 8 can play,
   // id-based servers fail their row. Never block Watch here.
@@ -2287,13 +2293,14 @@ async function watchTitle() {
     if (m) { currentWatchMeta = m; currentWatchMetaTitle = title; }
   }
   await waitForHls(6000); // deferred hls.js: never race without it (bounded; embeds still work if it never lands)
-  if (title !== currentTitle) { btn.disabled = false; btn.textContent = "▶ Watch"; return; } // user moved to another title while waiting
+  if (title !== currentTitle) { btn.disabled = false; btn.textContent = "▶ Play"; return; } // user moved to another title while waiting
   currentWatchSource = "direct";
   watchTriedSources = new Set(); // a new Watch open retries every source
   renderWatchPlayer();
   btn.disabled = false;
-  btn.textContent = "▶ Watch";
-  wrap.scrollIntoView({ behavior: "smooth", block: "start" });
+  btn.textContent = "▶ Play";
+  const sheet = $("detail-panel");
+  if (sheet) sheet.scrollTo({ top: Math.max(0, wrap.offsetTop - 14), behavior: "smooth" });
 }
 
 // Server 4 (VidRift) wrapper (3 Dec 2026): VidRift gates playback on the
@@ -2666,6 +2673,9 @@ function renderWatchPlayer() {
   const src = WATCH_SOURCES.find((x) => x.id === currentWatchSource) || WATCH_SOURCES[0];
   if (!tmdb && !src.holly && manualPick) {
     wrap.appendChild(el("div", "watch-note", src.label + " has no copy of this title — tap another server above."));
+    const retryBtn = el("button", "watch-retry", "↻ Retry"); retryBtn.type = "button";
+    retryBtn.onclick = () => watchTitle();
+    wrap.appendChild(retryBtn);
     wrap.classList.add("show");
     return;
   }
@@ -3225,6 +3235,9 @@ async function raceNativePlayers(wrap, tmdb) {
     abortRace(); // a resolver still in flight must not win after this verdict
     wrap.appendChild(el("div", "watch-note",
       "No server could play this title right now — tap a server above to try again, or tap Download for the file instead."));
+    const retryBtn = el("button", "watch-retry", "↻ Retry"); retryBtn.type = "button";
+    retryBtn.onclick = () => watchTitle();
+    wrap.appendChild(retryBtn);
   };
   const win = (racer) => {
     if (!alive() || winner) return;
@@ -6471,29 +6484,43 @@ loadBrowse();
  // Modal focus trap + similar titles
  document.addEventListener('keydown',function(e){
    if(e.key!=='Tab')return;var w=document.getElementById('detail-wrap');if(!w||!w.classList.contains('open'))return;
-   var f=w.querySelectorAll('button:not(:disabled),a[href],input,select,[tabindex="0"]');if(!f.length)return;
-   var first=f[0],last=f[f.length-1];
-   if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}
-   else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
+   var f=[].slice.call(w.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),[tabindex="0"]')).filter(function(x){return x.offsetParent!==null||x===document.activeElement});if(!f.length)return;
+   var first=f[0],last=f[f.length-1],inside=f.indexOf(document.activeElement)>-1;
+   if(e.shiftKey&&(!inside||document.activeElement===first)){e.preventDefault();last.focus()}
+   else if(!e.shiftKey&&(!inside||document.activeElement===last)){e.preventDefault();first.focus()}
  });
- var lastSimilar='';
- new MutationObserver(function(){
-   var w=document.getElementById('detail-wrap'),panel=document.getElementById('detail-panel');
-   if(!w||!panel||!w.classList.contains('open'))return;
-   var title=(panel.querySelector('h2')||{}).textContent||'';
-   if(!title||title===lastSimilar||panel.querySelector('.similar-row'))return;lastSimilar=title;
-   try{
-     var pool=[...(window.browseMovies||[]),...(window.browseSeries||[])];
-   }catch(e){var pool=[]}
-   // browse arrays are script-scoped; fall back to visible cards
-   var cards=[].slice.call(document.querySelectorAll('#browse-grid-wrap .card')).slice(0,6);
-   if(!cards.length)return;
-   var wrap=document.createElement('div');wrap.className='similar-row';wrap.style.marginTop='18px';
-   wrap.innerHTML='<div class="row-title">Similar titles</div>';
-   var row=document.createElement('div');row.className='grid-row';row.style.display='flex';row.style.gap='12px';row.style.overflowX='auto';
-   cards.forEach(function(c){var cl=c.cloneNode(true);cl.style.flex='0 0 120px';cl.addEventListener('click',function(){var n=cl.querySelector('.name');if(n){inp.value=n.textContent.trim();inp.dispatchEvent(new Event('input',{bubbles:true}))}});row.appendChild(cl)});
-   wrap.appendChild(row);panel.appendChild(wrap);
- }).observe(document.getElementById('detail-wrap'),{attributes:true,childList:true,subtree:false});
+ /* No More-like-this/Similar row in the detail panel (18 Dec). */
+})();
+</script>
+<style id="nfx-panel">
+/* Netflix-style detail overlay (18 Dec 2026): catalogue stays put
+   behind a dim backdrop; sheet scrolls, background is locked. */
+body.nfx-lock{overflow:hidden!important}
+html:has(>body.nfx-lock){overflow:hidden!important}
+html body #detail-wrap.open{position:fixed!important;inset:0;z-index:400;display:flex!important;align-items:center;justify-content:center;
+ padding:22px!important;max-width:none!important;margin:0!important;background:rgba(3,3,8,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#detail-panel:focus{outline:none}
+#detail-panel{width:min(980px,100%);max-height:calc(100dvh - 44px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+ animation:nfxIn .28s cubic-bezier(.2,.9,.3,1) both}
+@keyframes nfxIn{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
+#detail-panel .d-actions #watch-btn{order:-1;background:#fff!important;color:#111!important;box-shadow:0 14px 34px rgba(0,0,0,.45)}
+#detail-panel .d-actions #watch-btn:hover{background:#e8e8e8!important}
+#detail-panel #dl-note,#detail-panel #watch-wrap{margin-top:18px}
+#detail-panel .watch-retry{margin-top:12px;padding:11px 24px;border-radius:999px;border:1px solid rgba(255,255,255,.28);
+ background:rgba(255,255,255,.09);color:#fff;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+#detail-panel .watch-retry:hover{background:rgba(255,255,255,.18)}
+@media(max-width:640px){
+ html body #detail-wrap.open{padding:0!important;align-items:stretch}
+ #detail-panel{width:100%;max-height:none;height:100dvh;border-radius:0!important;border:0!important;padding:20px 16px 36px!important}
+ #detail-panel .d-top{gap:14px!important}
+}
+@media(prefers-reduced-motion:reduce){#detail-panel{animation:none}}
+</style>
+<script>
+(function(){
+ var w=document.getElementById('detail-wrap'); if(!w) return;
+ document.body.appendChild(w); /* escape transformed ancestors: fixed must mean viewport */
+ w.addEventListener('click',function(e){ if(e.target===w&&typeof closeDetail==='function') closeDetail(true); });
 })();
 </script>
 </body>
