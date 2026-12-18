@@ -50,7 +50,7 @@
 
 <main class="app-home" id="view-home">
   <section class="rd-banner" data-hero="bb">
-    <img class="rd-banner-art" alt="" decoding="async" onerror="this.remove()">
+    <img class="rd-banner-art" alt="" decoding="async" onerror="this.style.display=&quot;none&quot;">
     <div class="rd-kicker" id="rdHeroKicker">Featured · Finale week</div>
     <h2 id="rdHeroTitle">Bigg Boss 20</h2>
     <p id="rdHeroText">The grand finale is almost here. Watch the language feeds and watchparty streams, plus everything else on Aayush TV.</p>
@@ -177,7 +177,7 @@ function getText(url,ms){return timedFetch(url,ms).then(function(x){
   function(e){x.done();throw e;});});}
 function posterCard(href,img,title,sub,wide,logo){
  return '<a class="rd-poster'+(wide?" wide":"")+(logo?" logo":"")+'" href="'+esc(href)+'">'+
-  '<div class="rd-img"><img loading="lazy" decoding="async" alt="" src="'+esc(img)+'" onerror="this.remove()">'+
+  '<div class="rd-img"><img loading="lazy" decoding="async" alt="" src="'+esc(img)+'" onerror=\'this.style.display="none"\'>'+
   '<span class="rd-play">&#9654;</span></div><h4>'+esc(title)+'</h4>'+(sub?'<p>'+esc(sub)+'</p>':"")+'</a>';}
 function fill(name,cards){var t=track(name);if(t&&cards&&cards.length){
  t.innerHTML=cards.join("");if(name==="live")t.removeAttribute("aria-busy");}}
@@ -215,7 +215,7 @@ function heroShow(i){
  if(x)x.textContent=sl.text||"";
  if(w)w.href=sl.watch||"#home";
  if(m)m.href=sl.more||"#home";
- if(art){if(sl.art){art.style.display="";if(art.getAttribute("src")!==sl.art)art.src=sl.art;}
+ if(art){if(sl.art){if(art.getAttribute("src")!==sl.art){art.style.display="none";art.onload=function(){if(heroSlides[heroIdx]===sl)art.style.display="";};art.src=sl.art;}else art.style.display="";}
   else art.style.display="none";}
  if(dots){
   dots.innerHTML=heroSlides.length>1?heroSlides.map(function(s2,j){
@@ -241,7 +241,7 @@ function heroRestart(){
 function heroAdd(sl){
  if(!sl||!sl.key||heroSlides.some(function(s2){return s2.key===sl.key;}))return;
  heroSlides.push(sl);
- if(heroSlides.length===2)heroShow(heroIdx); /* first dots appear */
+ heroShow(heroIdx); /* first dots appear */
  heroRestart();
 }
 try{
@@ -291,13 +291,13 @@ try{
 try{
  getJSON("episodes.json?v=1").then(function(d){
   var eps=Array.isArray(d&&d.episodes)?d.episodes:[],seen={},serials=[],bb=[],posterUse={},bbArt="",firstSerial=null;
-  eps.forEach(function(e){if(e&&e.poster)posterUse[e.poster]=(posterUse[e.poster]||0)+1;});
+  eps.forEach(function(e){if(e&&e.poster){posterUse[e.poster]=posterUse[e.poster]||{};posterUse[e.poster][e.show||e.title||'']=1;}});
   eps.forEach(function(e){
    if(!e||!e.poster||typeof e.show!=="string"||!e.show)return;
    /* Never show wrong/generic artwork: skip site banners, logos,
       placeholders, and any poster shared by more than one show
       (e.g. a generic banner standing in for a Bigg Boss season). */
-   if(posterUse[e.poster]>1)return;
+   if(posterUse[e.poster]&&Object.keys(posterUse[e.poster]).length>1)return;
    if(/banner|logo|placeholder|default|no[-_]?image/i.test(e.poster))return;
    if(!/\/media-cache\//i.test(e.poster))return;
    var isBB=/bigg boss/i.test(e.show);

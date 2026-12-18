@@ -71,7 +71,7 @@
 html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animation-play-state:paused!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}html{scroll-behavior:auto!important}}
 </style>
-<link rel="stylesheet" href="redesign.css?v=23">
+<link rel="stylesheet" href="redesign.css?v=33">
 <script>try{if(new URLSearchParams(location.search).get("embed")==="1")document.documentElement.classList.add("embed");}catch(e){}</script>
 </head>
 <body>
@@ -128,7 +128,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20261208d';
+  var STREAM_BUILD = '20261218a';
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -1440,7 +1440,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       // re-order between fetches, and an index then greys out the
       // wrong server (seen live: Server 4 greyed out while Server
       // 2/3 played).
-      if (currentEntry && entry.kind === currentEntry.kind && String(entry.ref) === String(currentEntry.ref)) { b.disabled = true; b.setAttribute('aria-current', 'true'); b.style.opacity = '0.6'; b.style.cursor = 'default'; }
+      if (currentEntry && entry.kind === currentEntry.kind && String(entry.ref) === String(currentEntry.ref)) { b.textContent='↻ '+b.textContent; b.setAttribute('aria-current', 'true'); b.style.opacity = '0.85'; }
       b.style.marginRight = '6px';
       b.onclick = function(){ deadServers={};pendingEmbeds=[];playSource(entry, i, {manual: true}); syncSourcesUrl(); };
       altEl.appendChild(b);
@@ -2623,7 +2623,9 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     }
     var deadline = setTimeout(function(){
       if (gen !== raceGen || winner) return;
-      if (!promoteFallbackEmbed()) finishNoWinner();
+      var raced={}; racers.forEach(function(x){raced[x.idx]=1;});
+      var hasOverflow=list.some(function(e,i){return !raced[i]&&!deadServers[i];});
+      if (hasOverflow) finishNoWinner(); else if (!promoteFallbackEmbed()) finishNoWinner();
     }, RACE_DEADLINE_MS);
     function promote(r){
       if (gen !== raceGen || winner) return;
