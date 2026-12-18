@@ -1874,13 +1874,9 @@ const WATCH_SOURCES = [
   // during the Skyflix check; the other three are verified live
   // in the user's browser instead. Order kept ahead of NetMirror.
   { id: "aura", label: "Server 5", base: "https://embedwave.cc/embed", suffix: "?autoplay=true" }, // 7 Dec 2026: Aura/vidgod.site is gone (DNS-dead since 21 Nov, service never came back) — Server 5 points at EmbedWave (same /movie|tv/ URL shape; its player is the nxsha player, same family as Servers 1-2). NOTE: this fix (f99e998) was accidentally reverted by the Server 8 removal built on a stale file copy (24cd92e) and is restored here — the revert, not EmbedWave, caused the "Server 5 down again" reports that evening.
-  // Server 6 REMOVED 18 Dec 2026: Astra died (429/CF1027), and
-  // its embed replacement returned 200 server-side but spun at
-  // 0:00 in the user's Chrome on Griffin/Inception/Breaking Bad
-  // (its player gates source fetch behind a WASM token step).
-  // Dead-server rule: no button. Filix/Holly renumbered 6/7.
-  { id: "filix", label: "Server 6", filix: true, base: "https://nhdapi.com", suffix: "?autoPlay=true" }, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
-  { id: "holly", label: "Server 7", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
+  { id: "astra", label: "Server 6", native: true, astra: true },
+  { id: "filix", label: "Server 7", filix: true, base: "https://nhdapi.com", suffix: "?autoPlay=true" }, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
+  { id: "holly", label: "Server 8", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
   // Server 8 (NetMirror) REMOVED 7 Dec 2026 at the user's
   // request: net52 is serving its throttle slate for every title,
   // the Astro backup now demands a token, and pcmirror's CDN
@@ -2787,7 +2783,7 @@ function watchFallback() {
 // Astra's ?astra= fetch, which are not probed. If the race has a
 // bug, the worst case is it loses and the normal sequential
 // fallback takes over — the old renderers below are untouched.
-const RACE_SOURCES = ["direct", "skyflix", "cinesrc", "filix"];
+const RACE_SOURCES = ["direct", "skyflix", "cinesrc", "astra", "filix"];
 function raceLabel(id) {
   const s = WATCH_SOURCES.find((x) => x.id === id);
   return s ? s.label : id;
@@ -2803,6 +2799,11 @@ async function raceResolve(id, tmdb, gen) {
   const type = currentIsSeries ? "tv" : "movie";
   const probes = watchProbes && watchProbes.key === watchProbeKey(tmdb) ? watchProbes : null;
   const stale = () => gen !== raceGen;
+  if (id === "astra") {
+    const text = await fetchAstraManifest(tmdb);
+    if (stale() || !text.startsWith("#EXTM3U")) return null;
+    return { kind: "hls", text };
+  }
   if (id === "direct") {
     // The probe already resolved Titan-first (directWatchText);
     // without a probe, resolve the same way here.
