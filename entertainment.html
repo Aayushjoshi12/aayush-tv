@@ -74,6 +74,11 @@
   .showcard:hover { transform: translateY(-2px); border-color: rgba(255,59,59,.7); }
   .showcard img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; background: #1c2536; }
   .showcard .noimg { width: 100%; aspect-ratio: 16/9; background: linear-gradient(135deg, #1c2536, #2a1e33); display: flex; align-items: center; justify-content: center; font-size: 2rem; }
+  .showcard .noimg.ph { flex-direction: column; gap: 4px; background: linear-gradient(135deg,#232a4d,#3b1d4d 55%,#571f35); color:#fff; text-align:center; padding:10px; box-sizing:border-box; }
+  .showcard .noimg.ph b { font-size: 1.7rem; letter-spacing: .04em; }
+  .showcard .noimg.ph span { font-size: .78rem; font-weight: 700; line-height: 1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  #showMore { display:block; margin:18px auto 4px; padding:11px 22px; border-radius:99px; background:#1a2236; border:1px solid rgba(255,255,255,.16); color:#fff; font-weight:700; cursor:pointer; font-family:inherit; }
+  #showMore:hover { border-color: rgba(255,59,59,.7); }
   .showcard .sbody { padding: 10px 12px 12px; }
   .showcard .sname { font-weight: 700; font-size: .95rem; }
   .showcard .sch { color: #9aa7bd; font-size: .82rem; margin-top: 2px; }
@@ -86,7 +91,7 @@
   #loadMore:hover { border-color: #ff5a5a; }
   #loadMore.show { display: block; }
   /* ---- show page (opened serial): header + episode list ---- */
-  body.show-open #hero, body.show-open .search, body.show-open #channels, body.show-open #grid, body.show-open #empty, body.show-open #showChannels, body.show-open #showGrid, body.show-open #showEmpty, body.show-open #updated, body.show-open .note { display: none; }
+  body.show-open #hero, body.show-open .search, body.show-open #channels, body.show-open #grid, body.show-open #empty, body.show-open #showChannels, body.show-open #showGrid, body.show-open #showMore, body.show-open #showEmpty, body.show-open #updated, body.show-open .note { display: none; }
   body.show-open main > h2, body.show-open main > .sub { display: none; }
   #showHeader { display: flex; gap: 22px; margin: 6px 0 22px; align-items: flex-start; }
   #showPoster { width: 240px; flex: 0 0 240px; aspect-ratio: 16/9; object-fit: cover; border-radius: 14px; background: #1c2536; border: 1px solid #232d42; }
@@ -661,6 +666,7 @@ document.addEventListener("click",function(e){
   <p class="sub" style="margin-bottom:12px">Every channel and show — pick one to see its episodes.</p>
   <div id="showChannels" class="channels" style="margin-bottom:14px"></div>
   <div id="showGrid" class="showgrid"></div>
+  <button id="showMore" type="button" hidden>Show more shows</button>
   <p id="showEmpty" class="empty" role="status" aria-live="polite" hidden>No shows match that search.</p>
 
   <section id="showView" aria-label="Show episodes">
@@ -1156,7 +1162,7 @@ document.addEventListener("click",function(e){
   document.getElementById("search").addEventListener("input", function(ev){
     query = ev.target.value;
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(function(){ render(); renderShowBrowse(); }, 120);
+    searchTimer = setTimeout(function(){ SHOW_LIMIT = 60; render(); renderShowBrowse(); }, 120);
   });
   document.getElementById("search").addEventListener("keydown", function(ev){
     if (ev.key !== "Escape") return;
@@ -1511,6 +1517,60 @@ document.addEventListener("click",function(e){
     return out;
   }
   var showChannel = "All";
+  var SHOW_LIMIT = 60; // DOM cap like Live Streams: 215 cards at once froze scroll
+  // Poster batch cache (18 Dec 2026 banner fix): own-source posters
+  // from the resolver ?posters= batch, kept 7 days so repeat visits
+  // paint banners instantly. Fallback chain per card: latest-episode
+  // poster -> cached batch poster -> batch fetch -> Cinemeta -> placeholder.
+  var POSTER_CACHE = {};
+  try {
+    var _pc = JSON.parse(localStorage.getItem("serialsPostersV1") || "{}");
+    var _now = Date.now();
+    Object.keys(_pc).forEach(function(k){ if (_pc[k] && _pc[k].p && _now - _pc[k].t < 7*24*3600*1000) POSTER_CACHE[k] = _pc[k].p; });
+  } catch (e) {}
+  function savePosterCache(){
+    try {
+      var out = {}, now = Date.now();
+      Object.keys(POSTER_CACHE).forEach(function(k){ out[k] = { p: POSTER_CACHE[k], t: now }; });
+      localStorage.setItem("serialsPostersV1", JSON.stringify(out));
+    } catch (e) {}
+  }
+  function placeholderHtml(name){
+    var words = String(name || "Show").trim().split(/\s+/).filter(Boolean);
+    var initials = words.slice(0,2).map(function(w){ return w.charAt(0).toUpperCase(); }).join("") || "S";
+    return '<div class="noimg ph"><b>'+esc(initials)+'</b><span>'+esc(name)+'</span></div>';
+  }
+  function fillShowPosters(cards){
+    var missing = [];
+    cards.forEach(function(b){
+      if (b.querySelector("img")) return;
+      var slug = b.getAttribute("data-slug");
+      if (POSTER_CACHE[slug]) {
+        var noimg0 = b.querySelector(".noimg");
+        if (noimg0) noimg0.outerHTML = '<img src="'+esc(POSTER_CACHE[slug])+'" alt="'+esc(b.getAttribute("data-name"))+' poster" loading="lazy" decoding="async">';
+      } else missing.push(b);
+    });
+    for (var i = 0; i < missing.length; i += 40) {
+      (function(batch){
+        var slugs = batch.map(function(b){ return b.getAttribute("data-slug"); });
+        fetch(RESOLVER + "?posters=" + encodeURIComponent(slugs.join(",")))
+          .then(function(r){ return r.ok ? r.json() : null; })
+          .then(function(d){
+            if (!d || !d.posters) return;
+            var changed = false;
+            batch.forEach(function(b){
+              var p = d.posters[b.getAttribute("data-slug")];
+              if (!p) return;
+              POSTER_CACHE[b.getAttribute("data-slug")] = p; changed = true;
+              if (!b.isConnected || b.querySelector("img")) return;
+              var noimg = b.querySelector(".noimg");
+              if (noimg) noimg.outerHTML = '<img src="'+esc(p)+'" alt="'+esc(b.getAttribute("data-name"))+' poster" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg ph&quot;><b>S</b></div>\'">';
+            });
+            if (changed) savePosterCache();
+          }).catch(function(){});
+      })(missing.slice(i, i + 40));
+    }
+  }
   var showMetaObserver = null; // disconnected when replaced (re-render/search) or when every card was seen
   function renderShowBrowse(){
     if (showMetaObserver) { showMetaObserver.disconnect(); showMetaObserver = null; }
@@ -1530,7 +1590,7 @@ document.addEventListener("click",function(e){
       return '<button class="chip'+(showChannel===c?" on":"")+'" data-sc="'+esc(c)+'" aria-pressed="'+(showChannel===c)+'">'+esc(c)+'</button>';
     }).join("");
     wrap.querySelectorAll(".chip").forEach(function(b){
-      b.addEventListener("click", function(){ showChannel = b.getAttribute("data-sc"); renderShowBrowse(); });
+      b.addEventListener("click", function(){ showChannel = b.getAttribute("data-sc"); SHOW_LIMIT = 60; renderShowBrowse(); });
     });
     // Show cards, filtered by channel + search.
     var list = rows.filter(function(r){
@@ -1547,11 +1607,18 @@ document.addEventListener("click",function(e){
       var k = normShowName(e.show);
       if (k && e.poster && !posterByShow[k]) posterByShow[k] = e.poster;
     });
-    document.getElementById("showGrid").innerHTML = list.map(function(r){
-      var poster = posterByShow[normShowName(r.name)] || "";
+    var shown = list.slice(0, SHOW_LIMIT);
+    var moreBtn = document.getElementById("showMore");
+    if (moreBtn) {
+      moreBtn.hidden = list.length <= SHOW_LIMIT;
+      moreBtn.textContent = "Show more shows (" + (list.length - shown.length) + " more)";
+      moreBtn.onclick = function(){ SHOW_LIMIT += 60; renderShowBrowse(); };
+    }
+    document.getElementById("showGrid").innerHTML = shown.map(function(r){
+      var poster = posterByShow[normShowName(r.name)] || POSTER_CACHE[r.slug] || "";
       var img = poster
-        ? '<img src="'+esc(poster)+'" alt="'+esc(r.name)+' poster" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;>\'+(this.alt.charAt(0)||\'S\')+\'</div>\'">'
-        : '<div class="noimg">'+esc((r.name||"S").trim().charAt(0).toUpperCase())+'</div>';
+        ? '<img src="'+esc(poster)+'" alt="'+esc(r.name)+' poster" loading="lazy" decoding="async" onerror="this.outerHTML=\'<div class=&quot;noimg ph&quot;><b>S</b></div>\'">'
+        : placeholderHtml(r.name);
       return '<button class="showcard" type="button" data-slug="'+esc(r.slug)+'" data-name="'+esc(r.name)+'" data-ch="'+esc(r.channel)+'">' + img +
         '<div class="sbody"><div class="sname">'+esc(r.name)+'</div>' +
         '<div class="sch">'+esc(r.channel)+'</div></div></button>';
@@ -1561,6 +1628,7 @@ document.addEventListener("click",function(e){
         openShow(b.getAttribute("data-slug"), b.getAttribute("data-name"), b.getAttribute("data-ch"));
       });
     });
+    fillShowPosters(Array.prototype.slice.call(document.getElementById("showGrid").querySelectorAll(".showcard")));
     // IMDb ★ + poster on show cards (26 Nov 2026): every card gets
     // its lookup when it scrolls into view — no upfront flood and
     // no cap, so all 227 shows can show a rating where Cinemeta
@@ -1583,7 +1651,7 @@ document.addEventListener("click",function(e){
             img.src = m.poster;
             img.alt = b.getAttribute("data-name") + " poster";
             img.loading = "lazy";
-            img.onerror = function(){ if (img.isConnected) img.outerHTML = '<div class="noimg">'+esc(String(b.getAttribute("data-name")||"S").trim().charAt(0).toUpperCase())+'</div>'; };
+            img.onerror = function(){ if (img.isConnected) img.outerHTML = placeholderHtml(b.getAttribute("data-name")); };
             noimg.replaceWith(img);
           }
         }
