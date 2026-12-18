@@ -417,7 +417,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 #hero .hero-content { padding-left: 58px; padding-right: 58px; }
 #trending-row-wrap .grid-row { padding-left: 10px; padding-right: 10px; scroll-padding-left: 10px; }
 </style>
-<link rel="stylesheet" href="upgrade.css?v=10">
+<link rel="stylesheet" href="upgrade.css?v=12">
 <link rel="manifest" href="manifest.webmanifest">
 
 <style id="series-expand-2026">
@@ -1603,11 +1603,15 @@ function closeDetail(restoreScroll) {
   const wasOpen = wrap.classList.contains("open");
   const y = detailScrollY;
   const back = wasOpen ? detailReturnFocus : null;
-  stopWatchPlayer();
+  /* Mini persistence (19 Dec): a floating mini moves to the
+     body host (upgrade.js) and keeps playing; only the dialog
+     UI closes. No mini = the old stop + wipe, unchanged. */
+  const keepMini = !!(window.__atvMiniPersistOnClose && window.__atvMiniPersistOnClose());
+  if (!keepMini) stopWatchPlayer();
   wrap.classList.remove("open");
   document.body.classList.remove("nfx-lock");
   detailReturnFocus = null;
-  $("watch-wrap").classList.remove("show"); $("watch-wrap").innerHTML = "";
+  if (!keepMini) { $("watch-wrap").classList.remove("show"); $("watch-wrap").innerHTML = ""; }
   /* No stale dialog: rescue the singleton buttons, then wipe the
      panel and current-title state so a previous title (e.g.
      Inception) can never reappear behind/under the next one. */
@@ -6794,7 +6798,7 @@ loadBrowse();
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=24" defer></script>
+<script src="deeplink.js?v=25" defer></script>
 <script>
 /* v16 movies fixes: row arrows, plain-nav reset, My List row. */
 (function(){
