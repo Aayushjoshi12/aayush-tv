@@ -5830,9 +5830,9 @@ function fillCardRating(card, item) {
 // detail panel. Dots/arrows jump manually and reset the timer;
 // hovering pauses it. If the catalogs fail, the hero stays on
 // Dhindora 2 alone (no rotation, no controls).
-const FEATURED_ITEM = { title: "Dhindora", year: "2021", series: true, poster: DHINDORA_POSTER, rating: "8.7", imdb: "tt14650074" };
+const FEATURED_ITEM = { title: "Dhindora", year: "2021", series: true, poster: DHINDORA_POSTER, rating: "", imdb: "tt14650074" };
 const HERO_ROTATE_MS = 8000;
-const HERO_DESC_FALLBACK = "One of the highest-rated titles on IMDb — tap Play to watch it now.";
+const HERO_DESC_FALLBACK = "Tap Play to watch it now, or More Info for details.";
 let heroSlides = [];   // { item, display, kicker, rating, yearLabel }
 let newFeedItems = []; // newest titles from the New row feed (loadNewRow fills this)
 let heroDailyStartDone = false; // the day-of-year opening slide applies once, on the first complete build
@@ -5890,7 +5890,7 @@ function renderHeroSlide(i, animate) {
     // Catalog rating/year first, so the line is never the stale
     // static fallback; the full meta then upgrades it.
     if (metaEl) metaEl.textContent = heroMetaLine(slide, null);
-    if (bg && slide.item.poster) bg.style.backgroundImage = heroBgUrl(slide.item.poster);
+    if (bg) bg.style.backgroundImage = slide.item.poster ? heroBgUrl(slide.item.poster) : "";
     if (descEl) descEl.textContent = "";
     hero.querySelectorAll(".hero-dot").forEach((d, di) => d.classList.toggle("on", di === heroIndex));
     cinemetaMetaCached(slide.item.title, slide.item.year, !!slide.item.series).then((m) => {
@@ -5939,10 +5939,12 @@ function buildHeroSlides() {
   // movies and series arrive.
   const fresh = (newFeedItems || [])
     .filter((it) => it && it.title && it.poster && !/dhindora/i.test(it.title))
+    .slice().sort((a, b) => String(b.lastmod || "").localeCompare(String(a.lastmod || "")))
     .slice(0, 3)
     .map((it) => {
       const item = { title: it.title, year: String(it.year || "").slice(0, 4), poster: it.poster, series: isSeries(it), season: it.season, site: it.site || "", slug: it.slug || "", imdb: it.imdb || "", rating: it.rating || "" };
-      return heroSlideFor(item, baseTitle(it.title), "New • " + (isSeries(it) ? "TV Show" : "Movie"), String(it.year || "").slice(0, 4));
+      const ageDays = it.lastmod ? (Date.now() - Date.parse(it.lastmod)) / 86400000 : 999;
+      return heroSlideFor(item, it.title, (ageDays <= 14 ? "New" : "Recently added") + " • " + (isSeries(it) ? "TV Show" : "Movie"), String(it.year || "").slice(0, 4));
     });
   const seen = new Set();
   const slides = [dhindoraSlide()];
@@ -5953,7 +5955,7 @@ function buildHeroSlides() {
     seen.add(k);
     const it = browseItem(m);
     it.year = String(m.releaseInfo || m.year || "").slice(0, 4);
-    slides.push(heroSlideFor(it, m.name, "Top Rated • " + (it.series ? "TV Show" : "Movie")));
+    slides.push(heroSlideFor(it, m.name, "Top Rated • " + (it.series ? "TV Show" : "Movie"), String(m.releaseInfo || m.year || "")));
   });
   // Trending starts once both feeds are in — even if the hero
   // itself stays on Dhindora alone. (This gate used to sit below

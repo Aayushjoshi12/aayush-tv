@@ -500,9 +500,14 @@ document.addEventListener("click",function(e){
     // and keep them out of the race while an event source exists.
 
     var ref = String(e.ref == null ? "" : e.ref).trim();
+    /* Captcha embed removed (18 Dec 2026): the Daddy-family iframe
+       (dlhd/thedaddy/dembed) shows a robot/Turnstile check instead
+       of playing. Drop it even from retained/handoff lists; a
+       native source carrying it only as fallback keeps playing. */
+    if (/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dembed\.st\/premiumtv\//i.test(ref)) return null;
     if (!ref) return null;
     var out = {kind: kind, ref: ref, quality: cleanQuality(e.quality)};
-    if (typeof e.iframe === "string" && e.iframe.trim()) out.iframe = e.iframe.trim();
+    if (typeof e.iframe === "string" && e.iframe.trim() && !/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dembed\.st\/premiumtv\//i.test(e.iframe)) out.iframe = e.iframe.trim();
     // DASH ClearKey pair: stream.html's normaliseSource/playDash
     // consume entry.key, but it was dropped here, so a handed-off
     // DASH source arrived keyless and could not decrypt.
@@ -1580,7 +1585,7 @@ document.addEventListener("click",function(e){
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261218a&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261218b&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -1593,7 +1598,7 @@ document.addEventListener("click",function(e){
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261218a&m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261218b&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);

@@ -70,6 +70,8 @@
   .bb-card.tv .poster { background: linear-gradient(135deg, #1e3a8a, #7c3aed); }
   .bb-card .live-dot { position: absolute; top: 8px; left: 8px; font-size: 10px; font-weight: 800; letter-spacing: .4px; padding: 3px 7px; border-radius: 999px; background: rgba(11,14,20,.82); color: #4ade80; border: 1px solid rgba(74,222,128,.5); backdrop-filter: blur(4px); }
   .bb-card .live-dot::before { content: "● "; }
+  .bb-card .live-dot.off { color: #9aa1b2; border-color: rgba(154,161,178,.5); }
+  .bb-card .live-dot.off::before { content: ""; }
   .bb-card .name { font-size: 14px; font-weight: 700; line-height: 1.35; margin-top: 8px; color: #f2f4fa; }
   .bb-card .sub { font-size: 12px; color: #9aa1b2; margin-top: 2px; }
 
@@ -234,18 +236,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <link rel="preconnect" href="https://mret.balenshah.tech" crossorigin>
 
 <!-- AUDIT-FIX 2026-12-05 (BUG-14): canonical/OG/description. NOTE: after the domain fix (BUG-02), change balenshah.tech to aayushlife.live in these tags. -->
-<meta name="description" content="Bigg Boss watchparty streams and live TV channels, plus the Hindi 24/7 live feed and Telugu, Tamil, Malayalam and Kannada 24/7 feeds (may be frozen) — Aayush TV.">
+<meta name="description" content="Bigg Boss watchparty streams and live TV channels, plus the Hindi 24/7 feed and Telugu, Tamil, Malayalam and Kannada 24/7 feeds (may be frozen) — Aayush TV.">
 <link rel="canonical" href="https://balenshah.tech/biggboss.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Aayush TV">
 <meta property="og:title" content="Bigg Boss — Aayush TV">
-<meta property="og:description" content="Bigg Boss watchparty streams and live TV channels, plus the Hindi 24/7 live feed and Telugu, Tamil, Malayalam and Kannada 24/7 feeds (may be frozen) — Aayush TV.">
+<meta property="og:description" content="Bigg Boss watchparty streams and live TV channels, plus the Hindi 24/7 feed and Telugu, Tamil, Malayalam and Kannada 24/7 feeds (may be frozen) — Aayush TV.">
 <meta property="og:url" content="https://balenshah.tech/biggboss.html">
 <meta property="og:image" content="https://balenshah.tech/favicon.svg">
 <meta property="og:image:alt" content="Bigg Boss — Aayush TV">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Bigg Boss — Aayush TV">
-<meta name="twitter:description" content="Bigg Boss watchparty streams and live TV channels, plus the Hindi 24/7 live feed and Telugu, Tamil, Malayalam and Kannada 24/7 feeds (may be frozen) — Aayush TV.">
+<meta name="twitter:description" content="Bigg Boss watchparty streams and live TV channels, plus the Hindi 24/7 feed and Telugu, Tamil, Malayalam and Kannada 24/7 feeds (may be frozen) — Aayush TV.">
 <meta name="twitter:image" content="https://balenshah.tech/favicon.svg">
 <meta name="theme-color" content="#000000">
 <style>
@@ -387,7 +389,7 @@ document.addEventListener("click",function(e){
 
   <div class="hero">
     <h2>Bigg Boss — <em>Watchparty &amp; feeds</em></h2>
-    <p>Live watchparty, 24/7 house feeds and the TV channels that air the daily episode — tap a card and it plays here. Daily episodes to watch later are in <a href="entertainment.html">TV Serials</a> (search “Bigg Boss”).</p>
+    <p>Watchparty (live at episode time), 24/7 house feeds and the TV channels that air the daily episode. Cards show LIVE NOW or OFFLINE — tap a live card to play it here. Daily episodes to watch later are in <a href="entertainment.html">TV Serials</a> (search “Bigg Boss”).</p>
     <div class="ep-time">🕘 New episode every day at 9:15 PM</div>
   </div>
   <input class="page-search" id="page-search" type="search" placeholder="Search Bigg Boss — Mogambo, Hindi, Colors…" aria-label="Search Bigg Boss — Mogambo, Hindi, Colors…" autocomplete="off">
@@ -399,14 +401,14 @@ document.addEventListener("click",function(e){
     <button type="button" class="bb-chip" data-filter="feed247" aria-pressed="false">24/7 feeds</button>
     <button type="button" class="bb-chip" data-filter="livetv" aria-pressed="false">Live TV</button>
   </div>
-  <div class="row-title" data-group-title="watchparty">🔴 Watchparty</div>
+  <div class="row-title" data-group-title="watchparty">Watchparty</div>
   <div class="grid-row" id="live-grid" data-group="watchparty"></div>
   <div class="row-title" data-group-title="feed247">🏠 24/7 house feeds</div>
   <div class="grid-row" id="feed-grid" data-group="feed247"></div>
   <div class="row-title" data-group-title="livetv">📺 Live TV channels</div>
   <div class="grid-row" id="tv-grid" data-group="livetv"></div>
 
-  <p class="hint">Watchparty cards show LIVE NOW / OFFLINE from a live check. The Hindi 24/7 feed plays here directly; the Tamil, Telugu, Malayalam and Kannada 24/7 feeds play through the India server and may be frozen (upstream stopped 30 Nov) — tap to check. Live TV tiles are broadcast channels (Colors, Star Maa, Asianet, Colors Kannada): the channel is live, but the Bigg Boss episode airs at its scheduled time — they are not the 24/7 house feed.</p>
+  <p class="hint">Watchparty cards show LIVE NOW / OFFLINE from a live check. The Hindi 24/7 feed plays here when its card says LIVE NOW; the Tamil, Telugu, Malayalam and Kannada 24/7 feeds go through the India server and may be frozen or unavailable (upstream stopped 30 Nov) — tap to check. Live TV tiles are broadcast channels (Colors, Star Maa, Asianet, Colors Kannada) checked on load: the Bigg Boss episode airs at its scheduled time — they are not the 24/7 house feed.</p>
 </main>
 
 <footer>
@@ -478,7 +480,7 @@ var FEEDS = [
   { key: "kick",      name: "Mogambo",               sub: "Server 1 • live when the episode is on", cls: "kick",      kind: "kick", big: "MOGAMBO", channel: "mogambo" },
   { key: "kick-neyoo", name: "Neyoo Gaming",          sub: "Server 2 • live when streaming",         cls: "kick",      kind: "kick", big: "NEYOO",   channel: "neyoo_gaming" },
   { key: "kick-kaash", name: "KaashPlays",            sub: "Server 3 • live when streaming",         cls: "kick",      kind: "kick", big: "KAASH",   channel: "kaashplays" },
-  { key: "hindi",     name: "Bigg Boss Hindi",       sub: "Season 20 • 24/7 live feed", cls: "kick",      kind: "kick", big: "HINDI", badge: "24/7 FEED", channel: "mufijulgaming", feedNote: "24/7 live house feed — playing here directly. New episode every day at <b>9:15 PM</b>.", offlineNote: "The 24/7 feed is offline right now — tap the card again in a bit and it will retry." },
+  { key: "hindi",     name: "Bigg Boss Hindi",       sub: "Season 20 • 24/7 feed", cls: "kick",      kind: "kick", big: "HINDI", badge: "24/7 FEED", channel: "mufijulgaming", feedNote: "24/7 house feed. New episode every day at <b>9:15 PM</b>.", offlineNote: "The 24/7 feed is offline right now — tap the card again in a bit and it will retry." },
   { key: "tamil",     name: "Bigg Boss Tamil",       sub: "Season 10 • 24/7 feed · may be frozen", cls: "", kind: "lang", short: "https://maskr.blog/58TyuQQRSPFmvge8oLQq" },
   { key: "telugu",    name: "Bigg Boss Telugu",      sub: "Season 10 • 24/7 feed · may be frozen", cls: "", kind: "lang", short: "https://maskr.blog/MNH5dIkHE9xF09T0aNAk" },
   { key: "malayalam", name: "Bigg Boss Malayalam",   sub: "Season 8 • 24/7 feed · may be frozen", cls: "", kind: "lang", short: "https://maskr.blog/AUPMfoXAbYeRBr0sKFtX" },
@@ -522,7 +524,7 @@ function renderTiles() {
     var g = grids[feedGroup(f)] || grids.watchparty;
     var big = f.big || (f.kind === "kick" ? "KICK" : f.name.replace("Bigg Boss ", "").toUpperCase());
     g.insertAdjacentHTML('beforeend', '<div class="bb-card ' + f.cls + '" data-key="' + f.key + '" data-group="' + feedGroup(f) + '" tabindex="0" role="button" aria-label="Play ' + esc(f.name) + '">' +
-      '<div class="poster"><span class="live-dot" data-badge>' + esc(f.badge || (f.kind === "kick" ? "WATCHPARTY" : "24/7 FEED · MAY BE FROZEN")) + '</span><span class="big">' + esc(big) + '</span></div>' +
+      '<div class="poster"><span class="live-dot' + (f.kind === "kick" ? " off" : f.kind === "lang" ? " off" : "") + '" data-badge>' + esc(f.kind === "kick" ? "CHECKING…" : (f.badge || "24/7 FEED · MAY BE FROZEN")) + '</span><span class="big">' + esc(big) + '</span></div>' +
       '<div class="name">' + esc(f.name) + '</div><div class="sub">' + esc(f.sub) + '</div></div>');
   });
   document.querySelectorAll(".bb-card").forEach(function (el) {
@@ -698,7 +700,7 @@ function initSeekBar(v, frozen, myHls) {
     '<button type="button" class="psrc" id="bb-rw10" title="Go back 10 seconds">−10s</button>' +
     '<button type="button" class="psrc" id="bb-rw60" title="Go back 1 minute">−1 min</button>' +
     '<button type="button" class="psrc" id="bb-golive" style="display:none" title="' + (frozen ? "Jump to the latest point in the feed" : "Jump back to the live edge") + '">' + (frozen ? "● Go to latest" : "● Go Live") + '</button>' +
-    '<span class="seek-hint' + (frozen ? "" : " live") + '" id="bb-behind">' + (frozen ? "24/7 FEED · MAY BE FROZEN" : "● LIVE") + '</span>' +
+    '<span class="seek-hint" id="bb-behind">' + (frozen ? "24/7 FEED · MAY BE FROZEN" : "LOADING…") + '</span>' +
     '<span class="seek-hint" id="bb-dbg"></span>' +
     '<span class="seek-hint">Rewind reaches back to when you opened the stream (up to ~2 min).</span>';
   bar.style.display = "flex";
@@ -738,7 +740,8 @@ function initSeekBar(v, frozen, myHls) {
     if (behind < 22) userRewound = false;
     if (go) go.style.display = (userRewound && behind > 8) ? "" : "none";
     if (hint) {
-      if (behind > 8) { hint.textContent = "−" + Math.round(behind) + "s behind " + (frozen ? "latest" : "live"); hint.classList.remove("live"); }
+      if (!frozen && !(v.currentTime > 0 && !v.paused)) { hint.textContent = v.paused && v.currentTime > 0 ? "PAUSED" : "LOADING…"; hint.classList.remove("live"); }
+      else if (behind > 8) { hint.textContent = "−" + Math.round(behind) + "s behind " + (frozen ? "latest" : "live"); hint.classList.remove("live"); }
       else if (frozen) { hint.textContent = "24/7 FEED · MAY BE FROZEN"; hint.classList.remove("live"); }
       else { hint.textContent = "● LIVE"; hint.classList.add("live"); }
     }
@@ -851,20 +854,36 @@ function playProxy(f) {
 }
 
 renderTiles();
-/* Honest availability (18 Dec 2026 audit): watchparty + Hindi 24/7
-   badges come from a live channel check, not a static LIVE claim.
-   A failed check leaves the original badge untouched. */
-FEEDS.filter(function (f) { return f.kind === "kick" && f.channel; }).forEach(function (f) {
-  fetch("https://kick.com/api/v2/channels/" + f.channel, { cache: "no-store" })
-    .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (d) {
-      if (!d) return;
-      var live = !!(d.livestream && d.livestream.is_live);
-      var card = document.querySelector('.bb-card[data-key="' + f.key + '"]');
-      var badge = card && card.querySelector("[data-badge]");
-      if (badge) badge.textContent = live ? (f.key === "hindi" ? "24/7 LIVE NOW" : "LIVE NOW") : "OFFLINE";
-    }).catch(function () {});
-});
+/* Honest availability: badges come from a live check, re-checked
+   every 60s while visible. A failed check says STATUS UNKNOWN
+   (grey), never a static LIVE claim. */
+function setBadge(f, text, live) {
+  var card = document.querySelector('.bb-card[data-key="' + f.key + '"]');
+  var badge = card && card.querySelector("[data-badge]");
+  if (badge) { badge.textContent = text; badge.classList.toggle("off", !live); }
+  if (card) card.setAttribute("aria-label", f.name + " — " + text.toLowerCase());
+}
+function checkBadges() {
+  FEEDS.filter(function (f) { return f.kind === "kick" && f.channel; }).forEach(function (f) {
+    fetch("https://kick.com/api/v2/channels/" + f.channel, { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d) { setBadge(f, "STATUS UNKNOWN", false); return; }
+        var live = !!(d.livestream && d.livestream.is_live);
+        setBadge(f, live ? (f.key === "hindi" ? "24/7 LIVE NOW" : "LIVE NOW") : "OFFLINE", live);
+      }).catch(function () { setBadge(f, "STATUS UNKNOWN", false); });
+  });
+  FEEDS.filter(function (f) { return f.kind === "direct" && f.m3u8; }).forEach(function (f) {
+    fetch(f.m3u8, { cache: "no-store" }).then(function (r) {
+      return r.ok ? r.text() : "";
+    }).then(function (t) {
+      var ok = t.indexOf("#EXTM3U") !== -1;
+      setBadge(f, ok ? "LIVE TV" : "OFFLINE", ok);
+    }).catch(function () { setBadge(f, "STATUS UNKNOWN", false); });
+  });
+}
+checkBadges();
+setInterval(function () { if (!document.hidden) checkBadges(); }, 60000);
 </script>
 
 <script>

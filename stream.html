@@ -284,9 +284,14 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     // and keep them out of the race while an event source exists.
 
     var ref = String(e.ref == null ? '' : e.ref).trim();
+    /* Captcha embed removed (18 Dec 2026): the Daddy-family iframe
+       (dlhd/thedaddy/dembed) shows a robot/Turnstile check instead
+       of playing. Drop it even from retained/handoff lists; a
+       native source carrying it only as fallback keeps playing. */
+    if (/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dembed\.st\/premiumtv\//i.test(ref)) return null;
     if (!ref) return null;
     var out = {kind: kind, ref: ref, quality: String(e.quality || '').trim()};
-    if (typeof e.iframe === 'string' && e.iframe.trim()) out.iframe = e.iframe.trim();
+    if (typeof e.iframe === 'string' && e.iframe.trim() && !/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dembed\.st\/premiumtv\//i.test(e.iframe)) out.iframe = e.iframe.trim();
     if (e.key && Array.isArray(e.key) && e.key.length === 2) out.key = [String(e.key[0]), String(e.key[1])];
     return out;
   }

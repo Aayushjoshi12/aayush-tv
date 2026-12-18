@@ -221,18 +221,18 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <link rel="preconnect" href="https://mret.balenshah.tech" crossorigin>
 
 <!-- AUDIT-FIX 2026-12-05 (BUG-14): canonical/OG/description. NOTE: after the domain fix (BUG-02), change balenshah.tech to aayushlife.live in these tags. -->
-<meta name="description" content="Watch 500+ live TV channels online — Nepali, Indian, sports and premium channels, free on Aayush TV.">
+<meta name="description" content="Watch live TV channels (some offline) online — Nepali, Indian, sports and premium channels, free on Aayush TV.">
 <link rel="canonical" href="https://balenshah.tech/channels.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Aayush TV">
 <meta property="og:title" content="Channels — Aayush TV">
-<meta property="og:description" content="Watch 500+ live TV channels online — Nepali, Indian, sports and premium channels, free on Aayush TV.">
+<meta property="og:description" content="Watch live TV channels (some offline) online — Nepali, Indian, sports and premium channels, free on Aayush TV.">
 <meta property="og:url" content="https://balenshah.tech/channels.html">
 <meta property="og:image" content="https://balenshah.tech/favicon.svg">
 <meta property="og:image:alt" content="Aayush TV">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Channels — Aayush TV">
-<meta name="twitter:description" content="Watch 500+ live TV channels online — Nepali, Indian, sports and premium channels, free on Aayush TV.">
+<meta name="twitter:description" content="Watch live TV channels (some offline) online — Nepali, Indian, sports and premium channels, free on Aayush TV.">
 <meta name="twitter:image" content="https://balenshah.tech/favicon.svg">
 <meta name="theme-color" content="#0b0e14">
 <link rel="stylesheet" href="upgrade.css?v=1">
@@ -1090,7 +1090,7 @@ function currentServerNumber() {
 function premiumShieldStatus(text) {
   const np = $("now-playing");
   if (!np || !premiumEmbedName) return;
-  np.innerHTML = `Now playing: <b>${esc(premiumEmbedName)}</b> <span style="color:#9aa1b2">● Server ${currentServerNumber()} — ${text}</span>`;
+  np.innerHTML = `<b>${esc(premiumEmbedName)}</b> <span style="color:#9aa1b2">● Server ${currentServerNumber()} — ${text}</span>`;
 }
 function armPremiumShield(clicksAlready) {
   premiumShieldArmed = true;
@@ -1228,7 +1228,7 @@ function showPremiumEmbed(url, name) {
           $("frame-player").classList.remove("open");
           video.style.display = "";
           disarmPremiumShield();
-          $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#9aa1b2">● Server ${currentServerNumber()} — loading…</span>`;
+          $("now-playing").innerHTML = `<b>${esc(name)}</b> <span style="color:#9aa1b2">● Server ${currentServerNumber()} — loading…</span>`;
           let _mintDone = false;
           const fail = () => { if (_mintDone || myGen !== premiumPlayGen) return; _mintDone = true; showPremiumEmbed(url, name); };
           setTimeout(() => { if (myGen === premiumPlayGen && !(video.currentTime > 0)) fail(); }, 8000);
@@ -1244,7 +1244,7 @@ function showPremiumEmbed(url, name) {
           } else fail();
         } else { showPremiumEmbed(url, name); }
       }).catch(() => { if (myGen === premiumPlayGen && premiumEmbedName === name) showPremiumEmbed(url, name); });
-    $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#9aa1b2">● Server ${currentServerNumber()} — loading…</span>`;
+    $("now-playing").innerHTML = `<b>${esc(name)}</b> <span style="color:#9aa1b2">● Server ${currentServerNumber()} — loading…</span>`;
     updateSourceSwitch(name);
     schedulePremiumBusyWatchdog(name, url);
     return;
@@ -1258,7 +1258,7 @@ function showPremiumEmbed(url, name) {
   frame.classList.add("open");
   setFrameSrc(frame, url);
   // Cross-origin embed cannot report playback, so do not claim LIVE.
-  $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#9aa1b2">● Server ${currentServerNumber()}</span>` +
+  $("now-playing").innerHTML = `<b>${esc(name)}</b> <span style="color:#9aa1b2">● Server ${currentServerNumber()} — tap play in the player</span>` +
     (premiumShieldArmed ? ` <span style="color:#9aa1b2">— tap the player (ad shield), then tap play to start</span>` : "");
   const idx = premiumEmbeds.findIndex(e => e.url === url);
   premiumEmbedIndex = idx >= 0 ? idx : premiumEmbeds.length;
@@ -1277,7 +1277,7 @@ function showPremiumOffline(name) {
   $("player").style.display = "none";
   $("frame-player").classList.remove("open");
   $("frame-player").src = "about:blank";
-  $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#ff5252">● Server ${currentServerNumber()} OFFLINE</span>`;
+  $("now-playing").innerHTML = `<b>${esc(name)}</b> <span style="color:#ff5252">● Server ${currentServerNumber()} OFFLINE</span>`;
   const note = $("offline-note");
   note.textContent = `${name} is offline right now — its source is down and no backup is playing. It will play here when the source returns.`;
   note.style.display = "block";
@@ -1460,7 +1460,7 @@ async function playChannel(id, name, opts) {
   try { video.pause(); } catch (e) {}
   video.removeAttribute("src"); try { video.load(); } catch (e) {}
   wrap.classList.add("open");
-  $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> — fetching stream...`;
+  $("now-playing").innerHTML = `<b>${esc(name)}</b> — fetching stream...`;
   wrap.scrollIntoView({ behavior: "smooth", block: "start" });
   try {
     let url;
@@ -1638,7 +1638,7 @@ async function playChannel(id, name, opts) {
       // below sends this http: link through the Nepal proxy, since
       // direct is blocked as mixed content on an https page.
     }
-    $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> — loading stream...`;
+    $("now-playing").innerHTML = `<b>${esc(name)}</b> — loading stream...`;
     if (hls) { hls.destroy(); hls = null; }
     video.onerror = null;
     // A hard time limit per attempt. Without it, a stalled route
