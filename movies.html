@@ -1045,7 +1045,7 @@ function makeCard(item, onTap) {
   poster.appendChild(overlay);
   card.appendChild(poster);
   card.appendChild(el("div", "name", decodeEntities(item.title || "…")));
-  const yearLine = el("div", "year", (item.year || (item.season ? "Season " + item.season : "")) + (item.quality === "hdts" ? " · CAM" : ""));
+  const yearLine = el("div", "year", (item.year || (item.season ? "Season " + item.season : "")) + (isCamItem(item) ? " · CAM" : ""));
   if (item.rating) yearLine.appendChild(el("span", "rating", "★ " + item.rating));
   if (item.year || item.season || item.rating) card.appendChild(yearLine);
   // No server badge on cards (18 Dec): titles added from any
@@ -1095,6 +1095,29 @@ document.addEventListener("keydown", (e) => {
   }
 });
 let searchGen = 0; // 27 Nov 2026: stale-search guard — a slow earlier query must never overwrite a newer one
+/* CAM honesty (18 Dec): one rule for card, dialog and merges.
+   A CAM/HDTS copy is labelled CAM everywhere, never dressed up
+   with plain HD-looking metadata in the dialog. */
+function isCamItem(it) {
+  if (!it) return false;
+  const q = String(it.quality || "").toLowerCase();
+  return q === "hdts" || q === "cam" || q === "hdcam" || q === "ts" ||
+    /\b(hdts|hdcam|camrip)\b/i.test(String(it.title || ""));
+}
+/* Clear stale search state completely: input, in-flight query,
+   rendered results, status and suggestions. A slow earlier
+   search must never repaint over a newer title/dialog. */
+function clearStaleSearch() {
+  searchGen++;
+  if (searchAbort) { try { searchAbort.abort(); } catch {} searchAbort = null; }
+  clearTimeout(searchTimer);
+  const inp = $("search");
+  if (inp && inp.value) inp.value = "";
+  const res = $("search-results"); if (res) res.remove();
+  const st = $("status"); if (st) st.textContent = "";
+  const sug = $("search-suggest"); if (sug) sug.style.display = "none";
+  const hint = $("home-hint"); if (hint) hint.style.display = "";
+}
 $("search").addEventListener("input", () => {
   if ($("search").value.trim()) closeDetail(false);
   clearTimeout(searchTimer);
@@ -1310,6 +1333,7 @@ async function runSearch(q) {
       for(const it of items){
         const dup=merged.find(m=>sameSearchTitle(m,it));
         if(!dup){merged.push(it);continue;}
+        if(isCamItem(it)&&!isCamItem(dup))dup.quality="hdts";
         if(!dup.poster&&it.poster)dup.poster=it.poster;
         if(!dup.rating&&it.rating)dup.rating=it.rating;
         if(!dup.imdb&&it.imdb)dup.imdb=it.imdb;
@@ -1373,7 +1397,12 @@ async function runSearch(q) {
         for(const it of d.items){
           if(gen!==searchGen)return;
           if(!titleMatchesQuery(it.title,q))continue;
-          if(items.some(m=>sameSearchTitle(m,it)))continue;
+          const dup0=items.find(m=>sameSearchTitle(m,it));
+          if(dup0){if(isCamItem(it)&&!isCamItem(dup0)){dup0.quality="hdts";
+            const ci=items.indexOf(dup0),card=rowEl.children[ci];
+            const yl=card&&card.querySelector(".year");
+            if(yl&&!/CAM/.test(yl.textContent))yl.insertBefore(document.createTextNode(" · CAM"),yl.querySelector(".rating"));}
+            continue;}
           if(!it.poster){try{it.poster=await fetchPosterUrl(it.title,it.year,isSeries(it),it.imdb)||"";}catch{}}
           if(gen!==searchGen)return;
           if(items.some(m=>sameSearchTitle(m,it)))continue;
@@ -1511,16 +1540,23 @@ let detailScrollY = 0;
 let detailReturnFocus = null;
 function closeDetail(restoreScroll) {
   const wrap = $("detail-wrap");
-  if (!wrap.classList.contains("open")) return;
+  const wasOpen = wrap.classList.contains("open");
   const y = detailScrollY;
-  const back = detailReturnFocus;
+  const back = wasOpen ? detailReturnFocus : null;
   stopWatchPlayer();
   wrap.classList.remove("open");
   document.body.classList.remove("nfx-lock");
   detailReturnFocus = null;
   $("watch-wrap").classList.remove("show"); $("watch-wrap").innerHTML = "";
+  /* No stale dialog: rescue the singleton buttons, then wipe the
+     panel and current-title state so a previous title (e.g.
+     Inception) can never reappear behind/under the next one. */
+  const panel = $("detail-panel");
+  for (const id of ["dl-btn", "watch-btn", "dl-note", "watch-wrap"]) { const b = $(id); if (b && panel.contains(b)) wrap.appendChild(b); }
+  panel.innerHTML = ""; panel.style.backgroundImage = "";
+  currentTitle = ""; currentYear = ""; currentWatchMeta = null; currentWatchMetaTitle = "";
   if (typeof startHeroTimer === "function") startHeroTimer();
-  if (!restoreScroll) return;
+  if (!wasOpen || !restoreScroll) return;
   /* Exact restore, repeatedly: unlocking scroll, hero restart,
      My List re-render and late poster loads can each shift the
      catalogue after a single scrollTo (inconsistent restore).
@@ -1543,6 +1579,13 @@ function closeDetail(restoreScroll) {
 }
 function myList() { try { return JSON.parse(localStorage.getItem("aayush-my-list-v1") || "[]"); } catch { return []; } }
 function openMoviesMod(item, cardEl) {
+  /* Stale search from another title (e.g. Inception) must not sit
+     behind this dialog; a search for THIS title stays. */
+  try {
+    const inp = $("search"), q = inp ? inp.value.trim().toLowerCase() : "";
+    const t = decodeEntities(item.title || "").toLowerCase();
+    if (q && t && !t.includes(q) && !q.includes(t)) clearStaleSearch();
+  } catch {}
   // Reset player state on title change (17 Dec): a stale player /
   // tmdb / source / tried-set from the previous title must never
   // leak into this one. stopWatchPlayer bumps render+race gens so
@@ -1657,11 +1700,12 @@ function openMoviesMod(item, cardEl) {
   }
   top.appendChild(poster);
   const info = el("div", "");
-  const tagEl = el("div", "tag" + (series ? " series" : ""), series ? "TV SERIES" : "MOVIE");
+  const camCopy = isCamItem(item);
+  const tagEl = el("div", "tag" + (series ? " series" : ""), (series ? "TV SERIES" : "MOVIE") + (camCopy ? " · CAM" : ""));
   info.appendChild(tagEl);
   const titleEl = el("h2", "", currentTitle); titleEl.id = "detail-title"; info.appendChild(titleEl);
   info.appendChild(
-    el("div", "meta", currentYear || "")
+    el("div", "meta", (currentYear || "") + (camCopy ? (currentYear ? " · " : "") + "CAM copy" : ""))
   );
   // Rating • genres • runtime (24 Nov 2026): filled in once the
   // Cinemeta meta arrives (same fetch Watch uses, cached).
@@ -1707,13 +1751,13 @@ function openMoviesMod(item, cardEl) {
     // simply ignored and re-fetched at Watch time.
     if (m.type === "series" && !currentIsSeries) {
       currentIsSeries = true;
-      tagEl.textContent = "TV SERIES";
+      tagEl.textContent = "TV SERIES" + (camCopy ? " · CAM" : "");
       tagEl.classList.add("series");
       const dl = $("dl-btn");
       if (dl) dl.textContent = "⬇ Get season / episodes";
     } else if (m.type === "movie" && currentIsSeries) {
       currentIsSeries = false;
-      tagEl.textContent = "MOVIE";
+      tagEl.textContent = "MOVIE" + (camCopy ? " · CAM" : "");
       tagEl.classList.remove("series");
       const dl = $("dl-btn");
       if (dl) dl.textContent = "⬇ Download";
@@ -1726,16 +1770,18 @@ function openMoviesMod(item, cardEl) {
     }
   }).catch(() => {});
   info.appendChild(
-    el("div", "desc", series
+    el("div", "desc", camCopy
+      ? "CAM copy — filmed in a theatre, so the picture may be lower quality and can carry a watermark. A proper HD copy replaces it when one is available."
+      : series
       ? "Download the whole season in one zip, or pick a single episode — choose a quality and tap."
       : "Tap Download below to get the file — one tap, no waiting rooms.")
   );
   top.appendChild(info);
-  panel.appendChild(top);
   const closeBtn = el("button", "d-close", "✕");
   closeBtn.type = "button"; closeBtn.setAttribute("aria-label", "Close details");
   closeBtn.onclick = () => closeDetail(true);
   panel.appendChild(closeBtn);
+  panel.appendChild(top);
   const actions = el("div", "d-actions");
   panel.appendChild(actions);
   const listBtn = el("button", "d-list-btn", "");
@@ -5868,7 +5914,8 @@ let heroNewsDone = false;       // loadNewRow finished (feed in or failed)
 let heroIndex = 0;
 let heroTimer = null;
 let heroToken = 0;    // guards async meta fills against slide changes
-let heroPaused = false;
+let heroPauseWhy = {}; let heroCapturedIdx = null; let heroCapturedAt = 0;
+function heroIsPaused() { return !!(heroPauseWhy.hover || heroPauseWhy.focus || heroPauseWhy.touch); }
 let heroShownIndex = 0; // slide actually on screen (heroIndex moves first during the fade)
 
 function heroSlideFor(item, display, kicker, yearLabel) {
@@ -5946,7 +5993,7 @@ function heroNext() { renderHeroSlide(heroIndex + 1, true); }
 function heroGo(i) { renderHeroSlide(i, true); resetHeroTimer(); }
 function startHeroTimer() {
   stopHeroTimer();
-  if (heroSlides.length < 2 || heroPaused) return;
+  if (heroSlides.length < 2 || heroIsPaused()) return;
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return; // no auto-rotate
   heroTimer = setInterval(heroNext, HERO_ROTATE_MS);
 }
@@ -6025,14 +6072,18 @@ function buildHeroSlides() {
   startHeroTimer();
 }
 function heroPlayCurrent() {
-  const slide = heroSlides[heroShownIndex]; // play what is on screen, not the fading-in slide
+  const idx = (heroCapturedIdx !== null && Date.now() - heroCapturedAt < 10000) ? heroCapturedIdx : heroShownIndex;
+  heroCapturedIdx = null;
+  const slide = heroSlides[idx]; // play what was pressed, not a slide rotated in after
   if (!slide) return;
   if (slide.item === FEATURED_ITEM) { openDhindora2(); return; }
   openMoviesMod(slide.item);
   watchTitle();
 }
 function heroInfoCurrent() {
-  const slide = heroSlides[heroShownIndex];
+  const idx = (heroCapturedIdx !== null && Date.now() - heroCapturedAt < 10000) ? heroCapturedIdx : heroShownIndex;
+  heroCapturedIdx = null;
+  const slide = heroSlides[idx];
   if (!slide) return;
   openMoviesMod(slide.item);
 }
@@ -6049,15 +6100,22 @@ function populateHero() {
   if (prev) prev.addEventListener("click", () => heroGo(heroIndex - 1));
   const next = $("hero-next");
   if (next) next.addEventListener("click", () => heroGo(heroIndex + 1));
-  hero.addEventListener("mouseenter", () => { heroPaused = true; stopHeroTimer(); });
-  hero.addEventListener("mouseleave", () => { heroPaused = false; startHeroTimer(); });
+  hero.addEventListener("mouseenter", () => { heroPauseWhy.hover = true; stopHeroTimer(); });
+  hero.addEventListener("mouseleave", () => { heroPauseWhy.hover = false; startHeroTimer(); });
+  const captureHero = () => { heroPauseWhy.touch = true; stopHeroTimer();
+    heroCapturedIdx = heroShownIndex; heroCapturedAt = Date.now(); };
+  [playBtn, infoBtn].forEach((b) => { if (!b) return;
+    b.addEventListener("pointerdown", captureHero, true);
+    b.addEventListener("touchstart", captureHero, { capture: true, passive: true }); });
+  ["pointerup", "pointercancel", "touchend", "touchcancel"].forEach((ev) =>
+    hero.addEventListener(ev, () => { heroPauseWhy.touch = false; startHeroTimer(); }, { passive: true }));
   // Keyboard focus inside the hero pauses rotation too, so the
   // slide cannot change under a focused Play/More Info button.
-  hero.addEventListener("focusin", () => { heroPaused = true; stopHeroTimer(); });
-  hero.addEventListener("focusout", (e) => { if (!hero.contains(e.relatedTarget)) { heroPaused = false; startHeroTimer(); } });
+  hero.addEventListener("focusin", () => { heroPauseWhy.focus = true; stopHeroTimer(); });
+  hero.addEventListener("focusout", (e) => { if (!hero.contains(e.relatedTarget)) { heroPauseWhy.focus = false; startHeroTimer(); } });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) stopHeroTimer();
-    else if (!heroPaused) startHeroTimer();
+    else if (!heroIsPaused()) startHeroTimer();
   });
 }
 populateHero();
@@ -6462,8 +6520,9 @@ loadBrowse();
   if(typeof renderMyListRow==='function')renderMyListRow();
   window.addEventListener('message',function(e){
     if(e.origin!==location.origin||e.data!=='aayush:reset-plain')return;
-    var inp=document.getElementById('search');
-    if(inp&&inp.value){inp.value='';inp.dispatchEvent(new Event('input',{bubbles:true}));}
+    if(typeof clearStaleSearch==='function')clearStaleSearch();
+    else{var inp=document.getElementById('search');
+      if(inp&&inp.value){inp.value='';inp.dispatchEvent(new Event('input',{bubbles:true}));}}
     if(typeof closeDetail==='function')closeDetail(false);
     var all=[].slice.call(document.querySelectorAll('#browse-genres .chip')).find(function(c){return c.textContent==='All';});
     if(all&&!all.classList.contains('active'))all.click();
@@ -6544,6 +6603,30 @@ html body #detail-wrap.open{position:fixed!important;inset:0;z-index:400;display
  #detail-panel .d-top{gap:14px!important}
 }
 @media(prefers-reduced-motion:reduce){#detail-panel{animation:none}}
+/* Dialog fit (18 Dec): panel + every control inside the viewport
+   at any size; close/actions/server row never clipped outside. */
+html body #detail-wrap.open{box-sizing:border-box;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))!important}
+#detail-panel{box-sizing:border-box;width:min(980px,100%);max-width:100%;max-height:calc(100dvh - 24px);overflow-y:auto;overflow-x:hidden}
+#detail-panel .d-top{min-width:0}
+#detail-panel .d-top>div:last-child{flex:1 1 auto;min-width:0}
+#detail-panel h2,#detail-panel .desc,#detail-panel .d-overview{overflow-wrap:anywhere}
+#detail-panel .d-close{position:sticky!important;top:0;float:right;z-index:6;margin:0 0 -42px 12px}
+#detail-panel .d-actions{position:sticky;bottom:0;z-index:5;flex-wrap:wrap;max-width:100%;
+ padding:12px 0 max(4px,env(safe-area-inset-bottom));background:linear-gradient(0deg,rgba(10,10,18,.96),rgba(10,10,18,.82) 75%,transparent)}
+#detail-panel .d-actions>*{max-width:100%;min-width:0}
+#detail-panel #watch-wrap{max-width:100%;min-width:0}
+#detail-panel .watch-srcs{flex-wrap:wrap!important;max-width:100%}
+#detail-panel .wsrc{flex:0 1 auto;min-width:0;max-width:100%}
+#detail-panel #watch-wrap iframe,#detail-panel #watch-wrap video,#detail-panel .clean-wrap{
+ width:min(100%,calc((100dvh - 240px)*16/9))!important;max-height:calc(100dvh - 240px)}
+#detail-panel .ep-row,#detail-panel .dl-ep-row{max-width:100%;box-sizing:border-box}
+@media(max-width:640px){
+ html body #detail-wrap.open{padding:8px!important;align-items:center}
+ #detail-panel{width:100%;height:auto;max-height:calc(100dvh - 16px);border-radius:20px!important;padding:18px 14px 24px!important}
+ #detail-panel .d-close{margin-bottom:-38px}
+ #detail-panel #watch-wrap iframe,#detail-panel #watch-wrap video,#detail-panel .clean-wrap{
+  width:min(100%,calc((100dvh - 260px)*16/9))!important;max-height:calc(100dvh - 260px)}
+}
 </style>
 <script>
 (function(){

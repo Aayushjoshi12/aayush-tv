@@ -118,7 +118,7 @@
 </main>
 
 <section class="app-view" id="view-channels" data-view="channels" aria-label="Channels"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="channels.html?embed=1&sv=28" title="Channels" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
-<section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=31" title="Movies" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=32" title="Movies" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 <section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=39" title="TV Serials" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 <section class="app-view" id="view-biggboss" data-view="biggboss" aria-label="Bigg Boss"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="biggboss.html?embed=1&sv=27" title="Bigg Boss" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 <section class="app-view" id="view-latent" data-view="latent" aria-label="India's Got Latent"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="india.html?embed=1&sv=27" title="India's Got Latent" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
@@ -197,7 +197,8 @@ try{document.querySelectorAll(".rd-row").forEach(function(row){
 var heroSlides=[{key:"bb",kicker:"Featured \u00b7 Finale week",title:"Bigg Boss 20",
  text:"The grand finale is almost here. Watch the language feeds and watchparty streams, plus everything else on Aayush TV.",
  watch:"#biggboss?feed=hindi",more:"#biggboss",art:""}];
-var heroIdx=0,heroTimer=null,heroPaused=false,heroHoldUntil=0,heroHoldTimer=null;
+var heroIdx=0,heroTimer=null,heroPauseWhy={},heroHoldUntil=0,heroHoldTimer=null,heroCaptured=null;
+function heroPaused(){return !!(heroPauseWhy.hover||heroPauseWhy.focus||heroPauseWhy.touch||heroPauseWhy.click);}
 var heroReduced=false;
 try{heroReduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;}catch(e){}
 function heroShow(i){
@@ -218,25 +219,27 @@ function heroShow(i){
  if(art){if(sl.art){if(art.getAttribute("src")!==sl.art){art.style.display="none";art.onload=function(){if(heroSlides[heroIdx]===sl)art.style.display="";};art.src=sl.art;}else art.style.display="";}
   else art.style.display="none";}
  if(dots){
+  var focusedDot=dots.contains(document.activeElement)?document.activeElement.getAttribute("data-hero-dot"):null;
   dots.innerHTML=heroSlides.length>1?heroSlides.map(function(s2,j){
    return '<button type="button" aria-label="Featured: '+esc(s2.title)+
     '" aria-current="'+(j===heroIdx)+'" class="rd-hero-dot'+(j===heroIdx?" on":"")+
     '" data-hero-dot="'+j+'"></button>';}).join(""):"";
   dots.querySelectorAll("[data-hero-dot]").forEach(function(b){
    b.addEventListener("click",function(){heroHoldUntil=Date.now()+20000;heroShow(+b.getAttribute("data-hero-dot"));heroRestart();});});
+  if(focusedDot!==null){var fd=dots.querySelector('[data-hero-dot="'+focusedDot+'"]');if(fd)try{fd.focus({preventScroll:true});}catch(e){}}
  }
 }
 function heroRestart(){
  if(heroTimer){clearInterval(heroTimer);heroTimer=null;}
  if(heroHoldTimer){clearTimeout(heroHoldTimer);heroHoldTimer=null;}
- if(heroReduced||heroPaused||heroSlides.length<2)return;
+ if(heroReduced||heroPaused()||heroSlides.length<2)return;
  /* Manual choice wins: after a dot tap (20s) or touch (12s) the
     slide stays put long enough to read and tap Watch on THAT
     slide; rotation then resumes at the normal 6s. The hold
     survives mouseleave/touchend unpausing and heroAdd restarts. */
  var wait=heroHoldUntil-Date.now();
  if(wait>0){heroHoldTimer=setTimeout(heroRestart,wait);return;}
- heroTimer=setInterval(function(){if(!document.hidden)heroShow(heroIdx+1);},6000);
+ heroTimer=setInterval(function(){if(!document.hidden&&!heroPaused()&&Date.now()>=heroHoldUntil)heroShow(heroIdx+1);},6000);
 }
 function heroAdd(sl){
  if(!sl||!sl.key||heroSlides.some(function(s2){return s2.key===sl.key;}))return;
@@ -247,10 +250,42 @@ function heroAdd(sl){
 try{
  var banner=document.querySelector(".rd-banner");
  if(banner){
-  ["mouseenter","touchstart","focusin"].forEach(function(ev){
-   banner.addEventListener(ev,function(){heroPaused=true;if(ev==="touchstart")heroHoldUntil=Math.max(heroHoldUntil,Date.now()+12000);heroRestart();},{passive:true});});
-  ["mouseleave","touchend","focusout"].forEach(function(ev){
-   banner.addEventListener(ev,function(){heroPaused=false;heroRestart();},{passive:true});});
+  /* Pause per reason: leaving with the mouse must not resume
+     rotation while focus is still on Watch, and vice versa. */
+  banner.addEventListener("mouseenter",function(){heroPauseWhy.hover=true;heroRestart();},{passive:true});
+  banner.addEventListener("mouseleave",function(){heroPauseWhy.hover=false;heroRestart();},{passive:true});
+  banner.addEventListener("focusin",function(){heroPauseWhy.focus=true;heroRestart();},{passive:true});
+  banner.addEventListener("focusout",function(e){if(!banner.contains(e.relatedTarget)){heroPauseWhy.focus=false;heroRestart();}},{passive:true});
+  /* Capture the slide AT PRESS, in the capture phase, before any
+     timer tick can rotate it: Watch/More then open exactly the
+     title the user saw and pressed, never the next slide. */
+  var heroCapture=function(e){
+   var a=e.target&&e.target.closest?e.target.closest("#rdHeroWatch,#rdHeroMore"):null;
+   heroPauseWhy.touch=true;
+   heroHoldUntil=Math.max(heroHoldUntil,Date.now()+20000);
+   if(a){var sl=heroSlides[heroIdx];
+    heroCaptured={id:a.id,idx:heroIdx,at:Date.now(),
+     href:(a.id==="rdHeroWatch"?(sl&&sl.watch):(sl&&sl.more))||a.getAttribute("href")||"#home"};}
+   heroRestart();};
+  banner.addEventListener("pointerdown",heroCapture,true);
+  banner.addEventListener("mousedown",heroCapture,true);
+  banner.addEventListener("touchstart",heroCapture,{capture:true,passive:true});
+  ["pointerup","pointercancel","touchend","touchcancel"].forEach(function(ev){
+   banner.addEventListener(ev,function(){heroPauseWhy.touch=false;heroRestart();},{passive:true});});
+  /* Click capture: restore the pressed slide's href even if a
+     rotation slipped in between press and release; a keyboard
+     click (no press) captures the slide shown at click time. */
+  banner.addEventListener("click",function(e){
+   var a=e.target&&e.target.closest?e.target.closest("#rdHeroWatch,#rdHeroMore"):null;
+   if(!a)return;
+   heroPauseWhy.click=true;heroHoldUntil=Math.max(heroHoldUntil,Date.now()+20000);
+   if(heroCaptured&&heroCaptured.id===a.id&&Date.now()-heroCaptured.at<10000){
+    a.href=heroCaptured.href;
+   }else{var sl=heroSlides[heroIdx];
+    a.href=(a.id==="rdHeroWatch"?(sl&&sl.watch):(sl&&sl.more))||a.getAttribute("href")||"#home";}
+   heroRestart();
+   setTimeout(function(){heroPauseWhy.click=false;heroRestart();},20000);
+  },true);
  }
  heroShow(0);
 }catch(e){}
@@ -738,7 +773,7 @@ try{
 var VIEWS={
  home:{title:"Aayush TV — Live TV, Movies & Shows"},
  channels:{title:"Channels — Aayush TV",src:"channels.html?embed=1&sv=28"},
- movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=31"},
+ movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=32"},
  serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=39"},
  biggboss:{title:"Bigg Boss — Aayush TV",src:"biggboss.html?embed=1&sv=27"},
  latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=27"},
@@ -776,7 +811,7 @@ function show(forceReload){
     pause gate (deeplink listener in the section page). */
  if(prev&&prev!=="home"&&prev!==name)postToView(prev,"aayush:pause");
  if(name!=="home"&&prev!==name)postToView(name,"aayush:resume");
- if((name==="movies"||name==="serials"||name==="channels")&&prev&&prev!==name&&!r.query)postToView(name,"aayush:reset-plain");
+ if((name==="movies"||name==="serials"||name==="channels")&&prev&&!r.query)postToView(name,"aayush:reset-plain");
  if(current==="home"&&name!=="home"){homeScroll=window.scrollY;forceHomeTop=false;}
  document.body.classList.toggle("app-in-section",name!=="home");
  document.querySelectorAll(".app-view").forEach(function(v){
