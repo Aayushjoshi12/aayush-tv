@@ -95,6 +95,7 @@
   .card .src-free { color: #4ade80; background: rgba(74,222,128,.10); border: 1px solid rgba(74,222,128,.30); }
   .card .src-multi { color: #7aa2ff; background: rgba(122,162,255,.10); border: 1px solid rgba(122,162,255,.30); }
   .card .src-indie { color: #9aa1b2; background: rgba(154,161,178,.10); border: 1px solid rgba(154,161,178,.28); }
+  .card .src-offline { color: #ff8a8a; background: rgba(255,82,82,.10); border: 1px solid rgba(255,82,82,.32); }
   #status { padding: 8px 20px 20px; color: #9aa1b2; font-size: 14px; text-align: center; }
   #setup-note { display: none; margin: 16px 20px 0; padding: 12px 14px; background: #2a1f0d; border: 1px solid #8a6d1b; border-radius: 8px; font-size: 13px; color: #f0d48a; }
 </style>
@@ -651,6 +652,37 @@ const FREE_DIRECT_CHANNELS = [
 
 let allChannels = [];
 let activeCat = CATS[0];
+
+// Official YouTube live fallback (13 Dec 2026): the regular
+// channel source shut down permanently and its minted links
+// 403, so a regular tile with no direct/indie copy and no
+// official-live handle below has NO playable route. Such tiles
+// stay listed (the user approved a NetTV link-out on dead
+// tiles) but must be labelled Offline and must never mint,
+// prefetch, or count as a Server. A group is dead only when
+// every variant is dead: e.g. a dead regular Star Sports tile
+// grouped with its Premium variant still plays via Premium.
+const YT_LIVE_CHANNELS = {
+  "ap1": "ap1hdtelevision",
+  "himalayatv": "himalayatvnepal",
+  "nepaltv": "nepaltelevision",
+  "primetimes": "PrimeTelevisionHD",
+  "image": "imagetvchannel",
+  "avenues": "avenueskhabar",
+  "mountaintv": "mountaintvofficial"
+};
+function ytLiveKey(name) {
+  return String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(hd|tv|television|channel)$/, "");
+}
+function isDeadRegular(entry) {
+  if (!entry || entry.source === "premium" || entry.source === "indie" || entry.source === "free") return false;
+  if (entry.url || entry.altUrl || (entry.altUrls && entry.altUrls.length)) return false;
+  return !YT_LIVE_CHANNELS[ytLiveKey(entry.name)];
+}
+function isDeadGroup(ch) {
+  const variants = (ch && ch.variants && ch.variants.length) ? ch.variants : [ch];
+  return variants.every(isDeadRegular);
+}
 let hls = null;
 let playToken = 0;
 
@@ -826,8 +858,9 @@ function renderGrid() {
   const _view = list.slice(0, window._chShowCount || 80);
   // Count = grouped cards actually in list; note the render cap so
   // the number never disagrees with what is on screen.
+  const _offlineCount = window._chLoaded ? list.filter(isDeadGroup).length : 0;
   if (!window._chLoaded) $("status").textContent = "Loading channels…";
-  else $("status").textContent = list.length ? `${list.length} ${activeCat === PREMIUM_CAT ? "Premium " : ""}channel${list.length === 1 ? "" : "s"}${_view.length < list.length ? ` · showing ${_view.length}` : ""}${window._chLoadNote ? " · " + window._chLoadNote : ""}`
+  else $("status").textContent = list.length ? `${list.length} ${activeCat === PREMIUM_CAT ? "Premium " : ""}channel${list.length === 1 ? "" : "s"}${_offlineCount ? ` · ${_offlineCount} offline` : ""}${_view.length < list.length ? ` · showing ${_view.length}` : ""}${window._chLoadNote ? " · " + window._chLoadNote : ""}`
     : `No channels match${q ? ` "${q}"` : ""}${activeCat !== CATS[0] ? ` in ${activeCat}` : ""}.`;
   if (!list.length && window._chLoaded) {
     $("grid").innerHTML = `<div class="ch-empty">No channels here${q ? ` for "${esc(q)}"` : ""}${activeCat !== CATS[0] ? ` in ${esc(activeCat)}` : ""}.<br><button id="ch-clear-filter" type="button">Show all channels</button></div>`;
@@ -839,7 +872,11 @@ function renderGrid() {
     // Card server count = player server buttons (variants + alt
     // copies), so the badge never disagrees with the player.
     const vcount = serverOptions(ch.id).length;
-    const srcInfo = vcount > 1 ? [`${vcount} servers`, "src-multi"] : (ch.source === "premium" ? ["Premium", "src-premium"] : (/\bHD\b/i.test(ch.name) ? ["HD", "src-free"] : null));
+    // Dead-source tiles are labelled, never sold as HD/servers.
+    // Only once both lists settled: before the indie merge a
+    // tile like Kantipur HD has no alt copy YET and is not dead.
+    const srcInfo = (window._chLoaded && isDeadGroup(ch)) ? ["Offline", "src-offline"]
+      : vcount > 1 ? [`${vcount} servers`, "src-multi"] : (ch.source === "premium" ? ["Premium", "src-premium"] : (/\bHD\b/i.test(ch.name) ? ["HD", "src-free"] : null));
     // Channels without a logo (or whose logo fails to load) get a
     // big initial-letter tile instead of an empty box, so every
     // card looks finished.
@@ -920,8 +957,20 @@ function resolveStream(id) {
 function prefetchStream(id) {
   const group = allChannels.find(c => c.id === id || (c.variants || []).some(v => String(v.id) === String(id))) || {};
   const entry = (group.variants || []).find(v => String(v.id) === String(id)) || group;
+  // Dead regular tile: never mint on hover. If the group has a
+  // playable variant (Premium/indie/official-live), warm that
+  // one instead — it is what the tap will actually play.
+  if (isDeadRegular(entry)) {
+    const live = (group.variants || []).find(v => !isDeadRegular(v));
+    if (live && String(live.id) !== String(id)) prefetchStream(live.id);
+    return;
+  }
   if (entry.source === "premium") { resolvePremium(id).catch(() => {}); return; }
   if (entry.url) return; // independent source: already a direct link
+  // Alt-copy / official-live entries play without the shut-down
+  // source's mint, so there is nothing to prefetch for them.
+  if (entry.altUrl || (entry.altUrls && entry.altUrls.length)) return;
+  if (YT_LIVE_CHANNELS[ytLiveKey(entry.name)]) return;
   if (!NEPAL_PROXY_URL && !MINTER_URL) return; // no minter: nothing to prefetch
   // On an https page an http: techjail link cannot play anyway, so
   // only prefetch when the page is http or the channel has an https
@@ -1304,10 +1353,15 @@ function channelGroup(id) {
 }
 function serverOptions(id) {
   const group = channelGroup(id);
-  const variants = (group.variants && group.variants.length) ? group.variants : [group];
-  const opts = variants.filter(v => v && v.id).map(v => ({ kind: "variant", id: v.id, label: /\bHD\b/i.test(v.name || "") ? " · HD" : /\bSD\b/i.test(v.name || "") ? " · SD" : "" }));
+  const allVariants = (group.variants && group.variants.length) ? group.variants : [group];
+  // Dead regular variants are not Servers: counting/offering
+  // them sent taps into a dead mint before the playable
+  // Premium/indie variant was tried. Alt copies below are
+  // collected from every variant, dead or not.
+  const variants = allVariants.filter(v => v && v.id && !isDeadRegular(v));
+  const opts = variants.map(v => ({ kind: "variant", id: v.id, label: /\bHD\b/i.test(v.name || "") ? " · HD" : /\bSD\b/i.test(v.name || "") ? " · SD" : "" }));
   const seen = new Set();
-  for (const v of variants) for (const u of [v.altUrl, ...(v.altUrls || [])]) {
+  for (const v of allVariants) for (const u of [v.altUrl, ...(v.altUrls || [])]) {
     if (u && !seen.has(u)) { seen.add(u); opts.push({ kind: "alt", id, url: u, label: "" }); }
   }
   return opts;
@@ -1343,6 +1397,26 @@ function showAllFailed(id, name) {
   $("now-playing").innerHTML = `<b>${esc(name)}</b> <span style="color:#ff5252">● Server ${currentServerNumber()} OFFLINE</span>`;
   renderServerButtons(id, name, window._chCurrent && window._chCurrent.opts);
 }
+// Dead regular tile (source shut down, no indie/official-live
+// copy, no playable variant): honest offline state at once —
+// no dead mint, no 12s watchdog — with the NetTV link-out the
+// user approved for dead tiles. Retry re-runs playChannel, so
+// a tile tapped before the indie merge finished still plays
+// once its alt copy has arrived. No stream link is extracted
+// from the login-gated service; this only links out to it.
+function showDeadChannel(id, name) {
+  const video = $("player");
+  if (hls) { hls.destroy(); hls = null; }
+  video.style.display = "none";
+  try { video.pause(); } catch (_) {}
+  $("now-playing").innerHTML = `<b>${esc(name)}</b> <span style="color:#ff5252">● OFFLINE</span>`;
+  const note = $("offline-note");
+  note.innerHTML = esc(name) + ' is offline here — its source has shut down and no free copy plays in-site. <a href="https://webtv.nettv.com.np/livetv" target="_blank" rel="noopener" style="color:#ff5252;font-weight:700">Watch on NetTV \u2197</a> <button id="ch-retry" style="margin-left:8px;padding:8px 16px;min-height:42px;border-radius:12px;border:1px solid #22c55e;background:rgba(34,197,94,.18);color:#e8eaf0;cursor:pointer;font-weight:700">Retry</button>';
+  note.style.display = "block";
+  const rb = document.getElementById("ch-retry");
+  if (rb) rb.addEventListener("click", () => playChannel(id, name, { force: true }));
+  renderServerButtons(id, name, window._chCurrent && window._chCurrent.opts);
+}
 async function playChannel(id, name, opts) {
   if (window._chPlayingId === String(id) && $("player-wrap").classList.contains("open") && !(opts && opts.force)) {
     $("player-wrap").scrollIntoView({ behavior: "smooth", block: "start" }); return;
@@ -1365,7 +1439,7 @@ async function playChannel(id, name, opts) {
   _triedIds.add(String(id));
   const tryNextVariant = () => {
     if (opts && opts.manual) return false; // manual Server pick sticks
-    const nv = (_group.variants || []).find(v => !_triedIds.has(String(v.id)));
+    const nv = (_group.variants || []).find(v => !_triedIds.has(String(v.id)) && !isDeadRegular(v));
     if (!nv) return false;
     $("now-playing").innerHTML = `Server didn't start for <b>${esc(name)}</b> — trying next server…`;
     playChannel(nv.id, nv.name, { triedIds: [..._triedIds], force: true });
@@ -1413,16 +1487,8 @@ async function playChannel(id, name, opts) {
     // is dead (homepage says "dead", minted links 403), no free HLS
     // exists for these Nepali channels; their official YouTube
     // channels stream live programmes. Embed plays while live.
-    const YT_LIVE = {
-      "ap1": "ap1hdtelevision",
-      "himalayatv": "himalayatvnepal",
-      "nepaltv": "nepaltelevision",
-      "primetimes": "PrimeTelevisionHD",
-      "image": "imagetvchannel",
-      "avenues": "avenueskhabar",
-      "mountaintv": "mountaintvofficial"
-    };
-    const ytKey = String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(hd|tv|television|channel)$/, "");
+    const YT_LIVE = YT_LIVE_CHANNELS;
+    const ytKey = ytLiveKey(name);
     const ytFallback = () => {
       if (myPlay !== playToken) return false;
       const handle = YT_LIVE[ytKey];
@@ -1452,6 +1518,24 @@ async function playChannel(id, name, opts) {
     };
     window._chYtFallback = ytFallback; // mint-failure catch below uses it
     const entry = (allChannels.flatMap(c => c.variants || [c]).find(c => String(c.id) === String(id))) || {};
+    // Dead regular entry (incl. an id no longer in the list):
+    // hand off to a playable grouped variant at once, else the
+    // honest offline/NetTV state. Never mint from the shut-down
+    // source first — that was the slow dead-tile tap and the
+    // broken home-tile handoff for grouped Premium channels.
+    if (isDeadRegular(entry) && !(opts && opts._altOnly)) {
+      if (tryNextVariant()) return;
+      showDeadChannel(id, name);
+      return;
+    }
+    // Official-live-only entry: go straight to the official
+    // live check instead of minting a dead link first and only
+    // falling back after it fails/times out.
+    if (entry.source !== "premium" && !entry.url && !entry.altUrl &&
+        !(entry.altUrls && entry.altUrls.length) && YT_LIVE[ytKey] &&
+        !(_group.variants || []).some(v => String(v.id) !== String(id) && !isDeadRegular(v))) {
+      if (ytFallback()) return;
+    }
     if (entry.source === "premium") {
       let sources = null;
       try {
@@ -1501,6 +1585,15 @@ async function playChannel(id, name, opts) {
       // Independent source: the link is already direct, no resolver
       // round trip needed.
       url = entry.url;
+    } else if (entry.altUrl || (entry.altUrls && entry.altUrls.length)) {
+      // Independent copy exists (e.g. Kantipur HD): play it
+      // directly, https copy first. Minting the shut-down
+      // source first only added a dead round trip before the
+      // candidate loop promoted this copy anyway. Remaining
+      // alt copies stay candidates.
+      const alts = [...new Set([entry.altUrl, ...(entry.altUrls || [])].filter(Boolean))];
+      url = alts.find(u => u.startsWith("https:")) || alts[0];
+      altUrl = alts.find(u => u !== url) || null;
     } else {
       altUrl = entry.altUrl || (entry.altUrls || [])[0] || null;
       // Shared with the hover prefetch: if a prefetch is already in
