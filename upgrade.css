@@ -332,3 +332,32 @@ html.atv-mini-ancestor,body.atv-mini-ancestor{
     width:min(270px,62vw)!important;max-width:min(270px,62vw)!important;
     right:8px!important;bottom:8px!important}
 }
+
+/* ===== Mini persistence + no server clutter in mini (19 Dec) =====
+   Server/episode controls inside the mini were winning over the
+   direct-child hide rule: the dialog layout fix above sets
+   #detail-panel .watch-srcs / .show-sheet #playerBar to
+   display:flex!important (ID specificity). These selectors carry
+   IDs too, so the mini shows only picture + title bar + resize.
+   The body host holds the moved player node after the dialog
+   closes; the wrap itself stays position:fixed bottom-right. */
+#atv-mini-host{position:fixed;right:0;bottom:0;z-index:10060;pointer-events:none}
+#atv-mini-host .atv-mini{pointer-events:auto;bottom:max(12px,env(safe-area-inset-bottom))!important}
+html body #atv-mini-host #watch-wrap.atv-mini,
+html body #atv-mini-host #playerWrap.atv-mini{display:block!important}
+html body #detail-panel #watch-wrap.atv-mini .watch-srcs,
+html body #detail-panel #watch-wrap.atv-mini .ep-panel,
+html body #detail-panel #watch-wrap.atv-mini .watch-note,
+html body #detail-panel #watch-wrap.atv-mini .watch-retry,
+html body .show-sheet #playerWrap.atv-mini #playerHead,
+html body .show-sheet #playerWrap.atv-mini #playerBar,
+html body .show-sheet #playerWrap.atv-mini #serverBtns,
+html body #atv-mini-host .watch-srcs,
+html body #atv-mini-host .ep-panel,
+html body #atv-mini-host .watch-note,
+html body #atv-mini-host .watch-retry,
+html body #atv-mini-host #playerHead,
+html body #atv-mini-host #playerBar,
+html body #atv-mini-host #serverBtns,
+.atv-mini .watch-srcs,.atv-mini .ep-panel,.atv-mini #playerHead,
+.atv-mini #playerBar,.atv-mini #serverBtns{display:none!important}

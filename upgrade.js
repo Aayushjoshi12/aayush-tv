@@ -26,7 +26,8 @@
 
   var state = {
     wrap: null, toolbar: null, spacer: null, miniBar: null, miniResize: null,
-    mini: false, autoMini: true, manualMini: false, tickTimer: null, volApplied: {}
+    mini: false, autoMini: true, manualMini: false, tickTimer: null, volApplied: {},
+    persisted: false, miniHost: null, homeParent: null
   };
 
   function $(sel, root) { try { return (root || document).querySelector(sel); } catch (e) { return null; } }
@@ -143,6 +144,9 @@
   }
   function syncToolbar() {
     if (!state.toolbar || !state.wrap) return;
+    /* Persisted mini lives in the body host; the toolbar stays
+       in the (closed) dialog and must not follow it out. */
+    if (state.persisted) { state.toolbar.style.display = 'none'; return; }
     /* The player wrap moves into the Netflix detail dialog after
        this toolbar is built (Movies #watch-wrap, Serials
        #playerWrap): follow it, or the strip stays outside the
@@ -290,15 +294,16 @@
     var bar = document.createElement('div');
     bar.className = 'atv-mini-bar';
     bar.innerHTML = '<span class="atv-mini-title"></span>' +
-      '<button type="button" data-mact="back" title="Back to player">⤢</button>' +
-      '<button type="button" data-mact="close" title="Close mini player">✕</button>';
+      '<button type="button" data-mact="back" title="Back to player" aria-label="Back to player">⤢</button>' +
+      '<button type="button" data-mact="close" title="Close mini player" aria-label="Close mini player">✕</button>';
     bar.querySelector('.atv-mini-title').textContent = playerTitle();
     bar.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('button') : null;
       if (!b) return;
       e.stopPropagation();
-      if (b.getAttribute('data-mact') === 'close') state.autoMini = false;
-      exitMini(true);
+      /* ✕ stops playback (19 Dec); ⤢ returns to the full player. */
+      if (b.getAttribute('data-mact') === 'close') { state.autoMini = false; closeMini(); }
+      else exitMini(true);
     });
     /* Ancestors with a filled transform animation (main page-in,
        dialog in) become the containing block for position:fixed,
@@ -342,9 +347,109 @@
     for (var i = 0; i < ancs.length; i++) ancs[i].classList.remove('atv-mini-ancestor');
     if (state.miniBar) { state.miniBar.remove(); state.miniBar = null; }
     if (state.spacer) { state.spacer.remove(); state.spacer = null; }
-    state.mini = false; state.manualMini = false;
+    if (state.miniHost) { state.miniHost.remove(); state.miniHost = null; }
+    state.mini = false; state.manualMini = false; state.persisted = false;
     syncMiniBtn();
     if (scrollBack) scrollWrapIntoView(wrap);
+  }
+  /* ---------- mini persistence across dialog close (19 Dec) ----------
+     Closing the Movies/Serials dialog used to kill the mini:
+     closeDetail/closeShow stop the player and wipe the wrap.
+     Those page handlers now ask __atvMiniPersistOnClose() first;
+     when a mini is floating in the dialog we move the SAME wrap
+     node into a body-level host (a <video> keeps playing across
+     the move; an embed iframe reloads once, unavoidable on
+     reparent) and the page skips its stop/wipe, closing only
+     the dialog UI. ✕ on the persisted mini stops playback and
+     returns the wrap home; reopening the dialog restores it. */
+  function dialogEl() {
+    return document.getElementById('detail-wrap') ||
+           document.getElementById('showView');
+  }
+  function homeFallback() {
+    return document.getElementById('detail-wrap') ||
+           document.getElementById('showSheet') ||
+           document.body;
+  }
+  function persistMini() {
+    var wrap = state.wrap;
+    if (!wrap || !state.mini || state.persisted) return !!state.persisted;
+    state.homeParent = wrap.parentNode;
+    var host = document.createElement('div');
+    host.id = 'atv-mini-host';
+    document.body.appendChild(host);
+    host.appendChild(wrap); /* move, never clone: playback node survives */
+    state.miniHost = host;
+    state.persisted = true;
+    /* No dialog to go back to: hide ⤢, keep title + resize + ✕. */
+    if (state.miniBar) {
+      var back = state.miniBar.querySelector('[data-mact="back"]');
+      if (back) back.style.display = 'none';
+    }
+    if (state.toolbar) state.toolbar.style.display = 'none';
+    return true;
+  }
+  window.__atvMiniPersistOnClose = function () {
+    try {
+      if (state.persisted) return true;
+      if (state.mini && state.wrap && inDialog(state.wrap)) return persistMini();
+    } catch (e) {}
+    return false;
+  };
+  window.__atvMiniPersisted = function () { return !!state.persisted; };
+  function returnWrapHome(wrap) {
+    var home = (state.homeParent && state.homeParent.isConnected)
+      ? state.homeParent : homeFallback();
+    try {
+      /* Serials player lives above the show header in the sheet;
+         appending would bury it under the episode list. */
+      var head = home.id === 'showSheet' ? document.getElementById('showHeader') : null;
+      if (head && head.parentNode === home) home.insertBefore(wrap, head);
+      else home.appendChild(wrap);
+    } catch (e) {}
+  }
+  function stopMedia() {
+    var wrap = state.wrap;
+    if (!wrap) return;
+    try { if (typeof window.stopWatchPlayer === 'function') window.stopWatchPlayer(); } catch (e) {}
+    var vids = wrap.querySelectorAll('video');
+    for (var i = 0; i < vids.length; i++) {
+      try { vids[i].pause(); vids[i].removeAttribute('src'); vids[i].load(); } catch (e) {}
+    }
+    var frames = wrap.querySelectorAll('iframe');
+    for (var j = 0; j < frames.length; j++) {
+      try { frames[j].contentWindow.location.replace('about:blank'); }
+      catch (e) { try { frames[j].removeAttribute('src'); } catch (e2) {} }
+    }
+  }
+  function closeMini() {
+    var wrap = state.wrap;
+    stopMedia();
+    if (state.persisted && wrap) {
+      /* Return the (now stopped) wrap home so the next open
+         finds it where the page expects, then drop mini state. */
+      returnWrapHome(wrap);
+      wrap.classList.remove('show');
+      wrap.classList.remove('open');
+      exitMini(false);
+    } else {
+      exitMini(true);
+    }
+  }
+  /* The page replaced the player under a persisted mini (new
+     title opened: wrap moved into the dialog and/or wiped), or
+     the dialog reopened around it. Drop mini state cleanly so
+     the new/full player shows normally. */
+  function reconcilePersisted() {
+    if (!state.persisted || !state.wrap) return;
+    var wrap = state.wrap;
+    var replaced = !state.miniBar || !state.miniBar.isConnected ||
+                   (state.miniHost && wrap.parentNode !== state.miniHost);
+    var dlg = dialogEl();
+    var reopened = !replaced && dlg && dlg.classList.contains('open');
+    if (!replaced && !reopened) return;
+    if (reopened) returnWrapHome(wrap);
+    exitMini(false);
   }
   function outOfView(el) {
     if (!el) return false;
@@ -360,13 +465,17 @@
         if (state.wrap) state.toolbar = buildToolbar(state.wrap);
         if (!state.wrap) return;
       }
+      reconcilePersisted();
       syncToolbar();
       markLiveMedia();
       hookVideos();
       var active = isActive(state.wrap);
       syncMiniBtn();
       if (state.mini) {
-        if (!isShown(state.wrap) && !state.manualMini) exitMini(false);
+        if (state.persisted) {
+          if (state.miniBar) state.miniBar.querySelector('.atv-mini-title').textContent = playerTitle();
+        }
+        else if (!isShown(state.wrap) && !state.manualMini) exitMini(false);
         else if (!state.manualMini && (!active || !outOfView(state.spacer))) exitMini(false);
         else if (state.miniBar) state.miniBar.querySelector('.atv-mini-title').textContent = playerTitle();
       } else if (active && state.autoMini && !inDialog(state.wrap) && outOfView(state.wrap)

@@ -1,4 +1,4 @@
-/* v7 direct-open deep links (17 Dec 2026).
+/* v8 direct-open deep links + global-search ?q= (19 Dec 2026).
    Additive only: reads ?title= / ?channel= / ?guid= / ?feed= /
    ?mh=&ma= params and invokes each page's EXISTING handler
    (openMoviesMod / playChannel / Watch button / openFeed /
@@ -80,6 +80,32 @@
   function escSel(v) {
     return window.CSS && CSS.escape ? CSS.escape(v)
       : String(v).replace(/["\\]/g, "\\$&");
+  }
+
+  /* Global search handoff (19 Dec): ?q= routes into the
+     section's own search box, exactly as if typed there. */
+  var gq = cap(q.get("q"), 120);
+  if (gq) {
+    var qInput = { movies: "search", entertainment: "search",
+                   channels: "search", streams: "streamSearch",
+                   scoreboard: "hq" }[page];
+    if (qInput) {
+      poll(function () {
+        var inp = document.getElementById(qInput);
+        if (!inp) return false;
+        inp.value = gq;
+        inp.dispatchEvent(new Event("input", { bubbles: true }));
+        /* Streams search opens a suggestion dropdown on input;
+           the routed view should show filtered results, not it. */
+        if (page === "streams") {
+          try { document.dispatchEvent(new Event("aatv:ss-hide")); } catch (e) {}
+          var drop = document.getElementById("streamDrop");
+          if (drop) { drop.innerHTML = ""; drop.style.display = "none"; }
+          inp.setAttribute("aria-expanded", "false");
+        }
+        return true;
+      }, 300, 40);
+    }
   }
 
   if (page === "movies") {

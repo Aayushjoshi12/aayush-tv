@@ -198,7 +198,7 @@ h2{font-size:1.45rem;letter-spacing:-.02em;margin:34px 0 16px}
 #showPoster{border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
 @media(max-width:640px){main{padding:14px 12px 56px}.grid,.showgrid{gap:12px}.card,.showcard{border-radius:16px}.ep-row img,.ep-row .noimg{width:104px;flex-basis:104px}#showHeader{flex-direction:column}#showPoster{width:100%;flex:none}}
 </style>
-<link rel="stylesheet" href="upgrade.css?v=10">
+<link rel="stylesheet" href="upgrade.css?v=12">
 
 <style id="site-redesign-2026">
 /* ===== Whole-site redesign (30 Nov 2026): black page, left icon rail
@@ -712,7 +712,7 @@ document.addEventListener("click",function(e){
     <nav><a href="channels.html">Channels</a><a href="movies.html">Movies</a><a href="entertainment.html">TV Serials</a><a href="biggboss.html">Bigg Boss</a><a href="india.html">India's Got Latent</a><a href="scoreboard.html">Live Sports</a></nav>
   </div>
 </footer>
-<script src="upgrade.js?v=10" defer></script>
+<script src="upgrade.js?v=12" defer></script>
 <script>
   // Snapshot embedded at build time from feed.xml; refreshed by refresh-episodes.py.
   // The page also tries episodes.json next to it for a fresher copy, and falls back
@@ -1984,7 +1984,9 @@ document.addEventListener("click",function(e){
     loadShowPage();
   });
   function closeShow(){
-    closePlayer();
+    /* Mini persistence (19 Dec): floating mini moves to the
+       body host and keeps playing; dialog UI only closes. */
+    if (!(window.__atvMiniPersistOnClose && window.__atvMiniPersistOnClose())) closePlayer();
     var lmBack = document.getElementById("loadMore");
     lmBack.classList.remove("show"); lmBack.disabled = false; lmBack.textContent = "Load more episodes";
     document.getElementById("showView").classList.remove("open");
@@ -2480,7 +2482,12 @@ document.addEventListener("click",function(e){
        dialog + restore focus/scroll (closeShow). Capture phase
        so no other Esc handler (search/nav/rail) can eat the
        second press. */
-    if (pw.classList.contains("open") && sv.classList.contains("open")) closePlayer(true);
+    if (pw.classList.contains("open") && sv.classList.contains("open")) {
+      /* Mini floating: one Esc persists it + closes the dialog
+         instead of killing playback back to the episode list. */
+      if (window.__atvMiniPersistOnClose && window.__atvMiniPersistOnClose()) closeShow();
+      else closePlayer(true);
+    }
     else if (sv.classList.contains("open")) closeShow();
     else closePlayer();
   }
@@ -2602,7 +2609,7 @@ document.addEventListener("click",function(e){
 /* Rail 3-dot menu (2 Dec 2026): tap to expand the side panel with labels. */
 (function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function set(open){rail.classList.toggle('expanded',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});})();
 </script>
-<script src="deeplink.js?v=23" defer></script>
+<script src="deeplink.js?v=25" defer></script>
 <style id="nfx-panel">
 /* Netflix-style show overlay (18 Dec 2026): catalogue stays intact
    behind the backdrop (body.show-open hiding no longer applied),
