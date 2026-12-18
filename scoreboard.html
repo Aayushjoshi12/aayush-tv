@@ -577,6 +577,10 @@ document.addEventListener("click",function(e){
   // fetch, 2s server cache, ~1s round trip (vs /search ~6s +
   // 30s cache). Same endpoint the player polls.
   var LIVE_SCORE = "https://mret.balenshah.tech/onexbet-api/live-score";
+  // Live Streams aggregator (same list the Live Streams section
+  // shows): a Watch button exists ONLY when this confirms a
+  // stream for the exact match (18 Dec 2026 rule).
+  var SOURCES_API = "https://aayush-tv-minter.vercel.app/api/sources";
   var POLL_MS = 5000, DETAIL_MS = 15000;
   var npl = [], top = [];
   var nplLoaded = true, topLoaded = false;
@@ -1416,13 +1420,13 @@ document.addEventListener("click",function(e){
     // unconfirmed TVApp or Footybite id. If no stream is confirmed,
     // no button and no note: the option simply is not there. TVApp is
     // preferred when both confirmed; Footybite is the fallback.
-    var watchHref = streamHref(d);
-    if (watchHref) {
-      h += '<a class="watch" target="_blank" rel="noopener" href="' + watchHref + '">▶ Watch live</a>';
-    } else if (!isFinished(d)) {
-      // No confirmed direct stream: Watch jumps to the Live
-      // Streams section and searches/highlights this match there.
-      h += '<button type="button" class="watch watch-streams" data-mh="' + esc(d.home || "") + '" data-ma="' + esc(d.away || "") + '" data-ml="' + esc(d.league || "") + '">▶ Watch</button>';
+    // Watch ONLY when the Live Streams aggregator confirmed a
+    // stream for this exact match (checkAggStream). No stream
+    // there = no Watch button at all. Click goes straight to
+    // that match's player in the Live Streams section.
+    if (!isFinished(d) && d._aggHasStream === true) {
+      var liveNow = String(d.status || "").toLowerCase() === "live" || String(d.status || "").toLowerCase() === "ht";
+      h += '<button type="button" class="watch watch-streams" data-mh="' + esc(d.home || "") + '" data-ma="' + esc(d.away || "") + '" data-ml="' + esc(d.league || "") + '">▶ Watch' + (liveNow ? " live" : "") + '</button>';
     }
     if (adv && d.stats && d.stats.length) {
       h += '<h4>Match stats</h4><table class="stats"><tr><th></th><th>' + esc(d.home) + '</th><th>' + esc(d.away) + '</th></tr>' +
@@ -1644,7 +1648,26 @@ document.addEventListener("click",function(e){
     if (typeof from.tvappAvailable === "boolean") { to.tvappAvailable = from.tvappAvailable; to.tvappCheckedAt = from.tvappCheckedAt; }
     if (typeof from.fbAvailable === "boolean") { to.fbAvailable = from.fbAvailable; to.fbCheckedAt = from.fbCheckedAt; }
     if (from.streamSoon) to.streamSoon = true;
+    if (typeof from._aggHasStream === "boolean") { to._aggHasStream = from._aggHasStream; to._aggCheckedAt = from._aggCheckedAt; }
     return to;
+  }
+  // Confirm this exact match has a stream in the Live Streams
+  // section (aggregator single-match lookup). Only a confirmed
+  // sources list earns the Watch button; no answer / no sources
+  // = no button. Throttled to one check per minute per panel.
+  function checkAggStream(id, d){
+    if (!d || !d.home || !d.away || isFinished(d)) return;
+    if (d._aggCheckedAt && Date.now() - d._aggCheckedAt < 60000) return;
+    d._aggCheckedAt = Date.now();
+    var home = d.home, away = d.away;
+    fetchJson(SOURCES_API + "?home=" + encodeURIComponent(home) + "&away=" + encodeURIComponent(away), 12000)
+      .then(function(j){
+        if (detailId !== id || !detailData) return;
+        if (detailData.home !== home || detailData.away !== away) return;
+        detailData._aggHasStream = !!(j && Array.isArray(j.sources) && j.sources.length);
+        detailData._aggCheckedAt = Date.now();
+        renderDetail(detailData);
+      }).catch(function(){ if (detailData) detailData._aggCheckedAt = 0; });
   }
   function openDetail(id, prefill){
     mainSearchToken++; // opening a match supersedes any pending main search/AI result
@@ -1666,6 +1689,7 @@ document.addEventListener("click",function(e){
     if (listCopy) {
       fetchedAt = fetchedAt || Date.now();
       showDetail(listCopy);
+      checkAggStream(id, listCopy);
       shown = true;
     } else {
       // No data in hand yet (opened by id only): open the overlay
@@ -1689,7 +1713,7 @@ document.addEventListener("click",function(e){
       // Re-confirm both sources so availability stays fresh while
       // the panel is open (and drops if a source dies or the match
       // has finished — checkSource/streamHref enforce both).
-      if (detailData) { checkStream(id, detailData); checkFootybite(id, detailData); }
+      if (detailData) { checkStream(id, detailData); checkFootybite(id, detailData); checkAggStream(id, detailData); }
       searchFetch(id).then(function(r2){
         if (detailId !== id) return;
         var d2 = (r2 && r2.detail) || null;
@@ -1746,6 +1770,7 @@ document.addEventListener("click",function(e){
       if (!detailData) return;
       checkStream(id, detailData);
       checkFootybite(id, detailData);
+      checkAggStream(id, detailData);
       // If the lookup had nothing to work with yet (opened via search),
       // try once more with the detail's own team names.
       if (!detailData.tvappId) {
