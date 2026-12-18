@@ -2845,6 +2845,7 @@ async function raceNativePlayers(wrap, tmdb) {
   const failed = new Set();
   let winner = null;
   const destroyRacer = (r) => {
+    if (r.embedWinTimer) { clearTimeout(r.embedWinTimer); r.embedWinTimer = null; }
     try { if (r.nxLoader) r.nxLoader.destroy(); } catch { /* already gone */ }
     try { if (r.hls) r.hls.destroy(); } catch { /* already gone */ }
     try { if (r.video) { r.video.pause(); r.video.removeAttribute("src"); r.video.load(); } } catch { /* already gone */ } // pause + unload: a loser must not keep buffering
@@ -2861,6 +2862,20 @@ async function raceNativePlayers(wrap, tmdb) {
   // whose probe came back dead while the race was running fails
   // instead of winning on a 404 page.
   const embedRaceIds = [];
+  // An embed iframe firing 'load' is not proof its video plays
+  // (18 Dec 2026 tap-test: Server 5 won the race for an unreleased
+  // title, then showed "Unable to play media" while the natives
+  // that might have played were already destroyed). So a loaded
+  // embed waits a short grace period: a native that reaches
+  // 'playing' in that window wins instead; if none does, the
+  // embed wins as before. First actually-playing server wins.
+  const embedWin = (racer) => {
+    if (!alive() || winner || racer.embedWinTimer) return;
+    racer.embedWinTimer = setTimeout(() => {
+      racer.embedWinTimer = null;
+      if (alive() && !winner) win(racer);
+    }, 3500);
+  };
   WATCH_SOURCES.forEach((s) => {
     // Server 3 (25 Nov 2026) races native-only: its embed iframe
     // would win on 'load' while the native is still resolving,
@@ -2909,7 +2924,7 @@ async function raceNativePlayers(wrap, tmdb) {
         wrap.appendChild(f);
         const racer = { id: s.id, iframe: f, video: null, hls: null, blobUrl: null };
         racers.push(racer);
-        f.addEventListener("load", () => { if (alive() && !winner) win(racer); }, { once: true });
+        f.addEventListener("load", () => { if (alive() && !winner) embedWin(racer); }, { once: true });
         f.addEventListener("error", () => { if (alive()) fail(s.id); }, { once: true });
       })();
       return;
@@ -2947,12 +2962,12 @@ async function raceNativePlayers(wrap, tmdb) {
         probe.then((v) => {
           if (!alive() || winner) return;
           if (v === false) { fail(s.id); return; }
-          win(racer);
+          embedWin(racer);
         });
       } else if (watchEmbedAlive[s.id] === false) {
         fail(s.id);
       } else {
-        win(racer);
+        embedWin(racer);
       }
     }, { once: true });
     f.addEventListener("error", () => { if (alive()) fail(s.id); }, { once: true });
@@ -3085,7 +3100,15 @@ async function raceNativePlayers(wrap, tmdb) {
     setRow(id, "race-fail", "✕");
     const r = racers.find((x) => x.id === id);
     if (r) destroyRacer(r);
-    if (failed.size >= raceTotal) loseAll();
+    if (failed.size >= raceTotal) { loseAll(); return; }
+    // A loaded embed waiting out its grace period is the only
+    // racer left: let it win now instead of waiting the grace out.
+    const pending = racers.find((x) => x.embedWinTimer);
+    if (pending && failed.size >= raceTotal - 1) {
+      clearTimeout(pending.embedWinTimer);
+      pending.embedWinTimer = null;
+      win(pending);
+    }
   };
 
   // 20s race clock (same as the single-player watchdog): if
