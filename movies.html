@@ -611,6 +611,19 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .chips,.season-pills{overscroll-behavior-x:contain}
 </style>
 <link rel="stylesheet" href="redesign.css?v=25">
+<style id="movies-compact-20261218">
+/* Compact redesign 18 Dec: search (header) -> compact hero -> browse
+   grid first; Latest/Trending/Featured/New/Top rows below browse.
+   Layout only — no backend, race or player rules touched. */
+#hero{height:min(56vh,420px)!important;min-height:0!important;max-height:420px}
+#hero .hero-content{padding:28px 36px}
+#hero .hero-title{font-size:clamp(30px,4vw,46px)}
+#hero .hero-desc{-webkit-line-clamp:2;margin-bottom:14px}
+@media (max-width:640px){#hero{height:min(52vh,340px)!important;max-height:340px}#hero .hero-content{padding:20px}}
+#browse-genres .chip::after{content:attr(data-count);margin-left:6px;font-size:11px;font-weight:700;opacity:.65}
+#browse-count{margin:2px 2px 10px;color:#9aa3b8;font-size:13px;font-weight:600}
+.card:focus-visible,#detail-panel:focus-visible,button:focus-visible{outline:2px solid #ff5c5c;outline-offset:2px}
+</style>
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -695,7 +708,7 @@ document.addEventListener("click",function(e){
 
 
 <div id="detail-wrap">
-  <div id="detail-panel"></div>
+  <div id="detail-panel" role="dialog" aria-label="Title details" tabindex="-1"></div>
   <button id="dl-btn" type="button">⬇ Download</button>
   <button id="watch-btn" type="button">▶ Watch</button>
   <div id="dl-note" aria-live="polite"></div>
@@ -734,11 +747,6 @@ document.addEventListener("click",function(e){
         <p>Tap a poster to watch or download.</p>
       </div>
     </div>
-    <div id="latest-row-wrap"></div>
-    <div id="trending-row-wrap"></div>
-    <div id="featured-row-wrap"></div>
-    <div id="new-row-wrap"><div class="row-title" id="new-loading" role="status" aria-live="polite">New on Aayush TV — loading…</div></div>
-    <div id="topshows-row-wrap"></div>
     <div id="browse-wrap">
       <div class="row-title" id="browse-loading" role="status" aria-live="polite">Trending Now — loading…</div>
       <div class="tabs" id="browse-tabs" role="tablist">
@@ -749,6 +757,11 @@ document.addEventListener("click",function(e){
       <div class="chips" id="browse-genres"></div>
       <div id="browse-grid-wrap"></div>
     </div>
+    <div id="latest-row-wrap"></div>
+    <div id="trending-row-wrap"></div>
+    <div id="featured-row-wrap"></div>
+    <div id="new-row-wrap"><div class="row-title" id="new-loading" role="status" aria-live="polite">New on Aayush TV — loading…</div></div>
+    <div id="topshows-row-wrap"></div>
   </div>
 </main>
 <div id="status" role="status" aria-live="polite"></div>
@@ -858,26 +871,46 @@ function escapeHtml(s) {
   }[c]));
 }
 
-async function fetchT(url, ms) {
+async function fetchT(url, ms, extSignal) {
   // AUDIT-FIX 2026-12-05: hard timeout so no request can hang a page forever.
+  // extSignal (search abort): cancelling the caller cancels the fetch too.
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), ms || 12000);
+  const onExtAbort = () => c.abort();
+  if (extSignal) {
+    if (extSignal.aborted) c.abort();
+    else extSignal.addEventListener("abort", onExtAbort, { once: true });
+  }
   try { return await fetch(url, { signal: c.signal }); }
-  finally { clearTimeout(t); }
+  finally { clearTimeout(t); if (extSignal) extSignal.removeEventListener("abort", onExtAbort); }
 }
-async function getJSON(url) {
+async function getJSON(url, signal) {
   // Vercel first (downloads work there); Azure as fallback.
   try {
-    const r = await fetchT(url, 12000);
+    const r = await fetchT(url, 12000, signal);
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   } catch (e) {
-    if (!url.startsWith(MOVIE_RESOLVER)) throw e;
+    if ((signal && signal.aborted) || !url.startsWith(MOVIE_RESOLVER)) throw e;
     const fb = url.replace(MOVIE_RESOLVER, MOVIE_RESOLVER_FALLBACK);
-    const r = await fetchT(fb, 12000);
+    const r = await fetchT(fb, 12000, signal);
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   }
+}
+// Search response cache (18 Dec): repeat queries skip the network.
+// 5-min TTL, 60 entries, deep-cloned both ways because runSearch
+// mutates item arrays (dedupe/splice) — cache must stay pristine.
+const searchCache = new Map();
+async function searchJSON(url, signal) {
+  const hit = searchCache.get(url);
+  if (hit && Date.now() - hit.at < 5 * 60 * 1000) return JSON.parse(JSON.stringify(hit.data));
+  const data = await getJSON(url, signal);
+  try {
+    searchCache.set(url, { at: Date.now(), data: JSON.parse(JSON.stringify(data)) });
+    while (searchCache.size > 60) searchCache.delete(searchCache.keys().next().value);
+  } catch {}
+  return data;
 }
 
 // A result is a TV series when the search says so (the resolver
@@ -942,6 +975,7 @@ function makeCard(item, onTap) {
     img.alt = item.title || "";
     img.loading = "lazy";
     img.decoding = "async";
+    img.width = 300; img.height = 450;
     // Handlers before src (a fast-failing host can error before a
     // later-attached handler runs), plus a 4s load timeout: a
     // hanging poster host (MoviesMod drops the connection) never
@@ -977,6 +1011,7 @@ function makeCard(item, onTap) {
     img.alt = item.title || "";
     img.loading = "lazy";
     img.decoding = "async";
+    img.width = 300; img.height = 450;
     fetchPosterUrl(item.title, item.year, series, item.imdb).then((url) => {
       if (url) {
         img.onerror = () => { img.remove(); showNoImg(); };
@@ -1033,20 +1068,22 @@ loadLatestRow();
 /* ---------- search (whole modlist network) ---------- */
 
 let searchTimer = null;
+let searchAbort = null; // aborts the in-flight search when a newer query starts
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
+  if ($("detail-wrap").classList.contains("open")) { closeDetail(true); return; }
   const inp = $("search");
   if (document.activeElement === inp && inp.value) {
     inp.value = ""; inp.dispatchEvent(new Event("input", { bubbles: true })); return;
   }
-  if ($("detail-wrap").classList.contains("open")) closeDetail(true);
 });
 let searchGen = 0; // 27 Nov 2026: stale-search guard — a slow earlier query must never overwrite a newer one
 $("search").addEventListener("input", () => {
   if ($("search").value.trim()) closeDetail(false);
   clearTimeout(searchTimer);
+  if (searchAbort) { searchAbort.abort(); searchAbort = null; }
   const q = $("search").value.trim();
-  searchTimer = setTimeout(() => runSearch(q), 400);
+  searchTimer = setTimeout(() => runSearch(q), 350);
 });
 
 
@@ -1085,6 +1122,9 @@ function searchRank(it,qk){
 }
 async function runSearch(q) {
   const gen = ++searchGen;
+  if (searchAbort) searchAbort.abort();
+  searchAbort = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  const sig = searchAbort ? searchAbort.signal : undefined;
   const main = $("main");
   const status = $("status");
   if (!q) {
@@ -1098,7 +1138,7 @@ async function runSearch(q) {
   $("home-hint").style.display = "none";
   status.textContent = "Searching...";
   try {
-    const d = await getJSON(MOVIE_RESOLVER + "?dq=" + encodeURIComponent(q));
+    const d = await searchJSON(MOVIE_RESOLVER + "?dq=" + encodeURIComponent(q), sig);
     if (gen !== searchGen) return; // a newer search started — drop this one
     const items = d.items || [];
     // Dhindora 2 (21 Nov 2026): Season 2 is a Netflix exclusive
@@ -1123,8 +1163,8 @@ async function runSearch(q) {
     if (!/dhindora/i.test(q)) {
       try {
         const [cm, cs] = await Promise.all([
-          getJSON(CINEMETA + "/catalog/movie/top/search=" + encodeURIComponent(q) + ".json").catch(() => null),
-          getJSON(CINEMETA + "/catalog/series/top/search=" + encodeURIComponent(q) + ".json").catch(() => null),
+          searchJSON(CINEMETA + "/catalog/movie/top/search=" + encodeURIComponent(q) + ".json", sig).catch(() => null),
+          searchJSON(CINEMETA + "/catalog/series/top/search=" + encodeURIComponent(q) + ".json", sig).catch(() => null),
         ]);
         const metas = [...((cm && cm.metas) || []), ...((cs && cs.metas) || [])];
         const yearOf = (m) => String(m.year || (m.releaseInfo || "").slice(0, 4) || "").slice(0, 4);
@@ -1189,7 +1229,7 @@ async function runSearch(q) {
         if (need.length) {
           const fullMetas = await Promise.all(
             need.slice(0, 24).map((m) =>
-              getJSON(CINEMETA + "/meta/" + (m.type || "movie") + "/" + m.imdb_id + ".json")
+              searchJSON(CINEMETA + "/meta/" + (m.type || "movie") + "/" + m.imdb_id + ".json", sig)
                 .then((d) => d && d.meta).catch(() => null)
             )
           );
@@ -1269,7 +1309,7 @@ async function runSearch(q) {
     try{
       const needIds=[...new Set(items.filter(it=>it.imdb&&(!it.poster||/metahub\.space/.test(it.poster))).map(it=>it.imdb))].slice(0,40);
       if(needIds.length){
-        const pd=await getJSON(MOVIE_RESOLVER+"?posters="+needIds.join(",")).catch(()=>null);
+        const pd=await searchJSON(MOVIE_RESOLVER+"?posters="+needIds.join(","),sig).catch(()=>null);
         if(pd&&pd.posters)items.forEach(it=>{if(it.imdb&&pd.posters[it.imdb])it.poster=pd.posters[it.imdb];});
       }
       const junk=/\b(premiere|red carpet|press conference|making of|behind the scenes|featurette|special)\b/i;
@@ -1309,7 +1349,7 @@ async function runSearch(q) {
       // All-sources search (17 Dec): async add catalogue
       // titles modlist lacks; race checks all 8 servers.
       (async()=>{try{
-        let d=null; for(const base of [HOLLY_WORKER,MOVIE_RESOLVER_FALLBACK,MOVIE_RESOLVER]){try{d=await getJSON(base+"?hollysearch="+encodeURIComponent(q));if(d&&d.items&&d.items.length)break;}catch{}}
+        let d=null; for(const base of [HOLLY_WORKER,MOVIE_RESOLVER_FALLBACK,MOVIE_RESOLVER]){try{d=await searchJSON(base+"?hollysearch="+encodeURIComponent(q),sig);if(d&&d.items&&d.items.length)break;}catch{}}
         if(gen!==searchGen||!d||!d.items)return;
         for(const it of d.items){
           if(gen!==searchGen)return;
@@ -1326,7 +1366,7 @@ async function runSearch(q) {
       }catch{}})();
     }
   } catch {
-    if (gen !== searchGen) return;
+    if (gen !== searchGen || (sig && sig.aborted)) return;
     const stale = $("search-results"); if (stale) stale.remove();
     status.textContent = "Search failed — please try again.";
   }
@@ -1448,11 +1488,16 @@ function renderMyListRow() {
   wrap.appendChild(row);
 }
 let detailScrollY = 0;
+let detailReturnFocus = null;
 function closeDetail(restoreScroll) {
   const wrap = $("detail-wrap");
   if (!wrap.classList.contains("open")) return;
   stopWatchPlayer();
   wrap.classList.remove("open");
+  if (detailReturnFocus && detailReturnFocus.isConnected) {
+    try { detailReturnFocus.focus({ preventScroll: true }); } catch {}
+  }
+  detailReturnFocus = null;
   $("watch-wrap").classList.remove("show"); $("watch-wrap").innerHTML = "";
   if (typeof startHeroTimer === "function") startHeroTimer();
   if (restoreScroll) window.scrollTo({ top: detailScrollY, behavior: "smooth" });
@@ -1474,6 +1519,10 @@ function openMoviesMod(item) {
   lastWatchTitleKey = "";
   currentOnlyServer = ""; // catalogue titles are normal titles: all 8 servers race (18 Dec)
   detailScrollY = window.scrollY;
+  if (document.activeElement && document.activeElement !== document.body &&
+      !$("detail-wrap").contains(document.activeElement)) {
+    detailReturnFocus = document.activeElement;
+  }
   if (typeof stopHeroTimer === "function") stopHeroTimer();
   currentTitle = decodeEntities(item.title || "");
   currentYear = item.year || "";
@@ -1532,7 +1581,9 @@ function openMoviesMod(item) {
   if (item.poster) {
     const img = document.createElement("img");
     img.alt = currentTitle;
+    img.loading = "lazy";
     img.decoding = "async";
+    img.width = 300; img.height = 450;
     // Handlers before src, plus a 4s load timeout (same as the
     // card grid — a hanging poster host never fires onerror).
     let posterSettled = false;
@@ -1549,7 +1600,9 @@ function openMoviesMod(item) {
     // No site poster — try Cinemeta's before the 🎬 tile.
     const img = document.createElement("img");
     img.alt = currentTitle;
+    img.loading = "lazy";
     img.decoding = "async";
+    img.width = 300; img.height = 450;
     fetchPosterUrl(currentTitle, currentYear, series).then((url) => {
       if (url) {
         img.onerror = showPosterFallback;
@@ -1677,6 +1730,7 @@ function openMoviesMod(item) {
   $("dl-note").classList.remove("show");
   $("dl-note").innerHTML = "";
   wrap.scrollIntoView({ behavior: "smooth", block: "start" });
+  try { panel.focus({ preventScroll: true }); } catch {}
 }
 
 /* ---------- downloads ---------- */
@@ -2528,7 +2582,7 @@ function renderWatchEpisodePicker(wrap) {
     const thumb = el("span", "ep-thumb");
     if (e.thumb) {
       const img = document.createElement("img");
-      img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.src = e.thumb;
+      img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.width = 320; img.height = 180; img.src = e.thumb;
       img.addEventListener("error", () => { img.remove(); thumb.appendChild(el("span", "ep-noimg", String(e.episode))); });
       thumb.appendChild(img);
     } else {
@@ -5951,7 +6005,7 @@ loadNewRow();
 const BROWSE_MOVIES_URL = CINEMETA + "/catalog/movie/popular.json";
 const BROWSE_SERIES_URL = CINEMETA + "/catalog/series/top.json";
 const BROWSE_TOP_URL = CINEMETA + "/catalog/movie/top.json";
-const BROWSE_SHOW = 20; // cards per row (initial)
+const BROWSE_SHOW = 24; // cards per grid page (initial + each Load more)
 let browseMovies = [];
 let browseSeries = [];
 let browseTop = [];
@@ -5997,9 +6051,9 @@ function renderBrowseRows() {
   });
   wrap.appendChild(row);
   if (list.length > browseLimit) {
-    const b = el("button", "more-btn", "Show more (" + (list.length - browseLimit) + " more)");
+    const b = el("button", "more-btn", "Load more (" + (list.length - browseLimit) + " more)");
     b.type = "button";
-    b.onclick = () => { browseLimit += 40; renderBrowseRows(); };
+    b.onclick = () => { browseLimit += BROWSE_SHOW; renderBrowseRows(); };
     wrap.appendChild(b);
   }
 }
@@ -6027,10 +6081,17 @@ function renderBrowseGenres() {
     (m.genres || []).forEach((g) => { counts[g] = (counts[g] || 0) + 1; });
   });
   const genres = Object.keys(counts).sort((a, b) => counts[b] - counts[a]).slice(0, 12);
+  const tabTotal = (browseTab === "series" ? browseSeries : browseTab === "top" ? browseTop : browseMovies)
+    .filter((m) => !/dhindora/i.test(m.name || "")).length;
   wrap.innerHTML = "";
   ["All", ...genres].forEach((g) => {
     const chip = el("button", "chip" + (g === browseGenre ? " active" : ""), g);
     chip.type = "button";
+    // Count via data-count/::after so chip text stays exactly the
+    // genre name (the plain-reset handler matches textContent "All").
+    chip.dataset.count = g === "All" ? tabTotal : (counts[g] || 0);
+    chip.setAttribute("aria-label", g + ", " + chip.dataset.count + " titles");
+    chip.setAttribute("aria-pressed", g === browseGenre ? "true" : "false");
     chip.onclick = () => { browseGenre = g; browseLimit = BROWSE_SHOW; renderBrowseGenres(); renderBrowseRows(); };
     wrap.appendChild(chip);
   });
