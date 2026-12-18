@@ -862,6 +862,8 @@ const HOLLY_WORKER = "https://holly-resolver.aayushjoshi592.workers.dev/"; // 17
 const $ = (id) => document.getElementById(id);
 
 let currentTitle = "";
+let currentCamCopy = false; // CAM/HDTS copy: label everywhere, Server 8 preferred in race (18 Dec)
+const hollyQualityByKey = {}; // title|year -> quality from Latest row (search items carry no quality)
 let currentYear = "";
 let currentSite = "";
 let currentSlug = "";
@@ -1046,7 +1048,7 @@ function makeCard(item, onTap) {
   card.appendChild(poster);
   card.appendChild(el("div", "name", decodeEntities(item.title || "…")));
   const yearLine = el("div", "year", (item.year || (item.season ? "Season " + item.season : "")) + (isCamItem(item) ? " · CAM" : ""));
-  if (item.rating) yearLine.appendChild(el("span", "rating", "★ " + item.rating));
+  if (item.rating && !isCamItem(item)) yearLine.appendChild(el("span", "rating", "★ " + item.rating)); // CAM/new-release rating is unverified
   if (item.year || item.season || item.rating) card.appendChild(yearLine);
   // No server badge on cards (18 Dec): titles added from any
   // server's catalogue are normal cards; Watch races all servers.
@@ -1070,6 +1072,7 @@ async function loadLatestRow(){
       getJSON(HOLLY_WORKER+"?hollylatest=1").catch(()=>null),
       getJSON(HOLLY_WORKER+"?hollylatest=1&type=tvshows").catch(()=>null)]);
     const items=[...((m&&m.items)||[]).slice(0,14),...((t&&t.items)||[]).slice(0,10)];
+    items.forEach(it=>{if(it.quality)hollyQualityByKey[String(it.title||"").toLowerCase().replace(/[^a-z0-9]/g,"")+"|"+(it.year||"")]=it.quality;});
     if(!items.length) return;
     wrap.innerHTML="";
     wrap.appendChild(el("div","row-title","Latest Added"));
@@ -1100,7 +1103,7 @@ let searchGen = 0; // 27 Nov 2026: stale-search guard — a slow earlier query m
    with plain HD-looking metadata in the dialog. */
 function isCamItem(it) {
   if (!it) return false;
-  const q = String(it.quality || "").toLowerCase();
+  const q = String(it.quality || hollyQualityByKey[String(it.title||"").toLowerCase().replace(/[^a-z0-9]/g,"")+"|"+(it.year||"")] || "").toLowerCase();
   return q === "hdts" || q === "cam" || q === "hdcam" || q === "ts" ||
     /\b(hdts|hdcam|camrip)\b/i.test(String(it.title || ""));
 }
@@ -1701,7 +1704,7 @@ function openMoviesMod(item, cardEl) {
   }
   top.appendChild(poster);
   const info = el("div", "");
-  const camCopy = isCamItem(item);
+  const camCopy = isCamItem(item); currentCamCopy = camCopy;
   const tagEl = el("div", "tag" + (series ? " series" : ""), (series ? "TV SERIES" : "MOVIE") + (camCopy ? " · CAM" : ""));
   info.appendChild(tagEl);
   const titleEl = el("h2", "", currentTitle); titleEl.id = "detail-title"; info.appendChild(titleEl);
@@ -1717,11 +1720,17 @@ function openMoviesMod(item, cardEl) {
   info.appendChild(metaLine);
   const renderDetailMeta = (m) => {
     const parts = [];
-    const lr = liveRating(m.imdb_id || m.id);
-    if (lr !== null) parts.push("★ " + lr);
-    else if (m.imdbRating) parts.push("★ " + m.imdbRating);
+    // CAM copy (18 Dec): rating/runtime from catalogue meta are
+    // unverified for a just-released film and contradicted the
+    // actual player (152min claimed, wrong film 2:22 played).
+    // Genres only; the player shows the real duration.
+    if (!camCopy) {
+      const lr = liveRating(m.imdb_id || m.id);
+      if (lr !== null) parts.push("★ " + lr);
+      else if (m.imdbRating) parts.push("★ " + m.imdbRating);
+    }
     if (Array.isArray(m.genres) && m.genres.length) parts.push(m.genres.slice(0, 3).join(", "));
-    if (m.runtime) parts.push(m.runtime);
+    if (m.runtime && !camCopy) parts.push(m.runtime);
     if (parts.length) metaLine.textContent = parts.join("  •  ");
   };
   cinemetaMetaCached(currentTitle, currentYear, series).then((m) => {
@@ -1772,7 +1781,7 @@ function openMoviesMod(item, cardEl) {
   }).catch(() => {});
   info.appendChild(
     el("div", "desc", camCopy
-      ? "CAM copy — filmed in a theatre, so the picture may be lower quality and can carry a watermark. A proper HD copy replaces it when one is available."
+      ? "CAM copy — filmed in a theatre, so the picture may be lower quality and can carry a watermark. Play prefers Server 8, the catalogue CAM copy; if another server shows the wrong film, tap Server 8. A proper HD copy replaces it when one is available."
       : series
       ? "Download the whole season in one zip, or pick a single episode — choose a quality and tap."
       : "Tap Download below to get the file — one tap, no waiting rooms.")
@@ -1822,6 +1831,7 @@ function openMoviesMod(item, cardEl) {
   panel.appendChild($("watch-wrap"));
   document.body.classList.add("nfx-lock");
   panel.scrollTop = 0;
+  requestAnimationFrame(() => { panel.scrollTop = 0; }); // title at top, never clipped above viewport
   try { panel.focus({ preventScroll: true }); } catch {}
 }
 
@@ -2819,7 +2829,7 @@ function renderWatchPlayer() {
     wrap.appendChild(auraWrap || f);
     if (currentWatchSource === "aura") cleanEmbed(f);
   }
-  wrap.appendChild(el("div", "watch-note", watchFallbackNote || "If a source doesn't load, the next one opens by itself — or tap Download for the file instead."));
+  wrap.appendChild(el("div", "watch-note", (currentCamCopy ? "CAM copy. " : "") + (watchFallbackNote || "If a source doesn't load, the next one opens by itself — or tap Download for the file instead.")));
   wrap.classList.add("show");
 }
 
@@ -3102,7 +3112,8 @@ async function raceNativePlayers(wrap, tmdb) {
   // and showed a broken-page icon blank for 60s in Chrome while
   // its host page is 200 with the right title (no frame block).
   // Iframe load is not playback proof.
-  const EMBED_PREF = ["filix", "holly", "cinesrc", "vidrift", "aura"];
+  const camPref = currentCamCopy && !currentIsSeries; // CAM: Server 8 catalogue copy is the verified film; id-based servers can substitute another film (18 Dec Doomsday played Infinity War on Server 2/7)
+  const EMBED_PREF = camPref ? ["holly", "filix", "cinesrc", "vidrift", "aura"] : ["filix", "holly", "cinesrc", "vidrift", "aura"];
   const pickPendingEmbed = () =>
     EMBED_PREF.map((id) => racers.find((x) => x.id === id && x.embedWinTimer)).find(Boolean) ||
     racers.find((x) => x.embedWinTimer);
@@ -3279,7 +3290,7 @@ async function raceNativePlayers(wrap, tmdb) {
   // A re-render (server tap, episode change) aborts the race
   // through abortRace(); this is the cleanup it runs, so no
   // hidden player keeps downloading after the race is gone.
-  raceCleanupFn = () => { if (embedSettleTimer) clearTimeout(embedSettleTimer); racers.forEach(destroyRacer); };
+  raceCleanupFn = () => { if (embedSettleTimer) clearTimeout(embedSettleTimer); if (camTimer) clearTimeout(camTimer); racers.forEach(destroyRacer); };
 
   const loseAll = () => {
     if (!alive() || winner) return;
@@ -3313,8 +3324,26 @@ async function raceNativePlayers(wrap, tmdb) {
     retryBtn.onclick = () => retryWatch();
     wrap.appendChild(retryBtn);
   };
+  // CAM gate: a non-Server-8 racer that is ready first is held
+  // (playing muted, hidden) until Server 8 wins, fails, or a
+  // 12s cap passes — then it wins as before. Manual taps never
+  // enter the race, so they still play only the tapped server.
+  let camPending = null, camReleased = !camPref, camTimer = null;
+  const releaseCam = () => {
+    camReleased = true;
+    if (camTimer) { clearTimeout(camTimer); camTimer = null; }
+    if (camPending && alive() && !winner) { const pend = camPending; camPending = null; win(pend); }
+  };
+  if (camPref) camTimer = setTimeout(releaseCam, 12000);
   const win = (racer) => {
     if (!alive() || winner) return;
+    if (camPref && !camReleased && racer.id !== "holly") {
+      if (!camPending) camPending = racer;
+      setRow(racer.id, "race-ready", "✓");
+      nativePending.delete(racer.id); maybeEmbedWinNow();
+      return;
+    }
+    if (camTimer) { clearTimeout(camTimer); camTimer = null; }
     winner = racer;
     clearTimeout(timer);
     raceCleanupFn = null;
@@ -3343,6 +3372,7 @@ async function raceNativePlayers(wrap, tmdb) {
       // its video is actually playing, so after 20s offer the next
       // server visibly instead of leaving a silent black box — but
       // never yank a player that may be playing fine.
+      if (camPref) wrap.appendChild(el("div", "watch-note", racer.id === "holly" ? "CAM copy — Server 8." : "CAM copy — if this isn't the right film, tap Server 8 above."));
       setTimeout(() => {
         if (!alive() || currentWatchSource !== racer.id || !racer.iframe.isConnected) return;
         const note = el("div", "watch-note", "Still not playing? ");
@@ -3376,7 +3406,7 @@ async function raceNativePlayers(wrap, tmdb) {
     wrap.querySelectorAll(".wsrc").forEach((b) => {
       b.classList.toggle("active", b.textContent === raceLabel(racer.id));
     });
-    wrap.appendChild(el("div", "watch-note", raceLabel(racer.id) + " ready in " + ((Date.now() - raceStart) / 1000).toFixed(1) + "s — plays in this page with no ads. If a source doesn't load, the next one opens by itself — or tap Download for the file instead."));
+    wrap.appendChild(el("div", "watch-note", (camPref ? (racer.id === "holly" ? "CAM copy. " : "CAM copy — if this isn't the right film, tap Server 8 above. ") : "") + raceLabel(racer.id) + " ready in " + ((Date.now() - raceStart) / 1000).toFixed(1) + "s — plays in this page with no ads. If a source doesn't load, the next one opens by itself — or tap Download for the file instead."));
     // Server 2 race winner (4 Dec 2026): the same quality menu
     // as a manual Server 2 tap (see nxAttachRaceMenu), plus stall
     // recovery. Seed the copy list from the winner itself — the
@@ -3404,6 +3434,7 @@ async function raceNativePlayers(wrap, tmdb) {
   const fail = (id) => {
     if (!alive() || winner || failed.has(id)) return;
     failed.add(id);
+    if (id === "holly") { releaseCam(); if (winner) return; } // no Server 8 copy: held racer wins now
     nativePending.delete(id);
     setRow(id, "race-fail", "✕");
     const r = racers.find((x) => x.id === id);
@@ -4930,13 +4961,13 @@ async function fetchHolly() {
 async function fetchHollyEmbed() { const g = await fetchHolly(); return g ? (g.hls || g.embed) : ""; }
 async function renderHollyPlayer(wrap, manualPick) {
   const myGen = watchRenderGen;
-  const loading = el("div", "watch-note", "Loading Server 7…");
+  const loading = el("div", "watch-note", "Loading Server 8…");
   wrap.appendChild(loading);
   const got = await fetchHolly().catch(() => null);
   if (myGen !== watchRenderGen) return;
   if (loading.parentNode) loading.parentNode.removeChild(loading);
   if (!got) {
-    if (manualPick) wrap.appendChild(el("div", "watch-note", "Server 7 has no copy of this title — tap another server above."));
+    if (manualPick) wrap.appendChild(el("div", "watch-note", "Server 8 has no copy of this title — tap another server above."));
     else watchFallback();
     return;
   }
@@ -6628,6 +6659,11 @@ html body #detail-wrap.open{box-sizing:border-box;padding:max(12px,env(safe-area
  #detail-panel #watch-wrap iframe,#detail-panel #watch-wrap video,#detail-panel .clean-wrap{
   width:min(100%,calc((100dvh - 260px)*16/9))!important;max-height:calc(100dvh - 260px)}
 }
+/* Top-clip guard (18 Dec): flex centring clips a tall panel's
+   top above the viewport unreachable. Start-aligned wrap that
+   itself scrolls + margin:auto keeps title reachable always. */
+html body #detail-wrap.open{align-items:flex-start!important;overflow-y:auto}
+#detail-panel{margin:auto}
 </style>
 <script>
 (function(){
