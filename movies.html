@@ -610,7 +610,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .dl-ep-row{content-visibility:auto;contain-intrinsic-size:auto 64px}
 .chips,.season-pills{overscroll-behavior-x:contain}
 </style>
-<link rel="stylesheet" href="redesign.css?v=20">
+<link rel="stylesheet" href="redesign.css?v=21">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -1056,15 +1056,16 @@ function cleanSearchTitle(t){
   x=x.replace(/\b(aka|hindi|dubbed|dual audio|extended version|uncut|remastered)\b.*$/," ");
   x=x.replace(/\((19|20)\d{2}\)/g," ").replace(/\bpart\s+(one|two|three|four|five)\b/g,(m,w)=>"part"+({one:1,two:2,three:3,four:4,five:5}[w]));
   x=x.replace(/\b(ii|iii|iv)\b/g,(m,w)=>({ii:2,iii:3,iv:4}[w]));
-  return x.replace(/&/g,"and").replace(/[^a-z0-9]/g,"");
+  x=x.replace(/^the\s+/,"");return x.replace(/&/g,"and").replace(/[^a-z0-9]/g,"");
 }
 function sameSearchTitle(a,b){
-  if(a.imdb&&b.imdb)return a.imdb===b.imdb;
+  if(a.imdb&&b.imdb&&a.imdb===b.imdb)return true;
   const ka=cleanSearchTitle(a.title),kb=cleanSearchTitle(b.title);
   if(!ka||ka!==kb)return false;
-  const ya=String(a.year||"").slice(0,4),yb=String(b.year||"").slice(0,4);
-  if(isSeries(a)||isSeries(b))return true;
-  return !ya||!yb||ya===yb;
+  const ya=+String(a.year||"").slice(0,4),yb=+String(b.year||"").slice(0,4);
+  if(isSeries(a)&&isSeries(b))return true;
+  if(!ya||!yb)return true;
+  return Math.abs(ya-yb)<=1;
 }
 function titleMatchesQuery(title,q){
   const t=cleanSearchTitle(title),qq=cleanSearchTitle(q);
@@ -1289,14 +1290,18 @@ async function runSearch(q) {
       (async()=>{try{
         let d=null; for(const base of [HOLLY_WORKER,MOVIE_RESOLVER_FALLBACK,MOVIE_RESOLVER]){try{d=await getJSON(base+"?hollysearch="+encodeURIComponent(q));if(d&&d.items&&d.items.length)break;}catch{}}
         if(gen!==searchGen||!d||!d.items)return;
-        let added=0;
-        d.items.forEach(it=>{
-          if(!titleMatchesQuery(it.title,q))return;
-          if(items.some(m=>sameSearchTitle(m,it)))return;
-          items.push(it);added++;
+        for(const it of d.items){
+          if(gen!==searchGen)return;
+          if(!titleMatchesQuery(it.title,q))continue;
+          if(items.some(m=>sameSearchTitle(m,it)))continue;
+          if(!it.poster){try{it.poster=await fetchPosterUrl(it.title,it.year,isSeries(it),it.imdb)||"";}catch{}}
+          if(gen!==searchGen)return;
+          if(items.some(m=>sameSearchTitle(m,it)))continue;
+          items.push(it);
           rowEl.appendChild(makeCard(it,(item)=>openMoviesMod(item)));
-        });
-        if(added&&gen===searchGen)status.textContent=items.length+" result"+(items.length===1?"":"s")+' for "'+shown+'"';
+          const n=rowEl.children.length;
+          status.textContent=n+" result"+(n===1?"":"s")+' for "'+shown+'"';
+        }
       }catch{}})();
     }
   } catch {
@@ -6139,7 +6144,7 @@ loadBrowse();
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=20" defer></script>
+<script src="deeplink.js?v=21" defer></script>
 <script>
 /* v16 movies fixes: row arrows, plain-nav reset, My List row. */
 (function(){
