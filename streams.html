@@ -507,7 +507,8 @@ document.addEventListener("click",function(e){
     if (/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dembed\.st\/premiumtv\/|zicotvgo\.sbs\//i.test(ref)) return null;
     if (!ref) return null;
     var out = {kind: kind, ref: ref, quality: cleanQuality(e.quality)};
-    if (typeof e.iframe === "string" && e.iframe.trim() && !/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dembed\.st\/premiumtv\/|zicotvgo\.sbs\//i.test(e.iframe)) out.iframe = e.iframe.trim();
+    /* cdnlivetv: no iframe fallback — same provider-capped playlist behind unsandboxed ad scripts (18 Dec 2026). */
+    if (kind !== "cdnlivetv" && typeof e.iframe === "string" && e.iframe.trim() && !/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dembed\.st\/premiumtv\/|zicotvgo\.sbs\//i.test(e.iframe)) out.iframe = e.iframe.trim();
     // DASH ClearKey pair: stream.html's normaliseSource/playDash
     // consume entry.key, but it was dropped here, so a handed-off
     // DASH source arrived keyless and could not decrypt.
