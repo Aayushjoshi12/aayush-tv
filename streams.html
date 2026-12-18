@@ -2480,7 +2480,7 @@ document.addEventListener("click",function(e){
   // answer overwrote fresh scores/clocks. Race all legs, give
   // slower legs a short grace after the first success, then take
   // the payload with the newest fetchedAt.
-  function freshestRace(promises, graceMs){
+  function freshestRace(promises, graceMs, earlyFreshMs){
     return new Promise(function(resolve, reject){
       var best=null, bestAt=-1, settled=0, timer=null, done=false;
       function finish(){
@@ -2496,6 +2496,14 @@ document.addEventListener("click",function(e){
           var rGames=(r&&r.games&&r.games.length)||0, bGames=(best&&best.games&&best.games.length)||0;
           if (!best || (rGames && !bGames && ft>bestAt-120000) || ((!!rGames===!!bGames) && ft>bestAt)){ best=r; bestAt=ft; }
           if (settled===promises.length) finish();
+          // Perf (18 Dec 2026): a featured payload fetched <3s ago
+          // with games cannot be beaten meaningfully by the slower
+          // leg (old race still picked it by fetchedAt, just after
+          // waiting for that leg / the 1.5s grace — measured
+          // 0.91-1.83s delivery vs 0.47-1.26s first leg). Finish
+          // now; stale/empty/search payloads keep the full grace.
+          else if (earlyFreshMs && r && !r.stale && r.games && r.games.length &&
+                   ft && Date.now() - ft > -30000 && Date.now() - ft < earlyFreshMs) finish();
           else if (!timer) timer=setTimeout(finish, graceMs||1500);
         }, function(){
           settled++;
@@ -2549,7 +2557,7 @@ document.addEventListener("click",function(e){
         return res;
       });
     }
-    var race = freshestRace([leg(VM_FEATURED), leg(API + "?mode=featured")], 1500);
+    var race = freshestRace([leg(VM_FEATURED), leg(API + "?mode=featured")], 1500, 3000);
     return race.catch(function(){ return null; }).then(function(res){
       if (!res) {
         scoresStale = true;
