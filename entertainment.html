@@ -2082,8 +2082,24 @@ document.addEventListener("click",function(e){
     // Defence in depth: never resolve an episode that has not
     // verified playable (buttons are disabled until then too).
     // Part autoplay reuses the same verified guid.
-    if (playableState(guid, EP_MAP[guid] && EP_MAP[guid].link) === false) return;
     var ep = EP_MAP[guid] || null;
+    if (ep && playableState(guid, ep.link) === false) {
+      playGen++;
+      currentEp = ep;
+      document.getElementById("partBtns").innerHTML = "";
+      document.getElementById("retryBtns").innerHTML = "";
+      var frD = document.getElementById("playerFrame");
+      try { frD.contentWindow.location.replace("about:blank"); } catch (e) { frD.removeAttribute("src"); }
+      frD.style.display = "none";
+      document.getElementById("player").style.display = "none";
+      document.getElementById("playerTitle").textContent = ep.show + " — " + ep.date;
+      var dw = document.getElementById("playerWrap");
+      dw.classList.add("open");
+      setStatus("Video unavailable — this episode is not on any source right now. Try another episode.", true);
+      dw.scrollIntoView({ behavior: "smooth", block: "start" });
+      settleCards(guid, false);
+      return;
+    }
     if (!ep) {
       playGen++; // invalidate any in-flight resolve
       currentEp = null; currentParts = [1];
@@ -2131,23 +2147,39 @@ document.addEventListener("click",function(e){
     Back only navigated this player frame and a second Back was
     needed to leave the section. Same URLs, same order/timing. */
     try{ fr0.contentWindow.location.replace("about:blank"); }catch(e){ fr0.src="about:blank"; }
-    fr0.style.display="block";
-    requestAnimationFrame(function(){ if(gen!==playGen)return;
-      try{ fr0.contentWindow.location.replace(streamUrl); }catch(e){ fr0.src=streamUrl; } });
-    var loadTimer=setTimeout(function(){ if(gen!==playGen)return; setStatus("Still loading — tap Retry if it does not start.", true); var pb=document.getElementById("retryBtns"); if(pb.querySelector(".retryBtn"))return; var rb=document.createElement("button"); rb.className="partBtn retryBtn"; rb.textContent="↻ Retry"; rb.onclick=function(){ playEpisode(guid,currentPart); }; pb.appendChild(rb); },20000);
+    fr0.style.display="none";
+    var loadTimer=null;
+    function startStream(){
+      if(gen!==playGen)return;
+      fr0.style.display="block";
+      requestAnimationFrame(function(){ if(gen!==playGen)return;
+        try{ fr0.contentWindow.location.replace(streamUrl); }catch(e){ fr0.src=streamUrl; } });
+      loadTimer=setTimeout(function(){ if(gen!==playGen)return; setStatus("Still loading — tap Retry if it does not start.", true); var pb=document.getElementById("retryBtns"); if(pb.querySelector(".retryBtn"))return; var rb=document.createElement("button"); rb.className="partBtn retryBtn"; rb.textContent="↻ Retry"; rb.onclick=function(){ playEpisode(guid,currentPart); }; pb.appendChild(rb); },20000);
+    }
     fr0.onload=function(){ if(gen!==playGen)return;
-      /* replace() does not update the src attribute, so ask the
-         frame itself; a cross-origin stream throws, which means
-         it is loaded, not blank. */
-      try{ if(fr0.contentWindow.location.href==="about:blank")return; }catch(e){} clearTimeout(loadTimer); setStatus("Part "+currentPart,false); };
-    // Part buttons (17 Dec): the early return below meant renderParts
-    // never ran, so Part 2 could never show. Resolve metadata in
-    // parallel (prefetch/check cache, does not block or reload the
-    // iframe stream) and render the real parts list when it lands.
+      try{ if(fr0.contentWindow.location.href==="about:blank")return; }catch(e){} if(loadTimer)clearTimeout(loadTimer); setStatus("Part "+currentPart,false); };
+    // Preflight gate (18 Dec 2026): never iframe ?stream= blind.
+    // Older episodes resolve to an error and the iframe showed raw
+    // JSON + pretty-print. Resolve first (check/prefetch cache makes
+    // playable episodes fast); definitive no-video -> clean message
+    // + hide card. Slow/unknown -> proceed, server now returns a
+    // clean HTML unavailable page, never JSON.
+    var gateDone=false;
+    var gateTimer=setTimeout(function(){ if(gateDone||gen!==playGen)return; gateDone=true; startStream(); },7000);
     prefetchEpisode(guid, currentPart).then(function(d){
-      if(gen!==playGen || !d || !d.parts || !d.parts.length) return;
-      currentParts = d.parts;
-      renderParts(currentParts, currentPart);
+      if(gen!==playGen)return;
+      if(d && d.parts && d.parts.length){ currentParts=d.parts; renderParts(currentParts,currentPart); }
+      if(gateDone)return;
+      gateDone=true; clearTimeout(gateTimer);
+      if(d && d.video){ setPlayable(guid, ep.link, true); startStream(); return; }
+      fr0.style.display="none";
+      setPlayable(guid, ep.link, false);
+      setStatus("Video unavailable — this episode is not on any source right now. Try another episode.", true);
+      var pb2=document.getElementById("retryBtns"); pb2.innerHTML="";
+      var rb2=document.createElement("button"); rb2.className="partBtn retryBtn"; rb2.textContent="↻ Retry";
+      rb2.onclick=function(){ delete PLAYABLE[guid]; delete PLAYABLE[epKeyFromLink(ep.link,guid)]; playEpisode(guid,currentPart); };
+      pb2.appendChild(rb2);
+      settleCards(guid, false);
     });
     return;
     prefetchEpisode(guid, currentPart)
