@@ -6072,9 +6072,33 @@ loadNewRow();
 // detail panel as a search result — Watch resolves by title, Download
 // searches the modlist by title. A failed catalog fetch hides the section;
 // it never breaks the page.
-const BROWSE_MOVIES_URL = CINEMETA + "/catalog/movie/popular.json";
-const BROWSE_SERIES_URL = CINEMETA + "/catalog/series/top.json";
-const BROWSE_TOP_URL = CINEMETA + "/catalog/movie/top.json";
+// Slim cached catalogs via the minter (18 Dec audit): raw Cinemeta
+// catalogs were ~971KB decoded / ~179KB wire per load (mostly
+// episode/link/trailer data this page never reads). The minter
+// strips them to the fields used here (~77KB / ~11KB gzip) and the
+// CDN caches them; fetchBrowseCatalog falls back to Cinemeta
+// directly if the slim route fails or returns no metas.
+const BROWSE_MOVIES_URL = MOVIE_RESOLVER + "?catalog=popular";
+const BROWSE_SERIES_URL = MOVIE_RESOLVER + "?catalog=series-top";
+const BROWSE_TOP_URL = MOVIE_RESOLVER + "?catalog=movie-top";
+const BROWSE_DIRECT_URLS = {
+  [BROWSE_MOVIES_URL]: CINEMETA + "/catalog/movie/popular.json",
+  [BROWSE_SERIES_URL]: CINEMETA + "/catalog/series/top.json",
+  [BROWSE_TOP_URL]: CINEMETA + "/catalog/movie/top.json",
+};
+async function fetchBrowseCatalog(url) {
+  // fetchT, not getJSON: getJSON's Azure fallback hangs on this
+  // route (unknown mode there) and would stall browse ~12s before
+  // the direct fallback below ever ran.
+  try {
+    const r = await fetchT(url, 8000);
+    if (r.ok) {
+      const d = await r.json();
+      if (d && Array.isArray(d.metas) && d.metas.length) return d;
+    }
+  } catch {}
+  return getJSON(BROWSE_DIRECT_URLS[url]).catch(() => null);
+}
 const BROWSE_SHOW = 24; // cards per grid page (initial + each Load more)
 let browseMovies = [];
 let browseSeries = [];
@@ -6206,9 +6230,9 @@ async function loadBrowse() {
   if (mw) { mw.innerHTML = ""; mw.appendChild(skelRow()); } // retry must not stack skeletons
   try {
     const [moviesRes, seriesRes, topRes] = await Promise.all([
-      getJSON(BROWSE_MOVIES_URL).catch(() => null),
-      getJSON(BROWSE_SERIES_URL).catch(() => null),
-      getJSON(BROWSE_TOP_URL).catch(() => null),
+      fetchBrowseCatalog(BROWSE_MOVIES_URL),
+      fetchBrowseCatalog(BROWSE_SERIES_URL),
+      fetchBrowseCatalog(BROWSE_TOP_URL),
     ]);
     const movies = moviesRes && Array.isArray(moviesRes.metas) ? moviesRes.metas : [];
     const series = seriesRes && Array.isArray(seriesRes.metas) ? seriesRes.metas : [];
