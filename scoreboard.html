@@ -394,7 +394,7 @@ document.addEventListener("click",function(e){
   <section class="rd-streams" id="liveStreams">
     <h3>📺 Live Streams</h3>
     <p class="rd-sub">Matches with a stream — live now, or opening soon. Search teams and leagues, then tap Watch to play.</p>
-    <iframe class="rd-streams-frame" src="streams.html?embed=1&sv=30" title="Live Streams" loading="lazy"></iframe>
+    <iframe class="rd-streams-frame" src="streams.html?embed=1&sv=31" title="Live Streams" loading="lazy"></iframe>
   </section>
 
 </main>
@@ -1473,13 +1473,22 @@ document.addEventListener("click",function(e){
       var q = "mh=" + encodeURIComponent(mh) + "&ma=" + encodeURIComponent(ma) + "&ml=" + encodeURIComponent(ml);
       if (!frame) { location.href = "streams.html?" + q; return; }
       // Single path: no-reload jump inside the loaded streams
-      // frame (deeplink matcher, unfiltered list, highlight);
-      // only load with params when frame not ready yet.
-      var ready = false;
-      try { ready = !!(frame.contentDocument && frame.contentDocument.getElementById("streamSearch")); } catch (e) {}
-      if (ready) {
-        try { frame.contentWindow.postMessage({ type: "aatv-stream-search", mh: mh, ma: ma, ml: ml }, location.origin); } catch (e) {}
-      } else frame.src = "streams.html?embed=1&sv=30&" + q;
+      // frame (deeplink matcher, unfiltered list, highlight).
+      // Ready = deeplink listener registered (__aatvJumpToMatch),
+      // NOT #streamSearch existing: the element parses before the
+      // deferred deeplink.js runs and the postMessage was lost
+      // (live v30 generic-list bug). Poll, then load with params.
+      var tries = 0;
+      (function sendJump(){
+        var ready = false;
+        try { ready = typeof frame.contentWindow.__aatvJumpToMatch === "function"; } catch (e) {}
+        if (ready) {
+          try { frame.contentWindow.postMessage({ type: "aatv-stream-search", mh: mh, ma: ma, ml: ml }, location.origin); } catch (e) {}
+          return;
+        }
+        if (++tries > 50) { frame.src = "streams.html?embed=1&sv=31&" + q; return; }
+        setTimeout(sendJump, 300);
+      })();
     }, 140); // let the modal history entry settle first
   }
   document.addEventListener("click", function(e){
@@ -2008,6 +2017,6 @@ document.addEventListener("click",function(e){
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=30" defer></script>
+<script src="deeplink.js?v=31" defer></script>
 </body>
 </html>

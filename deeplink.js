@@ -47,7 +47,7 @@
       if (typeof window.__aatvJumpToMatch === "function") {
         window.__aatvJumpToMatch(mh2, ma2, ml2); return;
       }
-      location.replace("streams.html?embed=1&sv=30&mh=" +
+      location.replace("streams.html?embed=1&sv=31&mh=" +
         encodeURIComponent(mh2) + "&ma=" + encodeURIComponent(ma2) +
         (ml2 ? "&ml=" + encodeURIComponent(ml2) : ""));
       return;
@@ -213,22 +213,34 @@
     if (!mh || !ma || q.get("game")) return;
     var frame = document.querySelector(".rd-streams-frame, #liveStreams iframe");
     if (frame) {
-      /* Already-loaded streams frame: jump in place (no reload,
-         no re-render freeze risk). Fresh frame: load with params
-         so its matcher runs on arrival. */
-      var ready = false;
-      try { ready = !!(frame.contentDocument &&
-        frame.contentDocument.getElementById("streamSearch")); } catch (e) {}
-      if (ready) {
-        try { frame.contentWindow.postMessage(
-          { type: "aatv-stream-search", mh: mh, ma: ma, ml: ml },
-          location.origin); } catch (e) {}
-      } else {
-        var src = "streams.html?embed=1&sv=30&mh=" + encodeURIComponent(mh) +
-                  "&ma=" + encodeURIComponent(ma) +
-                  (ml ? "&ml=" + encodeURIComponent(ml) : "");
-        if (frame.getAttribute("src") !== src) frame.src = src;
-      }
+      /* Jump in place once the streams frame's deeplink listener
+         actually exists. #streamSearch parses BEFORE the deferred
+         deeplink.js runs, so element-exists was a false "ready":
+         the postMessage was lost and the generic list stayed
+         (live v30 bug). __aatvJumpToMatch is defined in the same
+         script execution that registers the listener, so polling
+         for it guarantees delivery. Fall back to loading the
+         frame with mh params if it never becomes ready. */
+      var src = "streams.html?embed=1&sv=31&mh=" + encodeURIComponent(mh) +
+                "&ma=" + encodeURIComponent(ma) +
+                (ml ? "&ml=" + encodeURIComponent(ml) : "");
+      var tries = 0;
+      (function sendJump() {
+        var ready = false;
+        try { ready = typeof frame.contentWindow.__aatvJumpToMatch ===
+                      "function"; } catch (e) {}
+        if (ready) {
+          try { frame.contentWindow.postMessage(
+            { type: "aatv-stream-search", mh: mh, ma: ma, ml: ml },
+            location.origin); } catch (e) {}
+          return;
+        }
+        if (++tries > 50) { /* ~15s: load with params instead */
+          if (frame.getAttribute("src") !== src) frame.src = src;
+          return;
+        }
+        setTimeout(sendJump, 300);
+      })();
     }
     /* Land on Live Streams, not the scoreboard top: scroll now
        and again as the frame lays out. */
