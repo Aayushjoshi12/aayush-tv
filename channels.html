@@ -1564,7 +1564,16 @@ async function playChannel(id, name, opts) {
             $("player").style.display = "none";
             $("now-playing").innerHTML = `<b>${esc(name)}</b> <span style="color:#ff5252">● OFFLINE</span>`;
             const note = $("offline-note");
-            note.innerHTML = 'No verified live stream from ' + esc(name) + '\'s official channel right now. <a href="https://webtv.nettv.com.np/livetv" target="_blank" rel="noopener" style="color:#ff5252;font-weight:700">Watch on NetTV \u2197</a> <button id="ch-retry" style="margin-left:8px;padding:8px 16px;min-height:42px;border-radius:12px;border:1px solid #22c55e;background:rgba(34,197,94,.18);color:#e8eaf0;cursor:pointer;font-weight:700">Retry</button>';
+            // Kantipur HD (18 Dec 2026): official YouTube is
+            // programme-live only (last live ended 21:04 NPT that
+            // night, resolver + oEmbed author @KantipurTVHD
+            // verified; indie HLS copies 404). Its official site
+            // streams 24/7 free with no login, so offer that
+            // link-out beside NetTV when YouTube is not live.
+            const officialLive = ytKey === "kantipur"
+              ? ' <a href="https://kantipurtv.com/live" target="_blank" rel="noopener" style="color:#22c55e;font-weight:700">Watch official 24/7 live \u2197</a>'
+              : "";
+            note.innerHTML = 'No verified live stream from ' + esc(name) + '\'s official channel right now.' + officialLive + ' <a href="https://webtv.nettv.com.np/livetv" target="_blank" rel="noopener" style="color:#ff5252;font-weight:700">Watch on NetTV \u2197</a> <button id="ch-retry" style="margin-left:8px;padding:8px 16px;min-height:42px;border-radius:12px;border:1px solid #22c55e;background:rgba(34,197,94,.18);color:#e8eaf0;cursor:pointer;font-weight:700">Retry</button>';
             note.style.display = "block";
             const rb = document.getElementById("ch-retry");
             if (rb) rb.addEventListener("click", () => playChannel(id, name, { force: true }));
