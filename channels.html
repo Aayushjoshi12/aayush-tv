@@ -235,8 +235,8 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <meta name="twitter:description" content="Watch live TV channels (some offline) online — Nepali, Indian, sports and premium channels, free on Aayush TV.">
 <meta name="twitter:image" content="https://balenshah.tech/favicon.svg">
 <meta name="theme-color" content="#0b0e14">
-<link rel="stylesheet" href="upgrade.css?v=2">
-<script src="upgrade.js?v=3" defer></script>
+<link rel="stylesheet" href="upgrade.css?v=1">
+<script src="upgrade.js?v=2" defer></script>
 <link rel="manifest" href="manifest.webmanifest">
 <style id="desktop-layout-fix-20261209">
 /* Player keeps 16:9 before metadata loads; label clears floated Close button. */
@@ -683,6 +683,57 @@ function isDeadGroup(ch) {
   const variants = (ch && ch.variants && ch.variants.length) ? ch.variants : [ch];
   return variants.every(isDeadRegular);
 }
+// Verified official-live state (18 Dec 2026): having a handle is
+// NOT proof a channel is playable. AP1 HD showed an HD badge while
+// its official channel was not live, and the live resolver
+// returned other channels' videos for Avenues TV (an AP1 HD
+// programme, then a BBC Nepali re-upload), so Avenues played the
+// wrong channel under its own name. A resolver videoId is now
+// trusted only when YouTube's oEmbed author_url is that exact
+// handle; anything else is honest Offline, never embedded.
+// State per yt key: "live" | "offline" (absent = still checking).
+window._ytLiveState = window._ytLiveState || {};
+function ytOnlyKey(ch) {
+  // Key when every playable route in the group is the official
+  // live fallback (no Premium/indie/direct/alt copy to play).
+  const variants = (ch && ch.variants && ch.variants.length) ? ch.variants : [ch];
+  let key = "";
+  for (const v of variants) {
+    if (isDeadRegular(v)) continue;
+    const k = ytLiveKey(v.name);
+    if (v.source === "premium" || v.source === "indie" || v.source === "free" ||
+        v.url || v.altUrl || (v.altUrls && v.altUrls.length) || !YT_LIVE_CHANNELS[k]) return "";
+    key = k;
+  }
+  return key;
+}
+async function resolveYtLive(handle) {
+  const r = await fetchT("https://aayush-tv-minter.vercel.app/api/stream?ytlive=" + encodeURIComponent(handle) + "&cb=" + Date.now(), 12000);
+  const d = await r.json();
+  if (!d || !d.live || !d.videoId) return { live: false };
+  // Author check: oEmbed sends CORS for this origin and names the
+  // owning channel. A mismatch (or an unverifiable answer) must
+  // never play under this tile's name.
+  const o = await fetchT("https://www.youtube.com/oembed?url=" +
+    encodeURIComponent("https://www.youtube.com/watch?v=" + d.videoId) + "&format=json", 12000);
+  const od = await o.json();
+  const author = String((od && od.author_url) || "").toLowerCase();
+  if (!author.endsWith("/@" + String(handle).toLowerCase())) return { live: false, mismatch: true };
+  return { live: true, videoId: d.videoId };
+}
+let _ytProbeStarted = false;
+function probeYtLiveStates() {
+  if (_ytProbeStarted || !window._chLoaded) return;
+  const keys = [...new Set(allChannels.map(ytOnlyKey).filter(Boolean))];
+  if (!keys.length) return;
+  _ytProbeStarted = true;
+  Promise.allSettled(keys.map(async (k) => {
+    try {
+      const d = await resolveYtLive(YT_LIVE_CHANNELS[k]);
+      window._ytLiveState[k] = d.live ? "live" : "offline";
+    } catch (e) { window._ytLiveState[k] = "offline"; }
+  })).then(() => renderGrid());
+}
 let hls = null;
 let playToken = 0;
 
@@ -858,7 +909,7 @@ function renderGrid() {
   const _view = list.slice(0, window._chShowCount || 80);
   // Count = grouped cards actually in list; note the render cap so
   // the number never disagrees with what is on screen.
-  const _offlineCount = window._chLoaded ? list.filter(isDeadGroup).length : 0;
+  const _offlineCount = window._chLoaded ? list.filter(ch => isDeadGroup(ch) || window._ytLiveState[ytOnlyKey(ch)] === "offline").length : 0;
   if (!window._chLoaded) $("status").textContent = "Loading channels…";
   else $("status").textContent = list.length ? `${list.length} ${activeCat === PREMIUM_CAT ? "Premium " : ""}channel${list.length === 1 ? "" : "s"}${_offlineCount ? ` · ${_offlineCount} offline` : ""}${_view.length < list.length ? ` · showing ${_view.length}` : ""}${window._chLoadNote ? " · " + window._chLoadNote : ""}`
     : `No channels match${q ? ` "${q}"` : ""}${activeCat !== CATS[0] ? ` in ${activeCat}` : ""}.`;
@@ -875,7 +926,10 @@ function renderGrid() {
     // Dead-source tiles are labelled, never sold as HD/servers.
     // Only once both lists settled: before the indie merge a
     // tile like Kantipur HD has no alt copy YET and is not dead.
+    const _ytKey = window._chLoaded ? ytOnlyKey(ch) : "";
+    const _ytState = _ytKey ? window._ytLiveState[_ytKey] : "";
     const srcInfo = (window._chLoaded && isDeadGroup(ch)) ? ["Offline", "src-offline"]
+      : _ytKey ? (_ytState === "live" ? ["Live", "src-free"] : _ytState === "offline" ? ["Offline", "src-offline"] : ["Checking", "src-indie"])
       : vcount > 1 ? [`${vcount} servers`, "src-multi"] : (ch.source === "premium" ? ["Premium", "src-premium"] : (/\bHD\b/i.test(ch.name) ? ["HD", "src-free"] : null));
     // Channels without a logo (or whose logo fails to load) get a
     // big initial-letter tile instead of an empty box, so every
@@ -1493,24 +1547,28 @@ async function playChannel(id, name, opts) {
       if (myPlay !== playToken) return false;
       const handle = YT_LIVE[ytKey];
       if (!handle) return false;
-      // Resolve current live video id (channel embed fails with
-      // multiple lives); offline shows honest message.
-      fetch("https://aayush-tv-minter.vercel.app/api/stream?ytlive=" + encodeURIComponent(handle), { cache: "no-store" })
-        .then(r => r.json())
+      // Resolve + author-verify the current live video (channel
+      // embed fails with multiple lives, and the resolver alone
+      // returned other channels' videos for Avenues TV). Only a
+      // verified own-channel live embeds; otherwise honest
+      // offline with Retry + the NetTV link-out.
+      resolveYtLive(handle)
         .then(d => {
           if (myPlay !== playToken) return;
-          if (d && d.live && d.videoId) {
+          window._ytLiveState[ytKey] = d.live ? "live" : "offline";
+          if (d.live && d.videoId) {
             premiumEmbeds = [{ url: "https://www.youtube.com/embed/" + d.videoId + "?autoplay=1" }];
             showPremiumEmbed(premiumEmbeds[0].url, name);
           } else {
-            // Unavailable state, not a black box: hide the video,
-            // explain in the offline note with the NetTV link-out.
             $("player").style.display = "none";
             $("now-playing").innerHTML = `<b>${esc(name)}</b> <span style="color:#ff5252">● OFFLINE</span>`;
             const note = $("offline-note");
-            note.innerHTML = esc(name) + ' is not live right now on its official channel. <a href="https://webtv.nettv.com.np/livetv" target="_blank" rel="noopener" style="color:#ff5252;font-weight:700">Watch on NetTV \u2197</a>';
+            note.innerHTML = 'No verified live stream from ' + esc(name) + '\'s official channel right now. <a href="https://webtv.nettv.com.np/livetv" target="_blank" rel="noopener" style="color:#ff5252;font-weight:700">Watch on NetTV \u2197</a> <button id="ch-retry" style="margin-left:8px;padding:8px 16px;min-height:42px;border-radius:12px;border:1px solid #22c55e;background:rgba(34,197,94,.18);color:#e8eaf0;cursor:pointer;font-weight:700">Retry</button>';
             note.style.display = "block";
+            const rb = document.getElementById("ch-retry");
+            if (rb) rb.addEventListener("click", () => playChannel(id, name, { force: true }));
             renderServerButtons(id, name, opts);
+            renderGrid(); // badge settles to Offline/Live with the tap result
           }
         })
         .catch(() => { if (myPlay === playToken) showAllFailed(id, name); });
@@ -1909,11 +1967,18 @@ async function init() {
       // Indie URLs proven dead 11 Dec 2026 (404/403/dropped from
       // server egress): never attach as alt (8s watchdog poison)
       // and never create indie-only tiles that cannot play.
-      const DEAD_INDIE = ["streaming.tvnepal.com:19360/", "truestreamz.com/broadcaster/INDIGENOUS", "ktvmax2025/", "103.148.210.190:8000/"];
+      // Kantipur TV indie copies added 18 Dec 2026: both
+      // high_quality_85840165 manifests now 404 (they played
+      // 13 Dec), so Kantipur HD was sold as "3 servers" and every
+      // tap failed. Dead-listing the exact dead path makes the
+      // tile honest Offline; a new working playlist URL for
+      // Kantipur attaches again by itself.
+      const DEAD_INDIE = ["streaming.tvnepal.com:19360/", "truestreamz.com/broadcaster/INDIGENOUS", "ktvmax2025/", "103.148.210.190:8000/", "ktvhdsg.ekantipur.com:8443/high_quality_85840165/"];
       for (const ch of indieList) {
         if (DEAD_INDIE.some(d => String(ch.url || "").includes(d))) continue;
         // Alias: indie "Kantipur TV" is techjail "Kantipur HD" (13 Dec 2026:
-        // minted techjail links now 403, indie https copy plays live).
+        // minted techjail links 403, indie https copy played then;
+        // that copy 404s since 18 Dec and is dead-listed above).
         const ALIAS = { kantipurtv: "kantipur" };
         const hit = byNorm.get(ALIAS[norm(ch.name)] || norm(ch.name));
         if (hit) { hit.altUrls = hit.altUrls || (hit.altUrl ? [hit.altUrl] : []); if (!hit.altUrls.includes(ch.url)) hit.altUrls.push(ch.url); hit.altUrl = hit.altUrls[0]; }
@@ -2004,6 +2069,7 @@ async function init() {
     window._chLoaded = (techList !== null || window._chTechFailed) && (indieList !== null || window._chIndieFailed);
     renderCats(); // refresh chip counts now channels are loaded
     renderGrid();
+    probeYtLiveStates(); // settle Live/Offline badges for official-live tiles
   };
   // GitHub Pages has no server, so both lists come without one:
   // techjail from the static snapshot in this folder (captured
