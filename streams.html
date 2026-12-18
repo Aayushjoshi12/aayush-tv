@@ -739,7 +739,11 @@ document.addEventListener("click",function(e){
     (list || []).forEach(function(g){
       if (!g) return;
       var idk = String(g.id);
-      if (seenId[idk]) return;
+      /* Same derived id for today's live copy and tomorrow's
+         scheduled copy of one fixture: an open copy must merge
+         over a soon copy, not be dropped by first-seen order. */
+      if (seenId[idk] && !(g.streamAvailable && !g.streamSoon &&
+          seenId[idk].streamSoon)) return;
       // Title variants of one match ("Heerenveen vs Cambuur" +
       // "Heerenveen vs SC Cambuur" from different legs) are ONE
       // card: merge sources/ids into the kept card.
@@ -772,7 +776,7 @@ document.addEventListener("click",function(e){
         }
       }
       if (kept) {
-        seenId[idk] = true;
+        seenId[idk] = kept;
         var keptProven = (kept.sources || []).some(function(x){
           return ["tvapp","footybite","sf","pit","bintv","taifood","ppv","hls","dash"].indexOf(x.kind) !== -1; });
         if (g.sources && g.sources.length) {
@@ -816,7 +820,7 @@ document.addEventListener("click",function(e){
         });
         return;
       }
-      seenId[idk] = true;
+      seenId[idk] = g;
       var newIdx = out.length;
       out.push(g); outKey.push(gKey); outHome.push(gHome); outAway.push(gAway); outMark.push(gMark);
       dedupeIndexKeys(gHome, gAway).forEach(function(key){
@@ -1022,13 +1026,15 @@ document.addEventListener("click",function(e){
     var cap = liveCapSec((m.sport || "") + " " + (m.league || "")) || 3 * 3600;
     return now - m.startTs < cap ? "live" : null;
   }
+  // Qualifier marker: A/Lions/XI sides are distinct fixtures
+  // (South Africa vs England != South Africa A vs England Lions).
   function bintvMarker(s){
     s = " " + norm(s || "") + " ";
     var parts = [];
     if (/\b(women|woman|female|ladies|w)\b/.test(s)) parts.push("w");
     var y = (s.replace(/\b(?:u|under) ?(1[5-9]|2[0-3])\b/g, "u$1").match(/\bu(1[5-9]|2[0-3])\b/) || [])[0];
     if (y) parts.push(y);
-    ["ii","iii","iv","reserves","reserve","jong","youth","academy"].forEach(function(q){
+    ["ii","iii","iv","a","lions","xi","reserves","reserve","jong","youth","academy"].forEach(function(q){
       if (new RegExp("\\b" + q + "\\b").test(s)) parts.push(q);
     });
     if (/\bb\s*$/.test(s.trim()) || /\s\S+ b\s/.test(s)) parts.push("b");
@@ -1777,6 +1783,7 @@ document.addEventListener("click",function(e){
       if (!g || g.status !== "live") return true;
       var done = top.some(function(x){
         if (!(x.status === "FT" || x.status === "finished" || x.status === "fulltime")) return false;
+        if (bintvMarker(g.home + " " + g.away) !== bintvMarker(x.home + " " + x.away)) return false;
         return (teamNamesMatch(g.home, x.home) && teamNamesMatch(g.away, x.away)) ||
                (teamNamesMatch(g.home, x.away) && teamNamesMatch(g.away, x.home));
       });
@@ -1814,6 +1821,9 @@ document.addEventListener("click",function(e){
       var feed = null, reversed = false;
       top.forEach(function(x){
         if (feed || !(x.status === "live" || x.status === "HT")) return;
+        /* Qualifier guard: main-team score must not attach to
+           the A/Lions/Women card (subset name match). */
+        if (bintvMarker(g.home + " " + g.away) !== bintvMarker(x.home + " " + x.away)) return;
         if (teamNamesMatch(g.home, x.home) && teamNamesMatch(g.away, x.away)) feed = x;
         else if (teamNamesMatch(g.home, x.away) && teamNamesMatch(g.away, x.home)) { feed = x; reversed = true; }
       });
@@ -2480,7 +2490,7 @@ document.addEventListener("click",function(e){
   // answer overwrote fresh scores/clocks. Race all legs, give
   // slower legs a short grace after the first success, then take
   // the payload with the newest fetchedAt.
-  function freshestRace(promises, graceMs, earlyFreshMs){
+  function freshestRace(promises, graceMs){
     return new Promise(function(resolve, reject){
       var best=null, bestAt=-1, settled=0, timer=null, done=false;
       function finish(){
@@ -2496,14 +2506,6 @@ document.addEventListener("click",function(e){
           var rGames=(r&&r.games&&r.games.length)||0, bGames=(best&&best.games&&best.games.length)||0;
           if (!best || (rGames && !bGames && ft>bestAt-120000) || ((!!rGames===!!bGames) && ft>bestAt)){ best=r; bestAt=ft; }
           if (settled===promises.length) finish();
-          // Perf (18 Dec 2026): a featured payload fetched <3s ago
-          // with games cannot be beaten meaningfully by the slower
-          // leg (old race still picked it by fetchedAt, just after
-          // waiting for that leg / the 1.5s grace — measured
-          // 0.91-1.83s delivery vs 0.47-1.26s first leg). Finish
-          // now; stale/empty/search payloads keep the full grace.
-          else if (earlyFreshMs && r && !r.stale && r.games && r.games.length &&
-                   ft && Date.now() - ft > -30000 && Date.now() - ft < earlyFreshMs) finish();
           else if (!timer) timer=setTimeout(finish, graceMs||1500);
         }, function(){
           settled++;
@@ -2557,7 +2559,7 @@ document.addEventListener("click",function(e){
         return res;
       });
     }
-    var race = freshestRace([leg(VM_FEATURED), leg(API + "?mode=featured")], 1500, 3000);
+    var race = freshestRace([leg(VM_FEATURED), leg(API + "?mode=featured")], 1500);
     return race.catch(function(){ return null; }).then(function(res){
       if (!res) {
         scoresStale = true;
@@ -2832,6 +2834,6 @@ document.addEventListener("click",function(e){
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=23" defer></script>
+<script src="deeplink.js?v=29" defer></script>
 </body>
 </html>

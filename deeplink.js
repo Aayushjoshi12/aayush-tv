@@ -47,7 +47,7 @@
       if (typeof window.__aatvJumpToMatch === "function") {
         window.__aatvJumpToMatch(mh2, ma2, ml2); return;
       }
-      location.replace("streams.html?embed=1&sv=23&mh=" +
+      location.replace("streams.html?embed=1&sv=29&mh=" +
         encodeURIComponent(mh2) + "&ma=" + encodeURIComponent(ma2) +
         (ml2 ? "&ml=" + encodeURIComponent(ml2) : ""));
       return;
@@ -213,15 +213,32 @@
     if (!mh || !ma || q.get("game")) return;
     var frame = document.querySelector(".rd-streams-frame, #liveStreams iframe");
     if (frame) {
-      var src = "streams.html?embed=1&sv=23&mh=" + encodeURIComponent(mh) +
-                "&ma=" + encodeURIComponent(ma) +
-                (ml ? "&ml=" + encodeURIComponent(ml) : "");
-      if (frame.getAttribute("src") !== src) frame.src = src;
+      /* Already-loaded streams frame: jump in place (no reload,
+         no re-render freeze risk). Fresh frame: load with params
+         so its matcher runs on arrival. */
+      var ready = false;
+      try { ready = !!(frame.contentDocument &&
+        frame.contentDocument.getElementById("streamSearch")); } catch (e) {}
+      if (ready) {
+        try { frame.contentWindow.postMessage(
+          { type: "aatv-stream-search", mh: mh, ma: ma, ml: ml },
+          location.origin); } catch (e) {}
+      } else {
+        var src = "streams.html?embed=1&sv=29&mh=" + encodeURIComponent(mh) +
+                  "&ma=" + encodeURIComponent(ma) +
+                  (ml ? "&ml=" + encodeURIComponent(ml) : "");
+        if (frame.getAttribute("src") !== src) frame.src = src;
+      }
     }
-    setTimeout(function () {
-      var sec = document.getElementById("liveStreams");
-      if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 600);
+    /* Land on Live Streams, not the scoreboard top: scroll now
+       and again as the frame lays out. */
+    [0, 600, 1500].forEach(function (ms) {
+      setTimeout(function () {
+        var sec = document.getElementById("liveStreams");
+        if (sec) sec.scrollIntoView({ behavior: ms ? "smooth" : "auto",
+                                      block: "start" });
+      }, ms);
+    });
     return;
   }
 
@@ -237,17 +254,22 @@
        satisfy a query that lacks that qualifier (and vice versa
        the exact/substring test below already fails). */
     var QUAL = { women: 1, woman: 1, female: 1, ladies: 1, ii: 1,
-      iii: 1, b: 1, u15: 1, u16: 1, u17: 1, u18: 1, u19: 1,
-      u20: 1, u21: 1, u23: 1, reserve: 1, reserves: 1,
-      youth: 1, academy: 1 };
+      iii: 1, a: 1, b: 1, lions: 1, xi: 1, u14: 1, u15: 1,
+      u16: 1, u17: 1, u18: 1, u19: 1, u20: 1, u21: 1, u23: 1,
+      reserve: 1, reserves: 1, youth: 1, academy: 1 };
     function quals(n) {
       return n.split(" ").filter(function (w) { return QUAL[w]; });
     }
     function sideScore(query, cand) {
       if (!query || !cand) return 0;
       var cq = quals(cand), qq = quals(query);
+      /* Both directions: "South Africa" must not match the
+         "South Africa A" card, and an "… A / Lions / Women"
+         query must not fall back to the main team. */
       for (var i = 0; i < cq.length; i++)
         if (qq.indexOf(cq[i]) === -1) return 0;
+      for (var j = 0; j < qq.length; j++)
+        if (cq.indexOf(qq[j]) === -1) return 0;
       if (cand === query) return 3; /* exact */
       if (cand.indexOf(query) !== -1 || query.indexOf(cand) !== -1)
         return 1; /* substring */
@@ -278,15 +300,20 @@
           (league && (league.indexOf(nl) !== -1 ||
                       nl.indexOf(league) !== -1)) ? 1 : 0;
         hits.push({ card: cards[i], pair: pair, league: leagueScore,
-                    idx: i });
+                    open: liveWatch(cards[i]) ? 1 : 0, idx: i });
       }
       if (!hits.length) return null;
+      /* Exact pair first; among equals a currently-open server
+         beats a future/scheduled card for the same teams (next
+         day's session must not shadow today's live stream). */
       hits.sort(function (a, b) {
-        return b.pair - a.pair || b.league - a.league || a.idx - b.idx;
+        return b.pair - a.pair || b.open - a.open ||
+               b.league - a.league || a.idx - b.idx;
       });
       var best = hits[0];
       if (best.pair < 6 && hits.length > 1 &&
-          hits[1].pair === best.pair && hits[1].league === best.league)
+          hits[1].pair === best.pair && hits[1].open === best.open &&
+          hits[1].league === best.league)
         return null; /* ambiguous substring: keep waiting */
       return best;
     }
@@ -307,7 +334,8 @@
       if (input) input.setAttribute("aria-expanded", "false");
     }
     var searched = false, opened = false, injected = sh + " " + sa,
-        scrolledId = null, unfiltered = false, jumpStart = Date.now();
+        scrolledId = null, unfiltered = false, jumpStart = Date.now(),
+        soonSince = 0;
     var deadline = Date.now() + 45000, gatedMs = 0;
     (function tick() {
       if (opened || gen !== jumpGen) return;
@@ -352,6 +380,17 @@
           closeDropdown(); /* async search may reopen it; close again */
           if (input2 && document.activeElement === input2) input2.blur();
           var watch = liveWatch(best.card);
+          if (!watch) {
+            /* Future/scheduled only (or no server yet): keep
+               polling briefly in case an open exact card loads
+               late, then settle on the highlighted card with its
+               honest opens time — search/filter stays, nothing
+               autoplays, no 45s spin then silent unfilter. */
+            if (!soonSince) soonSince = Date.now();
+            if (Date.now() - soonSince > 7000) {
+              opened = true; closeDropdown(); return;
+            }
+          } else soonSince = 0;
           if (watch && !gated) {
             opened = true;
             /* Open that match's player directly, in place (the tap

@@ -394,7 +394,7 @@ document.addEventListener("click",function(e){
   <section class="rd-streams" id="liveStreams">
     <h3>📺 Live Streams</h3>
     <p class="rd-sub">Matches with a stream — live now, or opening soon. Search teams and leagues, then tap Watch to play.</p>
-    <iframe class="rd-streams-frame" src="streams.html?embed=1&sv=23" title="Live Streams" loading="lazy"></iframe>
+    <iframe class="rd-streams-frame" src="streams.html?embed=1&sv=29" title="Live Streams" loading="lazy"></iframe>
   </section>
 
 </main>
@@ -445,7 +445,7 @@ document.addEventListener("click",function(e){
   // answer overwrote fresh scores/clocks. Race all legs, give
   // slower legs a short grace after the first success, then take
   // the payload with the newest fetchedAt.
-  function freshestRace(promises, graceMs, earlyFreshMs){
+  function freshestRace(promises, graceMs){
     return new Promise(function(resolve, reject){
       var best=null, bestAt=-1, settled=0, timer=null, done=false;
       function finish(){
@@ -461,14 +461,6 @@ document.addEventListener("click",function(e){
           var rGames=(r&&r.games&&r.games.length)||0, bGames=(best&&best.games&&best.games.length)||0;
           if (!best || (rGames && !bGames && ft>bestAt-120000) || ((!!rGames===!!bGames) && ft>bestAt)){ best=r; bestAt=ft; }
           if (settled===promises.length) finish();
-          // Perf (18 Dec 2026): a featured payload fetched <3s ago
-          // with games cannot be beaten meaningfully by the slower
-          // leg (old race still picked it by fetchedAt, just after
-          // waiting for that leg / the 1.5s grace — measured
-          // 0.91-1.83s delivery vs 0.47-1.26s first leg). Finish
-          // now; stale/empty/search payloads keep the full grace.
-          else if (earlyFreshMs && r && !r.stale && r.games && r.games.length &&
-                   ft && Date.now() - ft > -30000 && Date.now() - ft < earlyFreshMs) finish();
           else if (!timer) timer=setTimeout(finish, graceMs||1500);
         }, function(){
           settled++;
@@ -1222,7 +1214,7 @@ document.addEventListener("click",function(e){
   function fetchLeg(url, which){
     var t0 = Date.now();
     var req = Array.isArray(url)
-      ? freshestRace(url.map(function(u){ return fetchJson(u, 8000).then(function(r){ if (!r || r.error || !Array.isArray(r.games)) throw new Error("bad featured"); return r; }); }), 1500, 3000)
+      ? freshestRace(url.map(function(u){ return fetchJson(u, 8000).then(function(r){ if (!r || r.error || !Array.isArray(r.games)) throw new Error("bad featured"); return r; }); }), 1500)
       : fetchJson(url, 8000);
     return req.then(function(res){
       // A 200 carrying an error body (or no games list) is a feed
@@ -1479,7 +1471,7 @@ document.addEventListener("click",function(e){
       try { ready = !!(frame.contentDocument && frame.contentDocument.getElementById("streamSearch")); } catch (e) {}
       if (ready) {
         try { frame.contentWindow.postMessage({ type: "aatv-stream-search", mh: mh, ma: ma, ml: ml }, location.origin); } catch (e) {}
-      } else frame.src = "streams.html?embed=1&sv=23&" + q;
+      } else frame.src = "streams.html?embed=1&sv=29&" + q;
     }, 140); // let the modal history entry settle first
   }
   document.addEventListener("click", function(e){
@@ -2008,6 +2000,6 @@ document.addEventListener("click",function(e){
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=23" defer></script>
+<script src="deeplink.js?v=29" defer></script>
 </body>
 </html>

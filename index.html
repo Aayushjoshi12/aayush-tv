@@ -26,7 +26,7 @@
 <meta name="twitter:image" content="https://balenshah.tech/aayush-photo.webp">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="upgrade.css?v=1">
-<link rel="stylesheet" href="redesign.css?v=26">
+<link rel="stylesheet" href="redesign.css?v=29">
 <style>body{background:#050508}.app-view{display:none}.app-view.active{display:block}</style>
 </head>
 <body class="app-shell">
@@ -121,7 +121,7 @@
 <section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=26" title="TV Serials" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 <section class="app-view" id="view-biggboss" data-view="biggboss" aria-label="Bigg Boss"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="biggboss.html?embed=1&sv=26" title="Bigg Boss" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 <section class="app-view" id="view-latent" data-view="latent" aria-label="India's Got Latent"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="india.html?embed=1&sv=26" title="India's Got Latent" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
-<section class="app-view" id="view-live" data-view="live" aria-label="Live Sports"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="scoreboard.html?embed=1&sv=23" title="Live Sports" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-live" data-view="live" aria-label="Live Sports"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="scoreboard.html?embed=1&sv=29" title="Live Sports" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 
 <footer class="app-footer">
   <div class="foot-inner">
@@ -390,9 +390,8 @@ try{
 }catch(e){}
 
 /* Live Now — same featured feed + clock guards as Live Sports.
-   Watch opens the Live Sports view with the existing
-   scoreboard ?game=<id> deep link, where the real confirmed
-   Watch button appears. */
+   Card body opens match detail (?game=<id>); Watch goes
+   straight to that match's stream via the mh/ma jump. */
 var clocks={},liveTimer=null;
 function mmss(sec){sec=Math.max(0,Math.floor(sec));var m=Math.floor(sec/60),s=sec%60;
  return (m<10?"0":"")+m+":"+(s<10?"0":"")+s;}
@@ -453,13 +452,19 @@ function renderLive(games){
    (g.home&&g.away?"#live?mh="+encodeURIComponent(g.home)+
     "&ma="+encodeURIComponent(g.away)+
     "&ml="+encodeURIComponent(g.league||""):"#live");
-  return '<a class="rd-livecard" href="'+esc(href)+'">'+
+  /* Watch = straight to that match's stream (mh/ma jump opens
+     its player when a server is open, else highlights the card
+     with its opens time). Card body still opens match detail. */
+  var watchHref=(g.home&&g.away)?"#live?mh="+encodeURIComponent(g.home)+
+   "&ma="+encodeURIComponent(g.away)+
+   "&ml="+encodeURIComponent(g.league||""):href;
+  return '<article class="rd-livecard"><a class="rd-live-main" href="'+esc(href)+'">'+
    '<div class="rd-league"><span>'+esc(g.league||g.sport||"Live")+'</span>'+
    '<span class="rd-badge'+(g.status==="HT"?" up":"")+'">'+(g.status==="HT"?"HALF-TIME":"● LIVE")+'</span></div>'+
    '<div class="rd-teams">'+esc(g.home||"")+'<br>'+esc(g.away||"")+'</div>'+
    '<div class="rd-score">'+score+'</div>'+
-   '<div class="rd-clock">'+clockLabel(g)+'</div>'+
-   '<span class="rd-watch">&#9654; Watch</span></a>';
+   '<div class="rd-clock">'+clockLabel(g)+'</div></a>'+
+   '<a class="rd-watch" href="'+esc(watchHref)+'" aria-label="Watch '+esc(g.home||"")+' vs '+esc(g.away||"")+' stream">&#9654; Watch</a></article>';
  });
  var lt=track("live"),sl=lt?lt.scrollLeft:0;
  fill("live",cards);
@@ -521,14 +526,15 @@ function renderLiveFallback(){
   live.forEach(function(m){
    var k=(m.home+"|"+m.away).toLowerCase();
    if(seen[k])return; seen[k]=1;
-   cards.push('<a class="rd-livecard" href="#live?mh='+encodeURIComponent(m.home)+
-    '&ma='+encodeURIComponent(m.away)+'&ml='+encodeURIComponent(m.league||"")+'">'+
+   var wh='#live?mh='+encodeURIComponent(m.home)+
+    '&ma='+encodeURIComponent(m.away)+'&ml='+encodeURIComponent(m.league||"");
+   cards.push('<article class="rd-livecard"><a class="rd-live-main" href="'+esc(wh)+'">'+
     '<div class="rd-league"><span>'+esc(m.league||m.sport||"Live")+'</span>'+
     '<span class="rd-badge">● LIVE</span></div>'+
     '<div class="rd-teams">'+esc(m.home)+'<br>'+esc(m.away)+'</div>'+
     '<div class="rd-score">vs</div>'+
-    '<div class="rd-clock">'+esc(m.sport||"Live now")+'</div>'+
-    '<span class="rd-watch">&#9654; Watch</span></a>');
+    '<div class="rd-clock">'+esc(m.sport||"Live now")+'</div></a>'+
+    '<a class="rd-watch" href="'+esc(wh)+'" aria-label="Watch '+esc(m.home)+' vs '+esc(m.away)+' stream">&#9654; Watch</a></article>');
   });
   if(cards.length){liveKey="agg:"+cards.length+":"+live.map(function(m){return m.home+"|"+m.away;}).join(";");
    cardsKind="agg";cardsWall=Date.now(); /* fresh confirmation */
@@ -608,7 +614,7 @@ var VIEWS={
  serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=26"},
  biggboss:{title:"Bigg Boss — Aayush TV",src:"biggboss.html?embed=1&sv=26"},
  latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=26"},
- live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=23"}
+ live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=29"}
 };
 var MORE_VIEWS=["serials","biggboss","latent"];
 var current=null,homeScroll=0,forceHomeTop=false;

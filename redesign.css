@@ -1348,3 +1348,8 @@ body.atv-theater #player-wrap{max-width:none!important}
  #detail-wrap,#detail-panel{box-sizing:border-box!important;width:100%}
  .logo-box{min-width:0}
 }
+
+/* v29 Home Live Now: card body = detail link, Watch = stream link */
+.rd-livecard .rd-live-main{display:flex;flex-direction:column;flex:1 1 auto;text-decoration:none;color:inherit;min-width:0}
+.rd-livecard a.rd-watch{text-decoration:none;color:#fff}
+.rd-livecard .rd-live-main:focus-visible,.rd-livecard a.rd-watch:focus-visible{outline:2px solid #ff6b5c;outline-offset:3px}
