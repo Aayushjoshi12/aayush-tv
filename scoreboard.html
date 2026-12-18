@@ -48,19 +48,45 @@
   .live-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #ff3b3b; margin-right: 6px; animation: pulse 1.4s infinite; vertical-align: 1px; }
   /* ---- hero quick search (top right): type a team and its live
      games jump to the top at once — no Find press, no results page. */
-  .hero-search { flex: 0 0 300px; display: flex; gap: 8px; align-items: center; position: relative; }
+  .hero-search { flex: 0 1 430px; min-width: 300px; display: flex; gap: 8px; align-items: center; position: relative; }
   /* Instant results under the hero search: the match appears right
      under the box as you type — no Find press, no results section. */
-  .hero-drop { position: absolute; top: calc(100% + 8px); left: 0; right: 0; z-index: 40; max-height: min(70dvh, 520px); overflow-y: auto; background: #12162a; border: 1px solid #2a3040; border-radius: 14px; overflow-x: hidden; box-shadow: 0 12px 32px rgba(0,0,0,.5); }
-  .hero-drop .hd-row { display: block; width: 100%; text-align: left; padding: 11px 14px; background: none; border: none; border-bottom: 1px solid #232838; color: #e8eaf0; font-size: 14px; font-family: inherit; cursor: pointer; }
-  .hero-drop .hd-row:last-child { border-bottom: none; }
-  .hero-drop .hd-row:hover { background: #1c2338; }
-  .hero-drop .hd-row .hd-teams { font-weight: 700; display: block; }
-  .hero-drop .hd-row .hd-meta { color: #9aa1b2; font-size: 12px; display: block; margin-top: 2px; }
-  .hero-drop .hd-row .hd-meta b { color: #ff5252; }
-  .hero-drop .hd-none { padding: 12px 14px; color: #9aa1b2; font-size: 13px; text-align: center; }
-  .hero-search input { flex: 1; min-width: 0; padding: 12px 16px; border-radius: 999px; border: 1px solid #2a3040; background: #12162a; color: #e8eaf0; font-size: 15px; font-family: inherit; outline: none; }
-  .hero-search input:focus { border-color: #ff3b3b; }
+  .hero-search::before { content: ""; position: absolute; left: 16px; top: 50%; width: 17px; height: 17px; transform: translateY(-50%); pointer-events: none; opacity: .65; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23aeb6ff' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.8-3.8'/%3E%3C/svg%3E") center/contain no-repeat; z-index: 2; }
+  .hero-drop { position: absolute; top: calc(100% + 10px); left: 0; right: 0; min-width: min(92vw, 430px); z-index: 60; max-height: min(72dvh, 540px); overflow-y: auto; overflow-x: hidden; padding: 8px; background: linear-gradient(160deg, rgba(34,30,64,.97), rgba(13,15,30,.98) 55%); border: 1px solid rgba(139,120,255,.38); border-radius: 20px; box-shadow: 0 24px 60px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.04) inset, 0 12px 44px rgba(124,92,255,.20); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); scrollbar-width: thin; scrollbar-color: #4b3f8f transparent; animation: hdIn .22s cubic-bezier(.2,.9,.25,1.15); transform-origin: top center; }
+  @keyframes hdIn { from { opacity: 0; transform: translateY(-8px) scale(.98); } to { opacity: 1; transform: none; } }
+  .hero-drop::-webkit-scrollbar { width: 6px; } .hero-drop::-webkit-scrollbar-thumb { background: #4b3f8f; border-radius: 99px; }
+  .hd-head { display: flex; align-items: center; justify-content: space-between; padding: 7px 10px 9px; color: #aab2cc; font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+  .hd-head .hd-count { letter-spacing: 0; text-transform: none; font-size: 11px; font-weight: 700; color: #cfc8ff; background: rgba(124,92,255,.20); border: 1px solid rgba(150,130,255,.35); padding: 3px 9px; border-radius: 999px; }
+  .hero-drop .hd-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 11px 12px; background: rgba(255,255,255,.025); border: 1px solid transparent; border-radius: 15px; color: #eef0ff; font-size: 14px; font-family: inherit; cursor: pointer; margin-bottom: 5px; transition: background .16s, border-color .16s, transform .16s; animation: hdRow .28s both; }
+  .hero-drop .hd-row:nth-child(3) { animation-delay: .04s; } .hero-drop .hd-row:nth-child(4) { animation-delay: .08s; } .hero-drop .hd-row:nth-child(5) { animation-delay: .12s; } .hero-drop .hd-row:nth-child(6) { animation-delay: .16s; } .hero-drop .hd-row:nth-child(7) { animation-delay: .20s; } .hero-drop .hd-row:nth-child(8) { animation-delay: .24s; }
+  @keyframes hdRow { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
+  .hero-drop .hd-row:last-of-type { margin-bottom: 2px; }
+  .hero-drop .hd-row:hover, .hero-drop .hd-row.active { background: linear-gradient(90deg, rgba(124,92,255,.30), rgba(255,59,90,.16)); border-color: rgba(150,130,255,.45); transform: translateX(3px); }
+  .hd-avatars { display: flex; flex-shrink: 0; }
+  .hd-ava { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 900; letter-spacing: .02em; color: #fff; border: 2px solid #171a33; box-shadow: 0 5px 14px rgba(0,0,0,.4); }
+  .hd-ava.a { background: linear-gradient(135deg, #7c5cff, #4f35d6); }
+  .hd-ava.b { background: linear-gradient(135deg, #ff4d6d, #c9184a); margin-left: -11px; }
+  .hd-main { flex: 1; min-width: 0; }
+  .hero-drop .hd-teams { font-weight: 800; display: block; font-size: 14.5px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hero-drop .hd-teams .hd-vs { color: #8f97b8; font-weight: 600; font-size: 12px; margin: 0 2px; }
+  .hero-drop .hd-meta { color: #9aa3c2; font-size: 12px; display: flex; align-items: center; gap: 7px; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hd-league { overflow: hidden; text-overflow: ellipsis; }
+  .hd-pill { flex-shrink: 0; font-size: 10.5px; font-weight: 800; letter-spacing: .04em; padding: 3px 8px; border-radius: 999px; color: #d8d2ff; background: rgba(124,92,255,.22); border: 1px solid rgba(150,130,255,.35); }
+  .hd-pill.live { color: #fff; background: linear-gradient(90deg, #ff2d55, #ff6b35); border-color: transparent; }
+  .hd-pill.live::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #fff; margin-right: 5px; vertical-align: 1px; animation: pulse 1.2s infinite; }
+  .hd-score { flex-shrink: 0; font-size: 16px; font-weight: 900; color: #fff; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.10); padding: 6px 10px; border-radius: 11px; font-variant-numeric: tabular-nums; }
+  .hd-chev { flex-shrink: 0; color: #8f97b8; font-size: 18px; font-weight: 700; transition: transform .16s, color .16s; }
+  .hero-drop .hd-row:hover .hd-chev, .hero-drop .hd-row.active .hd-chev { transform: translateX(3px); color: #fff; }
+  .hd-foot { padding: 7px 10px 4px; color: #767f9f; font-size: 11px; text-align: center; }
+  .hd-foot kbd { font-family: inherit; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); border-bottom-width: 2px; border-radius: 5px; padding: 1px 5px; font-size: 10px; }
+  .hero-drop .hd-none { padding: 26px 16px; color: #aab2cc; font-size: 13.5px; text-align: center; line-height: 1.55; }
+  .hd-spin { width: 26px; height: 26px; margin: 0 auto 10px; border-radius: 50%; border: 3px solid rgba(150,130,255,.25); border-top-color: #9d8bff; animation: hdSpin .7s linear infinite; }
+  @keyframes hdSpin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .hero-drop, .hero-drop .hd-row { animation: none; } }
+  .hero-search input { flex: 1; min-width: 0; padding: 14px 44px 14px 44px; border-radius: 999px; border: 1px solid rgba(139,120,255,.35); background: linear-gradient(160deg, #191c38, #101226); color: #f2f3ff; font-size: 15px; font-family: inherit; outline: none; box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.06); transition: border-color .2s, box-shadow .2s; }
+  .hero-search input::placeholder { color: #7d86a8; }
+  .hero-search input:focus { border-color: #8b78ff; box-shadow: 0 0 0 4px rgba(124,92,255,.22), 0 12px 36px rgba(124,92,255,.20); }
+  .hero-search button { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); z-index: 2; }
   .hero-search button { display: none; background: #1c2338; color: #e8eaf0; border: none; border-radius: 50%; width: 34px; height: 34px; font-size: 14px; cursor: pointer; flex-shrink: 0; }
   .hero-search button.show { display: block; }
   .hero-filter-note { text-align: center; color: #9aa0b5; font-size: 13px; margin: 8px 0 0; min-height: 18px; }
@@ -750,21 +776,33 @@ document.addEventListener("click",function(e){
       }
     });
   }
+  function hdInitials(name){
+    var w = String(name || "?").replace(/[^A-Za-z ]/g, " ").split(/\s+/).filter(Boolean);
+    if (!w.length) return "?";
+    return (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase();
+  }
   function heroDropRow(g){
-    var meta;
-    if (g.status === "live") meta = '<b>LIVE</b>' + (g.clock ? " · " + esc(g.clock) : "") + (g.homeScore != null ? " · " + esc(g.homeScore) + "–" + esc(g.awayScore) : "");
-    else if (g.status === "HT") meta = '<b>Half-time</b>' + (g.homeScore != null ? " · " + esc(g.homeScore) + "–" + esc(g.awayScore) : "");
-    else if (g.status === "FT") meta = "Full-time" + (g.homeScore != null ? " · " + esc(g.homeScore) + "–" + esc(g.awayScore) : "");
-    else meta = esc(kickoff(g.startTs) || "Upcoming");
-    return '<button class="hd-row" type="button" role="option" aria-selected="false" id="hd-opt-' + esc(g.id) + '" data-hd-id="' + esc(g.id) + '"><span class="hd-teams">' + esc(g.home) + " vs " + esc(g.away) + '</span><span class="hd-meta">' + esc(g.league || "") + " · " + meta + "</span></button>";
+    var pill, score = "";
+    if (g.homeScore != null && g.awayScore != null && g.status !== "upcoming") score = '<span class="hd-score">' + esc(g.homeScore) + "–" + esc(g.awayScore) + "</span>";
+    if (g.status === "live") pill = '<span class="hd-pill live">LIVE' + (g.clock ? " " + esc(g.clock) : "") + "</span>";
+    else if (g.status === "HT") pill = '<span class="hd-pill live">Half-time</span>';
+    else if (g.status === "FT") pill = '<span class="hd-pill">Full-time</span>';
+    else pill = '<span class="hd-pill">' + esc(kickoff(g.startTs) || "Upcoming") + "</span>";
+    return '<button class="hd-row" type="button" role="option" aria-selected="false" id="hd-opt-' + esc(g.id) + '" data-hd-id="' + esc(g.id) + '">'
+      + '<span class="hd-avatars" aria-hidden="true"><span class="hd-ava a">' + esc(hdInitials(g.home)) + '</span><span class="hd-ava b">' + esc(hdInitials(g.away)) + "</span></span>"
+      + '<span class="hd-main"><span class="hd-teams">' + esc(g.home) + ' <span class="hd-vs">vs</span> ' + esc(g.away) + '</span>'
+      + '<span class="hd-meta">' + pill + '<span class="hd-league">' + esc(g.league || "") + "</span></span></span>"
+      + score + '<span class="hd-chev" aria-hidden="true">›</span></button>';
   }
   function heroDropRender(drop, q, rows){
     heroDropRows = {};
     rows.forEach(function(g){ heroDropRows[String(g.id)] = g; });
     if (!rows.length) {
-      drop.innerHTML = '<div class="hd-none">No match for "' + esc(q) + '" — try a team, league or game ID.</div>';
+      drop.innerHTML = '<div class="hd-none">No match for "' + esc(q) + '"<br>Try a team, league or game ID.</div>';
     } else {
-      drop.innerHTML = rows.map(heroDropRow).join("");
+      drop.innerHTML = '<div class="hd-head"><span>Matches</span><span class="hd-count">' + rows.length + ' found</span></div>'
+        + rows.map(heroDropRow).join("")
+        + '<div class="hd-foot"><kbd>↑</kbd> <kbd>↓</kbd> to move · <kbd>Enter</kbd> to open</div>';
     }
     drop.style.display = "";
     heroDropActive = -1;
@@ -818,12 +856,12 @@ document.addEventListener("click",function(e){
         : ('No match for "' + q + '" — try another team or a game ID.');
       return;
     }
-    drop.innerHTML = '<div class="hd-none">Searching…</div>';
+    drop.innerHTML = '<div class="hd-none"><div class="hd-spin"></div>Searching matches…</div>';
     drop.style.display = "";
     $("hq").setAttribute("aria-expanded", "true");
     var slowTimer = setTimeout(function(){
       if (token === heroDropToken && drop.querySelector(".hd-none")) {
-        drop.innerHTML = '<div class="hd-none">Still searching — the scores feed is slow right now…</div>';
+        drop.innerHTML = '<div class="hd-none"><div class="hd-spin"></div>Still searching — scores feed is slow…</div>';
       }
     }, 8000);
     serverDropSearch(q, token, slowTimer);
