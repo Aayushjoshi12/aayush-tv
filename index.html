@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="google-site-verification" content="Fl9y20jEYewwJ5K_o-S1b-05ZLuFgdTXqJFYUsViC-s">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Aayush TV — Live TV, Movies & Shows</title>
 <meta name="description" content="Aayush TV — free live TV channels, movies, series and shows. Switch between Channels, Movies, TV Serials, Bigg Boss, India's Got Latent, Live Sports and Live Streams.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
-<meta name="theme-color" content="#0b0e14"><link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyklEQVR4nM2XSw6DMAxE7agLKrHjMNyjB+09OBFLunIEaaR8PHYyyxAxj8GxHF7WjTK6cosAcbrwcjJO3x9BgqN5DiQCeJo/IEJpl7UCjfl60TVFAkWdn30sgEBYgDT/AjREVw0g01AVIQIEcgo0ELBj2JsGvA+0gpg1oloI005Yk0Y6D0D1/h7FPSYANcYmAC3GUIAeY5G6CDXmRIoEtMbdACjjZgC0sYiXdRs5E84xFf9dlxzFUyRANCYFvgN4Q0Sv9BjKA7fr+Q+z6y+ezHZymQAAAABJRU5ErkJggg==">
+<meta name="theme-color" content="#050508"><link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyklEQVR4nM2XSw6DMAxE7agLKrHjMNyjB+09OBFLunIEaaR8PHYyyxAxj8GxHF7WjTK6cosAcbrwcjJO3x9BgqN5DiQCeJo/IEJpl7UCjfl60TVFAkWdn30sgEBYgDT/AjREVw0g01AVIQIEcgo0ELBj2JsGvA+0gpg1oloI005Yk0Y6D0D1/h7FPSYANcYmAC3GUIAeY5G6CDXmRIoEtMbdACjjZgC0sYiXdRs5E84xFf9dlxzFUyRANCYFvgN4Q0Sv9BjKA7fr+Q+z6y+ezHZymQAAAABJRU5ErkJggg==">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -26,7 +26,7 @@
 <meta name="twitter:image" content="https://balenshah.tech/aayush-photo.webp">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="upgrade.css?v=1">
-<link rel="stylesheet" href="redesign.css?v=32">
+<link rel="stylesheet" href="redesign.css?v=33">
 <style>body{background:#050508}.app-view{display:none}.app-view.active{display:block}</style>
 </head>
 <body class="app-shell">
@@ -58,7 +58,7 @@
       <a class="rd-btn primary" id="rdHeroWatch" href="#biggboss?feed=hindi">▶ Watch</a>
       <a class="rd-btn ghost" id="rdHeroMore" href="#biggboss">More info</a>
     </div>
-    <div class="rd-hero-dots" id="rdHeroDots" role="tablist" aria-label="Featured"></div>
+    <div class="rd-hero-dots" id="rdHeroDots" role="group" aria-label="Featured"></div>
   </section>
 
   <section class="rd-row">
@@ -129,8 +129,7 @@
   <div class="foot-inner">
     <div><b>▶ Aayush TV</b> — free live TV, sports &amp; movies.</div>
     <nav><a href="#channels">Channels</a><a href="#movies">Movies</a><a href="#serials">TV Serials</a><a href="#biggboss">Bigg Boss</a><a href="#latent">India's Got Latent</a><a href="#live">Live Sports</a><a href="#streams">Live Streams</a></nav>
-    <div>© 2026 Aayush TV  <a href="#streams" data-nav="streams" role="menuitem"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"/><path d="m17 16 5 3-5 3z"/></svg>Live Streams</a>
-</div>
+    <div>© 2026 Aayush TV</div>
   </div>
 </footer>
 
@@ -139,13 +138,14 @@
   <a href="#movies" data-nav="movies"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h16v12H4z"/><path d="M4 8l1.5-4h13L20 8"/><path d="M9 4l-1.5 4M15 4l-1.5 4"/></svg><span>Movies</span></a>
   <a href="#channels" data-nav="channels"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4"/></svg><span>Channels</span></a>
   <a href="#live" data-nav="live"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7l3 2.2-1.1 3.6h-3.8L9 9.2zM12 3v4M20.5 9.5 17 9.2M17.5 19.5l-2.4-2.9M6.5 19.5 8.9 16.6M3.5 9.5 7 9.2"/></svg><span>Live Sports</span></a>
-  <button type="button" id="appMoreBtn" data-nav="more" aria-haspopup="true" aria-expanded="false"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg><span>More</span></button>
+  <button type="button" id="appMoreBtn" data-nav="more" aria-haspopup="menu" aria-controls="appMoreSheet" aria-expanded="false"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg><span>More</span></button>
 </nav>
 <div class="app-more-backdrop" id="appMoreBackdrop" hidden></div>
 <div class="app-more-sheet" id="appMoreSheet" role="menu" aria-label="More sections" hidden>
   <a href="#serials" data-nav="serials" role="menuitem"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M8 5v14M16 5v14"/></svg>TV Serials</a>
   <a href="#biggboss" data-nav="biggboss" role="menuitem"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/></svg>Bigg Boss</a>
   <a href="#latent" data-nav="latent" role="menuitem"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/></svg>India's Got Latent</a>
+  <a href="#streams" data-nav="streams" role="menuitem"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"/><path d="m17 16 5 3-5 3z"/></svg>Live Streams</a>
 </div>
 
 <script src="upgrade.js?v=2" defer></script>
@@ -219,8 +219,8 @@ function heroShow(i){
   else art.style.display="none";}
  if(dots){
   dots.innerHTML=heroSlides.length>1?heroSlides.map(function(s2,j){
-   return '<button type="button" role="tab" aria-label="Featured: '+esc(s2.title)+
-    '" aria-selected="'+(j===heroIdx)+'" class="rd-hero-dot'+(j===heroIdx?" on":"")+
+   return '<button type="button" aria-label="Featured: '+esc(s2.title)+
+    '" aria-current="'+(j===heroIdx)+'" class="rd-hero-dot'+(j===heroIdx?" on":"")+
     '" data-hero-dot="'+j+'"></button>';}).join(""):"";
   dots.querySelectorAll("[data-hero-dot]").forEach(function(b){
    b.addEventListener("click",function(){heroHoldUntil=Date.now()+20000;heroShow(+b.getAttribute("data-hero-dot"));heroRestart();});});
@@ -433,54 +433,89 @@ function homeVisible(){
     it runs, home is the default view. */
  return !window.__aayushCurrentView||window.__aayushCurrentView==="home";
 }
-var liveKey="",cardsKind=null,cardsWall=0;
-/* Watch gate (18 Dec 2026 rule, same as Live Sports detail):
-   Home Live Now Watch ONLY when the exact Live Streams list
-   (?list=1) pair-matches this match (either orientation,
-   qualifiers equal, unique best, sources present, card shown
-   there). No list entry = no Watch at all. Cards render first
-   without Watch; a confirmed Watch is patched in place (card
-   min-height + margin-top:auto, so no layout jump), carrying
-   the LIST entry's names so the mh/ma jump opens its player
-   directly. A fresh list that no longer matches removes it. */
-var aggCache=null,aggCacheAt=0,aggPromise=null;
-function aggNorm(x){return String(x||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]+/g," ").replace(/\s+/g," ").trim();}
-var AGG_CLUB={sc:1,fc:1,afc:1,cf:1,ac:1,as:1,ss:1,us:1,cd:1,sd:1,rc:1,ca:1,sv:1,vfl:1,vfb:1,tsg:1,rb:1,nk:1,fk:1,sk:1,ifk:1,bk:1,de:1,club:1,stade:1,al:1,el:1,bc:1};
-var AGG_ALIAS={rennais:"rennes",brestois:"brest",ob:"odense",quadisiya:"qadsiah",qadisiya:"qadsiah",quadisiyah:"qadsiah",qadisiyah:"qadsiah"};
-function aggCore(name){return aggNorm(String(name||"").replace(/\([^)]*\)/g," ").replace(/\b(?:u|under)[-\s]?(1[5-9]|2[0-3])\b/gi,"u$1")).split(" ").map(function(w){return AGG_ALIAS[w]||w;}).filter(function(w){return w&&(w.length>1||/^\d+$/.test(w))&&!AGG_CLUB[w];});}
-function aggQuals(name){var q={women:1,woman:1,female:1,ladies:1,ii:1,iii:1,lions:1,u17:1,u18:1,u19:1,u20:1,u21:1,u23:1,reserve:1,reserves:1,youth:1,academy:1};return aggCore(name).filter(function(w){return q[w];}).sort().join(",");}
-function aggWord(w,v){if(w===v)return true;if(w.length===3&&v.length>3&&v.indexOf(w)===0)return true;if(v.length===3&&w.length>3&&w.indexOf(v)===0)return true;var i=0;while(i<w.length&&i<v.length&&w[i]===v[i])i++;return i>=4&&i>=Math.min(w.length,v.length)-1;}
-function aggTeam(a,b){if(aggQuals(a)!==aggQuals(b))return 0;var aw=aggCore(a),bw=aggCore(b);if(!aw.length||!bw.length)return 0;var side=function(sh,lo){return sh.every(function(w){return lo.some(function(v){return aggWord(w,v);});});};if(aw.length===bw.length&&side(aw,bw)&&side(bw,aw))return 3;if(side(aw,bw)||side(bw,aw))return 1;return 0;}
-function aggShown(m){if(!m||!m.home||!m.away||!Array.isArray(m.sources)||!m.sources.length)return false;var st=String(m.status||"").toLowerCase();if(st==="finished"||st==="ft")return false;var now=Math.floor(Date.now()/1000),start=(typeof m.startTs==="number"&&m.startTs>0)?m.startTs:null;
- if(st==="live"){if(start&&start>now)return false;var hint=(m.sport||"")+" "+(m.league||"");var cap=/tennis|golf/i.test(hint)?8*3600:/cricket|big bash|one[- ]day|\bodi\b/i.test(hint)?6*3600:/baseball|mlb/i.test(hint)?5*3600:/basketball|nba|football|soccer|laliga|premier|serie|bundesliga|ligue|eredivisie|championship|champions league|europa|conference league|primeira|super lig|allsvenskan|eliteserien|a-league|mls|liga mx|copa/i.test(hint)?2.5*3600:3*3600;if(start&&now>=start+cap)return false;return true;}
- return !!(start&&start>now&&start<=now+24*3600);}
-function aggFind(home,away,league,startTs){if(!aggCache)return null;var hits=[];
- aggCache.forEach(function(m){if(!aggShown(m))return;if(startTs&&m.startTs&&Math.abs(m.startTs-startTs)>6*3600)return;
-  var st=Math.min(aggTeam(home,m.home),aggTeam(away,m.away))?aggTeam(home,m.home)+aggTeam(away,m.away):0;
-  var sw=Math.min(aggTeam(home,m.away),aggTeam(away,m.home))?aggTeam(home,m.away)+aggTeam(away,m.home):0;
-  var pair=Math.max(st,sw);if(!pair)return;var nl=aggNorm(league||""),ml=aggNorm(m.league||"");
-  hits.push({m:m,pair:pair,league:!nl||!ml?0:ml===nl?2:(ml.indexOf(nl)!==-1||nl.indexOf(ml)!==-1)?1:0,live:String(m.status||"").toLowerCase()==="live"?1:0});});
- if(!hits.length)return null;hits.sort(function(a,b){return b.pair-a.pair||b.live-a.live||b.league-a.league;});var best=hits[0];
- if(hits.length>1&&hits[1].pair===best.pair&&hits[1].live===best.live&&hits[1].league===best.league&&(aggNorm(hits[1].m.home)!==aggNorm(best.m.home)||aggNorm(hits[1].m.away)!==aggNorm(best.m.away)))return null;
- return best.m;}
-function gateLiveWatch(){
- if(aggCache&&Date.now()-aggCacheAt<60000){applyGate();return;}
- if(aggPromise)return;
- aggPromise=getJSON("https://aayush-tv-minter.vercel.app/api/sources?list=1&limit=600",15000).then(function(r){
-  aggPromise=null;if(!r||!Array.isArray(r.matches))return;aggCache=r.matches;aggCacheAt=Date.now();applyGate();
- }).catch(function(){aggPromise=null;});
- function applyGate(){var lt=track("live");if(!lt)return;
-  lt.querySelectorAll("article.rd-livecard[data-whome]").forEach(function(card){
-   var m=aggFind(card.getAttribute("data-whome"),card.getAttribute("data-waway"),card.getAttribute("data-wleague"),parseInt(card.getAttribute("data-wstart")||"0",10)||null);
-   var w=card.querySelector("a.rd-watch");
-   if(!m){if(w)w.remove();return;}
-   var href="#streams?mh="+encodeURIComponent(m.home)+"&ma="+encodeURIComponent(m.away)+"&ml="+encodeURIComponent(m.league||"");
-   if(!w){w=document.createElement("a");w.className="rd-watch";w.innerHTML="&#9654; Watch";card.appendChild(w);}
-   w.setAttribute("href",href);
-   w.setAttribute("aria-label","Watch "+m.home+" vs "+m.away+" stream");
-  });}
-}
 
+/* Watch gate (18 Dec 2026 rule, Home): Watch shows ONLY when the
+   exact match is in the Live Streams list (?list=1&limit=600, the
+   list that section renders) with sources and a shown card; the
+   button carries that entry's own names/league so the jump opens
+   its player directly. Same pair-match as Live Sports: either
+   orientation, qualifiers equal, unique best, ambiguous = none.
+   Until the list answers, no Watch is shown (fail closed). */
+var aggList=null,aggListAt=0,aggListBusy=false,lastLiveGames=null,lastLiveAt=0;
+function aggNorm(x){return String(x||"").toLowerCase().normalize("NFD")
+ .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]+/g," ")
+ .replace(/\s+/g," ").trim();}
+var AGG_CLUB={sc:1,fc:1,afc:1,cf:1,ac:1,as:1,ss:1,us:1,cd:1,sd:1,rc:1,ca:1,
+ sv:1,vfl:1,vfb:1,tsg:1,rb:1,nk:1,fk:1,sk:1,ifk:1,bk:1,de:1,club:1,stade:1,
+ al:1,el:1,bc:1};
+var AGG_ALIAS={rennais:"rennes",brestois:"brest",ob:"odense",
+ quadisiya:"qadsiah",qadisiya:"qadsiah",quadisiyah:"qadsiah",qadisiyah:"qadsiah"};
+function aggCore(name){return aggNorm(String(name||"").replace(/\([^)]*\)/g," ")
+ .replace(/\b(?:u|under)[-\s]?(1[5-9]|2[0-3])\b/gi,"u$1")).split(" ")
+ .map(function(w){return AGG_ALIAS[w]||w;})
+ .filter(function(w){return w&&(w.length>1||/^\d+$/.test(w))&&!AGG_CLUB[w];});}
+function aggQuals(name){var q={women:1,woman:1,female:1,ladies:1,ii:1,iii:1,
+ lions:1,u17:1,u18:1,u19:1,u20:1,u21:1,u23:1,reserve:1,reserves:1,youth:1,
+ academy:1};return aggCore(name).filter(function(w){return q[w];}).sort().join(",");}
+function aggWord(w,v){if(w===v)return true;
+ if(w.length===3&&v.length>3&&v.indexOf(w)===0)return true;
+ if(v.length===3&&w.length>3&&w.indexOf(v)===0)return true;
+ var i=0;while(i<w.length&&i<v.length&&w[i]===v[i])i++;
+ return i>=4&&i>=Math.min(w.length,v.length)-1;}
+function aggTeam(a,b){if(aggQuals(a)!==aggQuals(b))return 0;
+ var aw=aggCore(a),bw=aggCore(b);if(!aw.length||!bw.length)return 0;
+ var side=function(sh,lo){return sh.every(function(w){
+  return lo.some(function(v){return aggWord(w,v);});});};
+ if(aw.length===bw.length&&side(aw,bw)&&side(bw,aw))return 3;
+ if(side(aw,bw)||side(bw,aw))return 1;return 0;}
+function aggShown(m){if(!m||!m.home||!m.away)return false;
+ if(!Array.isArray(m.sources)||!m.sources.length)return false;
+ var st=String(m.status||"").toLowerCase();
+ if(st==="finished"||st==="ft")return false;
+ var nowSec=Math.floor(Date.now()/1000);
+ var startTs=(typeof m.startTs==="number"&&m.startTs>0)?m.startTs:null;
+ if(st==="live"){if(startTs&&startTs>nowSec)return false;
+  var hint=(m.sport||"")+" "+(m.league||"");
+  var cap=/tennis|golf/i.test(hint)?8*3600
+   :/cricket|big bash|one[- ]day|\bodi\b/i.test(hint)?6*3600
+   :/baseball|mlb/i.test(hint)?5*3600
+   :/basketball|nba|football|soccer|laliga|premier|serie|bundesliga|ligue|eredivisie|championship|champions league|europa|conference league|primeira|super lig|allsvenskan|eliteserien|a-league|mls|liga mx|copa/i.test(hint)?2.5*3600
+   :3*3600;
+  if(startTs&&nowSec>=startTs+cap)return false;return true;}
+ return !!(startTs&&startTs>nowSec&&startTs<=nowSec+24*3600);}
+function aggMatch(home,away,league,startTs){
+ if(!aggList||!home||!away)return null;var hits=[];
+ aggList.forEach(function(m){if(!aggShown(m))return;
+  if(startTs&&m.startTs&&Math.abs(m.startTs-startTs)>6*3600)return;
+  var straight=Math.min(aggTeam(home,m.home),aggTeam(away,m.away))
+   ?aggTeam(home,m.home)+aggTeam(away,m.away):0;
+  var swapped=Math.min(aggTeam(home,m.away),aggTeam(away,m.home))
+   ?aggTeam(home,m.away)+aggTeam(away,m.home):0;
+  var pair=Math.max(straight,swapped);if(!pair)return;
+  var nl=aggNorm(league||""),ml=aggNorm(m.league||"");
+  var ls=!nl||!ml?0:ml===nl?2:(ml.indexOf(nl)!==-1||nl.indexOf(ml)!==-1)?1:0;
+  hits.push({m:m,pair:pair,league:ls,
+   live:String(m.status||"").toLowerCase()==="live"?1:0});});
+ if(!hits.length)return null;
+ hits.sort(function(a,b){return b.pair-a.pair||b.live-a.live||b.league-a.league;});
+ var best=hits[0];
+ if(hits.length>1&&hits[1].pair===best.pair&&hits[1].live===best.live&&
+    hits[1].league===best.league&&
+    (aggNorm(hits[1].m.home)!==aggNorm(best.m.home)||
+     aggNorm(hits[1].m.away)!==aggNorm(best.m.away)))return null;
+ return{home:best.m.home,away:best.m.away,league:best.m.league||""};}
+function loadAggList(){
+ if(aggListBusy||(aggList&&Date.now()-aggListAt<60000))return;
+ aggListBusy=true;
+ getJSON("https://aayush-tv-minter.vercel.app/api/sources?list=1&limit=600",15000)
+ .then(function(r){aggListBusy=false;
+  if(!r||!Array.isArray(r.matches))return;
+  aggList=r.matches;aggListAt=Date.now();
+  /* List arrived after featured cards: re-render so Watch appears
+     only on exact-list matches (key carries the Watch signature). */
+  if(cardsKind==="featured"&&lastLiveGames)renderLive(lastLiveGames,lastLiveAt);
+ }).catch(function(){aggListBusy=false;});}
+var liveKey="",cardsKind=null,cardsWall=0;
 /* cardsKind: featured|agg|generic|null; cardsWall: wall time the
    on-screen LIVE cards were last freshly confirmed. */
 function renderLive(games,payloadAt){
@@ -519,9 +554,15 @@ function renderLive(games,payloadAt){
   }
  });
  Object.keys(clocks).forEach(function(id){if(!keep[id])delete clocks[id];});
- var key=live.map(function(g){return [g.id,g.status,g.homeScore,g.awayScore,g.period,g.clock,
-  g.cricket?g.cricket.overStr:"",g.cricket&&g.cricket.isBreak?"break":""].join("|");}).join(";");
- if(key===liveKey){gateLiveWatch();return true;} /* identical: keep scroll/focus, clocks keep ticking */
+ lastLiveGames=games;lastLiveAt=payloadAt;
+ var watchOf={};
+ live.forEach(function(g){watchOf[g.id]=aggMatch(g.home,g.away,g.league,
+  (typeof g.startTs==="number"&&g.startTs>0)?g.startTs:null);});
+ var key=live.map(function(g){var w=watchOf[g.id];
+  return [g.id,g.status,g.homeScore,g.awayScore,g.period,g.clock,
+  g.cricket?g.cricket.overStr:"",g.cricket&&g.cricket.isBreak?"break":"",
+  w?w.home+"~"+w.away:""].join("|");}).join(";");
+ if(key===liveKey)return true; /* identical: keep scroll/focus, clocks keep ticking */
  liveKey=key;cardsKind="featured";
  var cards=live.map(function(g){
   var score=(g.homeScore==null&&g.awayScore==null)?"vs":esc(g.homeScore==null?"–":g.homeScore)+" – "+esc(g.awayScore==null?"–":g.awayScore);
@@ -531,19 +572,24 @@ function renderLive(games,payloadAt){
    (g.home&&g.away?"#live?mh="+encodeURIComponent(g.home)+
     "&ma="+encodeURIComponent(g.away)+
     "&ml="+encodeURIComponent(g.league||""):"#live");
-  /* No Watch here: gateLiveWatch() patches it in ONLY on an
-     exact Live Streams list match (see gate above). */
-  return '<article class="rd-livecard" data-whome="'+esc(g.home||"")+'" data-waway="'+esc(g.away||"")+'" data-wleague="'+esc(g.league||"")+'" data-wstart="'+esc(g.startTs||"")+'"><a class="rd-live-main" href="'+esc(href)+'">'+
+  /* Watch = straight to that match's stream (mh/ma jump opens
+     its player when a server is open, else highlights the card
+     with its opens time). Card body still opens match detail. */
+  var wm=watchOf[g.id];
+  var watchHref=wm?"#streams?mh="+encodeURIComponent(wm.home)+
+   "&ma="+encodeURIComponent(wm.away)+
+   "&ml="+encodeURIComponent(wm.league||""):null;
+  return '<article class="rd-livecard"><a class="rd-live-main" href="'+esc(href)+'">'+
    '<div class="rd-league"><span>'+esc(g.league||g.sport||"Live")+'</span>'+
    '<span class="rd-badge'+(g.status==="HT"?" up":"")+'">'+(g.status==="HT"?"HALF-TIME":"● LIVE")+'</span></div>'+
    '<div class="rd-teams">'+esc(g.home||"")+'<br>'+esc(g.away||"")+'</div>'+
    '<div class="rd-score">'+score+'</div>'+
-   '<div class="rd-clock">'+clockLabel(g)+'</div></a></article>';
+   '<div class="rd-clock">'+clockLabel(g)+'</div></a>'+
+   (watchHref?'<a class="rd-watch" href="'+esc(watchHref)+'" aria-label="Watch '+esc(g.home||"")+' vs '+esc(g.away||"")+' stream">&#9654; Watch</a>':"")+'</article>';
  });
  var lt=track("live"),sl=lt?lt.scrollLeft:0;
  fill("live",cards);
  if(lt&&sl)lt.scrollLeft=sl;
- gateLiveWatch();
  if(!liveTimer)liveTimer=setInterval(function(){
   if(!homeVisible()||document.hidden)return; /* home 1s tick gated */
   expireLiveIfStale();
@@ -594,7 +640,8 @@ function renderLiveFallback(){
  getJSON("https://aayush-tv-minter.vercel.app/api/sources?list=1&limit=600",15000).then(function(r){
   if(cardsKind==="featured"&&Date.now()-cardsWall<120000)return;
   if(!r||!Array.isArray(r.matches))return;
-  var live=r.matches.filter(function(m){return m&&m.status==="live"&&m.home&&m.away&&String(m.home).toLowerCase()!==String(m.away).toLowerCase()&&aggShown(m);}); /* list entry itself = Watch proof; sources+shown required */
+  aggList=r.matches;aggListAt=Date.now();
+  var live=r.matches.filter(function(m){return m&&m.status==="live"&&aggShown(m)&&String(m.home).toLowerCase()!==String(m.away).toLowerCase();});
   /* drop abbreviated duplicates (SA vs ENG beside South Africa
      vs England, same league + start) */
   live=live.filter(function(m){
@@ -626,6 +673,7 @@ function loadLive(){
     the other leg returns something fresher — a dead leg must
     never block a working one. */
  expireLiveIfStale();
+ loadAggList();
  var legs=["https://mret.balenshah.tech/onexbet-api/featured",
            "https://aayush-tv-minter.vercel.app/api/onexbet?mode=featured"];
  legs.forEach(function(u){
@@ -694,7 +742,7 @@ var VIEWS={
  biggboss:{title:"Bigg Boss — Aayush TV",src:"biggboss.html?embed=1&sv=26"},
  latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=26"},
  live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=38"},
- streams:{title:"Live Streams — Aayush TV",src:"streams.html?embed=1&sv=36"}
+ streams:{title:"Live Streams — Aayush TV",src:"streams.html?embed=1&sv=35"}
 };
 var MORE_VIEWS=["serials","biggboss","latent","streams"];
 var current=null,homeScroll=0,forceHomeTop=false;
@@ -844,10 +892,21 @@ if(moreBtn)moreBtn.addEventListener("click",function(){
      back=document.getElementById("appMoreBackdrop"),
      open=sheet.hidden;
  sheet.hidden=!open;back.hidden=!open;
- moreBtn.setAttribute("aria-expanded",open?"true":"false");});
+ moreBtn.setAttribute("aria-expanded",open?"true":"false");
+ if(open){var first=sheet.querySelector("a");
+  if(first)first.focus({preventScroll:true});}});
 var backdrop=document.getElementById("appMoreBackdrop");
 if(backdrop)backdrop.addEventListener("click",closeMore);
-document.addEventListener("keydown",function(e){if(e.key==="Escape")closeMore();});
+document.addEventListener("keydown",function(e){
+ if(e.key!=="Escape")return;
+ var sheet=document.getElementById("appMoreSheet");
+ if(sheet&&!sheet.hidden){closeMore();
+  if(moreBtn)moreBtn.focus({preventScroll:true});}});
+/* Rotating/resizing past the mobile breakpoint hides the bottom
+   nav; never leave its sheet floating over the desktop shell. */
+try{var mq=window.matchMedia("(max-width:900px)");
+ var onMq=function(e){if(!e.matches)closeMore();};
+ if(mq.addEventListener)mq.addEventListener("change",onMq);}catch(e){}
 show();
 })();
 </script>

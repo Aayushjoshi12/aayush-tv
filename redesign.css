@@ -1388,3 +1388,31 @@ body.atv-theater #player-wrap{max-width:none!important}
  .hd-ava{width:34px;height:34px}
  .hero-drop .hd-teams{font-size:14px}
 }
+
+/* ===== v33 shell/home audit (18 Dec 2026) — shell + Home only ===== */
+/* Nav overflow: 8 items + logo needed 1016px, so 901-1015px
+   scrolled sideways (measured scrollWidth 1016 at 901/960).
+   Compact the bar in that band instead of hiding it earlier. */
+@media(min-width:901px) and (max-width:1120px){
+ .app-head-inner{gap:14px;padding:0 14px}
+ .app-logo{font-size:17px;gap:8px}
+ .app-logo .app-mark{width:34px;height:34px;flex-basis:34px;border-radius:10px}
+ .app-nav{gap:1px}
+ .app-nav a{padding:8px 9px;font-size:13px;min-height:38px}
+ .app-nav .app-live-dot{margin-right:5px}}
+/* Shell never scrolls sideways (row tracks scroll internally). */
+body.app-shell{overflow-x:clip}
+/* One visible focus ring across shell + Home controls. */
+.app-logo:focus-visible,.app-nav a:focus-visible,.app-live-pill:focus-visible,
+.app-bottom-nav a:focus-visible,.app-bottom-nav button:focus-visible,
+.app-more-sheet a:focus-visible,.app-footer .foot-inner nav a:focus-visible,
+.rd-btn:focus-visible,.rd-card:focus-visible,.rd-poster:focus-visible,
+.rd-row-head a:focus-visible,.rd-arrow:focus-visible,.rd-hero-dot:focus-visible{
+ outline:2px solid #ff6b5c;outline-offset:3px}
+.app-bottom-nav button:focus-visible{outline-offset:-2px}
+/* More sheet: 4 items now (Live Streams restored); keep it clear
+   of the floating bottom bar and scrollable on short screens. */
+.app-more-sheet{max-height:calc(100dvh - 110px);overflow-y:auto}
+@media(prefers-reduced-motion:reduce){
+ .app-logo,.app-nav a,.app-live-pill,.rd-arrow{transition:none!important}
+ .app-nav a:hover,.rd-arrow:hover{transform:none!important}}
