@@ -25,7 +25,7 @@
 <meta name="twitter:description" content="Aayush TV — free live TV channels, movies, series and shows.">
 <meta name="twitter:image" content="https://balenshah.tech/aayush-photo.webp">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="upgrade.css?v=4">
+<link rel="stylesheet" href="upgrade.css?v=5">
 <link rel="stylesheet" href="redesign.css?v=33">
 <style>body{background:#050508}.app-view{display:none}.app-view.active{display:block}</style>
 </head>
@@ -119,11 +119,11 @@
 
 <section class="app-view" id="view-channels" data-view="channels" aria-label="Channels"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="channels.html?embed=1&sv=29" title="Channels" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 <section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=35" title="Movies" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
-<section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=41" title="TV Serials" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=42" title="TV Serials" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 <section class="app-view" id="view-biggboss" data-view="biggboss" aria-label="Bigg Boss"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="biggboss.html?embed=1&sv=27" title="Bigg Boss" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 <section class="app-view" id="view-latent" data-view="latent" aria-label="India's Got Latent"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="india.html?embed=1&sv=27" title="India's Got Latent" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
-<section class="app-view" id="view-streams" data-view="streams" aria-label="Live Streams"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="streams.html?embed=1&sv=37" title="Live Streams" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
-<section class="app-view" id="view-live" data-view="live" aria-label="Live Sports"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="scoreboard.html?embed=1&sv=39" title="Live Sports" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-streams" data-view="streams" aria-label="Live Streams"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="streams.html?embed=1&sv=36" title="Live Streams" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-live" data-view="live" aria-label="Live Sports"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="scoreboard.html?embed=1&sv=38" title="Live Sports" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 
 <footer class="app-footer">
   <div class="foot-inner">
@@ -513,30 +513,13 @@ function aggShown(m){if(!m||!m.home||!m.away)return false;
  if(st==="live"){if(startTs&&startTs>nowSec)return false;
   var hint=(m.sport||"")+" "+(m.league||"");
   var cap=/tennis|golf/i.test(hint)?8*3600
-   :/cricket|big bash|one[- ]day|\bodi\b|t20|twenty20/i.test(hint)
-    ?(/\btest\b|trans[- ]tasman|ashes/i.test(hint)?9*3600
-     :/t20|big bash|twenty20/i.test(hint)?4*3600:6*3600)
+   :/cricket|big bash|one[- ]day|\bodi\b/i.test(hint)?6*3600
    :/baseball|mlb/i.test(hint)?5*3600
    :/basketball|nba|football|soccer|laliga|premier|serie|bundesliga|ligue|eredivisie|championship|champions league|europa|conference league|primeira|super lig|allsvenskan|eliteserien|a-league|mls|liga mx|copa/i.test(hint)?2.5*3600
    :3*3600;
   if(startTs&&nowSec>=startTs+cap)return false;return true;}
  return !!(startTs&&startTs>nowSec&&startTs<=nowSec+24*3600);}
-function aggSportFam(sp){var t=String(sp||"").toLowerCase();
- if(/american[- ]football/.test(t))return "american-football";
- if(/basket/.test(t))return "basketball";
- if(/soccer|football|futsal/.test(t))return "football";
- if(/hockey/.test(t))return "hockey";
- if(/cricket/.test(t))return "cricket";
- if(/tennis/.test(t))return "tennis";
- if(/volley/.test(t))return "volleyball";
- if(/handball/.test(t))return "handball";
- if(/rugby/.test(t))return "rugby";
- if(/baseball/.test(t))return "baseball";
- if(/darts/.test(t))return "darts";
- if(/boxing|fighting|mma/.test(t))return "fighting";
- if(/golf/.test(t))return "golf";
- return "";}
-function aggMatch(home,away,league,startTs,sport){
+function aggMatch(home,away,league,startTs){
  if(!aggList||!home||!away)return null;var hits=[];
  aggList.forEach(function(m){if(!aggShown(m))return;if(String(m.status||"").toLowerCase()!=="live")return;
   if(startTs&&m.startTs&&Math.abs(m.startTs-startTs)>6*3600)return;
@@ -549,43 +532,14 @@ function aggMatch(home,away,league,startTs,sport){
   var ls=!nl||!ml?0:ml===nl?2:(ml.indexOf(nl)!==-1||nl.indexOf(ml)!==-1)?1:0;
   hits.push({m:m,pair:pair,league:ls,
    live:String(m.status||"").toLowerCase()==="live"?1:0});});
- if(!hits.length){
-  /* Placeholder league-event entry ("ILT T20 vs ILT T20"):
-     pair names can never match. It proves this fixture ONLY
-     with league subset (or acronym ILT20) + start within 45m
-     + same sport family + unique fit — same proof as Live
-     Sports. Watch carries the real names + ml + ms so the
-     Live Streams jump re-proves it there. */
-  if(!league||!startTs)return null;
-  var leagueWords=aggCore(league),qFam=aggSportFam(sport);
-  var ph=aggList.filter(function(m){
-   if(!aggShown(m))return false;
-   if(String(m.status||"").toLowerCase()!=="live")return false;
-   if(aggNorm(m.home)!==aggNorm(m.away))return false;
-   if(!m.startTs||Math.abs(m.startTs-startTs)>45*60)return false;
-   var mFam=aggSportFam(m.sport);
-   if(qFam&&mFam&&qFam!==mFam)return false;
-   var ew=aggCore(m.league||m.home).filter(function(w){return !/^20\d\d$/.test(w);});
-   if(ew.length<2)return false;
-   if(ew.every(function(w){return leagueWords.some(function(v){return aggWord(w,v);});}))return true;
-   var acronym=ew.map(function(w){return /\d/.test(w)?w:w[0];}).join("");
-   return leagueWords.indexOf(acronym)!==-1;});
-  var phKeys={};
-  ph.forEach(function(m){phKeys[aggCore(m.league||m.home)
-   .filter(function(w){return !/^20\d\d$/.test(w);}).join(" ")]=m;});
-  var phList=Object.keys(phKeys).map(function(k){return phKeys[k];});
-  if(phList.length!==1)return null;
-  var pm=phList[0];
-  return{home:home,away:away,league:pm.league||"",startTs:pm.startTs||null};}
-
+ if(!hits.length)return null;
  hits.sort(function(a,b){return b.pair-a.pair||b.live-a.live||b.league-a.league;});
  var best=hits[0];
  if(hits.length>1&&hits[1].pair===best.pair&&hits[1].live===best.live&&
     hits[1].league===best.league&&
     (aggNorm(hits[1].m.home)!==aggNorm(best.m.home)||
      aggNorm(hits[1].m.away)!==aggNorm(best.m.away)))return null;
- return{home:best.m.home,away:best.m.away,league:best.m.league||"",
-  startTs:best.m.startTs||null};}
+ return{home:best.m.home,away:best.m.away,league:best.m.league||""};}
 function loadAggList(){
  if(aggListBusy||(aggList&&Date.now()-aggListAt<60000))return;
  aggListBusy=true;
@@ -639,7 +593,7 @@ function renderLive(games,payloadAt){
  lastLiveGames=games;lastLiveAt=payloadAt;
  var watchOf={};
  live.forEach(function(g){watchOf[g.id]=aggMatch(g.home,g.away,g.league,
-  (typeof g.startTs==="number"&&g.startTs>0)?g.startTs:null,g.sport);});
+  (typeof g.startTs==="number"&&g.startTs>0)?g.startTs:null);});
  var key=live.map(function(g){var w=watchOf[g.id];
   return [g.id,g.status,g.homeScore,g.awayScore,g.period,g.clock,
   g.cricket?g.cricket.overStr:"",g.cricket&&g.cricket.isBreak?"break":"",
@@ -660,8 +614,7 @@ function renderLive(games,payloadAt){
   var wm=watchOf[g.id];
   var watchHref=wm?"#streams?mh="+encodeURIComponent(wm.home)+
    "&ma="+encodeURIComponent(wm.away)+
-   "&ml="+encodeURIComponent(wm.league||"")+
-   (wm.startTs?"&ms="+encodeURIComponent(wm.startTs):""):null;
+   "&ml="+encodeURIComponent(wm.league||""):null;
   return '<article class="rd-livecard"><a class="rd-live-main" href="'+esc(href)+'">'+
    '<div class="rd-league"><span>'+esc(g.league||g.sport||"Live")+'</span>'+
    '<span class="rd-badge'+(g.status==="HT"?" up":"")+'">'+(g.status==="HT"?"HALF-TIME":"● LIVE")+'</span></div>'+
@@ -821,11 +774,11 @@ var VIEWS={
  home:{title:"Aayush TV — Live TV, Movies & Shows"},
  channels:{title:"Channels — Aayush TV",src:"channels.html?embed=1&sv=29"},
  movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=35"},
- serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=41"},
+ serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=42"},
  biggboss:{title:"Bigg Boss — Aayush TV",src:"biggboss.html?embed=1&sv=27"},
  latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=27"},
- live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=39"},
- streams:{title:"Live Streams — Aayush TV",src:"streams.html?embed=1&sv=37"}
+ live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=38"},
+ streams:{title:"Live Streams — Aayush TV",src:"streams.html?embed=1&sv=36"}
 };
 var MORE_VIEWS=["serials","biggboss","latent","streams"];
 var current=null,homeScroll=0,forceHomeTop=false;

@@ -198,7 +198,7 @@ h2{font-size:1.45rem;letter-spacing:-.02em;margin:34px 0 16px}
 #showPoster{border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
 @media(max-width:640px){main{padding:14px 12px 56px}.grid,.showgrid{gap:12px}.card,.showcard{border-radius:16px}.ep-row img,.ep-row .noimg{width:104px;flex-basis:104px}#showHeader{flex-direction:column}#showPoster{width:100%;flex:none}}
 </style>
-<link rel="stylesheet" href="upgrade.css?v=4">
+<link rel="stylesheet" href="upgrade.css?v=5">
 
 <style id="site-redesign-2026">
 /* ===== Whole-site redesign (30 Nov 2026): black page, left icon rail
@@ -652,7 +652,7 @@ document.addEventListener("click",function(e){
       <div id="playerTitle">Episode</div>
       <button id="playerClose" type="button">← Episodes</button>
     </div>
-    <video id="player" controls autoplay muted playsinline preload="auto" referrerpolicy="no-referrer"></video><iframe id="playerFrame" title="Episode player" allow="autoplay; fullscreen" allowfullscreen style="display:none;width:100%;aspect-ratio:16/9;max-height:80vh;border:0;background:#000"></iframe>
+    <video id="player" hidden controls autoplay muted playsinline preload="auto" referrerpolicy="no-referrer"></video><iframe id="playerFrame" title="Episode player" allow="autoplay; fullscreen" allowfullscreen style="display:none;width:100%;aspect-ratio:16/9;max-height:80vh;border:0;background:#000"></iframe>
     <div id="playerBar">
       <span id="playerStatus" role="status" aria-live="polite">Loading…</span>
       <span id="serverBtns"></span><span id="partBtns"></span><span id="retryBtns"></span>
@@ -2155,7 +2155,7 @@ document.addEventListener("click",function(e){
     var v = document.getElementById("player");
     v.pause();
     v.removeAttribute("src");
-    v.load(); v.style.display = "block";
+    v.load(); v.hidden = true; v.hidden = true; v.style.display = "none";
     var fr2 = document.getElementById("playerFrame");
     try { fr2.contentWindow.location.replace("about:blank"); } catch (e) { fr2.removeAttribute("src"); }
     fr2.style.display = "none";
@@ -2265,7 +2265,7 @@ document.addEventListener("click",function(e){
       var frD = document.getElementById("playerFrame");
       try { frD.contentWindow.location.replace("about:blank"); } catch (e) { frD.removeAttribute("src"); }
       frD.style.display = "none";
-      document.getElementById("player").style.display = "none";
+      document.getElementById("player").hidden = true; document.getElementById("player").style.display = "none";
       document.getElementById("playerTitle").textContent = ep.show + " — " + ep.date;
       var dw = document.getElementById("playerWrap");
       dw.classList.add("open");
@@ -2322,7 +2322,7 @@ document.addEventListener("click",function(e){
     renderServers();
     setStatus("Loading Server " + (serverCode ? "" : "1") + "…", false);
     // Native iframe stream immediately (15 Dec): resolve-first path failed in Chrome for IP-bound sources.
-    v.pause(); v.removeAttribute("src"); v.style.display = "none";
+    v.pause(); v.removeAttribute("src"); v.hidden = true; v.style.display = "none";
     var fr0 = document.getElementById("playerFrame"); fr0.style.display="none"; fr0.removeAttribute("src");
     var streamUrl = RESOLVER + "?stream=" + encodeURIComponent(ep.link) + "&part=" + currentPart
       + (serverCode ? "&server=" + serverCode : "")
@@ -2385,7 +2385,7 @@ document.addEventListener("click",function(e){
           throw err;
         }
         var d = res.d;
-        if (d.source !== "vkspeed" && !/vkcdn5\.com/.test(d.video || "")) { document.getElementById("playerFrame").style.display = "none"; document.getElementById("playerFrame").removeAttribute("src"); v.style.display = "block"; }
+        if (d.source !== "vkspeed" && !/vkcdn5\.com/.test(d.video || "")) { document.getElementById("playerFrame").style.display = "none"; document.getElementById("playerFrame").removeAttribute("src"); v.hidden = false; v.style.display = "block"; }
         currentParts = d.parts || [1];
         renderParts(currentParts, d.part || currentPart);
         // Remove old subtitle tracks, then add the fresh one (proxied for CORS).
@@ -2412,7 +2412,7 @@ document.addEventListener("click",function(e){
         // (30 Nov 2026: "Unable to play media" on every part).
         if (d.source === "vkspeed" || /vkcdn5\.com/.test(d.video || "") || (!d.source && /\.mp4/.test(d.video || ""))) {
           // Native-player iframe: direct stream plays in Chrome, site <video> fails on these.
-          v.pause(); v.removeAttribute("src"); v.style.display = "none";
+          v.pause(); v.removeAttribute("src"); v.hidden = true; v.style.display = "none";
           var fr = document.getElementById("playerFrame");
           fr.src = RESOLVER + "?stream=" + encodeURIComponent(ep.link) + "&part=" + currentPart;
           fr.style.display = "block"; setStatus("Part " + currentPart + " · native", false); return;
