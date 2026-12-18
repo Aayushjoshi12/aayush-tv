@@ -114,8 +114,21 @@
     wrap.parentNode.insertBefore(bar, wrap);
     return bar;
   }
+  function inDialog(el) {
+    return !!(el && el.closest && el.closest('[role="dialog"], .show-sheet, #detail-panel'));
+  }
   function syncToolbar() {
     if (!state.toolbar || !state.wrap) return;
+    /* The player wrap moves into the Netflix detail dialog after
+       this toolbar is built (Movies #watch-wrap, Serials
+       #playerWrap): follow it, or the strip stays outside the
+       dialog clipped at its right edge. */
+    if (state.wrap.parentNode &&
+        (state.toolbar.parentNode !== state.wrap.parentNode ||
+         state.toolbar.nextSibling !== state.wrap)) {
+      state.wrap.parentNode.insertBefore(state.toolbar, state.wrap);
+    }
+    if (state.mini && inDialog(state.wrap)) exitMini(false);
     var show = isShown(state.wrap);
     state.toolbar.style.display = show ? 'flex' : 'none';
     var pipBtn = state.toolbar.querySelector('[data-act="pip"]');
@@ -211,7 +224,7 @@
       if (state.mini) {
         if (!active || !outOfView(state.spacer)) exitMini(false);
         else if (state.miniBar) state.miniBar.querySelector('.atv-mini-title').textContent = playerTitle();
-      } else if (active && state.autoMini && outOfView(state.wrap)
+      } else if (active && state.autoMini && !inDialog(state.wrap) && outOfView(state.wrap)
                  && !document.fullscreenElement && !document.body.classList.contains('atv-theater')) {
         enterMini();
       }

@@ -68,7 +68,9 @@ button:active, .chip:active { transform: scale(.97); }
   display: none; /* upgrade.js shows it while the player is open */
   gap: 8px; flex-wrap: wrap; align-items: center;
   margin: 10px 0 4px;
+  max-width: 100%; box-sizing: border-box;
 }
+#detail-panel .atv-toolbar, .show-sheet .atv-toolbar { width: 100%; }
 .atv-toolbar .atv-tlabel { font-size: 12px; font-weight: 800; letter-spacing: .6px; color: #9aa1b2; margin-right: 2px; }
 .atv-tbtn {
   appearance: none; border: 1px solid #2a3040; background: #141a29; color: #e8eaf0;
@@ -150,3 +152,8 @@ body.atv-theater #watch-wrap, body.atv-theater #bb-player { width: 100%; }
 .atv-top.show { display: inline-flex; }
 /* keep clear of the mini-player when both are on screen */
 body.atv-mini-on .atv-top { bottom: auto; top: 76px; }
+@media (max-width: 640px) {
+  .atv-toolbar { gap: 6px; }
+  .atv-tbtn { padding: 7px 10px; font-size: 12px; }
+  .atv-toolbar .atv-tlabel { width: 100%; margin: 0; }
+}

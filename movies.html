@@ -417,7 +417,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 #hero .hero-content { padding-left: 58px; padding-right: 58px; }
 #trending-row-wrap .grid-row { padding-left: 10px; padding-right: 10px; scroll-padding-left: 10px; }
 </style>
-<link rel="stylesheet" href="upgrade.css?v=1">
+<link rel="stylesheet" href="upgrade.css?v=2">
 <link rel="manifest" href="manifest.webmanifest">
 
 <style id="series-expand-2026">
@@ -1045,7 +1045,7 @@ function makeCard(item, onTap) {
   poster.appendChild(overlay);
   card.appendChild(poster);
   card.appendChild(el("div", "name", decodeEntities(item.title || "…")));
-  const yearLine = el("div", "year", (item.year || (item.season ? "Season " + item.season : "")) + (isCamItem(item) ? " · CAM" : ""));
+  const yearLine = el("div", "year", (item.year || (item.season ? "Season " + item.season : "")) + (item.quality === "hdts" ? " · CAM" : ""));
   if (item.rating) yearLine.appendChild(el("span", "rating", "★ " + item.rating));
   if (item.year || item.season || item.rating) card.appendChild(yearLine);
   // No server badge on cards (18 Dec): titles added from any
@@ -1076,7 +1076,7 @@ async function loadLatestRow(){
     const row=el("div","grid-row");
     const seen=new Set();
     items.forEach(it=>{const k=normTitle(it.title||"")+"|"+(it.year||it.season||"");if(seen.has(k))return;seen.add(k);
-      row.appendChild(makeCard(it,(item)=>openMoviesMod(item)));});
+      row.appendChild(makeCard(it,(item,card)=>openMoviesMod(item,card)));});
     wrap.appendChild(row);
   }catch{}
 }
@@ -1095,29 +1095,6 @@ document.addEventListener("keydown", (e) => {
   }
 });
 let searchGen = 0; // 27 Nov 2026: stale-search guard — a slow earlier query must never overwrite a newer one
-/* CAM honesty (18 Dec): one rule for card, dialog and merges.
-   A CAM/HDTS copy is labelled CAM everywhere, never dressed up
-   with plain HD-looking metadata in the dialog. */
-function isCamItem(it) {
-  if (!it) return false;
-  const q = String(it.quality || "").toLowerCase();
-  return q === "hdts" || q === "cam" || q === "hdcam" || q === "ts" ||
-    /\b(hdts|hdcam|camrip)\b/i.test(String(it.title || ""));
-}
-/* Clear stale search state completely: input, in-flight query,
-   rendered results, status and suggestions. A slow earlier
-   search must never repaint over a newer title/dialog. */
-function clearStaleSearch() {
-  searchGen++;
-  if (searchAbort) { try { searchAbort.abort(); } catch {} searchAbort = null; }
-  clearTimeout(searchTimer);
-  const inp = $("search");
-  if (inp && inp.value) inp.value = "";
-  const res = $("search-results"); if (res) res.remove();
-  const st = $("status"); if (st) st.textContent = "";
-  const sug = $("search-suggest"); if (sug) sug.style.display = "none";
-  const hint = $("home-hint"); if (hint) hint.style.display = "";
-}
 $("search").addEventListener("input", () => {
   if ($("search").value.trim()) closeDetail(false);
   clearTimeout(searchTimer);
@@ -1333,7 +1310,6 @@ async function runSearch(q) {
       for(const it of items){
         const dup=merged.find(m=>sameSearchTitle(m,it));
         if(!dup){merged.push(it);continue;}
-        if(isCamItem(it)&&!isCamItem(dup))dup.quality="hdts";
         if(!dup.poster&&it.poster)dup.poster=it.poster;
         if(!dup.rating&&it.rating)dup.rating=it.rating;
         if(!dup.imdb&&it.imdb)dup.imdb=it.imdb;
@@ -1384,7 +1360,7 @@ async function runSearch(q) {
       if (items.length) resEl.appendChild(el("div", "row-title", "Search results"));
       const rowEl = el("div", "grid-row");
       items.forEach((it) => {
-        const card = makeCard(it, (item) => (item.dhindora2 ? openDhindora2() : openMoviesMod(item)));
+        const card = makeCard(it, (item, card) => (item.dhindora2 ? openDhindora2() : openMoviesMod(item, card)));
         rowEl.appendChild(card);
         fillCardRating(card, it);
       });
@@ -1397,18 +1373,13 @@ async function runSearch(q) {
         for(const it of d.items){
           if(gen!==searchGen)return;
           if(!titleMatchesQuery(it.title,q))continue;
-          const dup0=items.find(m=>sameSearchTitle(m,it));
-          if(dup0){if(isCamItem(it)&&!isCamItem(dup0)){dup0.quality="hdts";
-            const ci=items.indexOf(dup0),card=rowEl.children[ci];
-            const yl=card&&card.querySelector(".year");
-            if(yl&&!/CAM/.test(yl.textContent))yl.insertBefore(document.createTextNode(" · CAM"),yl.querySelector(".rating"));}
-            continue;}
+          if(items.some(m=>sameSearchTitle(m,it)))continue;
           if(!it.poster){try{it.poster=await fetchPosterUrl(it.title,it.year,isSeries(it),it.imdb)||"";}catch{}}
           if(gen!==searchGen)return;
           if(items.some(m=>sameSearchTitle(m,it)))continue;
           items.push(it);
           if (!resEl.querySelector(".row-title")) resEl.insertBefore(el("div","row-title","Search results"), rowEl);
-          rowEl.appendChild(makeCard(it,(item)=>openMoviesMod(item)));
+          rowEl.appendChild(makeCard(it,(item,card)=>openMoviesMod(item,card)));
           const n=rowEl.children.length;
           status.textContent=n+" result"+(n===1?"":"s")+' for "'+shown+'"';
         }
@@ -1533,41 +1504,45 @@ function renderMyListRow() {
   if (!list.length) return;
   wrap.appendChild(el("div", "row-title", "My List"));
   const row = el("div", "grid-row");
-  list.forEach((x) => row.appendChild(makeCard(x, (item) => openMoviesMod(item))));
+  list.forEach((x) => row.appendChild(makeCard(x, (item, card) => openMoviesMod(item, card))));
   wrap.appendChild(row);
 }
 let detailScrollY = 0;
 let detailReturnFocus = null;
 function closeDetail(restoreScroll) {
   const wrap = $("detail-wrap");
-  const wasOpen = wrap.classList.contains("open");
+  if (!wrap.classList.contains("open")) return;
+  const y = detailScrollY;
+  const back = detailReturnFocus;
   stopWatchPlayer();
   wrap.classList.remove("open");
   document.body.classList.remove("nfx-lock");
-  if (wasOpen && detailReturnFocus && detailReturnFocus.isConnected) {
-    try { detailReturnFocus.focus({ preventScroll: true }); } catch {}
-  }
   detailReturnFocus = null;
   $("watch-wrap").classList.remove("show"); $("watch-wrap").innerHTML = "";
-  /* No stale dialog: rescue the singleton buttons, then wipe the
-     panel and current-title state so a previous title (e.g.
-     Inception) can never reappear behind/under the next one. */
-  const panel = $("detail-panel");
-  for (const id of ["dl-btn", "watch-btn", "dl-note", "watch-wrap"]) { const b = $(id); if (b && panel.contains(b)) wrap.appendChild(b); }
-  panel.innerHTML = ""; panel.style.backgroundImage = "";
-  currentTitle = ""; currentYear = ""; currentWatchMeta = null; currentWatchMetaTitle = "";
   if (typeof startHeroTimer === "function") startHeroTimer();
-  if (wasOpen && restoreScroll) window.scrollTo({ top: detailScrollY, behavior: "instant" });
+  if (!restoreScroll) return;
+  /* Exact restore, repeatedly: unlocking scroll, hero restart,
+     My List re-render and late poster loads can each shift the
+     catalogue after a single scrollTo (inconsistent restore).
+     Re-assert for ~400ms, focus last with preventScroll. */
+  const restore = () => {
+    if ($("detail-wrap").classList.contains("open")) return;
+    window.scrollTo({ top: y, left: 0, behavior: "instant" });
+  };
+  restore();
+  requestAnimationFrame(restore);
+  setTimeout(restore, 60);
+  setTimeout(() => {
+    restore();
+    if (back && back.isConnected) {
+      try { back.focus({ preventScroll: true }); } catch {}
+    }
+    restore();
+  }, 180);
+  setTimeout(restore, 420);
 }
 function myList() { try { return JSON.parse(localStorage.getItem("aayush-my-list-v1") || "[]"); } catch { return []; } }
-function openMoviesMod(item) {
-  /* Stale search from another title (e.g. Inception) must not sit
-     behind this dialog; a search for THIS title stays. */
-  try {
-    const inp = $("search"), q = inp ? inp.value.trim().toLowerCase() : "";
-    const t = decodeEntities(item.title || "").toLowerCase();
-    if (q && t && !t.includes(q) && !q.includes(t)) clearStaleSearch();
-  } catch {}
+function openMoviesMod(item, cardEl) {
   // Reset player state on title change (17 Dec): a stale player /
   // tmdb / source / tried-set from the previous title must never
   // leak into this one. stopWatchPlayer bumps render+race gens so
@@ -1584,7 +1559,8 @@ function openMoviesMod(item) {
   currentOnlyServer = ""; // catalogue titles are normal titles: all 8 servers race (18 Dec)
   if (!$("detail-wrap").classList.contains("open")) {
     detailScrollY = window.scrollY;
-    if (document.activeElement && document.activeElement !== document.body &&
+    if (cardEl && cardEl.isConnected) detailReturnFocus = cardEl;
+    else if (document.activeElement && document.activeElement !== document.body &&
         !$("detail-wrap").contains(document.activeElement)) {
       detailReturnFocus = document.activeElement;
     }
@@ -1681,12 +1657,11 @@ function openMoviesMod(item) {
   }
   top.appendChild(poster);
   const info = el("div", "");
-  const camCopy = isCamItem(item);
-  const tagEl = el("div", "tag" + (series ? " series" : ""), (series ? "TV SERIES" : "MOVIE") + (camCopy ? " · CAM" : ""));
+  const tagEl = el("div", "tag" + (series ? " series" : ""), series ? "TV SERIES" : "MOVIE");
   info.appendChild(tagEl);
   const titleEl = el("h2", "", currentTitle); titleEl.id = "detail-title"; info.appendChild(titleEl);
   info.appendChild(
-    el("div", "meta", (currentYear || "") + (camCopy ? (currentYear ? " · " : "") + "CAM copy" : ""))
+    el("div", "meta", currentYear || "")
   );
   // Rating • genres • runtime (24 Nov 2026): filled in once the
   // Cinemeta meta arrives (same fetch Watch uses, cached).
@@ -1732,13 +1707,13 @@ function openMoviesMod(item) {
     // simply ignored and re-fetched at Watch time.
     if (m.type === "series" && !currentIsSeries) {
       currentIsSeries = true;
-      tagEl.textContent = "TV SERIES" + (camCopy ? " · CAM" : "");
+      tagEl.textContent = "TV SERIES";
       tagEl.classList.add("series");
       const dl = $("dl-btn");
       if (dl) dl.textContent = "⬇ Get season / episodes";
     } else if (m.type === "movie" && currentIsSeries) {
       currentIsSeries = false;
-      tagEl.textContent = "MOVIE" + (camCopy ? " · CAM" : "");
+      tagEl.textContent = "MOVIE";
       tagEl.classList.remove("series");
       const dl = $("dl-btn");
       if (dl) dl.textContent = "⬇ Download";
@@ -1751,18 +1726,16 @@ function openMoviesMod(item) {
     }
   }).catch(() => {});
   info.appendChild(
-    el("div", "desc", camCopy
-      ? "CAM copy — filmed in a theatre, so the picture may be lower quality and can carry a watermark. A proper HD copy replaces it when one is available."
-      : series
+    el("div", "desc", series
       ? "Download the whole season in one zip, or pick a single episode — choose a quality and tap."
       : "Tap Download below to get the file — one tap, no waiting rooms.")
   );
   top.appendChild(info);
+  panel.appendChild(top);
   const closeBtn = el("button", "d-close", "✕");
   closeBtn.type = "button"; closeBtn.setAttribute("aria-label", "Close details");
   closeBtn.onclick = () => closeDetail(true);
   panel.appendChild(closeBtn);
-  panel.appendChild(top);
   const actions = el("div", "d-actions");
   panel.appendChild(actions);
   const listBtn = el("button", "d-list-btn", "");
@@ -2294,6 +2267,14 @@ async function applyPosterFallback(img, title, year, isSeries, onFail, imdb) {
   }
 }
 
+function retryWatch() {
+  /* Retry must re-race every server fresh, not replay cached
+     failed probes/prefetches from the attempt that just failed. */
+  watchProbes = null; watchEmbedAlive = {};
+  watchNativePrefetch = null; watchNmPrefetch = null; watchPrefetch = null;
+  watchTriedSources = new Set(); watchManualSource = null; watchFallbackNote = "";
+  return watchTitle();
+}
 async function watchTitle() {
   const btn = $("watch-btn");
   const wrap = $("watch-wrap");
@@ -2720,7 +2701,7 @@ function renderWatchPlayer() {
   if (!tmdb && !src.holly && manualPick) {
     wrap.appendChild(el("div", "watch-note", src.label + " has no copy of this title — tap another server above."));
     const retryBtn = el("button", "watch-retry", "↻ Retry"); retryBtn.type = "button";
-    retryBtn.onclick = () => watchTitle();
+    retryBtn.onclick = () => retryWatch();
     wrap.appendChild(retryBtn);
     wrap.classList.add("show");
     return;
@@ -3282,7 +3263,7 @@ async function raceNativePlayers(wrap, tmdb) {
     wrap.appendChild(el("div", "watch-note",
       "No server could play this title right now — tap a server above to try again, or tap Download for the file instead."));
     const retryBtn = el("button", "watch-retry", "↻ Retry"); retryBtn.type = "button";
-    retryBtn.onclick = () => watchTitle();
+    retryBtn.onclick = () => retryWatch();
     wrap.appendChild(retryBtn);
   };
   const win = (racer) => {
@@ -5527,7 +5508,7 @@ function renderRecommendedRow() {
   const row = el("div", "grid-row");
   list.forEach((m) => {
     const it = browseItem(m);
-    const card = makeCard(it, (item) => openMoviesMod(item));
+    const card = makeCard(it, (item, card) => openMoviesMod(item, card));
     row.appendChild(card);
     fillCardRating(card, it);
   });
@@ -5543,7 +5524,7 @@ function renderTopShowsRow() {
   const row = el("div", "grid-row");
   list.forEach((m) => {
     const it = browseItem(m);
-    const card = makeCard(it, (item) => openMoviesMod(item));
+    const card = makeCard(it, (item, card) => openMoviesMod(item, card));
     row.appendChild(card);
     fillCardRating(card, it);
   });
@@ -5741,7 +5722,7 @@ function renderTrendingRow(ranked) {
   wrap.appendChild(el("div", "row-sub", "What people are looking up this week — updates daily"));
   const row = el("div", "grid-row");
   ranked.slice(0, 10).forEach((it) => {
-    const card = makeCard(it, (item) => openMoviesMod(item));
+    const card = makeCard(it, (item, card) => openMoviesMod(item, card));
     row.appendChild(card);
     fillCardRating(card, it);
   });
@@ -5887,8 +5868,7 @@ let heroNewsDone = false;       // loadNewRow finished (feed in or failed)
 let heroIndex = 0;
 let heroTimer = null;
 let heroToken = 0;    // guards async meta fills against slide changes
-let heroPauseWhy = {}; let heroCapturedIdx = null; let heroCapturedAt = 0;
-function heroIsPaused() { return !!(heroPauseWhy.hover || heroPauseWhy.focus || heroPauseWhy.touch); }
+let heroPaused = false;
 let heroShownIndex = 0; // slide actually on screen (heroIndex moves first during the fade)
 
 function heroSlideFor(item, display, kicker, yearLabel) {
@@ -5966,7 +5946,7 @@ function heroNext() { renderHeroSlide(heroIndex + 1, true); }
 function heroGo(i) { renderHeroSlide(i, true); resetHeroTimer(); }
 function startHeroTimer() {
   stopHeroTimer();
-  if (heroSlides.length < 2 || heroIsPaused()) return;
+  if (heroSlides.length < 2 || heroPaused) return;
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return; // no auto-rotate
   heroTimer = setInterval(heroNext, HERO_ROTATE_MS);
 }
@@ -6045,18 +6025,14 @@ function buildHeroSlides() {
   startHeroTimer();
 }
 function heroPlayCurrent() {
-  const idx = (heroCapturedIdx !== null && Date.now() - heroCapturedAt < 10000) ? heroCapturedIdx : heroShownIndex;
-  heroCapturedIdx = null;
-  const slide = heroSlides[idx]; // play what was pressed, not a slide rotated in after
+  const slide = heroSlides[heroShownIndex]; // play what is on screen, not the fading-in slide
   if (!slide) return;
   if (slide.item === FEATURED_ITEM) { openDhindora2(); return; }
   openMoviesMod(slide.item);
   watchTitle();
 }
 function heroInfoCurrent() {
-  const idx = (heroCapturedIdx !== null && Date.now() - heroCapturedAt < 10000) ? heroCapturedIdx : heroShownIndex;
-  heroCapturedIdx = null;
-  const slide = heroSlides[idx];
+  const slide = heroSlides[heroShownIndex];
   if (!slide) return;
   openMoviesMod(slide.item);
 }
@@ -6073,22 +6049,15 @@ function populateHero() {
   if (prev) prev.addEventListener("click", () => heroGo(heroIndex - 1));
   const next = $("hero-next");
   if (next) next.addEventListener("click", () => heroGo(heroIndex + 1));
-  hero.addEventListener("mouseenter", () => { heroPauseWhy.hover = true; stopHeroTimer(); });
-  hero.addEventListener("mouseleave", () => { heroPauseWhy.hover = false; startHeroTimer(); });
-  const captureHero = () => { heroPauseWhy.touch = true; stopHeroTimer();
-    heroCapturedIdx = heroShownIndex; heroCapturedAt = Date.now(); };
-  [playBtn, infoBtn].forEach((b) => { if (!b) return;
-    b.addEventListener("pointerdown", captureHero, true);
-    b.addEventListener("touchstart", captureHero, { capture: true, passive: true }); });
-  ["pointerup", "pointercancel", "touchend", "touchcancel"].forEach((ev) =>
-    hero.addEventListener(ev, () => { heroPauseWhy.touch = false; startHeroTimer(); }, { passive: true }));
+  hero.addEventListener("mouseenter", () => { heroPaused = true; stopHeroTimer(); });
+  hero.addEventListener("mouseleave", () => { heroPaused = false; startHeroTimer(); });
   // Keyboard focus inside the hero pauses rotation too, so the
   // slide cannot change under a focused Play/More Info button.
-  hero.addEventListener("focusin", () => { heroPauseWhy.focus = true; stopHeroTimer(); });
-  hero.addEventListener("focusout", (e) => { if (!hero.contains(e.relatedTarget)) { heroPauseWhy.focus = false; startHeroTimer(); } });
+  hero.addEventListener("focusin", () => { heroPaused = true; stopHeroTimer(); });
+  hero.addEventListener("focusout", (e) => { if (!hero.contains(e.relatedTarget)) { heroPaused = false; startHeroTimer(); } });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) stopHeroTimer();
-    else if (!heroIsPaused()) startHeroTimer();
+    else if (!heroPaused) startHeroTimer();
   });
 }
 populateHero();
@@ -6162,7 +6131,7 @@ async function loadNewRow() {
     const row = el("div", "grid-row");
     items.forEach((it) => {
       if (/dhindora/i.test(it.title || "")) return; // hero already features it — never twice on the page
-      row.appendChild(makeCard(it, (item) => openMoviesMod(item)));
+      row.appendChild(makeCard(it, (item, card) => openMoviesMod(item, card)));
     });
     wrap.appendChild(row);
   } catch {
@@ -6256,7 +6225,7 @@ function renderBrowseRows() {
   const row = el("div", "grid-row");
   list.slice(0, browseLimit).forEach((m) => {
     const it = browseItem(m);
-    const card = makeCard(it, (item) => openMoviesMod(item));
+    const card = makeCard(it, (item, card) => openMoviesMod(item, card));
     row.appendChild(card);
     fillCardRating(card, it);
   });
@@ -6458,7 +6427,7 @@ loadBrowse();
 /* Rail 3-dot menu (2 Dec 2026): tap to expand the side panel with labels. */
 (function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function set(open){rail.classList.toggle('expanded',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});})();
 </script>
-<script src="upgrade.js?v=2" defer></script>
+<script src="upgrade.js?v=3" defer></script>
 
 <script>
 (function(){var i=document.getElementById('search');if(!i)return;var b=document.createElement('button');b.type='button';b.className='search-clear';b.setAttribute('aria-label','Clear search');b.textContent='\u00d7';i.parentNode.appendChild(b);function sync(){b.classList.toggle('show',!!i.value)}i.addEventListener('input',sync);b.addEventListener('click',function(){i.value='';sync();i.dispatchEvent(new Event('input',{bubbles:true}));i.focus()});sync()})();
@@ -6493,9 +6462,8 @@ loadBrowse();
   if(typeof renderMyListRow==='function')renderMyListRow();
   window.addEventListener('message',function(e){
     if(e.origin!==location.origin||e.data!=='aayush:reset-plain')return;
-    if(typeof clearStaleSearch==='function')clearStaleSearch();
-    else{var inp=document.getElementById('search');
-      if(inp&&inp.value){inp.value='';inp.dispatchEvent(new Event('input',{bubbles:true}));}}
+    var inp=document.getElementById('search');
+    if(inp&&inp.value){inp.value='';inp.dispatchEvent(new Event('input',{bubbles:true}));}
     if(typeof closeDetail==='function')closeDetail(false);
     var all=[].slice.call(document.querySelectorAll('#browse-genres .chip')).find(function(c){return c.textContent==='All';});
     if(all&&!all.classList.contains('active'))all.click();
@@ -6576,30 +6544,6 @@ html body #detail-wrap.open{position:fixed!important;inset:0;z-index:400;display
  #detail-panel .d-top{gap:14px!important}
 }
 @media(prefers-reduced-motion:reduce){#detail-panel{animation:none}}
-/* Dialog fit (18 Dec): panel + every control inside the viewport
-   at any size; close/actions/server row never clipped outside. */
-html body #detail-wrap.open{box-sizing:border-box;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))!important}
-#detail-panel{box-sizing:border-box;width:min(980px,100%);max-width:100%;max-height:calc(100dvh - 24px);overflow-y:auto;overflow-x:hidden}
-#detail-panel .d-top{min-width:0}
-#detail-panel .d-top>div:last-child{flex:1 1 auto;min-width:0}
-#detail-panel h2,#detail-panel .desc,#detail-panel .d-overview{overflow-wrap:anywhere}
-#detail-panel .d-close{position:sticky!important;top:0;float:right;z-index:6;margin:0 0 -42px 12px}
-#detail-panel .d-actions{position:sticky;bottom:0;z-index:5;flex-wrap:wrap;max-width:100%;
- padding:12px 0 max(4px,env(safe-area-inset-bottom));background:linear-gradient(0deg,rgba(10,10,18,.96),rgba(10,10,18,.82) 75%,transparent)}
-#detail-panel .d-actions>*{max-width:100%;min-width:0}
-#detail-panel #watch-wrap{max-width:100%;min-width:0}
-#detail-panel .watch-srcs{flex-wrap:wrap!important;max-width:100%}
-#detail-panel .wsrc{flex:0 1 auto;min-width:0;max-width:100%}
-#detail-panel #watch-wrap iframe,#detail-panel #watch-wrap video,#detail-panel .clean-wrap{
- width:min(100%,calc((100dvh - 240px)*16/9))!important;max-height:calc(100dvh - 240px)}
-#detail-panel .ep-row,#detail-panel .dl-ep-row{max-width:100%;box-sizing:border-box}
-@media(max-width:640px){
- html body #detail-wrap.open{padding:8px!important;align-items:center}
- #detail-panel{width:100%;height:auto;max-height:calc(100dvh - 16px);border-radius:20px!important;padding:18px 14px 24px!important}
- #detail-panel .d-close{margin-bottom:-38px}
- #detail-panel #watch-wrap iframe,#detail-panel #watch-wrap video,#detail-panel .clean-wrap{
-  width:min(100%,calc((100dvh - 260px)*16/9))!important;max-height:calc(100dvh - 260px)}
-}
 </style>
 <script>
 (function(){

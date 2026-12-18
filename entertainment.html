@@ -198,7 +198,7 @@ h2{font-size:1.45rem;letter-spacing:-.02em;margin:34px 0 16px}
 #showPoster{border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
 @media(max-width:640px){main{padding:14px 12px 56px}.grid,.showgrid{gap:12px}.card,.showcard{border-radius:16px}.ep-row img,.ep-row .noimg{width:104px;flex-basis:104px}#showHeader{flex-direction:column}#showPoster{width:100%;flex:none}}
 </style>
-<link rel="stylesheet" href="upgrade.css?v=1">
+<link rel="stylesheet" href="upgrade.css?v=2">
 
 <style id="site-redesign-2026">
 /* ===== Whole-site redesign (30 Nov 2026): black page, left icon rail
@@ -712,7 +712,7 @@ document.addEventListener("click",function(e){
     <nav><a href="channels.html">Channels</a><a href="movies.html">Movies</a><a href="entertainment.html">TV Serials</a><a href="biggboss.html">Bigg Boss</a><a href="india.html">India's Got Latent</a><a href="scoreboard.html">Live Sports</a></nav>
   </div>
 </footer>
-<script src="upgrade.js?v=2" defer></script>
+<script src="upgrade.js?v=3" defer></script>
 <script>
   // Snapshot embedded at build time from feed.xml; refreshed by refresh-episodes.py.
   // The page also tries episodes.json next to it for a fresher copy, and falls back
@@ -2149,8 +2149,11 @@ document.addEventListener("click",function(e){
     currentEp = null; currentServers = []; activeServer = null; deadServers = {}; playPos = 0; serverStarted = false;
     document.getElementById("serverBtns").innerHTML = "";
     if (backToList && document.getElementById("showView").classList.contains("open")) {
-      var pl = document.getElementById("showPlayLatest");
-      try { (pl && !pl.disabled ? pl : document.getElementById("showView")).focus({ preventScroll: true }); } catch (e) {}
+      /* Focus an always-enabled control in this document so the
+         next Escape closes the dialog (focusing a disabled Play
+         button / the section left focus in the player frame). */
+      var sc = document.getElementById("showClose");
+      try { (sc || document.getElementById("showView")).focus({ preventScroll: true }); } catch (e) {}
     }
     if (window.__serialsRefreshPending) { window.__serialsRefreshPending = false; refreshLatest(); }
   }
@@ -2270,7 +2273,7 @@ document.addEventListener("click",function(e){
       setStatus("This episode is not posted on any source yet. Try another episode.", true);
       var upb = document.getElementById("retryBtns"); upb.innerHTML = "";
       var urb = document.createElement("button"); urb.className = "partBtn retryBtn"; urb.textContent = "↻ Retry";
-      urb.onclick = function(){ playEpisode(guid, part||1); };
+      urb.onclick = function(){ delete PREFETCH[guid+"|"+(part||1)]; playEpisode(guid, part||1); };
       upb.appendChild(urb);
       scrollSheetToPlayer();
       return;
@@ -2323,7 +2326,7 @@ document.addEventListener("click",function(e){
       fr0.style.display="block";
       requestAnimationFrame(function(){ if(gen!==playGen)return;
         try{ fr0.contentWindow.location.replace(streamUrl); }catch(e){ fr0.src=streamUrl; } });
-      loadTimer=setTimeout(function(){ if(gen!==playGen)return; setStatus("Still loading — tap Retry if it does not start.", true); var pb=document.getElementById("retryBtns"); if(pb.querySelector(".retryBtn"))return; var rb=document.createElement("button"); rb.className="partBtn retryBtn"; rb.textContent="↻ Retry"; rb.onclick=function(){ playEpisode(guid,currentPart); }; pb.appendChild(rb); },20000);
+      loadTimer=setTimeout(function(){ if(gen!==playGen)return; setStatus("Still loading — tap Retry if it does not start.", true); var pb=document.getElementById("retryBtns"); if(pb.querySelector(".retryBtn"))return; var rb=document.createElement("button"); rb.className="partBtn retryBtn"; rb.textContent="↻ Retry"; rb.onclick=function(){ delete PREFETCH[guid+"|"+currentPart]; deadServers={}; playEpisode(guid,currentPart); }; pb.appendChild(rb); },20000);
     }
     fr0.onload=function(){ if(gen!==playGen)return;
       try{ if(fr0.contentWindow.location.href==="about:blank")return; }catch(e){} if(loadTimer)clearTimeout(loadTimer); setStatus(currentParts.length>1 ? "Part "+currentPart : "",false); };
@@ -2444,11 +2447,27 @@ document.addEventListener("click",function(e){
       refreshLatest();
     }
   });
-  document.addEventListener("keydown", function(e){
+  function serialsEscape(e){
     if (e.key !== "Escape") return;
-    if (document.getElementById("playerWrap").classList.contains("open") && document.getElementById("showView").classList.contains("open")) closePlayer(true);
-    else if (document.getElementById("showView").classList.contains("open")) document.getElementById("showBack").click();
-    else if (document.getElementById("playerWrap").classList.contains("open")) closePlayer();
+    var pw = document.getElementById("playerWrap"), sv = document.getElementById("showView");
+    if (!pw.classList.contains("open") && !sv.classList.contains("open")) return;
+    e.preventDefault(); e.stopPropagation();
+    /* Player open -> back to episode list; list open -> close
+       dialog + restore focus/scroll (closeShow). Capture phase
+       so no other Esc handler (search/nav/rail) can eat the
+       second press. */
+    if (pw.classList.contains("open") && sv.classList.contains("open")) closePlayer(true);
+    else if (sv.classList.contains("open")) closeShow();
+    else closePlayer();
+  }
+  document.addEventListener("keydown", serialsEscape, true);
+  /* Same-origin player frame: forward its Esc to the same handler
+     (cross-origin frames cannot be hooked; focus return below
+     keeps the next Esc in this document). */
+  document.getElementById("playerFrame").addEventListener("load", function(){
+    try {
+      this.contentWindow.addEventListener("keydown", serialsEscape, true);
+    } catch (e) {}
   });
   try {
     var _lastLatest = JSON.parse(localStorage.getItem("serialsLatestV1") || "null");
