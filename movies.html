@@ -936,7 +936,7 @@ function makeCard(item, onTap) {
   // images 403 since Nov 2026), so a broken or missing site
   // poster falls back to Cinemeta's poster, not the 🎬 tile.
   const series = isSeries(item);
-  const showNoImg = () => poster.appendChild(el("div", "noimg", "🎬"));
+  const showNoImg = () => { const n=el("div","noimg"); n.style.flexDirection="column"; n.style.gap="8px"; n.style.padding="12px"; n.style.textAlign="center"; const t=decodeEntities(item.title||""); n.appendChild(el("div","",t.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase()||"🎬")); const cap=el("div","",t); cap.style.fontSize="13px"; cap.style.lineHeight="1.3"; n.appendChild(cap); poster.appendChild(n); };
   if (item.poster) {
     const img = document.createElement("img");
     img.alt = item.title || "";
@@ -977,7 +977,7 @@ function makeCard(item, onTap) {
     img.alt = item.title || "";
     img.loading = "lazy";
     img.decoding = "async";
-    fetchPosterUrl(item.title, item.year, series).then((url) => {
+    fetchPosterUrl(item.title, item.year, series, item.imdb).then((url) => {
       if (url) {
         img.onerror = () => { img.remove(); showNoImg(); };
         img.src = url;
@@ -1049,6 +1049,35 @@ $("search").addEventListener("input", () => {
   searchTimer = setTimeout(() => runSearch(q), 400);
 });
 
+
+function cleanSearchTitle(t){
+  let x=decodeEntities(String(t||"")).toLowerCase();
+  x=x.replace(/\bseason\s*\d+(\s*[-–]\s*\d+)?\b/g," ").replace(/\bs\d{1,2}\b/g," ");
+  x=x.replace(/\b(aka|hindi|dubbed|dual audio|extended version|uncut|remastered)\b.*$/," ");
+  x=x.replace(/\((19|20)\d{2}\)/g," ").replace(/\bpart\s+(one|two|three|four|five)\b/g,(m,w)=>"part"+({one:1,two:2,three:3,four:4,five:5}[w]));
+  x=x.replace(/\b(ii|iii|iv)\b/g,(m,w)=>({ii:2,iii:3,iv:4}[w]));
+  return x.replace(/&/g,"and").replace(/[^a-z0-9]/g,"");
+}
+function sameSearchTitle(a,b){
+  if(a.imdb&&b.imdb)return a.imdb===b.imdb;
+  const ka=cleanSearchTitle(a.title),kb=cleanSearchTitle(b.title);
+  if(!ka||ka!==kb)return false;
+  const ya=String(a.year||"").slice(0,4),yb=String(b.year||"").slice(0,4);
+  if(isSeries(a)||isSeries(b))return true;
+  return !ya||!yb||ya===yb;
+}
+function titleMatchesQuery(title,q){
+  const t=cleanSearchTitle(title),qq=cleanSearchTitle(q);
+  if(!qq)return true;
+  if(t.includes(qq))return true;
+  const toks=String(q).toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>2);
+  const tl=String(title||"").toLowerCase();
+  return toks.length&&toks.every(w=>tl.includes(w));
+}
+function searchRank(it,qk){
+  const k=cleanSearchTitle(it.title);
+  return k===qk?0:k.startsWith(qk)?1:k.includes(qk)?2:3;
+}
 async function runSearch(q) {
   const gen = ++searchGen;
   const main = $("main");
@@ -1193,7 +1222,7 @@ async function runSearch(q) {
           let appended=0; metas.forEach((m) => {
             if (appended>=40) return;
             const key = (m.name || "").toLowerCase() + "|" + yearOf(m);
-            if (!m.name || seen.has(key)) return; appended++;
+            if (!m.name || seen.has(key) || !titleMatchesQuery(m.name,q)) return; appended++;
             seen.add(key);
             items.push({
               title: m.name,
@@ -1208,19 +1237,25 @@ async function runSearch(q) {
         }
       } catch { /* Cinemeta down: modlist results still stand */ }
     }
-    // BUGFIX 2026-12-11: dedupe identical search cards (same title
-    // listed by two download sites, e.g. Inception mm+uhd) by IMDb
-    // id when known, else title|year|type. First copy wins.
+    // Search dedupe (18 Dec): merge same title across sources,
+    // keep best poster/rating/imdb/year. One card per series
+    // (seasons merge), remakes with different years stay apart.
     {
-      const seenKeys = new Set();
-      const deduped = items.filter((it) => {
-        const nt = normTitle(baseTitle(decodeEntities(it.title || "")));
-        const keys = ["t:" + nt + "|" + (it.series ? "s" : "m"), "ty:" + nt + "|" + (it.year || "")];
-        if (it.imdb) keys.push("imdb:" + it.imdb);
-        if (keys.some((k) => seenKeys.has(k))) return false;
-        keys.forEach((k) => seenKeys.add(k)); return true;
-      });
-      items.length = 0; items.push(...deduped);
+      const merged=[];
+      for(const it of items){
+        const dup=merged.find(m=>sameSearchTitle(m,it));
+        if(!dup){merged.push(it);continue;}
+        if(!dup.poster&&it.poster)dup.poster=it.poster;
+        if(!dup.rating&&it.rating)dup.rating=it.rating;
+        if(!dup.imdb&&it.imdb)dup.imdb=it.imdb;
+        if(!dup.year&&it.year)dup.year=it.year;
+        if(it.season&&(!dup.season||it.season>dup.season))dup.season=it.season;
+        if(dup.series&&!it.series&&it.year){dup.series=false;}
+      }
+      // Exact query first, then prefix, then rest (stable).
+      const qk=cleanSearchTitle(q);
+      merged.sort((a,b)=>searchRank(a,qk)-searchRank(b,qk));
+      items.length=0;items.push(...merged);
     }
     // An IMDb code resolves to a title — show what it meant.
     if (gen !== searchGen) return; // a newer search started while this one enriched
@@ -1254,8 +1289,14 @@ async function runSearch(q) {
       (async()=>{try{
         let d=null; for(const base of [HOLLY_WORKER,MOVIE_RESOLVER_FALLBACK,MOVIE_RESOLVER]){try{d=await getJSON(base+"?hollysearch="+encodeURIComponent(q));if(d&&d.items&&d.items.length)break;}catch{}}
         if(gen!==searchGen||!d||!d.items)return;
-        const seen=new Set(items.map(it=>normTitle(baseTitle(decodeEntities(it.title||"")))+"|"+(it.year||it.season||"")+"|"+(it.series?"s":"m")));
-        d.items.forEach(it=>{const k=normTitle(baseTitle(decodeEntities(it.title||"")))+"|"+(it.year||it.season||"")+"|"+(it.series?"s":"m");if(!k||seen.has(k))return;seen.add(k);const card=makeCard(it,(item)=>openMoviesMod(item));rowEl.appendChild(card);});
+        let added=0;
+        d.items.forEach(it=>{
+          if(!titleMatchesQuery(it.title,q))return;
+          if(items.some(m=>sameSearchTitle(m,it)))return;
+          items.push(it);added++;
+          rowEl.appendChild(makeCard(it,(item)=>openMoviesMod(item)));
+        });
+        if(added&&gen===searchGen)status.textContent=items.length+" result"+(items.length===1?"":"s")+' for "'+shown+'"';
       }catch{}})();
     }
   } catch {
@@ -2088,17 +2129,18 @@ async function cinemetaPosterMeta(title, year, isSeries) {
     // Cinemeta returns them in.
     const m = pickCinemetaMeta(metas, bl, matchYear, false);
     if (!m || !m.imdb_id) continue;
-    if (year && m.releaseInfo && String(m.releaseInfo).slice(0, 4) !== String(year)) continue;
     const meta = await getJSON(CINEMETA + "/meta/" + type + "/" + m.imdb_id + ".json").catch(() => null);
     if (meta && meta.meta && meta.meta.poster) return meta.meta;
   }
   return null;
 }
-async function fetchPosterUrl(title, year, isSeries) {
+async function fetchPosterUrl(title, year, isSeries, imdb) {
   const key = [title, year || ""].join("|").toLowerCase();
   const hit = posterCacheGet(key);
   if (hit) return hit;
-  const meta = await cinemetaPosterMeta(title, year, isSeries).catch(() => null);
+  let meta = null;
+  if (imdb) { const d = await getJSON(CINEMETA + "/meta/" + (isSeries ? "series" : "movie") + "/" + imdb + ".json").catch(() => null); meta = d && d.meta; }
+  if (!meta || !meta.poster) meta = await cinemetaPosterMeta(title, year, isSeries).catch(() => null);
   const url = meta && meta.poster;
   if (url) posterCacheSet(key, url);
   return url || null;
