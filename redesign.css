@@ -1416,3 +1416,61 @@ body.app-shell{overflow-x:clip}
 @media(prefers-reduced-motion:reduce){
  .app-logo,.app-nav a,.app-live-pill,.rd-arrow{transition:none!important}
  .app-nav a:hover,.rd-arrow:hover{transform:none!important}}
+
+/* ===== v34 mobile smoothness (19 Dec 2026) =====
+   Phone GPUs choke on backdrop-blur over scrolling content,
+   mask-image tracks, mix-blend tiles, huge soft shadows and
+   box-shadow pulse animations (measured 10-29fps scroll at
+   390px/4x CPU throttle). Same look, cheaper paint: near-opaque
+   surfaces instead of blur, small shadows, transform/opacity
+   motion only. Desktop untouched. */
+@media(max-width:640px){
+ /* no backdrop blur anywhere on phone; bgs are already ~opaque */
+ *,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+ .app-header{background:rgba(5,5,8,.97)!important}
+ .app-bottom-nav{background:rgba(10,10,16,.97)!important}
+ .app-more-sheet{background:#10101c!important}
+ html.embed header:has(.search-row),.search-row{background:rgba(5,5,8,.96)!important}
+ .hero-info,#heroInfo{background:rgba(20,20,30,.85)!important}
+ /* cheaper shadows: borders carry the premium edge instead */
+ .card .poster,.bb-card .poster,.showcard .poster,.bb-card img,.showcard img,
+ .rd-poster .rd-img{box-shadow:0 4px 14px rgba(0,0,0,.45)!important}
+ .card:hover .poster,.bb-card:hover .poster{box-shadow:0 4px 14px rgba(0,0,0,.45)!important}
+ #hero,.hero,.rd-banner{box-shadow:0 8px 24px rgba(0,0,0,.45)!important}
+ #detail-panel,.detail,#bb-player,#playerWrap{box-shadow:0 10px 30px rgba(0,0,0,.55)!important}
+ .rd-btn.primary,.hero-play,.hero-btn,#heroPlay,.watch,.streams-btn,.sr-watch,
+ .chip.active,.tab.active,#cats button.active{box-shadow:0 4px 14px rgba(255,59,59,.3)!important}
+ #search,.page-search{box-shadow:none!important}
+ #grid .card:hover{box-shadow:none!important}
+ /* masks + blend modes force full repaints while scrolling */
+ .rd-track,#featured-row-wrap .grid-row,#topshows-row-wrap .grid-row,
+ #trending-row-wrap .grid-row,#new-row-wrap .grid-row,#latest-row-wrap .grid-row{
+  -webkit-mask-image:none!important;mask-image:none!important}
+ .logo-box img{mix-blend-mode:normal!important}
+ .logo-box{background:#eef2fa!important}
+ /* motion: transform/opacity only, shorter, no hover lift on touch */
+ a,button,.card,.bb-card,.showcard,.game,.rd-poster,.rd-livecard,.rd-card,
+ .chip,.tab,#cats button,.psrc,.p-srcs button{
+  transition:transform .18s ease,opacity .18s ease,border-color .18s ease!important}
+ .card:hover,.bb-card:hover,.showcard:hover,.game:hover,.rd-card:hover,
+ .rd-btn:hover,.hero-play:hover,.hero-btn:hover,.hero-info:hover,
+ .chip:hover,.tab:hover,#cats button:hover,.watch:hover{transform:none!important}
+ .rd-poster img,.card .poster img{transition:none!important}
+ .rd-track{scroll-snap-type:none;scroll-behavior:auto}
+ html{scroll-behavior:auto}
+ /* pulse via opacity, not animated box-shadow */
+ .rd-dot,.app-live-dot{animation:rdPulseSoft 1.6s ease-in-out infinite!important}
+ @keyframes rdPulseSoft{0%,100%{opacity:1}50%{opacity:.45}}
+ /* hero drift / shimmer are constant full-area repaints */
+ .hero-bg{animation:none!important;will-change:auto!important;transform:none!important}
+ .app-shimmer .sk,[id$="-loading"]{animation-duration:2.2s!important}
+ /* offscreen rows/cards skip rendering until near viewport */
+ .ep-row{content-visibility:auto;contain-intrinsic-size:auto 108px}
+ img{decoding:async}
+}
+@media(hover:none){
+ .card:hover,.bb-card:hover,.showcard:hover,.rd-poster:hover img{transform:none!important}
+}
+
+/* v34: pause all CSS animation while tab hidden */
+html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animation-play-state:paused!important}

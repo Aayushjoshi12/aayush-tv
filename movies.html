@@ -610,7 +610,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .dl-ep-row{content-visibility:auto;contain-intrinsic-size:auto 64px}
 .chips,.season-pills{overscroll-behavior-x:contain}
 </style>
-<link rel="stylesheet" href="redesign.css?v=26">
+<link rel="stylesheet" href="redesign.css?v=34">
 <style id="movies-compact-20261218">
 html,body{overflow-x:clip!important;max-width:100%}#main{max-width:100%;overflow-x:clip}img{max-width:100%}#browse-grid-wrap .grid-row{grid-template-columns:repeat(auto-fill,minmax(min(165px,42vw),1fr))!important}
 /* Compact redesign 18 Dec: search (header) -> compact hero -> browse
@@ -6011,7 +6011,7 @@ function renderHeroSlide(i, animate) {
     apply();
   }
 }
-function heroNext() { renderHeroSlide(heroIndex + 1, true); }
+function heroNext() { if(document.hidden) return; var h=document.getElementById('hero'); if(h){var r=h.getBoundingClientRect(); if(r.bottom<0||r.top>innerHeight) return;} renderHeroSlide(heroIndex + 1, true); }
 function heroGo(i) { renderHeroSlide(i, true); resetHeroTimer(); }
 function startHeroTimer() {
   stopHeroTimer();
@@ -6475,7 +6475,7 @@ loadBrowse();
     var poster = card.querySelector('.poster');
     if(rating && poster){ rating.classList.add('rating-badge'); poster.appendChild(rating); card.dataset.rdDone = '1'; }
   }
-  function fixAll(root){ (root||document).querySelectorAll('.card').forEach(fixCard); }
+  function fixAll(root){ (root||document).querySelectorAll('.card:not([data-rd-done])').forEach(fixCard); }
   var countEl = null, countTimer = null;
   function updateCount(){
     var wrap = document.getElementById('browse-grid-wrap');
@@ -6493,7 +6493,7 @@ loadBrowse();
        once the catalog loaded (17 Dec). */
     if(countEl.textContent !== txt) countEl.textContent = txt;
   }
-  function schedule(){ updateCount(); clearTimeout(countTimer); countTimer=setTimeout(function(){ fixAll(document); updateCount(); }, 120); }
+  function schedule(){ updateCount(); clearTimeout(countTimer); countTimer=setTimeout(function(){ fixAll(document); updateCount(); }, 300); }
   var obs = new MutationObserver(schedule);
   document.addEventListener('DOMContentLoaded', function(){
     fixAll(document); updateCount();
@@ -6507,7 +6507,7 @@ loadBrowse();
 /* Rail 3-dot menu (2 Dec 2026): tap to expand the side panel with labels. */
 (function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function set(open){rail.classList.toggle('expanded',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});})();
 </script>
-<script src="upgrade.js?v=5" defer></script>
+<script src="upgrade.js?v=6" defer></script>
 
 <script>
 (function(){var i=document.getElementById('search');if(!i)return;var b=document.createElement('button');b.type='button';b.className='search-clear';b.setAttribute('aria-label','Clear search');b.textContent='\u00d7';i.parentNode.appendChild(b);function sync(){b.classList.toggle('show',!!i.value)}i.addEventListener('input',sync);b.addEventListener('click',function(){i.value='';sync();i.dispatchEvent(new Event('input',{bubbles:true}));i.focus()});sync()})();

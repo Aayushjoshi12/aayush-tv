@@ -336,10 +336,16 @@
     top.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
     document.body.appendChild(top);
     var header = $('header');
+    var scrollQueued = false;
     window.addEventListener('scroll', function () {
-      var y = window.scrollY || 0;
-      top.classList.toggle('show', y > 700);
-      if (header) header.classList.toggle('atv-scrolled', y > 10);
+      if (scrollQueued) return;
+      scrollQueued = true;
+      requestAnimationFrame(function () {
+        scrollQueued = false;
+        var y = window.scrollY || 0;
+        top.classList.toggle('show', y > 700);
+        if (header) header.classList.toggle('atv-scrolled', y > 10);
+      });
     }, { passive: true });
   }
 
@@ -348,8 +354,12 @@
     try { initChrome(); } catch (e) {}
     state.wrap = findWrap();
     if (state.wrap) { try { state.toolbar = buildToolbar(state.wrap); } catch (e) {} }
-    state.tickTimer = setInterval(tick, 400);
-    try { new MutationObserver(function(){ tick(); }).observe(document.body,{childList:true,subtree:true}); } catch(e) {}
+    state.tickTimer = setInterval(function(){ if(!document.hidden) tick(); }, 1000);
+    try { var tickQueued=false;
+      new MutationObserver(function(){
+        if(tickQueued) return; tickQueued=true;
+        setTimeout(function(){ tickQueued=false; if(!document.hidden) tick(); }, 250);
+      }).observe(document.body,{childList:true,subtree:true}); } catch(e) {}
     tick();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
