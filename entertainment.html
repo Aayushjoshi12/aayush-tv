@@ -2025,13 +2025,14 @@ document.addEventListener("click",function(e){
     if (e.source !== fr.contentWindow) return;
     if (e.data.type === "serials:time" || e.data.type === "serials:playing") {
       if (e.data.t > 0) { playPos = e.data.t; serverStarted = true; }
-    } else if (e.data.type === "serials:unavailable" && !serverStarted && currentEp) {
-      // Dead server: remove its button, auto-advance to next.
-      var deadCode = activeServer || (currentServers[0] && currentServers[0].code);
-      if (deadCode) deadServers[deadCode] = true;
-      var next = currentServers.filter(function(x){ return !deadServers[x.code] && x.code !== deadCode; })[0];
-      renderServers();
-      if (next) playEpisode(currentEp.guid, currentPart, next.code, playPos);
+    } else if (e.data.type === "serials:unavailable" && currentEp) {
+      // Dead server (18 Dec late): player pages only post this when
+      // THIS server never started, so never gate on serverStarted —
+      // a late timeupdate from the previous server set it and Mann
+      // Sundar Server 2 stuck on unavailable. Remove button,
+      // auto-advance to next working; if none left but a server
+      // worked before, go back to it instead of stuck slate.
+      advanceFromDead(activeServer || (currentServers[0] && currentServers[0].code));
     }
   });
   function renderServers(){
@@ -2056,12 +2057,38 @@ document.addEventListener("click",function(e){
       });
     });
   }
+  function advanceFromDead(deadCode){
+    if (!currentEp) return;
+    if (deadCode) deadServers[deadCode] = true;
+    var next = currentServers.filter(function(x){ return !deadServers[x.code] && x.code !== deadCode; })[0];
+    if (!next && currentServers.length && deadCode !== currentServers[0].code) {
+      // Back to Server 1 (it worked before the dead tap).
+      delete deadServers[currentServers[0].code];
+      next = currentServers[0];
+    }
+    renderServers();
+    if (next) { setStatus("That server did not start — switching…", false);
+      playEpisode(currentEp.guid, currentPart, next.code, playPos); }
+  }
+  var serverWatchdog = null;
+  function armServerWatchdog(gen, code){
+    if (serverWatchdog) clearTimeout(serverWatchdog);
+    serverWatchdog = setTimeout(function(){
+      if (gen !== playGen || !currentEp || serverStarted) return;
+      var cur = currentServers.filter(function(x){ return x.code === (code || activeServer); })[0];
+      if (cur && cur.embed) return; // embeds never post playing
+      if (currentServers.length > 1) advanceFromDead(code || activeServer || (currentServers[0] && currentServers[0].code));
+    }, 30000);
+  }
   function loadServers(ep, part, gen){
     fetch(RESOLVER + "?servers=1&url=" + encodeURIComponent(ep.link) + "&part=" + part)
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(d){
         if (!d || gen !== playGen || !d.servers || !d.servers.length) return;
-        currentServers = d.servers;
+        if (!currentServers.length) currentServers = d.servers;
+        else d.servers.forEach(function(x){
+          if (!currentServers.some(function(y){ return y.code === x.code; })) currentServers.push(x);
+        });
         var withParts = d.servers.filter(function(x){ return x.parts && x.parts.length > 1; })[0];
         if (withParts) { currentParts = withParts.parts; renderParts(currentParts, currentPart); }
         renderServers();
@@ -2110,6 +2137,7 @@ document.addEventListener("click",function(e){
   function closePlayer(backToList){
     playGen++; // invalidate any in-flight resolve / pending autoplay
     if (errTimer) { clearTimeout(errTimer); errTimer = null; }
+    if (serverWatchdog) { clearTimeout(serverWatchdog); serverWatchdog = null; }
     var v = document.getElementById("player");
     v.pause();
     v.removeAttribute("src");
@@ -2291,6 +2319,7 @@ document.addEventListener("click",function(e){
     var loadTimer=null;
     function startStream(){
       if(gen!==playGen)return;
+      armServerWatchdog(gen, serverCode);
       fr0.style.display="block";
       requestAnimationFrame(function(){ if(gen!==playGen)return;
         try{ fr0.contentWindow.location.replace(streamUrl); }catch(e){ fr0.src=streamUrl; } });
@@ -2312,7 +2341,7 @@ document.addEventListener("click",function(e){
       if(gateDone)return;
       gateDone=true; clearTimeout(gateTimer);
       if(d && d.video){ setPlayable(guid, ep.link, true); startStream(); return; }
-      if(!d || !d.definitive){ startStream(); return; } // unknown != dead: server stream page is clean if truly gone
+      if(serverCode || !d || !d.definitive){ startStream(); return; } // server tap: stream page posts unavailable -> auto-advance, never stuck gate slate
       fr0.style.display="none";
       setPlayable(guid, ep.link, false);
       setStatus("Video unavailable — this episode is not on any source right now. Try another episode.", true);
