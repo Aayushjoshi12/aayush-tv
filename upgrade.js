@@ -173,13 +173,34 @@
        label cropped and carries the auto-hide pill. Other servers
        (no clean-wrap) keep fullscreening the player container. */
     var clean = state.wrap ? state.wrap.querySelector('.clean-wrap') : null;
-    var el = (clean && isShown(clean)) ? clean : (state.wrap || mainVideo());
     var v = mainVideo();
-    try {
-      if (document.fullscreenElement) { document.exitFullscreen(); return; }
-      if (el && el.requestFullscreen) { var p = el.requestFullscreen(); if (p && p.catch) p.catch(function () {}); }
-      else if (v && v.webkitEnterFullscreen) v.webkitEnterFullscreen();
-    } catch (e) {}
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {}
+      return;
+    }
+    /* Nested-iframe fullscreen (19 Dec round3): shell iframe already
+       carries allow="fullscreen" allowfullscreen; a rejected request
+       on the clean-wrap (dialog/top-layer quirks) was swallowed
+       silently, so Fullscreen looked dead. Try targets in order,
+       each awaited, and say so honestly if all reject. */
+    var dialog = state.wrap && state.wrap.closest ? state.wrap.closest('[role="dialog"], .show-sheet, #detail-panel, dialog') : null;
+    var targets = [];
+    [clean, state.wrap, dialog, document.documentElement].forEach(function (t) {
+      if (t && targets.indexOf(t) < 0 && (t === document.documentElement || isShown(t))) targets.push(t);
+    });
+    (async function () {
+      for (var i = 0; i < targets.length; i++) {
+        var t = targets[i];
+        try {
+          if (t.requestFullscreen) await t.requestFullscreen();
+          else if (t.webkitRequestFullscreen) t.webkitRequestFullscreen();
+          else continue;
+          if (document.fullscreenElement || document.webkitFullscreenElement) return;
+        } catch (e) { try { console.warn('[fullscreen] target rejected', t.className || t.tagName, e && e.name); } catch (_) {} }
+      }
+      if (v && v.webkitEnterFullscreen) { try { v.webkitEnterFullscreen(); return; } catch (e) {} }
+      toast('⛶ Fullscreen blocked by browser — tap the player fullscreen icon');
+    })();
   }
   function doPiP() {
     var v = mainVideo();

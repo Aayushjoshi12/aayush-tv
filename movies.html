@@ -417,7 +417,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 #hero .hero-content { padding-left: 58px; padding-right: 58px; }
 #trending-row-wrap .grid-row { padding-left: 10px; padding-right: 10px; scroll-padding-left: 10px; }
 </style>
-<link rel="stylesheet" href="upgrade.css?v=12">
+<link rel="stylesheet" href="upgrade.css?v=11">
 <link rel="manifest" href="manifest.webmanifest">
 
 <style id="series-expand-2026">
@@ -553,11 +553,11 @@ main { padding:14px 26px 48px !important; }
 .clean-wrap{position:relative;margin-inline:auto;width:min(100%,calc((100dvh - 120px)*16/9));aspect-ratio:16/9;overflow:hidden;border-radius:18px;background:#000;border:1px solid rgba(255,255,255,.1);box-shadow:0 30px 80px rgba(0,0,0,.65)}
 .clean-wrap iframe.clean-embed{position:absolute;left:0;top:-52px;width:100% !important;height:calc(100% + 52px) !important;max-height:none !important;aspect-ratio:auto !important;margin:0 !important;border:0 !important;border-radius:0 !important;box-shadow:none !important}
 .clean-wrap:fullscreen,.clean-wrap:-webkit-full-screen{width:100%;height:100%;aspect-ratio:auto;border-radius:0;border:0}
-.fs-btn{position:absolute;right:12px;bottom:12px;z-index:5;padding:10px 18px;border:0;border-radius:999px;background:rgba(255,255,255,.92);color:#000;font-weight:800;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+.fs-btn{position:absolute;right:12px;bottom:12px;z-index:9999;pointer-events:auto;padding:10px 18px;border:0;border-radius:999px;background:rgba(255,255,255,.92);color:#000;font-weight:800;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.5)}
 .fs-btn{transition:opacity .35s ease}
 .clean-wrap.fs-idle .fs-btn{opacity:0!important;pointer-events:none!important}
 .clean-wrap.fs-idle{cursor:none}
-.fs-reveal{position:absolute;right:0;bottom:0;width:170px;height:64px;z-index:4;display:none}
+.fs-reveal{position:absolute;right:0;bottom:0;width:170px;height:64px;z-index:4;display:none;pointer-events:auto}
 .clean-wrap.fs-idle .fs-reveal{display:block}
 /* Fullscreen must fill the screen (19 Dec): dialog/upgrade caps
    (width:min(100%,(100dvh-240px)*16/9)!important) were shrinking
@@ -1603,15 +1603,11 @@ function closeDetail(restoreScroll) {
   const wasOpen = wrap.classList.contains("open");
   const y = detailScrollY;
   const back = wasOpen ? detailReturnFocus : null;
-  /* Mini persistence (19 Dec): a floating mini moves to the
-     body host (upgrade.js) and keeps playing; only the dialog
-     UI closes. No mini = the old stop + wipe, unchanged. */
-  const keepMini = !!(window.__atvMiniPersistOnClose && window.__atvMiniPersistOnClose());
-  if (!keepMini) stopWatchPlayer();
+  stopWatchPlayer();
   wrap.classList.remove("open");
   document.body.classList.remove("nfx-lock");
   detailReturnFocus = null;
-  if (!keepMini) { $("watch-wrap").classList.remove("show"); $("watch-wrap").innerHTML = ""; }
+  $("watch-wrap").classList.remove("show"); $("watch-wrap").innerHTML = "";
   /* No stale dialog: rescue the singleton buttons, then wipe the
      panel and current-title state so a previous title (e.g.
      Inception) can never reappear behind/under the next one. */
@@ -5107,6 +5103,10 @@ function cleanEmbed(f){
   f.classList.add("clean-embed");
   f.setAttribute("allowfullscreen","");
   f.setAttribute("webkitallowfullscreen","");
+  f.allowFullscreen = true;
+  { const a=(f.getAttribute("allow")||"").split(";").map(x=>x.trim()).filter(Boolean);
+    for(const t of ["autoplay","encrypted-media","fullscreen","picture-in-picture"]) if(!a.includes(t)) a.push(t);
+    f.setAttribute("allow", a.join("; ")); }
   // Wrapper is the fullscreen target (not the iframe): fullscreening
   // the iframe showed the embed's own label bar and hid our button;
   // the wrapper keeps the 52px label cropped (overflow hidden +
@@ -5127,10 +5127,21 @@ function cleanEmbed(f){
         else if(document.webkitExitFullscreen)document.webkitExitFullscreen();
         return;
       }
-      if(wrap.requestFullscreen)await wrap.requestFullscreen();
-      else if(wrap.webkitRequestFullscreen)wrap.webkitRequestFullscreen();
-      if(screen.orientation&&screen.orientation.lock)screen.orientation.lock("landscape").catch(()=>{});
-    }catch(e){}
+      const dialog=wrap.closest?wrap.closest('[role="dialog"],#detail-panel,dialog'):null;
+      const targets=[wrap,document.getElementById("watch-wrap"),dialog,document.documentElement]
+        .filter((t,i,a)=>t&&a.indexOf(t)===i);
+      let ok=false;
+      for(const t of targets){
+        try{
+          if(t.requestFullscreen)await t.requestFullscreen();
+          else if(t.webkitRequestFullscreen)t.webkitRequestFullscreen();
+          else continue;
+          if(document.fullscreenElement||document.webkitFullscreenElement){ok=true;break;}
+        }catch(e){console.warn("[fullscreen] target rejected",t.className||t.tagName,e&&e.name);}
+      }
+      if(!ok){const old=b.textContent;b.textContent="⛶ Fullscreen blocked";setTimeout(()=>{b.textContent=old;},2200);}
+      else if(screen.orientation&&screen.orientation.lock)screen.orientation.lock("landscape").catch(()=>{});
+    }catch(e){console.warn("[fullscreen]",e&&e.name);}
   });
   if(wrap===f){ if(f.parentNode)f.parentNode.appendChild(b); }
   else wrap.appendChild(b);
@@ -6788,7 +6799,7 @@ loadBrowse();
 /* Rail 3-dot menu (2 Dec 2026): tap to expand the side panel with labels. */
 (function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function set(open){rail.classList.toggle('expanded',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});})();
 </script>
-<script src="upgrade.js?v=11" defer></script>
+<script src="upgrade.js?v=12" defer></script>
 
 <script>
 (function(){var i=document.getElementById('search');if(!i)return;var b=document.createElement('button');b.type='button';b.className='search-clear';b.setAttribute('aria-label','Clear search');b.textContent='\u00d7';i.parentNode.appendChild(b);function sync(){b.classList.toggle('show',!!i.value)}i.addEventListener('input',sync);b.addEventListener('click',function(){i.value='';sync();i.dispatchEvent(new Event('input',{bubbles:true}));i.focus()});sync()})();
@@ -6798,7 +6809,7 @@ loadBrowse();
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=25" defer></script>
+<script src="deeplink.js?v=24" defer></script>
 <script>
 /* v16 movies fixes: row arrows, plain-nav reset, My List row. */
 (function(){
