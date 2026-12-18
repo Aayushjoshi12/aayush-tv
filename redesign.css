@@ -1353,3 +1353,38 @@ body.atv-theater #player-wrap{max-width:none!important}
 .rd-livecard .rd-live-main{display:flex;flex-direction:column;flex:1 1 auto;text-decoration:none;color:inherit;min-width:0}
 .rd-livecard a.rd-watch{text-decoration:none;color:#fff}
 .rd-livecard .rd-live-main:focus-visible,.rd-livecard a.rd-watch:focus-visible{outline:2px solid #ff6b5c;outline-offset:3px}
+
+/* v30 search dropdown fix (18 Dec 2026): rows overlapped and the
+   search icon sat on the placeholder/text. Root causes: generic
+   pill padding overrode the icon inset, and ::before/clear were
+   centred on the whole wrap (input + in-flow dropdown), not the
+   input. Pin both to the 52px input; rows get real height. */
+.hero-search{position:relative}
+.hero-search::before{top:26px!important;left:18px!important;transform:translateY(-50%)!important;z-index:3}
+.hero-search #hq{padding:15px 54px 15px 48px!important;min-height:52px}
+.hero-search #hqClear{top:26px!important;right:8px!important;transform:translateY(-50%)!important;z-index:3}
+.hero-drop{padding:10px!important}
+.hero-drop .hd-head{padding:6px 8px 10px}
+.hero-drop .hd-row{display:flex!important;align-items:center;gap:13px;width:100%;height:auto!important;min-height:66px;margin:0 0 7px!important;padding:12px 14px!important;line-height:1.4!important;background:rgba(255,255,255,.035)!important;border:1px solid rgba(255,255,255,.07)!important;border-radius:16px!important;box-sizing:border-box}
+.hero-drop .hd-row:last-of-type{margin-bottom:2px!important}
+.hero-drop .hd-row:hover,.hero-drop .hd-row.active{background:linear-gradient(90deg,rgba(124,92,255,.32),rgba(255,59,90,.16))!important;border-color:rgba(150,130,255,.5)!important;transform:none!important}
+.hd-avatars{flex:0 0 auto}
+.hd-main{display:block;flex:1 1 auto;min-width:0}
+.hero-drop .hd-teams{display:block;line-height:1.35!important;font-size:15px}
+.hero-drop .hd-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:6px!important;line-height:1.4!important;white-space:normal!important}
+.hd-league{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hd-foot{padding:8px 6px 4px}
+/* Live Streams search: same row rhythm, icon clear of text */
+.stream-search{padding-left:18px!important}
+.stream-search .ss-icon{flex:0 0 auto;line-height:1}
+.sr-drop{padding:8px!important}
+.sr-drop .sr-row{display:block;height:auto!important;min-height:62px;margin:0 0 7px;padding:12px 14px!important;line-height:1.45!important;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07)!important;border-radius:16px;box-sizing:border-box}
+.sr-drop .sr-row:last-child{margin-bottom:2px}
+.sr-drop .sr-row:hover,.sr-drop .sr-row[aria-selected="true"]{background:linear-gradient(90deg,rgba(124,92,255,.30),rgba(255,59,90,.14))!important}
+.sr-row .g-main{margin-top:7px!important}
+.sr-row .g-clock{margin-top:6px!important;line-height:1.4}
+@media(max-width:640px){
+ .hero-drop .hd-row{min-height:62px;padding:11px 12px!important;gap:10px}
+ .hd-ava{width:34px;height:34px}
+ .hero-drop .hd-teams{font-size:14px}
+}
