@@ -464,7 +464,7 @@ main>h2::before{width:5px;height:22px;margin-right:10px;border-radius:99px;backg
   border-radius:99px;font-weight:700;transition:transform .22s var(--sm-ease),border-color .22s,background .22s}
 #playerClose:hover,#showBack:hover,#loadMore:hover{border-color:rgba(255,59,59,.7);transform:translateY(-1px)}
 #playerStatus{color:var(--sm-muted)}
-#partBtns{display:inline-flex;gap:8px;flex-wrap:wrap}
+#partBtns,#serverBtns{display:inline-flex;gap:8px;flex-wrap:wrap}
 .partBtn{background:var(--sm-panel2);border:1px solid var(--sm-line);color:#dbe1ee;padding:8px 16px;
   transition:transform .22s var(--sm-ease),background .22s,border-color .22s}
 .partBtn:hover{border-color:rgba(124,92,255,.7);transform:translateY(-1px)}
@@ -655,7 +655,7 @@ document.addEventListener("click",function(e){
     <video id="player" controls autoplay playsinline preload="auto" referrerpolicy="no-referrer"></video><iframe id="playerFrame" title="Episode player" allow="autoplay; fullscreen" allowfullscreen style="display:none;width:100%;aspect-ratio:16/9;max-height:80vh;border:0;background:#000"></iframe>
     <div id="playerBar">
       <span id="playerStatus" role="status" aria-live="polite">Loading…</span>
-      <span id="partBtns"></span><span id="retryBtns"></span>
+      <span id="serverBtns"></span><span id="partBtns"></span><span id="retryBtns"></span>
     </div>
   </section>
 
@@ -1988,6 +1988,62 @@ document.addEventListener("click",function(e){
   var playGen = 0; // generation token: bumped on every play/close, so a late resolve cannot hijack a newer selection or autoplay into a closed player
   var currentPart = 1;
   var currentParts = [1];
+  // Server buttons like Movies (18 Dec 2026): first play auto-plays
+  // the race winner as Server 1; other resolved sources appear as
+  // Server 2..N. No provider names, quality only.
+  var currentServers = [];
+  var activeServer = null; // code, or null = race winner (Server 1)
+  var deadServers = {};
+  var playPos = 0;
+  var serverStarted = false;
+  window.addEventListener("message", function(e){
+    if (!e.data || typeof e.data !== "object") return;
+    var fr = document.getElementById("playerFrame");
+    if (e.source !== fr.contentWindow) return;
+    if (e.data.type === "serials:time" || e.data.type === "serials:playing") {
+      if (e.data.t > 0) { playPos = e.data.t; serverStarted = true; }
+    } else if (e.data.type === "serials:unavailable" && !serverStarted && currentEp) {
+      // Dead server: remove its button, auto-advance to next.
+      var deadCode = activeServer || (currentServers[0] && currentServers[0].code);
+      if (deadCode) deadServers[deadCode] = true;
+      var next = currentServers.filter(function(x){ return !deadServers[x.code] && x.code !== deadCode; })[0];
+      renderServers();
+      if (next) playEpisode(currentEp.guid, currentPart, next.code, playPos);
+    }
+  });
+  function renderServers(){
+    var wrap = document.getElementById("serverBtns");
+    var list = currentServers.filter(function(x){ return !deadServers[x.code]; });
+    if (!list.length) {
+      wrap.innerHTML = '<button type="button" class="partBtn on" aria-pressed="true">Server 1</button>';
+      return;
+    }
+    wrap.innerHTML = list.map(function(x, i){
+      var on = activeServer ? x.code === activeServer : i === 0;
+      return '<button type="button" class="partBtn'+(on?" on":"")+'" data-server="'+x.code+'" aria-pressed="'+on+'">Server '+(i+1)+(x.quality ? " · "+x.quality : "")+'</button>';
+    }).join("");
+    wrap.querySelectorAll("[data-server]").forEach(function(b){
+      b.addEventListener("click", function(){
+        var code = b.getAttribute("data-server");
+        var isActive = activeServer ? code === activeServer
+          : currentServers.filter(function(x){return !deadServers[x.code];})[0] &&
+            code === currentServers.filter(function(x){return !deadServers[x.code];})[0].code;
+        if (isActive || !currentEp) return;
+        playEpisode(currentEp.guid, currentPart, code, playPos);
+      });
+    });
+  }
+  function loadServers(ep, part, gen){
+    fetch(RESOLVER + "?servers=1&url=" + encodeURIComponent(ep.link) + "&part=" + part)
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){
+        if (!d || gen !== playGen || !d.servers || !d.servers.length) return;
+        currentServers = d.servers;
+        var withParts = d.servers.filter(function(x){ return x.parts && x.parts.length > 1; })[0];
+        if (withParts) { currentParts = withParts.parts; renderParts(currentParts, currentPart); }
+        renderServers();
+      }).catch(function(){});
+  }
   var errTimer = null;
 
   // Auto-play the next part when one ends, so an episode plays straight
@@ -2039,7 +2095,8 @@ document.addEventListener("click",function(e){
     try { fr2.contentWindow.location.replace("about:blank"); } catch (e) { fr2.removeAttribute("src"); }
     fr2.style.display = "none";
     document.getElementById("playerWrap").classList.remove("open");
-    currentEp = null;
+    currentEp = null; currentServers = []; activeServer = null; deadServers = {}; playPos = 0; serverStarted = false;
+    document.getElementById("serverBtns").innerHTML = "";
     if (window.__serialsRefreshPending) { window.__serialsRefreshPending = false; refreshLatest(); }
   }
 
@@ -2047,6 +2104,7 @@ document.addEventListener("click",function(e){
 
   function renderParts(parts, active){
     var wrap = document.getElementById("partBtns");
+    if (!parts || parts.length < 2) { wrap.innerHTML = ""; return; }
     wrap.innerHTML = (parts || []).map(function(p){
       p = Number(p); if (!isFinite(p)) return "";
       return '<button type="button" class="partBtn'+(p===active?" on":"")+'" data-part="'+p+'" aria-pressed="'+(p===active)+'">Part '+p+'</button>';
@@ -2094,7 +2152,7 @@ document.addEventListener("click",function(e){
     var b = e.target.closest && e.target.closest("[data-guid] .watch, [data-guid] .ep-watch");
     if (b) { var c = b.closest("[data-guid]"); if (c) prefetchEpisode(c.getAttribute("data-guid"), 1); }
   }, { passive: true });
-  function playEpisode(guid, part){
+  function playEpisode(guid, part, serverCode, startAt){
     if (!guid) return;
     // Defence in depth: never resolve an episode that has not
     // verified playable (buttons are disabled until then too).
@@ -2104,6 +2162,7 @@ document.addEventListener("click",function(e){
       playGen++;
       currentEp = ep;
       document.getElementById("partBtns").innerHTML = "";
+      document.getElementById("serverBtns").innerHTML = "";
       document.getElementById("retryBtns").innerHTML = "";
       var frD = document.getElementById("playerFrame");
       try { frD.contentWindow.location.replace("about:blank"); } catch (e) { frD.removeAttribute("src"); }
@@ -2121,6 +2180,7 @@ document.addEventListener("click",function(e){
       playGen++; // invalidate any in-flight resolve
       currentEp = null; currentParts = [1];
       document.getElementById("partBtns").innerHTML = "";
+      document.getElementById("serverBtns").innerHTML = "";
       document.getElementById("retryBtns").innerHTML = "";
       var frU = document.getElementById("playerFrame");
       try { frU.contentWindow.location.replace("about:blank"); } catch (e) { frU.removeAttribute("src"); }
@@ -2134,6 +2194,10 @@ document.addEventListener("click",function(e){
     }
     currentEp = ep;
     var gen = ++playGen;
+    if (!serverCode) { currentServers = []; deadServers = {}; playPos = 0; }
+    activeServer = serverCode || null;
+    serverStarted = false;
+    if (startAt) playPos = startAt;
     currentPart = part || 1;
     if (currentPart === 1) currentParts = [1];
     document.getElementById("retryBtns").innerHTML = "";
@@ -2149,12 +2213,16 @@ document.addEventListener("click",function(e){
     // new stream is ready.
     v.pause();
     document.getElementById("partBtns").innerHTML = "";
-    setStatus("Loading Part " + currentPart + "…", false);
+    renderServers();
+    setStatus("Loading Server " + (serverCode ? "" : "1") + "…", false);
     // Native iframe stream immediately (15 Dec): resolve-first path failed in Chrome for IP-bound sources.
     v.pause(); v.removeAttribute("src"); v.style.display = "none";
     var fr0 = document.getElementById("playerFrame"); fr0.style.display="none"; fr0.removeAttribute("src");
-    var streamUrl = RESOLVER + "?stream=" + encodeURIComponent(ep.link) + "&part=" + currentPart;
-    setStatus("Loading Part " + currentPart + "…", false);
+    var streamUrl = RESOLVER + "?stream=" + encodeURIComponent(ep.link) + "&part=" + currentPart
+      + (serverCode ? "&server=" + serverCode : "")
+      + (playPos > 1 ? "&t=" + Math.floor(playPos) : "");
+    loadServers(ep, currentPart, gen); // buttons appear as sources resolve; first play never waits
+    setStatus("Loading…", false);
     // Single load (16 Dec): no preflight double-resolve. Iframe src
     // immediately; server pipes first bytes. Slow/fail -> retry button.
     // Blank the frame first so switching episodes never keeps the
@@ -2174,7 +2242,7 @@ document.addEventListener("click",function(e){
       loadTimer=setTimeout(function(){ if(gen!==playGen)return; setStatus("Still loading — tap Retry if it does not start.", true); var pb=document.getElementById("retryBtns"); if(pb.querySelector(".retryBtn"))return; var rb=document.createElement("button"); rb.className="partBtn retryBtn"; rb.textContent="↻ Retry"; rb.onclick=function(){ playEpisode(guid,currentPart); }; pb.appendChild(rb); },20000);
     }
     fr0.onload=function(){ if(gen!==playGen)return;
-      try{ if(fr0.contentWindow.location.href==="about:blank")return; }catch(e){} if(loadTimer)clearTimeout(loadTimer); setStatus("Part "+currentPart,false); };
+      try{ if(fr0.contentWindow.location.href==="about:blank")return; }catch(e){} if(loadTimer)clearTimeout(loadTimer); setStatus(currentParts.length>1 ? "Part "+currentPart : "",false); };
     // Preflight gate (18 Dec 2026): never iframe ?stream= blind.
     // Older episodes resolve to an error and the iframe showed raw
     // JSON + pretty-print. Resolve first (check/prefetch cache makes

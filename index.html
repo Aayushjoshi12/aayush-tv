@@ -50,7 +50,7 @@
 
 <main class="app-home" id="view-home">
   <section class="rd-banner" data-hero="bb">
-    <img class="rd-banner-art" alt="" decoding="async" onerror="this.style.display=&quot;none&quot;">
+    <img class="rd-banner-art" alt="" decoding="async" onerror="this.remove()">
     <div class="rd-kicker" id="rdHeroKicker">Featured · Finale week</div>
     <h2 id="rdHeroTitle">Bigg Boss 20</h2>
     <p id="rdHeroText">The grand finale is almost here. Watch the language feeds and watchparty streams, plus everything else on Aayush TV.</p>
@@ -119,7 +119,7 @@
 
 <section class="app-view" id="view-channels" data-view="channels" aria-label="Channels"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="channels.html?embed=1&sv=27" title="Channels" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 <section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=29" title="Movies" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
-<section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=34" title="TV Serials" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=35" title="TV Serials" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 <section class="app-view" id="view-biggboss" data-view="biggboss" aria-label="Bigg Boss"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="biggboss.html?embed=1&sv=27" title="Bigg Boss" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 <section class="app-view" id="view-latent" data-view="latent" aria-label="India's Got Latent"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="india.html?embed=1&sv=27" title="India's Got Latent" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 <section class="app-view" id="view-streams" data-view="streams" aria-label="Live Streams"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="streams.html?embed=1&sv=36" title="Live Streams" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
@@ -177,7 +177,7 @@ function getText(url,ms){return timedFetch(url,ms).then(function(x){
   function(e){x.done();throw e;});});}
 function posterCard(href,img,title,sub,wide,logo){
  return '<a class="rd-poster'+(wide?" wide":"")+(logo?" logo":"")+'" href="'+esc(href)+'">'+
-  '<div class="rd-img"><img loading="lazy" decoding="async" alt="" src="'+esc(img)+'" onerror=\'this.style.display="none"\'>'+
+  '<div class="rd-img"><img loading="lazy" decoding="async" alt="" src="'+esc(img)+'" onerror="this.remove()">'+
   '<span class="rd-play">&#9654;</span></div><h4>'+esc(title)+'</h4>'+(sub?'<p>'+esc(sub)+'</p>':"")+'</a>';}
 function fill(name,cards){var t=track(name);if(t&&cards&&cards.length){
  t.innerHTML=cards.join("");if(name==="live")t.removeAttribute("aria-busy");}}
@@ -215,7 +215,7 @@ function heroShow(i){
  if(x)x.textContent=sl.text||"";
  if(w)w.href=sl.watch||"#home";
  if(m)m.href=sl.more||"#home";
- if(art){if(sl.art){if(art.getAttribute("src")!==sl.art){art.style.display="none";art.onload=function(){if(heroSlides[heroIdx]===sl)art.style.display="";};art.src=sl.art;}else art.style.display="";}
+ if(art){if(sl.art){art.style.display="";if(art.getAttribute("src")!==sl.art)art.src=sl.art;}
   else art.style.display="none";}
  if(dots){
   dots.innerHTML=heroSlides.length>1?heroSlides.map(function(s2,j){
@@ -241,7 +241,7 @@ function heroRestart(){
 function heroAdd(sl){
  if(!sl||!sl.key||heroSlides.some(function(s2){return s2.key===sl.key;}))return;
  heroSlides.push(sl);
- heroShow(heroIdx); /* first dots appear */
+ if(heroSlides.length===2)heroShow(heroIdx); /* first dots appear */
  heroRestart();
 }
 try{
@@ -291,13 +291,13 @@ try{
 try{
  getJSON("episodes.json?v=1").then(function(d){
   var eps=Array.isArray(d&&d.episodes)?d.episodes:[],seen={},serials=[],bb=[],posterUse={},bbArt="",firstSerial=null;
-  eps.forEach(function(e){if(e&&e.poster){posterUse[e.poster]=posterUse[e.poster]||{};posterUse[e.poster][e.show||e.title||'']=1;}});
+  eps.forEach(function(e){if(e&&e.poster)posterUse[e.poster]=(posterUse[e.poster]||0)+1;});
   eps.forEach(function(e){
    if(!e||!e.poster||typeof e.show!=="string"||!e.show)return;
    /* Never show wrong/generic artwork: skip site banners, logos,
       placeholders, and any poster shared by more than one show
       (e.g. a generic banner standing in for a Bigg Boss season). */
-   if(posterUse[e.poster]&&Object.keys(posterUse[e.poster]).length>1)return;
+   if(posterUse[e.poster]>1)return;
    if(/banner|logo|placeholder|default|no[-_]?image/i.test(e.poster))return;
    if(!/\/media-cache\//i.test(e.poster))return;
    var isBB=/bigg boss/i.test(e.show);
@@ -738,7 +738,7 @@ var VIEWS={
  home:{title:"Aayush TV — Live TV, Movies & Shows"},
  channels:{title:"Channels — Aayush TV",src:"channels.html?embed=1&sv=27"},
  movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=29"},
- serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=34"},
+ serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=35"},
  biggboss:{title:"Bigg Boss — Aayush TV",src:"biggboss.html?embed=1&sv=27"},
  latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=27"},
  live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=38"},
