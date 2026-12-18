@@ -26,7 +26,7 @@
 
   var state = {
     wrap: null, toolbar: null, spacer: null, miniBar: null,
-    mini: false, autoMini: true, tickTimer: null, volApplied: {}
+    mini: false, autoMini: true, manualMini: false, tickTimer: null, volApplied: {}
   };
 
   function $(sel, root) { try { return (root || document).querySelector(sel); } catch (e) { return null; } }
@@ -99,16 +99,25 @@
     bar.innerHTML =
       '<span class="atv-tlabel">PLAYER</span>' +
       '<button type="button" class="atv-tbtn" data-act="fs">⛶ Fullscreen</button>' +
-      '<button type="button" class="atv-tbtn" data-act="theater">🎬 Theater</button>' +
-      '<button type="button" class="atv-tbtn" data-act="mini">📌 Mini player</button>' +
+      '<button type="button" class="atv-tbtn" data-act="theater" aria-pressed="false">🎬 Theater</button>' +
+      '<button type="button" class="atv-tbtn" data-act="mini" aria-pressed="false">📌 Mini player</button>' +
       '<button type="button" class="atv-tbtn" data-act="pip" style="display:none">🖼 Pop-out</button>';
     bar.addEventListener('click', function (e) {
       var btn = e.target.closest ? e.target.closest('.atv-tbtn') : null;
       if (!btn) return;
       var act = btn.getAttribute('data-act');
       if (act === 'fs') doFullscreen();
-      else if (act === 'theater') { document.body.classList.toggle('atv-theater'); btn.classList.toggle('on', document.body.classList.contains('atv-theater')); }
-      else if (act === 'mini') { state.autoMini = true; if (state.mini) exitMini(true); else enterMini(); }
+      else if (act === 'theater') {
+        var on = document.body.classList.toggle('atv-theater');
+        btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        toast(on ? '🎬 Theater on' : '🎬 Theater off');
+        if (on && state.wrap) setTimeout(function(){ scrollWrapIntoView(state.wrap); }, 60);
+      }
+      else if (act === 'mini') {
+        if (state.mini) { state.manualMini = false; exitMini(true); }
+        else if (!isShown(state.wrap) || !mediaIn(state.wrap)) toast('▶ Play something first');
+        else { state.autoMini = true; state.manualMini = true; enterMini(); }
+      }
       else if (act === 'pip') doPiP();
     });
     wrap.parentNode.insertBefore(bar, wrap);
@@ -128,7 +137,7 @@
          state.toolbar.nextSibling !== state.wrap)) {
       state.wrap.parentNode.insertBefore(state.toolbar, state.wrap);
     }
-    if (state.mini && inDialog(state.wrap)) exitMini(false);
+    /* Mini inside a dialog is manual-only and stays until closed (19 Dec: auto-exit here made Mini a no-op in Movies/Serials). */
     var show = isShown(state.wrap);
     state.toolbar.style.display = show ? 'flex' : 'none';
     var pipBtn = state.toolbar.querySelector('[data-act="pip"]');
@@ -164,6 +173,15 @@
     var el = m;
     while (el && el !== wrap) { el.classList.add('atv-keep'); el = el.parentElement; }
   }
+  function scrollWrapIntoView(wrap) {
+    try {
+      var sheet = wrap.closest ? wrap.closest('#detail-panel, .show-sheet, [role="dialog"]') : null;
+      if (sheet && sheet !== wrap && sheet.scrollHeight > sheet.clientHeight) {
+        var pr = sheet.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+        sheet.scrollTo({ top: Math.max(0, sheet.scrollTop + (wr.top - pr.top) - 14), behavior: 'smooth' });
+      } else wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch (e) {}
+  }
   function enterMini() {
     var wrap = state.wrap;
     if (!wrap || state.mini) return;
@@ -193,6 +211,14 @@
     wrap.classList.add('atv-mini');
     document.body.classList.add('atv-mini-on');
     state.mini = true;
+    syncMiniBtn();
+  }
+  function syncMiniBtn() {
+    if (!state.toolbar) return;
+    var b = state.toolbar.querySelector('[data-act="mini"]');
+    if (b) { b.classList.toggle('on', !!state.mini); b.setAttribute('aria-pressed', state.mini ? 'true' : 'false'); }
+    var t = state.toolbar.querySelector('[data-act="theater"]');
+    if (t) { var on = document.body.classList.contains('atv-theater'); t.classList.toggle('on', on); t.setAttribute('aria-pressed', on ? 'true' : 'false'); }
   }
   function exitMini(scrollBack) {
     var wrap = state.wrap;
@@ -201,8 +227,9 @@
     document.body.classList.remove('atv-mini-on');
     if (state.miniBar) { state.miniBar.remove(); state.miniBar = null; }
     if (state.spacer) { state.spacer.remove(); state.spacer = null; }
-    state.mini = false;
-    if (scrollBack) { try { wrap.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {} }
+    state.mini = false; state.manualMini = false;
+    syncMiniBtn();
+    if (scrollBack) scrollWrapIntoView(wrap);
   }
   function outOfView(el) {
     if (!el) return false;
@@ -221,8 +248,10 @@
       syncToolbar();
       hookVideos();
       var active = isActive(state.wrap);
+      syncMiniBtn();
       if (state.mini) {
-        if (!active || !outOfView(state.spacer)) exitMini(false);
+        if (!isShown(state.wrap) && !state.manualMini) exitMini(false);
+        else if (!state.manualMini && (!active || !outOfView(state.spacer))) exitMini(false);
         else if (state.miniBar) state.miniBar.querySelector('.atv-mini-title').textContent = playerTitle();
       } else if (active && state.autoMini && !inDialog(state.wrap) && outOfView(state.wrap)
                  && !document.fullscreenElement && !document.body.classList.contains('atv-theater')) {

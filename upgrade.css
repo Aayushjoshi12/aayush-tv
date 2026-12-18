@@ -182,3 +182,17 @@ body.atv-theater #detail-wrap.open>#detail-panel,body.atv-theater #showView.open
 }
 
 #player[hidden],#playerFrame[hidden]{display:none!important}
+
+/* ===== Theater/Mini fix (19 Dec 2026) =====
+   Theater must visibly enlarge the player inside dialogs too
+   (video height cap was the binding constraint), and the mini
+   player must float above the Movies/Serials dialog. */
+body.atv-theater #detail-wrap.open,body.atv-theater #showView.open{padding:8px!important}
+body.atv-theater #detail-wrap.open>#detail-panel,body.atv-theater #showView.open>.show-sheet{width:min(1400px,100%)!important;max-height:calc(100dvh - 16px)!important}
+body.atv-theater #detail-panel #watch-wrap iframe,body.atv-theater #detail-panel #watch-wrap video,body.atv-theater #detail-panel .clean-wrap,
+body.atv-theater .show-sheet #player:not([hidden]),body.atv-theater .show-sheet #playerFrame{width:min(100%,calc((100dvh - 110px)*16/9))!important;max-height:calc(100dvh - 110px)!important}
+body.atv-theater #player-wrap,body.atv-theater #playerWrap,body.atv-theater #bb-player{max-width:min(1400px,97vw)!important;margin-inline:auto!important}
+.atv-mini{z-index:10050!important}
+#detail-panel .atv-mini,.show-sheet .atv-mini{position:fixed!important}
+.atv-mini video,.atv-mini iframe{aspect-ratio:16/9!important;height:auto!important;max-height:none!important}
+@media(max-width:640px){body.atv-theater #detail-panel #watch-wrap iframe,body.atv-theater #detail-panel #watch-wrap video{width:100%!important;max-height:none!important}}

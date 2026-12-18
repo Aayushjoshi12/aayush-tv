@@ -417,7 +417,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 #hero .hero-content { padding-left: 58px; padding-right: 58px; }
 #trending-row-wrap .grid-row { padding-left: 10px; padding-right: 10px; scroll-padding-left: 10px; }
 </style>
-<link rel="stylesheet" href="upgrade.css?v=5">
+<link rel="stylesheet" href="upgrade.css?v=6">
 <link rel="manifest" href="manifest.webmanifest">
 
 <style id="series-expand-2026">
@@ -1822,8 +1822,25 @@ function openMoviesMod(item, cardEl) {
   panel.appendChild($("dl-note"));
   panel.appendChild($("watch-wrap"));
   document.body.classList.add("nfx-lock");
-  panel.scrollTop = 0;
+  panel.scrollTop = 0; wrap.scrollTop = 0;
   try { panel.focus({ preventScroll: true }); } catch {}
+  /* Initial scroll (19 Dec): async meta/poster insertion and the
+     sticky action bar could leave a reopened/switched dialog
+     scrolled mid-panel with the title clipped. Re-assert top for
+     the first frames only, and only while no player is open and
+     the user has not scrolled away from the top themselves. */
+  const _dlgTitle = currentTitle;
+  const _dlgTop = () => {
+    if (currentTitle !== _dlgTitle) return;
+    if (!$("detail-wrap").classList.contains("open")) return;
+    if ($("watch-wrap").classList.contains("show")) return;
+    if (panel.scrollTop > 4 && panel.dataset.userScrolled === _dlgTitle) return;
+    panel.scrollTop = 0;
+  };
+  panel.onscroll = () => { if (panel.scrollTop > 40) panel.dataset.userScrolled = _dlgTitle; };
+  requestAnimationFrame(_dlgTop);
+  setTimeout(_dlgTop, 80);
+  setTimeout(_dlgTop, 220);
 }
 
 /* ---------- downloads ---------- */
@@ -2376,11 +2393,27 @@ async function watchTitle() {
   if (title !== currentTitle) { btn.disabled = false; btn.textContent = "▶ Play"; return; } // user moved to another title while waiting
   currentWatchSource = "direct";
   watchTriedSources = new Set(); // a new Watch open retries every source
-  renderWatchPlayer();
-  btn.disabled = false;
-  btn.textContent = "▶ Play";
+  try {
+    renderWatchPlayer();
+  } finally {
+    /* Play reset (19 Dec): never leave the button stuck on
+       "Finding stream…" if rendering throws. */
+    btn.disabled = false;
+    btn.textContent = "▶ Play";
+  }
   const sheet = $("detail-panel");
-  if (sheet) sheet.scrollTo({ top: Math.max(0, wrap.offsetTop - 170), behavior: "smooth" }); // keep dialog title/meta in view (was -14: title clipped above viewport)
+  if (sheet) {
+    /* Scroll the player itself into the dialog viewport using
+       live rects (offsetTop is relative to the offsetParent and
+       clipped the title/player). Leave room for sticky actions. */
+    const toPlayer = () => {
+      if (title !== currentTitle || !$("detail-wrap").classList.contains("open")) return;
+      const pr = sheet.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+      sheet.scrollTo({ top: Math.max(0, sheet.scrollTop + (wr.top - pr.top) - 14), behavior: "smooth" });
+    };
+    requestAnimationFrame(toPlayer);
+    setTimeout(toPlayer, 350);
+  }
 }
 
 // Server 4 (VidRift) wrapper (3 Dec 2026): VidRift gates playback on the
@@ -6526,7 +6559,7 @@ loadBrowse();
 /* Rail 3-dot menu (2 Dec 2026): tap to expand the side panel with labels. */
 (function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function set(open){rail.classList.toggle('expanded',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});})();
 </script>
-<script src="upgrade.js?v=6" defer></script>
+<script src="upgrade.js?v=7" defer></script>
 
 <script>
 (function(){var i=document.getElementById('search');if(!i)return;var b=document.createElement('button');b.type='button';b.className='search-clear';b.setAttribute('aria-label','Clear search');b.textContent='\u00d7';i.parentNode.appendChild(b);function sync(){b.classList.toggle('show',!!i.value)}i.addEventListener('input',sync);b.addEventListener('click',function(){i.value='';sync();i.dispatchEvent(new Event('input',{bubbles:true}));i.focus()});sync()})();
