@@ -2702,6 +2702,8 @@ function renderWatchPlayer() {
   } else {
     const f = document.createElement("iframe");
     const directUrl = watchSourceUrl(currentWatchSource, tmdb);
+    let auraWrap = null;
+    if (currentWatchSource === "aura") { auraWrap = el("div", "clean-wrap"); auraWrap.appendChild(f); }
     // Server 4 loads through the wrapper host (see vidriftFrameUrl):
     // direct embeds are gated on the balenshah.tech parent.
     f.src = currentWatchSource === "vidrift" ? vidriftFrameUrl(directUrl) : directUrl;
@@ -2717,7 +2719,7 @@ function renderWatchPlayer() {
     f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
     f.allowFullscreen = true;
     f.title = "Watch " + currentTitle;
-    wrap.appendChild(f);
+    wrap.appendChild(auraWrap || f);
     if (currentWatchSource === "aura") cleanEmbed(f);
   }
   wrap.appendChild(el("div", "watch-note", watchFallbackNote || "If a source doesn't load, the next one opens by itself — or tap Download for the file instead."));
@@ -2925,7 +2927,7 @@ async function raceNativePlayers(wrap, tmdb) {
   list.appendChild(el("div", "race-title", "Fetching Media"));
   list.appendChild(el("div", "race-sub", "Trying streaming servers…"));
   const rows = {};
-  // One row per server (all 8), in switcher order. ALL 8 race now
+  // One row per server (all 7), in switcher order. ALL 8 race now
   // (21 Nov 2026): the first server that is ready wins and plays
   // at once — a native when its video starts playing, an embed
   // when its iframe loads (an iframe cannot say whether its video
@@ -2962,7 +2964,11 @@ async function raceNativePlayers(wrap, tmdb) {
     try { if (r.video) { r.video.pause(); r.video.removeAttribute("src"); r.video.load(); } } catch { /* already gone */ } // pause + unload: a loser must not keep buffering
     if (r.blobUrl) URL.revokeObjectURL(r.blobUrl);
     if (r.video && r.video.parentNode) r.video.parentNode.removeChild(r.video);
-    if (r.iframe && r.iframe.parentNode) r.iframe.parentNode.removeChild(r.iframe);
+    if (r.iframe && r.iframe.parentNode) {
+      const par = r.iframe.parentNode;
+      par.removeChild(r.iframe);
+      if (par.classList && par.classList.contains("clean-wrap") && par.parentNode) par.parentNode.removeChild(par);
+    }
   };
   // The embeds join the race too (21 Nov 2026): an embed's iframe
   // is created hidden now, and the first one to load wins — the
@@ -2988,28 +2994,47 @@ async function raceNativePlayers(wrap, tmdb) {
   // to its own embed fallback), or after a 12s cap — whichever
   // comes first. fail() shortcuts the wait when natives settle.
   const nativePending = new Set([...RACE_SOURCES, "holly"]);
+  // Pending-embed preference: proven embeds first (Filix played
+  // Griffin in Chrome 18 Dec; VidRift manual Inception played),
+  // EmbedWave LAST — 18 Dec evening it won Griffin on load order
+  // and showed a broken-page icon blank for 60s in Chrome while
+  // its host page is 200 with the right title (no frame block).
+  // Iframe load is not playback proof.
+  const EMBED_PREF = ["filix", "holly", "cinesrc", "vidrift", "aura"];
+  const pickPendingEmbed = () =>
+    EMBED_PREF.map((id) => racers.find((x) => x.id === id && x.embedWinTimer)).find(Boolean) ||
+    racers.find((x) => x.embedWinTimer);
+  let embedSettleTimer = null;
+  const maybeEmbedWinNow = () => {
+    if (!alive() || winner || nativePending.size || embedSettleTimer) return;
+    // Natives settled: short grace so a preferred embed whose
+    // iframe is still loading (Filix/Holly fallback) can join
+    // the pending set before the pick — otherwise whichever
+    // embed loaded first (EmbedWave) wins by load order.
+    embedSettleTimer = setTimeout(() => {
+      embedSettleTimer = null;
+      if (!alive() || winner) return;
+      const pending = pickPendingEmbed();
+      if (pending) {
+        clearTimeout(pending.embedWinTimer);
+        pending.embedWinTimer = null;
+        win(pending);
+      }
+    }, 4000);
+  };
   const embedWin = (racer) => {
     if (!alive() || winner || racer.embedWinTimer) return;
     racer.embedWinTimer = setTimeout(() => {
       racer.embedWinTimer = null;
-      if (alive() && !winner) win(racer);
+      // Cap expiry picks the PREFERRED pending embed, never
+      // simply the racer whose timer fired first.
+      if (alive() && !winner) {
+        const pending = pickPendingEmbed();
+        if (pending) { clearTimeout(pending.embedWinTimer); pending.embedWinTimer = null; win(pending); }
+        else win(racer);
+      }
     }, 12000);
-  };
-  // Pending-embed preference: proven embeds first (Filix played
-  // Griffin in Chrome 18 Dec; Holly/EmbedWave embeds verified),
-  // unknown Server 4 last — iframe load is not playback proof.
-  const EMBED_PREF = ["filix", "holly", "cinesrc", "aura", "vidrift"];
-  const pickPendingEmbed = () =>
-    EMBED_PREF.map((id) => racers.find((x) => x.id === id && x.embedWinTimer)).find(Boolean) ||
-    racers.find((x) => x.embedWinTimer);
-  const maybeEmbedWinNow = () => {
-    if (!alive() || winner || nativePending.size) return;
-    const pending = pickPendingEmbed();
-    if (pending) {
-      clearTimeout(pending.embedWinTimer);
-      pending.embedWinTimer = null;
-      win(pending);
-    }
+    maybeEmbedWinNow();
   };
   // Embed fallback inside the race (18 Dec): a native whose
   // resolver has no copy (Server 3 mint empty, Server 7 noSource,
@@ -3019,6 +3044,7 @@ async function raceNativePlayers(wrap, tmdb) {
   // Server 8 embed was fine.
   const embedFallback = (id, url) => {
     nativePending.delete(id); // native leg settled; embed leg races now
+    maybeEmbedWinNow();
     if (!alive() || winner || !url) { fail(id); return; }
     const f = document.createElement("iframe");
     f.src = url;
@@ -3071,6 +3097,7 @@ async function raceNativePlayers(wrap, tmdb) {
         }
         const url = got.embed;
         if (!url) { fail(s.id); return; }
+        nativePending.delete(s.id); maybeEmbedWinNow();
         const f = document.createElement("iframe");
         f.src = url;
         f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
@@ -3090,6 +3117,16 @@ async function raceNativePlayers(wrap, tmdb) {
     embedRaceIds.push(s.id);
     const f = document.createElement("iframe");
     const directUrl = watchSourceUrl(s.id, tmdb);
+    // Server 5 clean-embed wrapper goes in BEFORE src loads:
+    // moving a loaded iframe reloads it (18 Dec Griffin broken
+    // icon after the win-time move). Hidden until it wins.
+    let auraWrap = null;
+    if (s.id === "aura") {
+      auraWrap = el("div", "clean-wrap");
+      auraWrap.style.display = "none";
+      auraWrap.appendChild(f);
+      wrap.appendChild(auraWrap);
+    }
     // Server 4 loads through the wrapper host (see vidriftFrameUrl).
     f.src = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : directUrl;
     // Server 4 (VidRift) is NOT sandboxed — see the single-player
@@ -3098,8 +3135,7 @@ async function raceNativePlayers(wrap, tmdb) {
     f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
     f.allowFullscreen = true;
     f.title = "Watch " + currentTitle;
-    f.style.display = "none"; // hidden until it wins
-    wrap.appendChild(f);
+    if (!auraWrap) { f.style.display = "none"; wrap.appendChild(f); } // hidden until it wins
     const racer = { id: s.id, iframe: f, video: null, hls: null, blobUrl: null };
     racers.push(racer);
     f.addEventListener("load", () => {
@@ -3132,11 +3168,11 @@ async function raceNativePlayers(wrap, tmdb) {
   // asynchronously as they resolve, so racers.length grows —
   // fail() must compare against the total expected, not the
   // current count, or it would end the race early.
-  const raceTotal = RACE_SOURCES.length + embedRaceIds.length; // all 8 checked, every title (18 Dec)
+  const raceTotal = RACE_SOURCES.length + embedRaceIds.length; // all 7 checked, every title (18 Dec)
   // A re-render (server tap, episode change) aborts the race
   // through abortRace(); this is the cleanup it runs, so no
   // hidden player keeps downloading after the race is gone.
-  raceCleanupFn = () => { racers.forEach(destroyRacer); };
+  raceCleanupFn = () => { if (embedSettleTimer) clearTimeout(embedSettleTimer); racers.forEach(destroyRacer); };
 
   const loseAll = () => {
     if (!alive() || winner) return;
@@ -3180,7 +3216,11 @@ async function raceNativePlayers(wrap, tmdb) {
       // iframe) and no "no ads" note — embeds carry their own ads.
       currentWatchSource = racer.id;
       racer.iframe.style.display = "";
-      if (racer.id === "aura") cleanEmbed(racer.iframe);
+      if (racer.id === "aura") {
+        const cw = racer.iframe.parentNode;
+        if (cw && cw.classList && cw.classList.contains("clean-wrap")) cw.style.display = "";
+        cleanEmbed(racer.iframe);
+      }
       if (list.parentNode) list.parentNode.removeChild(list);
       // The winner stays exactly where it loaded: moving an iframe
       // in the DOM reloads it, so the embed that just won used to
@@ -4735,9 +4775,14 @@ function cleanEmbed(f){
   // the iframe showed the embed's own label bar and hid our button;
   // the wrapper keeps the 52px label cropped (overflow hidden +
   // iframe shifted up) and keeps the button visible to exit.
-  const wrap=el("div","clean-wrap");
-  if(f.parentNode)f.parentNode.insertBefore(wrap,f);
-  wrap.appendChild(f);
+  let wrap=f.parentNode;
+  if(!wrap||!wrap.classList||!wrap.classList.contains("clean-wrap")){
+    // Only wrap before load / when detached: moving a loaded
+    // iframe reloads it. A connected unwrapped iframe keeps
+    // its place; the fullscreen button targets it directly.
+    if(f.isConnected&&f.src){ wrap=f; }
+    else { wrap=el("div","clean-wrap"); if(f.parentNode)f.parentNode.insertBefore(wrap,f); wrap.appendChild(f); }
+  }
   const b=el("button","fs-btn","⛶ Fullscreen"); b.type="button";
   b.addEventListener("click",async()=>{
     try{
@@ -4751,7 +4796,8 @@ function cleanEmbed(f){
       if(screen.orientation&&screen.orientation.lock)screen.orientation.lock("landscape").catch(()=>{});
     }catch(e){}
   });
-  wrap.appendChild(b);
+  if(wrap===f){ if(f.parentNode)f.parentNode.appendChild(b); }
+  else wrap.appendChild(b);
   return b;
 }
 // Server 8 (17 Dec 2026): embed resolved by title+year through
