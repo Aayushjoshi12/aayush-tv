@@ -1681,8 +1681,8 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   function resolveSource(entry){
     var url = SOURCES_API + '?resolve=1&kind=' + encodeURIComponent(entry.kind) + '&ref=' + encodeURIComponent(entry.ref);
     return Promise.race([
-      fetchTimed(url, null, 12000).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
-      new Promise(function(res){ setTimeout(function(){ res(null); }, 12000); }) // round 7: the LiveTV resolve is a multi-hop chain that legitimately takes ~5s; the old 6s cap discarded successful resolves (player sat on "Getting the stream link…" while the resolver answered) — 12s still fails fast, well under the 30s watchdog
+      fetchTimed(url, null, 8000).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
+      new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); }) // round 7: the LiveTV resolve is a multi-hop chain that legitimately takes ~5s; the old 6s cap discarded successful resolves (player sat on "Getting the stream link…" while the resolver answered) — 12s still fails fast, well under the 30s watchdog
     ]).then(function(j){
       if (!j || typeof j !== 'object') return null;
       if (j.kind === 'hls' && typeof j.url === 'string' && j.url) return {kind: 'hls', url: j.url};
@@ -1939,7 +1939,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       setStatus('Server ' + (currentIdx + 1) + ' did not start — trying next server…', 'err');
       failGuard = false;
       failCurrentSource();
-    }, 20000);
+    }, 12000);
     renderSourceButtons();
     setStatus(opts.reconnect ? ('Reconnecting Server ' + (currentIdx + 1) + '…') : 'Getting the stream link…');
     if (entry.kind === 'iframe') {
@@ -2417,7 +2417,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   var deadServers = {};   // idx -> 1, proven dead this page load
   var RACE_MAX = 6;            // Movies-style: proven top servers only, not every duplicate
   var RACE_EMBED_MAX = 3;      // cap parallel hidden iframes (bandwidth)
-  var RACE_DEADLINE_MS = 12000;
+  var RACE_DEADLINE_MS = 7000; // 18 Dec: 12s black wait before embed fallback
   var EMBED_DWELL_DIRECT_MS = 0;    // known-good direct player only
   var EMBED_DWELL_WRAPPER_MS = 800; // known-good dembed id60 only
   // Embed load != playing (Yas pit embed loaded "Not allowed
@@ -2694,7 +2694,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       // Native/DASH winner: promote element keeping its buffer.
       destroyPlayers(); clearWatchdog(); clearIframeTimer(); showVideo();
       var old = video;
-      r.video.id = 'v'; r.video.controls = true; r.video.style.display = '';
+      r.video.id = 'v'; r.video.controls = true; r.video.style.cssText = '';
       old.parentNode.replaceChild(r.video, old);
       video = r.video;
       bindVideoListeners(video);
@@ -2787,7 +2787,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       if (r.entry.iframe && !(r.entry.kind === 'pit' && !knownGoodEmbed(r.entry.iframe))) r.embedUrl = r.entry.iframe;
       var v = document.createElement('video');
       v.muted = true; v.autoplay = true; v.playsInline = true;
-      v.style.display = 'none';
+      v.style.cssText='position:absolute;width:320px;height:180px;opacity:0;pointer-events:none'; // display:none can stall decode/DASH in Chrome
       document.querySelector('.wrap').appendChild(v);
       r.video = v;
       v.addEventListener('playing', function(){
