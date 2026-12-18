@@ -1826,7 +1826,7 @@ const WATCH_SOURCES = [
   // Referer/Origin (Cloudflare 403s without them), so the
   // resolver's ?astra= mode fetches it server-side; the page
   // plays the direct link (no proxy in the play path).
-  { id: "nova", label: "Server 6", native: true, astra: true },
+  { id: "nova", label: "Server 6", base: "https://vidlink.pro" }, // 18 Dec 2026: Astra upstream 429-dead (CF 1027, player host gone, all samples 502) — Server 6 is now a verified embed (200 movie+tv samples, 500 for fake ids); races as embed with grace period
   { id: "filix", label: "Server 7", filix: true, base: "https://nhdapi.com", suffix: "?autoPlay=true" }, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
   { id: "holly", label: "Server 8", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
   // Server 8 (NetMirror) REMOVED 7 Dec 2026 at the user's
@@ -2012,8 +2012,11 @@ function pickCinemetaMeta(metas, want, year, strictPrefix) {
     const prefix = !exact && (n.indexOf(want) === 0 || want.indexOf(n) === 0);
     if (!exact && !prefix) return false;
     const my = String(x.releaseInfo || "").slice(0, 4);
-    if (y && my && my !== y) return false;
-    if (strictPrefix && prefix && !(y && my && my === y)) return false;
+    // Festival vs release year differs by one (18 Dec: Griffin in
+    // Summer card 2025, Cinemeta catalogue 2024) — exact-year
+    // rejection left tmdb null and Servers 1-7 all failed.
+    if (y && my && Math.abs(+my - +y) > 1) return false;
+    if (strictPrefix && prefix && !(y && my && Math.abs(+my - +y) <= 1)) return false;
     return true;
   });
   return cands.find((x) => normTitle(x.name || "") === want) || cands[0] || null;
@@ -2730,7 +2733,7 @@ function watchFallback() {
 // Astra's ?astra= fetch, which are not probed. If the race has a
 // bug, the worst case is it loses and the normal sequential
 // fallback takes over — the old renderers below are untouched.
-const RACE_SOURCES = ["direct", "skyflix", "nova", "cinesrc", "filix"];
+const RACE_SOURCES = ["direct", "skyflix", "cinesrc", "filix"]; // Server 6 races as embed (base) since 18 Dec
 function raceLabel(id) {
   const s = WATCH_SOURCES.find((x) => x.id === id);
   return s ? s.label : id;
@@ -2932,6 +2935,26 @@ async function raceNativePlayers(wrap, tmdb) {
       if (alive() && !winner) win(racer);
     }, 3500);
   };
+  // Embed fallback inside the race (18 Dec): a native whose
+  // resolver has no copy (Server 3 mint empty, Server 7 noSource,
+  // Server 8 HLS playlist 502) must try its embed before failing
+  // the row — manual taps already did, the race did not, so
+  // Griffin in Summer showed "No server could play" while the
+  // Server 8 embed was fine.
+  const embedFallback = (id, url) => {
+    if (!alive() || winner || !url) { fail(id); return; }
+    const f = document.createElement("iframe");
+    f.src = url;
+    f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+    f.allowFullscreen = true;
+    f.title = "Watch " + currentTitle;
+    f.style.display = "none";
+    wrap.appendChild(f);
+    const racer = { id, iframe: f, video: null, hls: null, blobUrl: null };
+    racers.push(racer);
+    f.addEventListener("load", () => { if (alive() && !winner) embedWin(racer); }, { once: true });
+    f.addEventListener("error", () => { if (alive()) fail(id); }, { once: true });
+  };
   WATCH_SOURCES.forEach((s) => {
     // Server 3 (25 Nov 2026) races native-only: its embed iframe
     // would win on 'load' while the native is still resolving,
@@ -2958,15 +2981,15 @@ async function raceNativePlayers(wrap, tmdb) {
           const racer = { id: s.id, iframe: null, video, hls: null, blobUrl: null };
           racers.push(racer);
           video.addEventListener("playing", () => { if (alive() && !winner) win(racer); }, { once: true });
-          video.addEventListener("error", () => { if (alive() && !winner) fail(s.id); }, { once: true });
+          video.addEventListener("error", () => { if (alive() && !winner) embedFallback(s.id, got.embed); }, { once: true });
           if (window.Hls && Hls.isSupported()) {
             const hls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 12, maxMaxBufferLength: 20, maxBufferSize: 20 * 1000 * 1000 });
             racer.hls = hls; hls.loadSource(got.hls); hls.attachMedia(video);
             hls.on(Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); });
-            hls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal && alive() && !winner) fail(s.id); });
+            hls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal && alive() && !winner) embedFallback(s.id, got.embed); });
           } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
             video.src = got.hls; video.play().catch(() => {});
-          } else fail(s.id);
+          } else embedFallback(s.id, got.embed);
           return;
         }
         const url = got.embed;
@@ -3190,7 +3213,12 @@ async function raceNativePlayers(wrap, tmdb) {
     (async () => {
       const ans = await raceResolve(id, tmdb, gen);
       if (!alive() || winner) return;
-      if (!ans) { fail(id); return; }
+      if (!ans) {
+        const srcDef = WATCH_SOURCES.find((x) => x.id === id);
+        if (srcDef && srcDef.base && tmdb) embedFallback(id, watchSourceUrl(id, tmdb));
+        else fail(id);
+        return;
+      }
       const video = document.createElement("video");
       video.controls = true;
       video.playsInline = true;
@@ -3211,7 +3239,7 @@ async function raceNativePlayers(wrap, tmdb) {
         video.appendChild(tr);
       });
       video.addEventListener("playing", () => { if (alive()) win(racer); }, { once: true });
-      video.addEventListener("error", () => { if (alive()) fail(id); }, { once: true });
+      video.addEventListener("error", () => { if (!alive() || winner) return; const sd=WATCH_SOURCES.find(x=>x.id===id); if (sd && sd.base && tmdb) embedFallback(id, watchSourceUrl(id, tmdb)); else fail(id); }, { once: true });
       if (ans.kind === "mp4") {
         racer.mp4Url = ans.url;
         racer.mp4Label = ans.label || "";
@@ -3240,7 +3268,7 @@ async function raceNativePlayers(wrap, tmdb) {
         hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); });
         hls.on(Hls.Events.ERROR, (_, data) => {
-          if (data.fatal && alive() && !winner) fail(id);
+          if (data.fatal && alive() && !winner) { const sd=WATCH_SOURCES.find(x=>x.id===id); if (sd && sd.base && tmdb) embedFallback(id, watchSourceUrl(id, tmdb)); else fail(id); }
         });
       } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
         video.src = racer.blobUrl;
