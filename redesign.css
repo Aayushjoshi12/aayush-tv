@@ -1140,10 +1140,6 @@ html.embed header:has(.search-row){background:rgba(5,5,10,.96)!important;
  font-size:14.5px;font-weight:800}
 #detail-panel .d-list-btn:hover{background:rgba(255,255,255,.16)}
 #detail-panel .d-overview{word-break:normal;overflow-wrap:break-word}
-#detail-panel .d-more{margin-top:8px}
-#detail-panel .d-more-row{display:flex;gap:14px;overflow-x:auto;padding:6px 2px 16px;scrollbar-width:none}
-#detail-panel .d-more-row::-webkit-scrollbar{display:none}
-#detail-panel .d-more-row .card{flex:0 0 auto;width:140px}
 .rd-row-arrows{margin-left:auto;display:inline-flex;gap:8px}
 .rd-row-arrows button{width:38px;height:38px;border-radius:50%;cursor:pointer;
  border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:#fff;
