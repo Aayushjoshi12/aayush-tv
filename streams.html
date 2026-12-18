@@ -2391,7 +2391,7 @@ document.addEventListener("click",function(e){
       // Cache-bust every retry: a stale CDN edge snapshot
       // (291s) must not answer again. 15s timeout covers the
       // ~4.5-5.3s aggregator rebuild + ESPN cross-check.
-      var url = SOURCES_API + "?list=1" + (n || probeBust ? "&_r=" + Date.now() : "");
+      var url = SOURCES_API + "?list=1&limit=120" + (n || probeBust ? "&_r=" + Date.now() : ""); // first page only (18 Dec freeze fix); rest merged in background below
       return fetchJson(url, 15000).then(function(j){
         if (!j || !Array.isArray(j.matches)) throw new Error("bad list");
         // Snapshot that did not advance and is >90s old is a
@@ -2420,6 +2420,14 @@ document.addEventListener("click",function(e){
       aggStaleFlag = !!j.stale;
       aggMatches = j.matches;
       aggAnswered = true; fallbackShown = false;
+      // Background: fetch remaining matches (offset page) and merge.
+      if (j.total && j.total > j.matches.length) {
+        fetchJson(SOURCES_API + "?list=1&limit=600&offset=120", 15000).then(function(rest){
+          if (myProbe !== probeGen || !rest || !Array.isArray(rest.matches)) return;
+          aggMatches = aggMatches.concat(rest.matches);
+          rebuildAggCards(); renderStreams();
+        }).catch(function(){});
+      }
       rebuildAggCards();
       streamProbed = true; streamProbeFailed = false; probeBust = false;
       renderStreams(); stampUpdated();
