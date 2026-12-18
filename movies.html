@@ -554,6 +554,11 @@ main { padding:14px 26px 48px !important; }
 .clean-wrap iframe.clean-embed{position:absolute;left:0;top:-52px;width:100% !important;height:calc(100% + 52px) !important;max-height:none !important;aspect-ratio:auto !important;margin:0 !important;border:0 !important;border-radius:0 !important;box-shadow:none !important}
 .clean-wrap:fullscreen,.clean-wrap:-webkit-full-screen{width:100%;height:100%;aspect-ratio:auto;border-radius:0;border:0}
 .fs-btn{position:absolute;right:12px;bottom:12px;z-index:5;padding:10px 18px;border:0;border-radius:999px;background:rgba(255,255,255,.92);color:#000;font-weight:800;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+.fs-btn{transition:opacity .35s ease}
+.clean-wrap.fs-idle .fs-btn{opacity:0;pointer-events:none}
+.clean-wrap.fs-idle{cursor:none}
+.fs-reveal{position:absolute;right:0;bottom:0;width:170px;height:64px;z-index:4;display:none}
+.clean-wrap.fs-idle .fs-reveal{display:block}
 #watch-wrap iframe,#watch-wrap video { border-radius:18px; border:1px solid rgba(255,255,255,.1); box-shadow:0 30px 80px rgba(0,0,0,.65); }
 #watch-wrap .watch-srcs { flex-wrap:wrap; }
 #watch-wrap .wsrc { padding:9px 18px; border-radius:999px; background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.11); transition:all .15s; }
@@ -4968,6 +4973,31 @@ function cleanEmbed(f){
   });
   if(wrap===f){ if(f.parentNode)f.parentNode.appendChild(b); }
   else wrap.appendChild(b);
+  // Auto-hide the fullscreen button after 3s idle (user request
+  // 19 Dec) so it does not sit over the video, in fullscreen or
+  // not. The Server 5 embed is cross-origin: mouse moves inside
+  // it never reach this page, so while hidden a small invisible
+  // reveal zone over the button corner catches hover/tap there
+  // and brings the button back; moves/taps/keys anywhere else
+  // the page can see also wake it. Esc still exits fullscreen.
+  if(wrap!==f && !wrap.dataset.fsIdle){
+    wrap.dataset.fsIdle="1";
+    const reveal=el("div","fs-reveal"); reveal.setAttribute("aria-hidden","true");
+    wrap.appendChild(reveal);
+    let idleT=0;
+    const arm=()=>{ clearTimeout(idleT); idleT=setTimeout(()=>wrap.classList.add("fs-idle"),3000); };
+    const wake=()=>{ wrap.classList.remove("fs-idle"); arm(); };
+    for(const ev of ["mousemove","touchstart","keydown","pointerdown"])
+      wrap.addEventListener(ev,wake,{passive:true});
+    document.addEventListener("keydown",wake);
+    document.addEventListener("fullscreenchange",wake);
+    document.addEventListener("webkitfullscreenchange",wake);
+    f.addEventListener("mouseenter",wake);
+    b.addEventListener("mouseenter",wake);
+    reveal.addEventListener("mouseenter",wake);
+    reveal.addEventListener("touchstart",wake,{passive:true});
+    arm();
+  }
   return b;
 }
 // Server 8 (17 Dec 2026): embed resolved by title+year through
