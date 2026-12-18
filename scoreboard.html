@@ -1426,7 +1426,13 @@ document.addEventListener("click",function(e){
     // that match's player in the Live Streams section.
     if (!isFinished(d) && d._aggHasStream === true && d._aggMatch) {
       var liveNow = d._aggMatch.status === "live";
-      h += '<button type="button" class="watch watch-streams" data-mh="' + esc(d._aggMatch.home || "") + '" data-ma="' + esc(d._aggMatch.away || "") + '" data-ml="' + esc(d._aggMatch.league || "") + '">▶ Watch' + (liveNow ? " live" : "") + '</button>';
+      // Direct to that exact match's player (18 Dec 2026): the
+      // old mh/ma jump landed on the Live Streams list, which
+      // never read those params — "no streams" for a match that
+      // had one. The click stores the exact list entry's sources
+      // (watchDirect below); the a.watch handler opens the
+      // in-site player modal with this href.
+      h += '<a class="watch watch-direct" href="' + esc(aggPlayerHref(d)) + '">▶ Watch' + (liveNow ? " live" : "") + '</a>';
     }
     if (adv && d.stats && d.stats.length) {
       h += '<h4>Match stats</h4><table class="stats"><tr><th></th><th>' + esc(d.home) + '</th><th>' + esc(d.away) + '</th></tr>' +
@@ -1525,23 +1531,52 @@ document.addEventListener("click",function(e){
   window.addEventListener("popstate", function(){
     if ($("overlay").classList.contains("open")) closeDetail(true);
   });
-  // Watch (no confirmed direct stream): close, scroll to Live
-  // Streams, and search/highlight this match in its embed.
-  function watchInStreams(mh, ma, ml){
-    closeDetail();
-    var q = "mh=" + encodeURIComponent(mh) + "&ma=" + encodeURIComponent(ma) + "&ml=" + encodeURIComponent(ml);
-    /* Live Streams is its own section now: ask the shell to
-       switch views (embed), else go to the streams page. */
-    if (window.parent !== window) {
-      try { window.parent.postMessage({ type: "aatv-nav", view: "streams", query: q }, location.origin); return; } catch (e) {}
-    }
-    location.href = "streams.html?" + q;
+  // Watch direct-player handoff (18 Dec 2026): store the exact
+  // list entry's playable sources under the player title's key
+  // (same aayush-srcs: store streams.html writes, same norm as
+  // stream.html's normStr), so the player races THIS match's
+  // servers at once instead of re-guessing by name. Registered
+  // before the a.watch modal handler below, which opens it.
+  function aggStoreNorm(x){
+    return String(x || "").replace(/[øØ]/g, "o").replace(/[æÆ]/g, "ae")
+      .replace(/[œŒ]/g, "oe").replace(/[ðÐđĐ]/g, "d").replace(/[þÞ]/g, "th")
+      .replace(/[łŁ]/g, "l").replace(/[ßẞ]/g, "ss").replace(/ı/g, "i")
+      .toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+  function aggB64(s2){
+    try { return btoa(unescape(encodeURIComponent(String(s2)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); } catch (e) { return ""; }
+  }
+  // Player title: real fixture names for a placeholder league
+  // entry ("ILT T20 vs ILT T20" -> Gulf Giants vs Dubai
+  // Capitals); the list entry's own names otherwise.
+  function aggPlayerTitle(d){
+    var m = (d && d._aggMatch) || {};
+    return m.placeholder ? (d.home + " vs " + d.away) : (m.home + " vs " + m.away);
+  }
+  function aggPlayerHref(d){
+    return "stream.html?v=20261218c&m=" + aggB64(aggPlayerTitle(d)) + "&start=0";
+  }
+  function storeAggHandoff(d){
+    try {
+      var m = d && d._aggMatch;
+      if (!m || !m.sources || !m.sources.length) return;
+      var title = aggPlayerTitle(d).split(/\s+vs\.?\s+/i);
+      if (title.length !== 2) return;
+      var key = "aayush-srcs:" + aggStoreNorm(title[0]) + "|" + aggStoreNorm(title[1]);
+      var payload = JSON.stringify({ ts: Date.now(), sources: m.sources,
+        startTs: m.startTs || null, status: m.status || "",
+        sport: ((m.sport || "") + " " + (m.league || "")).trim(),
+        league: m.league || "", sportName: m.sport || "" });
+      try { sessionStorage.setItem(key, payload); } catch (e) {}
+      try { localStorage.setItem(key, payload); } catch (e) {}
+    } catch (e) {}
   }
   document.addEventListener("click", function(e){
     var mb = e.target.closest ? e.target.closest(".sb-mode-btn") : null;
     if (mb) { setDetailMode(mb.getAttribute("data-mode")); return; }
-    var wb = e.target.closest ? e.target.closest(".watch-streams") : null;
-    if (wb) watchInStreams(wb.getAttribute("data-mh") || "", wb.getAttribute("data-ma") || "", wb.getAttribute("data-ml") || "");
+    var wb = e.target.closest ? e.target.closest(".watch-direct") : null;
+    if (wb && detailData) storeAggHandoff(detailData);
   });
   // Watch live plays in-site (standalone and embed alike);
   // link stays target=_blank fallback for modified clicks.
@@ -1718,9 +1753,65 @@ document.addEventListener("click",function(e){
     if (side(aw, bw) || side(bw, aw)) return 1;
     return 0;
   }
+  // Playable sources only (18 Dec 2026): s4u (gated dead),
+  // Daddy captcha embeds and zicotvgo popunder/wrong-match
+  // embeds are dropped by streams.html/stream.html, so a list
+  // entry carrying only those has NO card and NO player there —
+  // it must not earn a Watch here either (phantom Watch).
+  var AGG_KINDS = { tvapp:1, footybite:1, sf:1, ppv:1, pit:1, fly:1,
+    bintv:1, livetv:1, cdnlivetv:1, zico:1, taifood:1, iframe:1, hls:1, dash:1 };
+  function aggPlayableSources(m){
+    var out = [];
+    ((m && m.sources) || []).forEach(function(e){
+      if (!e || !AGG_KINDS[String(e.kind || "").toLowerCase()]) return;
+      var ref = String(e.ref || "");
+      if (!ref) return;
+      if (/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dembed\.st\/premiumtv\/|zicotvgo\.sbs\//i.test(ref)) return;
+      var o = { kind: String(e.kind).toLowerCase(), ref: ref, quality: String(e.quality || "") };
+      if (typeof e.iframe === "string" && e.iframe &&
+          !/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dembed\.st\/premiumtv\/|zicotvgo\.sbs\//i.test(e.iframe)) o.iframe = e.iframe;
+      if (e.key && Array.isArray(e.key) && e.key.length === 2) o.key = [String(e.key[0]), String(e.key[1])];
+      out.push(o);
+    });
+    // Canonical order mirrors streams.html sourceRank so Server
+    // N is the same source on the card and in the player.
+    var rank = function(e){
+      switch (e.kind) {
+        case "tvapp": return 0; case "footybite": return 1;
+        case "sf": return 2; case "pit": return 3;
+        case "bintv": return 4; case "taifood": return 4.5;
+        case "ppv": return 5; case "hls": return 6; case "dash": return 7;
+        case "iframe": return /youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(e.ref) ? 8 : 20;
+        case "livetv": return 21; case "cdnlivetv": return 22;
+        case "zico": return 23; case "fly": return 25;
+        default: return 30;
+      }
+    };
+    return out.map(function(e, i){ return { e: e, i: i }; })
+      .sort(function(a, b){ return (rank(a.e) - rank(b.e)) || (a.i - b.i); })
+      .map(function(x){ return x.e; });
+  }
+  function aggSportFamily(sp){
+    var t = String(sp || "").toLowerCase();
+    if (!t || /^(other|others|sports?|unknown)$/.test(t.trim())) return "";
+    if (/american[- ]football/.test(t)) return "american-football";
+    if (/basket/.test(t)) return "basketball";
+    if (/soccer|football|futsal/.test(t)) return "football";
+    if (/hockey/.test(t)) return "hockey";
+    if (/cricket/.test(t)) return "cricket";
+    if (/tennis/.test(t)) return "tennis";
+    if (/volley/.test(t)) return "volleyball";
+    if (/handball/.test(t)) return "handball";
+    if (/rugby/.test(t)) return "rugby";
+    if (/baseball/.test(t)) return "baseball";
+    if (/darts/.test(t)) return "darts";
+    if (/boxing|fighting|mma/.test(t)) return "fighting";
+    if (/golf/.test(t)) return "golf";
+    return "";
+  }
   function aggCardShown(m){
     if (!m || !m.home || !m.away) return false;
-    if (!Array.isArray(m.sources) || !m.sources.length) return false;
+    if (!aggPlayableSources(m).length) return false;
     var st = String(m.status || "").toLowerCase();
     if (st === "finished" || st === "ft") return false;
     var nowSec = Math.floor(Date.now() / 1000);
@@ -1742,11 +1833,16 @@ document.addEventListener("click",function(e){
     // Upcoming card only inside the section's 24h window.
     return !!(startTs && startTs > nowSec && startTs <= nowSec + 24 * 3600);
   }
-  function findAggListMatch(home, away, league, startTs){
+  function findAggListMatch(home, away, league, startTs, sport){
     if (!aggListCache) return null;
     var hits = [];
+    var qFam = aggSportFamily(sport);
     aggListCache.forEach(function(m){
       if (!aggCardShown(m)) return;
+      // Same club names, different sport (Trabzonspor football
+      // vs basketball): never earn the other sport's Watch.
+      var mFam = aggSportFamily(m.sport);
+      if (qFam && mFam && qFam !== mFam) return;
       if (startTs && m.startTs && Math.abs(m.startTs - startTs) > 6 * 3600) return;
       var straight = Math.min(aggTeamScore(home, m.home), aggTeamScore(away, m.away))
         ? aggTeamScore(home, m.home) + aggTeamScore(away, m.away) : 0;
@@ -1760,7 +1856,34 @@ document.addEventListener("click",function(e){
       hits.push({ m: m, pair: pair, league: leagueScore,
         live: String(m.status || "").toLowerCase() === "live" ? 1 : 0 });
     });
-    if (!hits.length) return null;
+    if (!hits.length) {
+      // Placeholder league-event entry ("ILT T20 vs ILT T20"):
+      // pair names can never match. It proves this fixture ONLY
+      // with league subset + start within 45m + unique fit
+      // (Gulf Giants v Dubai Capitals, 18 Dec 2026).
+      if (!league || !startTs) return null;
+      var leagueWords = aggCoreWords(league);
+      var ph = aggListCache.filter(function(m){
+        if (!aggCardShown(m)) return false;
+        if (norm(m.home) !== norm(m.away)) return false;
+        if (!m.startTs || Math.abs(m.startTs - startTs) > 45 * 60) return false;
+        var mFam2 = aggSportFamily(m.sport);
+        if (qFam && mFam2 && qFam !== mFam2) return false;
+        var ew = aggCoreWords(m.league || m.home).filter(function(w){ return !/^20\d\d$/.test(w); });
+        return ew.length >= 2 && ew.every(function(w){
+          return leagueWords.some(function(v){ return aggWordMatch(w, v); });
+        });
+      });
+      var phKeys = {};
+      ph.forEach(function(m){ phKeys[norm(m.home) + "|" + m.startTs] = m; });
+      var phList = Object.keys(phKeys).map(function(k){ return phKeys[k]; });
+      if (phList.length !== 1) return null;
+      var pm = phList[0];
+      return { home: pm.home, away: pm.away, league: pm.league || "",
+        sport: pm.sport || "", startTs: pm.startTs || null,
+        status: String(pm.status || "").toLowerCase(),
+        placeholder: true, sources: aggPlayableSources(pm) };
+    }
     hits.sort(function(a, b){
       return b.pair - a.pair || b.live - a.live || b.league - a.league;
     });
@@ -1772,18 +1895,20 @@ document.addEventListener("click",function(e){
         (norm(hits[1].m.home) !== norm(best.m.home) ||
          norm(hits[1].m.away) !== norm(best.m.away))) return null;
     return { home: best.m.home, away: best.m.away,
-      league: best.m.league || "",
-      status: String(best.m.status || "").toLowerCase() };
+      league: best.m.league || "", sport: best.m.sport || "",
+      startTs: best.m.startTs || null,
+      status: String(best.m.status || "").toLowerCase(),
+      sources: aggPlayableSources(best.m) };
   }
   function checkAggStream(id, d){
     if (!d || !d.home || !d.away || isFinished(d)) return;
     if (d._aggCheckedAt && Date.now() - d._aggCheckedAt < 60000) return;
     d._aggCheckedAt = Date.now();
-    var home = d.home, away = d.away, league = d.league || "", startTs = d.startTs || null;
+    var home = d.home, away = d.away, league = d.league || "", startTs = d.startTs || null, sport = d.sport || "";
     fetchAggList().then(function(){
       if (detailId !== id || !detailData) return;
       if (detailData.home !== home || detailData.away !== away) return;
-      var match = findAggListMatch(home, away, league, startTs);
+      var match = findAggListMatch(home, away, league, startTs, sport);
       detailData._aggMatch = match;
       detailData._aggHasStream = !!match;
       detailData._aggCheckedAt = Date.now();

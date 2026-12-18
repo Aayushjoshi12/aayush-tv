@@ -504,10 +504,10 @@ document.addEventListener("click",function(e){
        (dlhd/thedaddy/dembed) shows a robot/Turnstile check instead
        of playing. Drop it even from retained/handoff lists; a
        native source carrying it only as fallback keeps playing. */
-    if (/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dembed\.st\/premiumtv\//i.test(ref)) return null;
+    if (/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dembed\.st\/premiumtv\/|zicotvgo\.sbs\//i.test(ref)) return null;
     if (!ref) return null;
     var out = {kind: kind, ref: ref, quality: cleanQuality(e.quality)};
-    if (typeof e.iframe === "string" && e.iframe.trim() && !/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dembed\.st\/premiumtv\//i.test(e.iframe)) out.iframe = e.iframe.trim();
+    if (typeof e.iframe === "string" && e.iframe.trim() && !/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dembed\.st\/premiumtv\/|zicotvgo\.sbs\//i.test(e.iframe)) out.iframe = e.iframe.trim();
     // DASH ClearKey pair: stream.html's normaliseSource/playDash
     // consume entry.key, but it was dropped here, so a handed-off
     // DASH source arrived keyless and could not decrypt.
@@ -698,7 +698,20 @@ document.addEventListener("click",function(e){
   }
   function sportFamily(s){
     s = norm(s || "");
-    if (s === "soccer" || s === "football") return "football";
+    if (!s || s === "other" || s === "others" || s === "sport" || s === "sports") return "";
+    if (s.indexOf("american football") !== -1) return "american-football";
+    if (s.indexOf("basket") !== -1) return "basketball";
+    if (s.indexOf("soccer") !== -1 || s.indexOf("football") !== -1 || s.indexOf("futsal") !== -1) return "football";
+    if (s.indexOf("hockey") !== -1) return "hockey";
+    if (s.indexOf("cricket") !== -1) return "cricket";
+    if (s.indexOf("tennis") !== -1) return "tennis";
+    if (s.indexOf("volley") !== -1) return "volleyball";
+    if (s.indexOf("handball") !== -1) return "handball";
+    if (s.indexOf("rugby") !== -1) return "rugby";
+    if (s.indexOf("baseball") !== -1) return "baseball";
+    if (s.indexOf("darts") !== -1) return "darts";
+    if (s.indexOf("boxing") !== -1 || s.indexOf("fighting") !== -1 || s.indexOf("mma") !== -1) return "fighting";
+    if (s.indexOf("golf") !== -1) return "golf";
     return s;
   }
   // Shared fixture identity: strong (pair/subset) always; loose
@@ -706,6 +719,12 @@ document.addEventListener("click",function(e){
   // duplicates group without merging distinct fixtures.
   function sameFixture(k, g, kHome, kAway, gHome, gAway){
     if (bintvMarker(k.home + " " + k.away) !== bintvMarker(g.home + " " + g.away)) return false;
+    // Same club names, different sport (Trabzonspor football vs
+    // basketball, 18 Dec 2026): a strong pair match must not
+    // merge sources across sports.
+    var sk0 = sportFamily(k.sport), sg0 = sportFamily(g.sport);
+    if (sk0 && sg0 && sk0 !== sg0 && sk0 !== "other" && sg0 !== "other" &&
+        !(sk0 === "soccer" && sg0 === "football") && !(sk0 === "football" && sg0 === "soccer")) return false;
     var strongStraight = teamNamesMatchWords(kHome, gHome) && teamNamesMatchWords(kAway, gAway);
     var strongSwap = teamNamesMatchWords(kHome, gAway) && teamNamesMatchWords(kAway, gHome);
     if (pairKey(k) === pairKey(g) || strongStraight || strongSwap) return true;
@@ -1187,7 +1206,7 @@ document.addEventListener("click",function(e){
       var key = "aayush-srcs:" + norm(cleanDisplayName(g.home)) + "|" + norm(cleanDisplayName(g.away));
       var body = JSON.stringify({ sources: g.sources,
         startTs: (typeof g.startTs === "number" && g.startTs > 0) ? g.startTs : null,
-        status: g.status || "", sport: ((g.sport || "") + " " + (g.league || "")).trim() });
+        status: g.status || "", sport: ((g.sport || "") + " " + (g.league || "")).trim(), league: g.league || "", sportName: g.sport || "" });
       if (!force && lastStoredPayload[key] === body && Date.now() - (lastStoredAt[key] || 0) < 60000) return; // unchanged + fresh — skip both writes
       lastStoredPayload[key] = body;
       lastStoredAt[key] = Date.now();
@@ -1195,7 +1214,7 @@ document.addEventListener("click",function(e){
         function(k){ delete lastStoredPayload[k]; });
       var payload = JSON.stringify({ ts: Date.now(), sources: g.sources,
         startTs: (typeof g.startTs === "number" && g.startTs > 0) ? g.startTs : null,
-        status: g.status || "", sport: ((g.sport || "") + " " + (g.league || "")).trim() });
+        status: g.status || "", sport: ((g.sport || "") + " " + (g.league || "")).trim(), league: g.league || "", sportName: g.sport || "" });
       if (window.sessionStorage) { try { sessionStorage.setItem(key, payload); } catch (e) {} }
       if (window.localStorage) { try { localStorage.setItem(key, payload); } catch (e) {} }
     } catch (e) {}
@@ -1585,7 +1604,7 @@ document.addEventListener("click",function(e){
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261218b&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261218c&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -1598,7 +1617,7 @@ document.addEventListener("click",function(e){
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261218b&m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261218c&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
@@ -1617,10 +1636,15 @@ document.addEventListener("click",function(e){
         return '<a class="watch-extra" target="_blank" rel="noopener" href="' + esc(extraSourceHref(g, i + 1)) + '"><span class="w-srv">Server ' + n + '</span>' + (meta ? '<span class="w-meta">' + esc(meta) + '</span>' : "") + '</a>';
       }).join("");
     }
+    // Placeholder league-event card ("ILT T20 vs ILT T20"):
+    // show the competition, not the same name twice.
+    var placeholder = norm(g.home) && norm(g.home) === norm(g.away);
+    var dispHome = placeholder ? (g.league || g.home) : g.home;
+    var dispAway = placeholder ? "Live event" : g.away;
     return '<div class="game" data-id="' + esc(g.id) + '"' + (g.streamSoon ? ' data-soon="1"' : "") + (direct ? ' data-direct="1"' : "") +
-      (href ? ' tabindex="0" role="group" aria-label="' + esc(cleanDisplayName(g.home) + " vs " + cleanDisplayName(g.away)) + ' — press Enter to watch"' : "") + '>' +
+      (href ? ' tabindex="0" role="group" aria-label="' + esc(cleanDisplayName(dispHome) + " vs " + cleanDisplayName(dispAway)) + ' — press Enter to watch"' : "") + '>' +
       '<div class="g-league"><span>' + esc(cleanDisplayName(g.league || "")) + '</span>' + badge(g) + '</div>' +
-      '<div class="g-main"><span class="g-team">' + esc(cleanDisplayName(g.home)) + '</span>' + scoreHtml(g) + '<span class="g-team away">' + esc(cleanDisplayName(g.away)) + '</span></div>' +
+      '<div class="g-main"><span class="g-team">' + esc(cleanDisplayName(dispHome)) + '</span>' + scoreHtml(g) + '<span class="g-team away">' + esc(cleanDisplayName(dispAway)) + '</span></div>' +
       clockHtml(g) +
       (href ? '<a class="watch-inline" target="_blank" rel="noopener" href="' + href + '">' + label + '</a>' : "") +
       (extra ? '<div class="watch-extras">' + extra + '</div>' : "") +
@@ -1758,6 +1782,58 @@ document.addEventListener("click",function(e){
       : streamProbeFailed ? "Stream check is slow — still trying…"
       : "Checking for streams…";
   }
+  // mh/ma handoff (18 Dec 2026): Live Sports Watch used to land
+  // here with ?mh=&ma=&ml= and nothing read them — the user got
+  // the full list / "no streams" for a match that had one.
+  // Exact pair (either orientation, league subset when given)
+  // opens that card's player directly, once the full list has
+  // loaded (first page is 120; the card may be in the rest).
+  var mhMa = (function(){
+    try {
+      var q = new URLSearchParams(location.search);
+      var mh = q.get("mh") || "", ma = q.get("ma") || "", ml = q.get("ml") || "";
+      return (mh && ma) ? { mh: mh, ma: ma, ml: ml, done: false } : null;
+    } catch (e) { return null; }
+  })();
+  var aggListComplete = false;
+  function tryMhMaJump(cards){
+    if (!mhMa || mhMa.done || !aggAnswered) return;
+    var mh = norm(mhMa.mh), ma = norm(mhMa.ma), ml = norm(mhMa.ml);
+    var hit = null;
+    (cards || []).forEach(function(g){
+      if (hit || !g || !streamHref(g)) return;
+      var gh = norm(g.home), ga = norm(g.away);
+      if (!((gh === mh && ga === ma) || (gh === ma && ga === mh))) return;
+      if (ml) {
+        var gl = norm(g.league || "");
+        if (gl && gl !== ml && gl.indexOf(ml) === -1 && ml.indexOf(gl) === -1) return;
+      }
+      hit = g;
+    });
+    if (hit) {
+      mhMa.done = true;
+      storeSources(hit, true);
+      var href = streamHref(hit);
+      if (typeof openPlayer === "function") {
+        openPlayer(href, cleanDisplayName(hit.home) + " vs " + cleanDisplayName(hit.away));
+      } else {
+        location.href = href;
+      }
+      return;
+    }
+    if (aggListComplete) {
+      // Honest no-stream for that exact match: filter the list
+      // to the home team so the empty state names the search.
+      mhMa.done = true;
+      var input = $("streamSearch");
+      if (input && !input.value) {
+        input.value = mhMa.mh;
+        ssQuery = mhMa.mh;
+        lastStreamsKey = "";
+        setTimeout(renderStreams, 0);
+      }
+    }
+  }
   function renderStreams(){
     // Hold the partial BINTV-only list back until the
     // aggregator answers (or the grace/failure fallback in
@@ -1809,6 +1885,7 @@ document.addEventListener("click",function(e){
     // upcoming card, so the header count is the top-of-list count.
     cards = dedupeCards(cards);
     cards.sort(cardSort);
+    tryMhMaJump(cards);
     // Only live/soon cards need the player handoff pre-stored;
     // a tap stores any other card at click time. Storing all
     // ~525 (JSON + storage writes) on every render froze.
@@ -2447,11 +2524,15 @@ document.addEventListener("click",function(e){
       aggAnswered = true; fallbackShown = false;
       // Background: fetch remaining matches (offset page) and merge.
       if (j.total && j.total > j.matches.length) {
+        aggListComplete = false;
         fetchJson(SOURCES_API + "?list=1&limit=600&offset=120", 15000).then(function(rest){
           if (myProbe !== probeGen || !rest || !Array.isArray(rest.matches)) return;
           aggMatches = aggMatches.concat(rest.matches);
+          aggListComplete = true;
           rebuildAggCards(); renderStreams();
-        }).catch(function(){});
+        }).catch(function(){ aggListComplete = true; });
+      } else {
+        aggListComplete = true;
       }
       rebuildAggCards();
       streamProbed = true; streamProbeFailed = false; probeBust = false;
@@ -2697,7 +2778,7 @@ document.addEventListener("click",function(e){
     if (Date.now() - (prefetchAt[key] || 0) < 60000) return;
     prefetchAt[key] = Date.now();
     pruneOldest(prefetchAt, 200, function(k){ return prefetchAt[k]; });
-    fetch(SOURCES_API + "?home=" + encodeURIComponent(g.home) + "&away=" + encodeURIComponent(g.away))
+    fetch(SOURCES_API + "?home=" + encodeURIComponent(g.home) + "&away=" + encodeURIComponent(g.away) + "&league=" + encodeURIComponent(g.league || "") + "&sport=" + encodeURIComponent(g.sport || "") + (g.startTs ? "&startTs=" + g.startTs : ""))
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(j){
         if (!j || !Array.isArray(j.sources) || !j.sources.length) return;
