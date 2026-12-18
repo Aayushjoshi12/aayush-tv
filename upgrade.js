@@ -162,7 +162,14 @@
     }
   }
   function doFullscreen() {
-    var el = state.wrap || mainVideo();
+    /* Server 5: fullscreen the .clean-wrap player ONLY. state.wrap
+       (#watch-wrap) also holds the server buttons + note, so
+       fullscreening it showed those around a ~half-width player
+       (19 Dec). The clean-wrap fills the screen, keeps the embed
+       label cropped and carries the auto-hide pill. Other servers
+       (no clean-wrap) keep fullscreening the player container. */
+    var clean = state.wrap ? state.wrap.querySelector('.clean-wrap') : null;
+    var el = (clean && isShown(clean)) ? clean : (state.wrap || mainVideo());
     var v = mainVideo();
     try {
       if (document.fullscreenElement) { document.exitFullscreen(); return; }
