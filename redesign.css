@@ -1203,3 +1203,148 @@ body.atv-theater #player-wrap{max-width:none!important}
  html.embed-movies #detail-panel .d-poster{flex-basis:96px!important;width:96px!important}
  html.embed-entertainment .hero-bg{max-width:100vw;overflow:hidden}
 }
+
+/* ===== v26 proper mobile (18 Dec 2026): phone-first streaming app.
+   Compact header/hero/cards at <=640px; desktop untouched.
+   Bottom nav unchanged. No Live Streams code touched. ===== */
+@media(max-width:640px){
+ /* shell header compact */
+ .app-header{height:54px}
+ .app-head-inner{padding:0 16px;gap:12px}
+ .app-logo{font-size:17px;gap:9px}
+ .app-logo .app-mark{width:32px;height:32px;flex-basis:32px;border-radius:9px;font-size:13px}
+ .app-live-pill{min-height:36px;padding:6px 13px;font-size:13px}
+ .app-view.active{height:calc(100dvh - 54px - 70px - env(safe-area-inset-bottom))}
+ .app-home{padding:4px 16px calc(96px + env(safe-area-inset-bottom))!important}
+ main{padding-left:16px!important;padding-right:16px!important}
+ html.embed main{padding:12px 16px 88px!important}
+ html.embed .search-row{padding:10px 16px 10px!important}
+ html.embed #cats{padding:10px 16px 4px!important}
+ html.embed #grid{padding:12px 16px 88px!important}
+ /* search readable, placeholder not truncated */
+ #search,.page-search{min-height:48px;padding:12px 16px 12px 44px!important;font-size:16px!important}
+ #search::placeholder,.page-search::placeholder{font-size:14px;letter-spacing:0}
+ .search-row{max-width:none}
+ /* chips compact scroll */
+ .chip,.tab,#cats button,.tabs button{min-height:38px;padding:8px 14px!important;font-size:13.5px}
+ .chips,.tabs,#cats{gap:8px}
+ /* home hero: ~55vh, title 2 lines max */
+ .app-home .rd-banner,.rd-banner{min-height:min(55dvh,470px);margin-top:8px;
+  padding:20px 18px;border-radius:20px}
+ .rd-banner h2{font-size:clamp(28px,8.2vw,34px);line-height:1.08;margin:10px 0 8px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .rd-banner p{font-size:13.5px;line-height:1.5;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .rd-banner .rd-kicker{font-size:10px;letter-spacing:.13em;padding:5px 10px}
+ .rd-actions{gap:8px;margin-top:16px}
+ .rd-btn{min-height:44px;padding:10px 20px;font-size:14px}
+ .rd-hero-dots{margin-top:14px}
+ .rd-banner-art{opacity:.62}
+ /* rows: no arrows on mobile, swipe; compact posters */
+ .rd-arrow,.rd-row-arrows,#hero .hero-arrow{display:none!important}
+ .rd-row{margin-top:24px}
+ .rd-row-head{padding-right:0;margin-bottom:10px}
+ .rd-row-head h3,.row-title{font-size:20px!important;line-height:1.25}
+ .rd-row-head h3{line-height:1.25}
+ .rd-row-head a{min-height:32px;font-size:13px}
+ .row-title{margin:22px 0 12px!important}
+ .rd-track{gap:10px;padding:4px 24px 10px 2px;
+  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);
+  mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+ .rd-poster{flex-basis:118px}
+ .rd-poster.wide{flex-basis:172px}
+ .rd-poster.logo{flex-basis:164px}
+ .rd-track[data-rd-row="bb"] .rd-poster{flex-basis:196px}
+ .rd-poster .rd-img{border-radius:14px}
+ .rd-poster h4{font-size:13px;margin-top:8px;height:2.5em;min-height:2.5em}
+ .rd-poster p{font-size:12px}
+ .rd-card{flex-basis:152px;min-height:142px;padding:16px 14px}
+ .rd-card h4{font-size:15.5px}.rd-card p{font-size:12px;min-height:0}
+ .rd-livecard{flex-basis:262px;padding:16px!important;border-radius:18px}
+ .rd-livecard .rd-teams{font-size:15.5px;margin:8px 0 2px}
+ .rd-livecard .rd-score{font-size:24px}
+ .rd-livecard .rd-watch{min-height:40px;padding:9px 18px;margin-top:12px!important;font-size:13.5px}
+ /* section heroes (Movies/Serials/BB/Latent) */
+ #hero{min-height:min(55dvh,480px)!important;border-radius:20px!important;margin-bottom:14px}
+ #hero .hero-content,.hero-inner{padding:20px 18px!important;max-width:none}
+ .hero-title,#heroTitle{font-size:clamp(28px,8.2vw,34px)!important;line-height:1.08!important;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ #hero .hero-desc,.hero-desc{font-size:13.5px!important;line-height:1.5!important;
+  -webkit-line-clamp:2!important;margin-bottom:14px!important}
+ .hero-meta,#hero .hero-meta{font-size:12.5px!important;margin:8px 0!important}
+ .hero-kicker,#hero .hero-kicker{font-size:10px!important;padding:5px 10px!important}
+ .hero-actions{gap:8px!important}
+ .hero-play,.hero-btn,#heroPlay,.hero-info,#heroInfo{min-height:44px!important;
+  padding:10px 20px!important;font-size:14px!important}
+ #hero .hero-dots{right:14px;bottom:12px}
+ /* movies: rows 118px, browse grid 3 cols */
+ #featured-row-wrap .grid-row,#topshows-row-wrap .grid-row,
+ #trending-row-wrap .grid-row,#new-row-wrap .grid-row,#latest-row-wrap .grid-row{
+  gap:10px!important;padding:4px 24px 12px 2px!important;
+  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);
+  mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+ #featured-row-wrap .grid-row .card,#topshows-row-wrap .grid-row .card,
+ #trending-row-wrap .grid-row .card,#new-row-wrap .grid-row .card,
+ #latest-row-wrap .grid-row .card{flex-basis:118px!important;width:118px!important}
+ #featured-row-wrap .card .poster,#topshows-row-wrap .card .poster,
+ #trending-row-wrap .card .poster,#new-row-wrap .card .poster,
+ #latest-row-wrap .card .poster{width:118px!important;border-radius:14px!important}
+ #browse-grid-wrap .grid-row{grid-template-columns:repeat(3,1fr)!important;
+  gap:16px 10px!important;padding:4px 0 18px!important}
+ .card .name,.bb-card .name,.showcard .name{font-size:13px!important;height:2.5em;min-height:2.5em}
+ .card .year,.card .sub,.bb-card .sub,.showcard .meta{font-size:12px!important}
+ /* movies detail compact */
+ html.embed-movies #detail-wrap,#detail-wrap{padding:10px 0 0!important;scroll-margin-top:76px}
+ #detail-panel{padding:16px!important;border-radius:20px!important}
+ #detail-panel .d-top{gap:12px!important}
+ html.embed-movies #detail-panel .d-poster,#detail-panel .d-poster{
+  flex-basis:84px!important;width:84px!important;border-radius:12px}
+ #detail-panel h2{font-size:19px!important;line-height:1.25!important}
+ #detail-panel .desc{font-size:13.5px!important;line-height:1.55!important}
+ #detail-panel .d-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+ #detail-panel .d-actions>*{min-height:46px!important;font-size:14px!important;
+  padding:10px 12px!important;justify-content:center;text-align:center}
+ #detail-panel .d-list-btn{grid-column:1/-1}
+ #detail-panel .d-close{width:38px;height:38px;top:10px;right:10px}
+ /* channels: 3-col compact logo grid */
+ html.embed-channels #grid,#grid{grid-template-columns:repeat(3,1fr)!important;gap:10px!important}
+ html.embed-channels .card,#grid .card{padding:10px 8px!important;border-radius:16px!important}
+ html.embed-channels .logo-box,.logo-box{height:56px!important;border-radius:12px;margin-bottom:8px}
+ #grid .card .name{font-size:12.5px!important;min-height:2.5em!important;line-height:1.25}
+ /* serials: compact latest row + 2-col shows */
+ #grid.row .card{flex-basis:232px!important}
+ .grid,.showgrid{gap:10px!important}
+ .ep-row img,.ep-row .noimg{width:92px!important;flex-basis:92px!important}
+ /* BB/Latent cards compact grid */
+ .bb-card{border-radius:16px!important}
+ footer{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+}
+@media(max-width:380px){
+ .rd-poster{flex-basis:110px}
+ #featured-row-wrap .grid-row .card,#topshows-row-wrap .grid-row .card,
+ #trending-row-wrap .grid-row .card,#new-row-wrap .grid-row .card,
+ #latest-row-wrap .grid-row .card{flex-basis:110px!important;width:110px!important}
+ #featured-row-wrap .card .poster,#topshows-row-wrap .card .poster,
+ #trending-row-wrap .card .poster,#new-row-wrap .card .poster,
+ #latest-row-wrap .card .poster{width:110px!important}
+ .rd-livecard{flex-basis:248px}
+}
+@media(max-width:640px){
+ html.embed-channels #grid{display:grid!important;grid-template-columns:repeat(3,1fr)!important}
+ html.embed-channels #grid .card{min-height:0!important}
+ .page-head h1,.page-head h2,main>h1,main>h2,section>h2{font-size:24px!important;line-height:1.2!important}
+ #search::placeholder,.page-search::placeholder{font-size:12.5px}
+ #detail-wrap{padding:10px 16px 0!important}
+ .rd-livecard{flex:0 0 262px!important;width:262px!important}
+ .tabs{padding:6px!important}
+}
+@media(max-width:380px){.rd-livecard{flex-basis:248px!important;width:248px!important}}
+@media(max-width:640px){
+ .rd-banner h2{font-size:clamp(28px,8.2vw,34px)!important}
+ html.embed-channels #grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;box-sizing:border-box;width:100%}
+ html.embed-channels #grid .card{min-width:0!important;width:auto!important}
+ #browse-grid-wrap .grid-row{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ #browse-grid-wrap .card{min-width:0!important;width:auto!important}
+ #detail-wrap,#detail-panel{box-sizing:border-box!important;width:100%}
+ .logo-box{min-width:0}
+}

@@ -610,7 +610,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .dl-ep-row{content-visibility:auto;contain-intrinsic-size:auto 64px}
 .chips,.season-pills{overscroll-behavior-x:contain}
 </style>
-<link rel="stylesheet" href="redesign.css?v=25">
+<link rel="stylesheet" href="redesign.css?v=26">
 <style id="movies-compact-20261218">
 /* Compact redesign 18 Dec: search (header) -> compact hero -> browse
    grid first; Latest/Trending/Featured/New/Top rows below browse.
@@ -708,7 +708,7 @@ document.addEventListener("click",function(e){
 
 
 <div id="detail-wrap">
-  <div id="detail-panel" role="dialog" aria-modal="true" aria-label="Title details" tabindex="-1"></div>
+  <div id="detail-panel" role="dialog" aria-label="Title details" tabindex="-1"></div>
   <button id="dl-btn" type="button">⬇ Download</button>
   <button id="watch-btn" type="button">▶ Watch</button>
   <div id="dl-note" aria-live="polite"></div>
@@ -751,16 +751,10 @@ document.addEventListener("click",function(e){
       <div class="row-title" id="browse-loading" role="status" aria-live="polite">Trending Now — loading…</div>
       <div class="tabs" id="browse-tabs" role="tablist">
         <button type="button" class="tab active" data-tab="movies">Movies</button>
-        <button type="button" class="tab" data-tab="all">All</button>
         <button type="button" class="tab" data-tab="series">TV Shows</button>
         <button type="button" class="tab" data-tab="top">Top Rated</button>
       </div>
       <div class="chips" id="browse-genres"></div>
-      <div id="browse-filters" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
-        <select id="f-year" aria-label="Year filter"><option value="">All years</option><option value="2020">2020s</option><option value="2010">2010s</option><option value="2000">2000s</option><option value="1990">1990s</option><option value="older">Older</option></select>
-        <select id="f-rating" aria-label="Rating filter"><option value="0">Any rating</option><option value="8">★ 8+</option><option value="7">★ 7+</option><option value="6">★ 6+</option></select>
-        <select id="f-sort" aria-label="Sort"><option value="rating">Sort: Rating</option><option value="newest">Sort: Newest</option><option value="popularity">Sort: Popularity</option></select>
-      </div>
       <div id="browse-grid-wrap"></div>
     </div>
     <div id="latest-row-wrap"></div>
@@ -6016,7 +6010,6 @@ let browseMovies = [];
 let browseSeries = [];
 let browseTop = [];
 let browseGenre = "All";
-let browseYear="", browseRating=0, browseSort="rating";
 let browseLimit = BROWSE_SHOW; // grows with "Show more"
 
 function browseItem(meta) {
@@ -6038,21 +6031,11 @@ let browseLoading = false;
 function renderBrowseRows() {
   const wrap = $("browse-grid-wrap");
   if (!wrap) return;
-  const match = (m) => {
-    if (!(browseGenre === "All" || (m.genres || []).includes(browseGenre))) return false;
-    const y=parseInt(String(m.year||m.releaseInfo||"").slice(0,4))||0;
-    if(browseYear==="older"){ if(!(y&&y<1990)) return false; }
-    else if(browseYear){ const d=+browseYear; if(!(y>=d&&y<d+10)) return false; }
-    if(browseRating && (parseFloat(metaRating(m))||0) < browseRating) return false;
-    return true;
-  };
-  let list = (browseTab === "series" ? browseSeries
+  const match = (m) =>
+    browseGenre === "All" || (m.genres || []).includes(browseGenre);
+  const list = (browseTab === "series" ? browseSeries
     : browseTab === "top" ? browseTop
-    : browseTab === "all" ? [...browseMovies,...browseSeries]
     : browseMovies).filter(match).filter((m) => !/dhindora/i.test(m.name || ""));
-  if(browseSort==="newest") list=list.slice().sort((a,b)=>(parseInt(b.year||b.releaseInfo)||0)-(parseInt(a.year||a.releaseInfo)||0));
-  else if(browseSort==="popularity") list=list.slice().sort((a,b)=>((b.popularities&&b.popularities.moviedb)||b.popularity||0)-((a.popularities&&a.popularities.moviedb)||a.popularity||0));
-  else list=list.slice().sort((a,b)=>(parseFloat(metaRating(b))||0)-(parseFloat(metaRating(a))||0));
   wrap.dataset.total = String(list.length); // BUGFIX 2026-12-11: count line shows loaded total, not rendered slice
   wrap.innerHTML = "";
   if (!list.length) {
@@ -6090,16 +6073,15 @@ document.querySelectorAll("#browse-tabs .tab").forEach((t) => {
   });
 });
 
-["f-year","f-rating","f-sort"].forEach(id=>{const n=$(id);if(n)n.addEventListener("change",()=>{browseYear=$("f-year").value;browseRating=parseFloat($("f-rating").value)||0;browseSort=$("f-sort").value;browseLimit=BROWSE_SHOW;renderBrowseRows();});});
 function renderBrowseGenres() {
   const wrap = $("browse-genres");
   if (!wrap) return;
   const counts = {};
-  (browseTab === "series" ? browseSeries : browseTab === "top" ? browseTop : browseTab === "all" ? [...browseMovies,...browseSeries] : browseMovies).forEach((m) => {
+  (browseTab === "series" ? browseSeries : browseTab === "top" ? browseTop : browseMovies).forEach((m) => {
     (m.genres || []).forEach((g) => { counts[g] = (counts[g] || 0) + 1; });
   });
   const genres = Object.keys(counts).sort((a, b) => counts[b] - counts[a]).slice(0, 12);
-  const tabTotal = (browseTab === "series" ? browseSeries : browseTab === "top" ? browseTop : browseTab === "all" ? [...browseMovies,...browseSeries] : browseMovies)
+  const tabTotal = (browseTab === "series" ? browseSeries : browseTab === "top" ? browseTop : browseMovies)
     .filter((m) => !/dhindora/i.test(m.name || "")).length;
   wrap.innerHTML = "";
   ["All", ...genres].forEach((g) => {
@@ -6292,74 +6274,6 @@ loadBrowse();
     if(all&&!all.classList.contains('active'))all.click();
     window.scrollTo(0,0);
   });
-})();
-</script>
-
-<script id="movies-spec-js">
-(function(){
- // Recent searches + suggestions (18 Dec spec check)
- var inp=document.getElementById('search'); if(!inp) return;
- inp.setAttribute('role','combobox'); inp.setAttribute('aria-expanded','false'); inp.setAttribute('aria-controls','search-suggest');
- var box=document.createElement('div'); box.id='search-suggest'; box.setAttribute('role','listbox');
- box.style.cssText='position:absolute;left:0;right:0;top:calc(100% + 6px);background:#151522;border:1px solid #2a2a3a;border-radius:14px;overflow:hidden;z-index:80;display:none;box-shadow:0 18px 50px rgba(0,0,0,.6)';
- inp.parentNode.style.position='relative'; inp.parentNode.appendChild(box);
- function recent(){try{return JSON.parse(localStorage.getItem('aayush-recent-searches')||'[]')}catch(e){return[]}}
- function save(q){q=q.trim();if(q.length<2)return;var r=recent().filter(function(x){return x.toLowerCase()!==q.toLowerCase()});r.unshift(q);try{localStorage.setItem('aayush-recent-searches',JSON.stringify(r.slice(0,8)))}catch(e){}}
- var sel=-1;
- function show(){
-   var q=inp.value.trim().toLowerCase(), items=[];
-   if(!q) items=recent().map(function(x){return{t:x,k:'Recent'}});
-   else{
-     items=recent().filter(function(x){return x.toLowerCase().includes(q)}).map(function(x){return{t:x,k:'Recent'}});
-     var seen={}; document.querySelectorAll('.card .name').forEach(function(n){var t=n.textContent.trim();if(t.toLowerCase().includes(q)&&!seen[t]&&items.length<8){seen[t]=1;items.push({t:t,k:'Title'})}});
-   }
-   if(!items.length){box.style.display='none';inp.setAttribute('aria-expanded','false');return}
-   box.innerHTML=''; sel=-1;
-   items.slice(0,8).forEach(function(it){
-     var b=document.createElement('button');b.type='button';b.setAttribute('role','option');
-     b.style.cssText='display:flex;justify-content:space-between;width:100%;padding:12px 16px;background:none;border:0;color:#fff;cursor:pointer;font:inherit;text-align:left';
-     b.innerHTML='<span></span><small style="color:#9aa3b8"></small>';b.firstChild.textContent=it.t;b.lastChild.textContent=it.k;
-     b.onmousedown=function(e){e.preventDefault();inp.value=it.t;save(it.t);hide();inp.dispatchEvent(new Event('input',{bubbles:true}))};
-     box.appendChild(b);
-   });
-   box.style.display='block';inp.setAttribute('aria-expanded','true');
- }
- function hide(){box.style.display='none';inp.setAttribute('aria-expanded','false')}
- inp.addEventListener('focus',show);
- inp.addEventListener('input',function(){show()});
- inp.addEventListener('blur',function(){setTimeout(hide,150)});
- inp.addEventListener('keydown',function(e){
-   var opts=box.querySelectorAll('button');
-   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(box.style.display==='none')show();sel=e.key==='ArrowDown'?Math.min(sel+1,opts.length-1):Math.max(sel-1,0);opts.forEach(function(o,i){o.style.background=i===sel?'rgba(124,92,255,.25)':''})}
-   else if(e.key==='Enter'){if(sel>=0&&opts[sel]){opts[sel].dispatchEvent(new Event('mousedown'))}else save(inp.value);hide()}
-   else if(e.key==='Escape')hide();
- });
- // Modal focus trap + similar titles
- document.addEventListener('keydown',function(e){
-   if(e.key!=='Tab')return;var w=document.getElementById('detail-wrap');if(!w||!w.classList.contains('open'))return;
-   var f=w.querySelectorAll('button:not(:disabled),a[href],input,select,[tabindex="0"]');if(!f.length)return;
-   var first=f[0],last=f[f.length-1];
-   if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}
-   else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
- });
- var lastSimilar='';
- new MutationObserver(function(){
-   var w=document.getElementById('detail-wrap'),panel=document.getElementById('detail-panel');
-   if(!w||!panel||!w.classList.contains('open'))return;
-   var title=(panel.querySelector('h2')||{}).textContent||'';
-   if(!title||title===lastSimilar||panel.querySelector('.similar-row'))return;lastSimilar=title;
-   try{
-     var pool=[...(window.browseMovies||[]),...(window.browseSeries||[])];
-   }catch(e){var pool=[]}
-   // browse arrays are script-scoped; fall back to visible cards
-   var cards=[].slice.call(document.querySelectorAll('#browse-grid-wrap .card')).slice(0,6);
-   if(!cards.length)return;
-   var wrap=document.createElement('div');wrap.className='similar-row';wrap.style.marginTop='18px';
-   wrap.innerHTML='<div class="row-title">Similar titles</div>';
-   var row=document.createElement('div');row.className='grid-row';row.style.display='flex';row.style.gap='12px';row.style.overflowX='auto';
-   cards.forEach(function(c){var cl=c.cloneNode(true);cl.style.flex='0 0 120px';cl.addEventListener('click',function(){var n=cl.querySelector('.name');if(n){inp.value=n.textContent.trim();inp.dispatchEvent(new Event('input',{bubbles:true}))}});row.appendChild(cl)});
-   wrap.appendChild(row);panel.appendChild(wrap);
- }).observe(document.getElementById('detail-wrap'),{attributes:true,childList:true,subtree:false});
 })();
 </script>
 </body>
