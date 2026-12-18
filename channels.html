@@ -670,7 +670,24 @@ const YT_LIVE_CHANNELS = {
   "primetimes": "PrimeTelevisionHD",
   "image": "imagetvchannel",
   "avenues": "avenueskhabar",
-  "mountaintv": "mountaintvofficial"
+  "mountaintv": "mountaintvofficial",
+  // Added 19 Dec 2026 offline hunt: official handles verified
+  // by oEmbed author_url on each channel's own videos (NTV News
+  // handle as listed in Nepal Television's own descriptions).
+  // Programme-live only — none was live at the 00:55 NPT probe,
+  // so these tiles stay honest Offline until their official
+  // live starts; the resolver + oEmbed author check below must
+  // still pass before anything plays under the tile's name.
+  "news24": "news24tvchannel",
+  "sagarmatha": "sagarmathatvnepal",
+  "janata": "janatatelevisionn",
+  "ntvnews": "ntvnewsnepal",
+  "ntvplus": "ntvplusnepal",
+  "galaxy4k": "galaxy4k",
+  "kantipurmax": "kantipurmaxhd",
+  "yohotv": "yohotv",
+  "businessplus": "businessplustelevision3224",
+  "global": "globaltvhd"
 };
 function ytLiveKey(name) {
   return String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(hd|tv|television|channel)$/, "");
