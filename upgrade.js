@@ -299,7 +299,7 @@
        corner. Tag them; CSS neutralises transform/animation
        while mini is on. No DOM move: iframes must not reload. */
     var anc = wrap.parentElement;
-    while (anc && anc !== document.body) { anc.classList.add('atv-mini-ancestor'); anc = anc.parentElement; }
+    while (anc) { anc.classList.add('atv-mini-ancestor'); anc = anc.parentElement; } /* include body+html */
     wrap.insertBefore(bar, wrap.firstChild);
     state.miniBar = bar;
     state.miniResize = buildMiniResize(wrap);

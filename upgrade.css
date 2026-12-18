@@ -282,3 +282,53 @@ body.atv-mini-resizing .atv-mini iframe{pointer-events:none!important}
   -webkit-backdrop-filter:none!important;
   will-change:auto!important;perspective:none!important;contain:none!important;
 }
+
+/* ===== Mini in dialog: beat dialog width/height caps (19 Dec) =====
+   Probe (live DOM, 1280x800): Movies mini rect was x=-12 w=1280.
+   Ancestors were clean (no transform/filter/backdrop left), but
+   #detail-panel #watch-wrap{width:100%!important} (2 IDs) outranked
+   .atv-mini#watch-wrap (1 ID + class), so the fixed mini stretched
+   the full dialog width off the left edge; the dialog iframe height
+   cap likewise outranked the mini media rules. These selectors
+   carry enough specificity to win inside dialogs and theater. */
+html body #detail-panel #watch-wrap.atv-mini,
+html body .show-sheet #playerWrap.atv-mini,
+html body.atv-theater #detail-panel #watch-wrap.atv-mini,
+html body.atv-theater .show-sheet #playerWrap.atv-mini,
+html body.atv-theater main #player-wrap.atv-mini,
+html body.atv-theater main #bb-player.atv-mini{
+  width:min(360px,74vw)!important;max-width:min(360px,74vw)!important;
+  height:auto!important;max-height:calc(100dvh - 24px)!important;
+  left:auto!important;right:12px!important;bottom:12px!important;top:auto!important;
+  margin:0!important;overflow:hidden!important}
+html body #detail-panel #watch-wrap.atv-mini iframe,
+html body #detail-panel #watch-wrap.atv-mini video,
+html body #detail-panel #watch-wrap.atv-mini .clean-wrap,
+html body .show-sheet #playerWrap.atv-mini iframe,
+html body .show-sheet #playerWrap.atv-mini video,
+html body.atv-theater #detail-panel #watch-wrap.atv-mini iframe,
+html body.atv-theater #detail-panel #watch-wrap.atv-mini video,
+html body.atv-theater .show-sheet #playerWrap.atv-mini iframe,
+html body.atv-theater .show-sheet #playerWrap.atv-mini video{
+  width:100%!important;max-width:100%!important;height:auto!important;
+  max-height:none!important;min-height:0!important;aspect-ratio:16/9!important;
+  margin:0!important}
+/* Ancestor neutraliser must also beat ID-level dialog rules
+   (backdrop-filter/transform on #detail-wrap/#showView). */
+html body #detail-wrap.open.atv-mini-ancestor,
+html body #detail-panel.atv-mini-ancestor,
+html body #showView.open.atv-mini-ancestor,
+html body .show-sheet.atv-mini-ancestor,
+html.atv-mini-ancestor,body.atv-mini-ancestor{
+  animation:none!important;transform:none!important;
+  filter:none!important;backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important;
+  will-change:auto!important;perspective:none!important;contain:none!important}
+@media(max-width:640px){
+  html body #detail-panel #watch-wrap.atv-mini,
+  html body .show-sheet #playerWrap.atv-mini,
+  html body.atv-theater #detail-panel #watch-wrap.atv-mini,
+  html body.atv-theater .show-sheet #playerWrap.atv-mini{
+    width:min(270px,62vw)!important;max-width:min(270px,62vw)!important;
+    right:8px!important;bottom:8px!important}
+}
