@@ -417,7 +417,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 #hero .hero-content { padding-left: 58px; padding-right: 58px; }
 #trending-row-wrap .grid-row { padding-left: 10px; padding-right: 10px; scroll-padding-left: 10px; }
 </style>
-<link rel="stylesheet" href="upgrade.css?v=12">
+<link rel="stylesheet" href="upgrade.css?v=10">
 <link rel="manifest" href="manifest.webmanifest">
 
 <style id="series-expand-2026">
@@ -1065,8 +1065,10 @@ function makeCard(item, onTap) {
   poster.appendChild(overlay);
   card.appendChild(poster);
   card.appendChild(el("div", "name", decodeEntities(item.title || "…")));
-  const yearLine = el("div", "year", (item.year || (item.season ? "Season " + item.season : "")) + (isCamItem(item) ? " · CAM" : ""));
-  if (item.rating) yearLine.appendChild(el("span", "rating", "★ " + item.rating));
+  const yearLine = el("div", "year", (item.year || (item.season ? "Season " + item.season : "")) + (isCamItem(item) ? " · CAM" : isFutureYear(item.year) ? " · Unreleased" : ""));
+  // No rating on a CAM/unreleased card: any number there is for a
+  // copy that does not exist yet, not for this one.
+  if (item.rating && !isCamItem(item) && !isFutureYear(item.year)) yearLine.appendChild(el("span", "rating", "★ " + item.rating));
   if (item.year || item.season || item.rating) card.appendChild(yearLine);
   // No server badge on cards (18 Dec): titles added from any
   // server's catalogue are normal cards; Watch races all servers.
@@ -1138,6 +1140,29 @@ function isCamItem(it) {
   const q = String(it.quality || "").toLowerCase();
   return q === "hdts" || q === "cam" || q === "hdcam" || q === "ts" ||
     /\b(hdts|hdcam|camrip)\b/i.test(String(it.title || ""));
+}
+/* Exact-title gate (19 Dec 2026): for a CAM copy or an unreleased
+   title, the id-based servers cannot be trusted — they answered
+   Avengers: Doomsday with a different film (Infinity War / Ant-Man
+   footage, 1XBET watermark) and won the race, and manual taps on
+   Servers 2/3/6 played the wrong film too. The old CAM "hold"
+   only delayed that wrong win by 12s or until the catalogue
+   server settled. Only the catalogue server (holly, resolved by
+   exact title+year) is verified exact for these titles; no other
+   server exposes title metadata that could verify its copy, so
+   the rest are marked unavailable and never race, win, or play
+   on a manual tap. Normal titles are untouched: all servers race. */
+function isFutureYear(y) {
+  const n = parseInt(String(y || "").slice(0, 4), 10);
+  return !!n && n > new Date().getFullYear();
+}
+function exactOnlyNow() { return !!window._currentExactOnly; }
+function exactServerAllowed(id) { return !exactOnlyNow() || id === "holly"; }
+function exactUnavailableNote(label) {
+  return label + " is unavailable for this " +
+    (window._currentCamCopy ? "CAM copy" : "unreleased title") +
+    " — it cannot be verified to carry this exact title, so it will not play a different film. Tap " +
+    raceLabel("holly") + " above.";
 }
 /* Clear stale search state completely: input, in-flight query,
    rendered results, status and suggestions. A slow earlier
@@ -1578,15 +1603,11 @@ function closeDetail(restoreScroll) {
   const wasOpen = wrap.classList.contains("open");
   const y = detailScrollY;
   const back = wasOpen ? detailReturnFocus : null;
-  /* Mini persistence (19 Dec): a floating mini moves to the
-     body host (upgrade.js) and keeps playing; only the dialog
-     UI closes. No mini = the old stop + wipe, unchanged. */
-  const keepMini = !!(window.__atvMiniPersistOnClose && window.__atvMiniPersistOnClose());
-  if (!keepMini) stopWatchPlayer();
+  stopWatchPlayer();
   wrap.classList.remove("open");
   document.body.classList.remove("nfx-lock");
   detailReturnFocus = null;
-  if (!keepMini) { $("watch-wrap").classList.remove("show"); $("watch-wrap").innerHTML = ""; }
+  $("watch-wrap").classList.remove("show"); $("watch-wrap").innerHTML = "";
   /* No stale dialog: rescue the singleton buttons, then wipe the
      panel and current-title state so a previous title (e.g.
      Inception) can never reappear behind/under the next one. */
@@ -1740,14 +1761,23 @@ function openMoviesMod(item, cardEl) {
   }
   top.appendChild(poster);
   const info = el("div", "");
-  const camCopy = isCamItem(item);
+  let camCopy = isCamItem(item);
+  let unreleasedCopy = isFutureYear(currentYear);
   window._currentCamCopy = camCopy;
-  const tagEl = el("div", "tag" + (series ? " series" : ""), (series ? "TV SERIES" : "MOVIE") + (camCopy ? " · CAM" : ""));
+  window._currentExactOnly = camCopy || unreleasedCopy;
+  const tagText = () => (currentIsSeries ? "TV SERIES" : "MOVIE") +
+    (camCopy ? " · CAM" : unreleasedCopy ? " · UNRELEASED" : "");
+  const tagEl = el("div", "tag" + (series ? " series" : ""), tagText());
   info.appendChild(tagEl);
   const titleEl = el("h2", "", currentTitle); titleEl.id = "detail-title"; info.appendChild(titleEl);
-  info.appendChild(
-    el("div", "meta", (currentYear || "") + (camCopy ? (currentYear ? " · " : "") + "CAM copy" : ""))
-  );
+  const yearMetaEl = el("div", "meta", "");
+  const syncYearMeta = () => {
+    yearMetaEl.textContent = (currentYear || "") +
+      (camCopy ? (currentYear ? " · " : "") + "CAM copy"
+        : unreleasedCopy ? (currentYear ? " · " : "") + "Not released yet" : "");
+  };
+  syncYearMeta();
+  info.appendChild(yearMetaEl);
   // Rating • genres • runtime (24 Nov 2026): filled in once the
   // Cinemeta meta arrives (same fetch Watch uses, cached).
   // Live IMDb rating wins where our service has one (26 Nov 2026);
@@ -1755,17 +1785,60 @@ function openMoviesMod(item, cardEl) {
   // and re-render the line when it lands.
   const metaLine = el("div", "meta d-meta2", "");
   info.appendChild(metaLine);
+  let detailMeta = null;
   const renderDetailMeta = (m) => {
+    detailMeta = m;
     const parts = [];
-    const lr = liveRating(m.imdb_id || m.id);
-    if (lr !== null) parts.push("★ " + lr);
-    else if (m.imdbRating) parts.push("★ " + m.imdbRating);
+    // CAM/unreleased: no rating, no runtime — neither is known for
+    // this copy yet, and a dressed-up number reads as a proper HD
+    // release. Genres stay.
+    if (!camCopy && !unreleasedCopy) {
+      const lr = liveRating(m.imdb_id || m.id);
+      if (lr !== null) parts.push("★ " + lr);
+      else if (m.imdbRating) parts.push("★ " + m.imdbRating);
+    }
     if (Array.isArray(m.genres) && m.genres.length) parts.push(m.genres.slice(0, 3).join(", "));
-    if (m.runtime) parts.push(m.runtime);
-    if (parts.length) metaLine.textContent = parts.join("  •  ");
+    if (!camCopy && !unreleasedCopy && m.runtime) parts.push(m.runtime);
+    metaLine.textContent = parts.join("  •  ");
   };
+  const descEl = el("div", "desc", "");
+  const syncDesc = () => {
+    descEl.textContent = camCopy
+      ? "CAM copy — filmed in a theatre, so the picture may be lower quality and can carry a watermark. Only the server verified to carry this exact title will play it; the others are marked unavailable rather than play a different film. A proper HD copy replaces it when one is available."
+      : unreleasedCopy
+      ? "Not released yet — only the server verified to carry this exact title will play it; the others are marked unavailable rather than play a different film."
+      : series
+      ? "Download the whole season in one zip, or pick a single episode — choose a quality and tap."
+      : "Tap Download below to get the file — one tap, no waiting rooms.";
+  };
+  // A title can arrive without its CAM flag (search/catalogue items
+  // carry no quality; only the Latest row does). The catalogue's
+  // newest list and the release date can still prove it — upgrade
+  // the dialog and the exact-title gate in place when they do.
+  const upgradeExact = (cam, unreleased) => {
+    if (currentTitle !== decodeEntities(item.title || "")) return;
+    let changed = false;
+    if (cam && !camCopy) { camCopy = true; item.quality = "hdts"; changed = true; }
+    if (unreleased && !unreleasedCopy) { unreleasedCopy = true; changed = true; }
+    if (!changed) return;
+    window._currentCamCopy = camCopy;
+    window._currentExactOnly = camCopy || unreleasedCopy;
+    tagEl.textContent = tagText();
+    syncYearMeta(); syncDesc();
+    if (detailMeta) renderDetailMeta(detailMeta);
+  };
+  if (!camCopy && !series) {
+    getJSON(HOLLY_WORKER + "?hollylatest=1").then((d) => {
+      const hit = ((d && d.items) || []).find((x) =>
+        normTitle(x.title || "") === normTitle(currentTitle) &&
+        String(x.year || "") === String(currentYear || ""));
+      if (hit && isCamItem(hit)) upgradeExact(true, false);
+    }).catch(() => {});
+  }
   cinemetaMetaCached(currentTitle, currentYear, series).then((m) => {
     if (!m || currentTitle !== (item.title || "")) return;
+    const rel = m.released ? new Date(m.released) : null;
+    if (rel && !isNaN(rel) && rel.getTime() > Date.now()) upgradeExact(false, true);
     renderDetailMeta(m);
     // Modern detail (7 Dec 2026): backdrop photo + overview + cast
     // fill the panel instead of empty navy.
@@ -1792,13 +1865,13 @@ function openMoviesMod(item, cardEl) {
     // simply ignored and re-fetched at Watch time.
     if (m.type === "series" && !currentIsSeries) {
       currentIsSeries = true;
-      tagEl.textContent = "TV SERIES" + (camCopy ? " · CAM" : "");
+      tagEl.textContent = tagText();
       tagEl.classList.add("series");
       const dl = $("dl-btn");
       if (dl) dl.textContent = "⬇ Get season / episodes";
     } else if (m.type === "movie" && currentIsSeries) {
       currentIsSeries = false;
-      tagEl.textContent = "MOVIE" + (camCopy ? " · CAM" : "");
+      tagEl.textContent = tagText();
       tagEl.classList.remove("series");
       const dl = $("dl-btn");
       if (dl) dl.textContent = "⬇ Download";
@@ -1810,13 +1883,8 @@ function openMoviesMod(item, cardEl) {
       }).catch(() => {});
     }
   }).catch(() => {});
-  info.appendChild(
-    el("div", "desc", camCopy
-      ? "CAM copy — filmed in a theatre, so the picture may be lower quality and can carry a watermark. A proper HD copy replaces it when one is available."
-      : series
-      ? "Download the whole season in one zip, or pick a single episode — choose a quality and tap."
-      : "Tap Download below to get the file — one tap, no waiting rooms.")
-  );
+  syncDesc();
+  info.appendChild(descEl);
   top.appendChild(info);
   const closeBtn = el("button", "d-close", "✕");
   closeBtn.type = "button"; closeBtn.setAttribute("aria-label", "Close details");
@@ -2797,7 +2865,7 @@ function renderWatchPlayer() {
   // a fresh open loads them in parallel, a re-render reuses the
   // probes for this title+episode, and an episode change restarts
   // them because the URLs changed.
-  if (tmdb) startWatchProbes(tmdb);
+  if (tmdb && !exactOnlyNow()) startWatchProbes(tmdb); // exact-only: unverified servers are not even probed
   // A manual server tap is consumed here: it bypasses the dead-host
   // skip below, so the tapped server renders even if its probe
   // said dead. Auto-fallback renders are not manual picks.
@@ -2808,8 +2876,14 @@ function renderWatchPlayer() {
   wrap.innerHTML = "";
   const row = el("div", "watch-srcs");
   WATCH_SOURCES.forEach((s) => {
-    const b = el("button", "wsrc" + (s.id === currentWatchSource ? " active" : ""), s.label);
+    const unavailable = !exactServerAllowed(s.id);
+    const b = el("button", "wsrc" + (s.id === currentWatchSource ? " active" : "") + (unavailable ? " wsrc-unavailable" : ""),
+      s.label + (unavailable ? " ✕" : ""));
     b.type = "button";
+    if (unavailable) {
+      b.setAttribute("aria-disabled", "true");
+      b.title = exactUnavailableNote(s.label);
+    }
     b.addEventListener("click", () => {
       currentWatchSource = s.id;
       watchTriedSources = new Set();
@@ -2823,6 +2897,31 @@ function renderWatchPlayer() {
   wrap.appendChild(row);
   renderWatchEpisodePicker(wrap);
   const src = WATCH_SOURCES.find((x) => x.id === currentWatchSource) || WATCH_SOURCES[0];
+  if (!exactServerAllowed(src.id)) {
+    // CAM/unreleased exact-title gate: a manual tap on an
+    // unverified server shows it unavailable and plays nothing
+    // (manual means only that server — never a silent switch, and
+    // never the wrong film). Auto flow goes to the one verified
+    // server, or ends honestly if that already failed.
+    if (manualPick) {
+      wrap.appendChild(el("div", "watch-note", exactUnavailableNote(src.label)));
+      wrap.classList.add("show");
+      return;
+    }
+    if (!watchTriedSources.has("holly")) {
+      currentWatchSource = "holly";
+      renderWatchPlayer();
+      return;
+    }
+    wrap.appendChild(el("div", "watch-note",
+      "No verified copy of this " + (window._currentCamCopy ? "CAM title" : "unreleased title") +
+      " could play right now — the other servers are unavailable for it rather than play a different film."));
+    const retryBtn = el("button", "watch-retry", "↻ Retry"); retryBtn.type = "button";
+    retryBtn.onclick = () => retryWatch();
+    wrap.appendChild(retryBtn);
+    wrap.classList.add("show");
+    return;
+  }
   if (!tmdb && !src.holly && manualPick) {
     wrap.appendChild(el("div", "watch-note", src.label + " has no copy of this title — tap another server above."));
     const retryBtn = el("button", "watch-retry", "↻ Retry"); retryBtn.type = "button";
@@ -2925,7 +3024,7 @@ function watchFallback() {
   const idx = WATCH_SOURCES.findIndex((x) => x.id === currentWatchSource);
   for (let i = 1; i <= WATCH_SOURCES.length; i++) {
     const next = WATCH_SOURCES[(idx + i) % WATCH_SOURCES.length];
-    if (next && !next.dead && !watchTriedSources.has(next.id)) {
+    if (next && !next.dead && exactServerAllowed(next.id) && !watchTriedSources.has(next.id)) {
       // A tapped server that cannot play jumps to the next one —
       // say so under the player instead of silently switching
       // (5 Dec 2026: Server 1/8 taps looked ignored).
@@ -2941,6 +3040,19 @@ function watchFallback() {
   }
   // Every source tried: stay on the last one. The note under the
   // player already points the user to Download instead.
+  if (exactOnlyNow()) {
+    const wrap = $("watch-wrap");
+    if (wrap && !wrap.querySelector(".exact-unavailable")) {
+      const note = el("div", "watch-note exact-unavailable",
+        "No verified copy of this " + (window._currentCamCopy ? "CAM title" : "unreleased title") +
+        " could play right now — the other servers are unavailable for it rather than play a different film.");
+      wrap.appendChild(note);
+      const retryBtn = el("button", "watch-retry", "↻ Retry"); retryBtn.type = "button";
+      retryBtn.onclick = () => retryWatch();
+      wrap.appendChild(retryBtn);
+      wrap.classList.add("show");
+    }
+  }
 }
 
 // ---------- Parallel race of all 8 servers ----------
@@ -3120,7 +3232,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // A server races if it is a native, or an embed whose probe
     // has not already said it has no copy. A known-dead embed
     // (probe 404) never joins the race — its row is ✕ at once.
-    const dead = !!s.dead || (!!s.base && watchEmbedAlive[s.id] === false);
+    const dead = !!s.dead || !exactServerAllowed(s.id) || (!!s.base && watchEmbedAlive[s.id] === false);
     const isRacer = !dead && (RACE_SOURCES.includes(s.id) || !!s.base || !!s.holly);
     const st = el("span", "race-st " + (dead ? "race-fail" : isRacer ? "race-trying" : "race-wait"), dead ? "✕" : isRacer ? "" : "…");
     row.appendChild(st);
@@ -3173,14 +3285,14 @@ async function raceNativePlayers(wrap, tmdb) {
   // only win once every native has settled (failed, or converted
   // to its own embed fallback), or after a 12s cap — whichever
   // comes first. fail() shortcuts the wait when natives settle.
-  const nativePending = new Set([...RACE_SOURCES, "holly"]);
+  const nativePending = new Set(exactOnlyNow() ? ["holly"] : [...RACE_SOURCES, "holly"]);
   // Pending-embed preference: proven embeds first (Filix played
   // Griffin in Chrome 18 Dec; VidRift manual Inception played),
   // EmbedWave LAST — 18 Dec evening it won Griffin on load order
   // and showed a broken-page icon blank for 60s in Chrome while
   // its host page is 200 with the right title (no frame block).
   // Iframe load is not playback proof.
-  const EMBED_PREF = window._currentCamCopy ? ["holly", "filix", "cinesrc", "vidrift", "aura"] : ["filix", "holly", "cinesrc", "vidrift", "aura"];
+  const EMBED_PREF = exactOnlyNow() ? ["holly"] : ["filix", "holly", "cinesrc", "vidrift", "aura"];
   const pickPendingEmbed = () =>
     EMBED_PREF.map((id) => racers.find((x) => x.id === id && x.embedWinTimer)).find(Boolean) ||
     racers.find((x) => x.embedWinTimer);
@@ -3224,6 +3336,7 @@ async function raceNativePlayers(wrap, tmdb) {
   // Server 8 embed was fine.
   const fallbackStarted = new Set();
   const embedFallback = (id, url) => {
+    if (!exactServerAllowed(id)) { fail(id); return; }
     // Video error + fatal HLS error can both fire for one racer;
     // only the first may spawn the embed leg (was: two iframes).
     if (fallbackStarted.has(id)) return;
@@ -3231,6 +3344,23 @@ async function raceNativePlayers(wrap, tmdb) {
     nativePending.delete(id); // native leg settled; embed leg races now
     maybeEmbedWinNow();
     if (!alive() || winner || !url) { fail(id); return; }
+    if (id === "holly") {
+      // The catalogue embed is our own worker play page: a 502
+      // "source blocked upstream" text page still fires iframe
+      // load and used to win showing that text (Doomsday, 19 Dec:
+      // HLS 502 nohost + play 502). Check it is really a player
+      // page before it can win; otherwise fail honestly.
+      hollyEmbedOk(url).then((ok) => {
+        if (!alive() || winner) return;
+        if (!ok) { fail(id); return; }
+        embedFallbackFrame(id, url);
+      });
+      return;
+    }
+    embedFallbackFrame(id, url);
+  };
+  const embedFallbackFrame = (id, url) => {
+    if (!alive() || winner) return;
     const f = document.createElement("iframe");
     f.src = url;
     f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
@@ -3282,6 +3412,8 @@ async function raceNativePlayers(wrap, tmdb) {
         }
         const url = got.embed;
         if (!url) { fail(s.id); return; }
+        if (!(await hollyEmbedOk(url))) { if (alive() && !winner) fail(s.id); return; }
+        if (!alive() || winner) return;
         nativePending.delete(s.id); maybeEmbedWinNow();
         const f = document.createElement("iframe");
         f.src = url;
@@ -3297,6 +3429,7 @@ async function raceNativePlayers(wrap, tmdb) {
       })();
       return;
     }
+    if (!exactServerAllowed(s.id)) return; // CAM/unreleased: unverified embed never joins the race
     if (!s.base || s.dead || s.id === "cinesrc" || s.id === "filix" || watchEmbedAlive[s.id] === false) return; // known-dead host never joins, probe or no probe
     if (!tmdb) { embedRaceIds.push(s.id); setTimeout(() => fail(s.id), 0); return; } // checked, but id-based embed has no id to check with
     embedRaceIds.push(s.id);
@@ -3353,7 +3486,7 @@ async function raceNativePlayers(wrap, tmdb) {
   // asynchronously as they resolve, so racers.length grows —
   // fail() must compare against the total expected, not the
   // current count, or it would end the race early.
-  const raceTotal = RACE_SOURCES.length + embedRaceIds.length; // all 7 checked, every title (18 Dec)
+  const raceTotal = exactOnlyNow() ? embedRaceIds.length : RACE_SOURCES.length + embedRaceIds.length; // all checked, every title; exact-only titles check only the verified server
   // A re-render (server tap, episode change) aborts the race
   // through abortRace(); this is the cleanup it runs, so no
   // hidden player keeps downloading after the race is gone.
@@ -3374,7 +3507,7 @@ async function raceNativePlayers(wrap, tmdb) {
     const idx = WATCH_SOURCES.findIndex((x) => x.id === currentWatchSource);
     for (let i = 1; i <= WATCH_SOURCES.length; i++) {
       const next = WATCH_SOURCES[(idx + i) % WATCH_SOURCES.length];
-      if (next && !next.dead && !watchTriedSources.has(next.id)) {
+      if (next && !next.dead && exactServerAllowed(next.id) && !watchTriedSources.has(next.id)) {
         currentWatchSource = next.id;
         renderWatchPlayer();
         return;
@@ -3386,32 +3519,22 @@ async function raceNativePlayers(wrap, tmdb) {
     if (list.parentNode) list.parentNode.removeChild(list);
     abortRace(); // a resolver still in flight must not win after this verdict
     wrap.appendChild(el("div", "watch-note",
-      "No server could play this title right now — tap a server above to try again, or tap Download for the file instead."));
+      exactOnlyNow()
+        ? "No verified copy of this " + (window._currentCamCopy ? "CAM title" : "unreleased title") + " could play right now — the other servers are unavailable for it rather than play a different film. Tap Retry to check the verified server again."
+        : "No server could play this title right now — tap a server above to try again, or tap Download for the file instead."));
     const retryBtn = el("button", "watch-retry", "↻ Retry"); retryBtn.type = "button";
     retryBtn.onclick = () => retryWatch();
     wrap.appendChild(retryBtn);
   };
-  // CAM titles: only the catalogue server (holly) is known to
-  // carry this exact CAM copy; other servers won with a different
-  // film (Avengers: Doomsday played Infinity War footage). Hold a
-  // non-holly win until holly settles or 12s pass.
-  let camHeldWin = null, camHoldTimer = null;
-  const releaseCamHold = () => {
-    if (camHoldTimer) { clearTimeout(camHoldTimer); camHoldTimer = null; }
-    const held = camHeldWin; camHeldWin = null;
-    if (held && alive() && !winner) win(held, true);
-  };
-  const win = (racer, force) => {
+  // CAM/unreleased titles: only the catalogue server (holly) is
+  // verified to carry this exact copy; other servers won with a
+  // different film (Avengers: Doomsday played Infinity War
+  // footage). They do not race at all now — and if one somehow
+  // reaches win(), it fails instead of playing. No timed hold:
+  // a wrong film never becomes right after 12 seconds.
+  const win = (racer) => {
     if (!alive() || winner) return;
-    if (!force && window._currentCamCopy && racer.id !== "holly" && nativePending.has("holly") && Date.now() - raceStart < 12000) {
-      if (!camHeldWin) {
-        camHeldWin = racer;
-        camHoldTimer = setTimeout(releaseCamHold, Math.max(0, 12000 - (Date.now() - raceStart)));
-      }
-      return;
-    }
-    if (camHoldTimer) { clearTimeout(camHoldTimer); camHoldTimer = null; }
-    camHeldWin = null;
+    if (!exactServerAllowed(racer.id)) { destroyRacer(racer); fail(racer.id); return; }
     winner = racer;
     clearTimeout(timer);
     raceCleanupFn = null;
@@ -3502,7 +3625,6 @@ async function raceNativePlayers(wrap, tmdb) {
     if (!alive() || winner || failed.has(id)) return;
     failed.add(id);
     nativePending.delete(id);
-    if (id === "holly") releaseCamHold();
     setRow(id, "race-fail", "✕");
     const r = racers.find((x) => x.id === id);
     if (r) destroyRacer(r);
@@ -3527,7 +3649,7 @@ async function raceNativePlayers(wrap, tmdb) {
   // running. A ✓ here means the host has the title, not that it
   // is playing — only a native winner gets the green ✓.
   WATCH_SOURCES.forEach((s) => {
-    if (!s.base) return;
+    if (!s.base || !exactServerAllowed(s.id)) return;
     const p = watchProbes && watchProbes.embeds && watchProbes.embeds[s.id];
     if (!p) return;
     p.then((v) => {
@@ -3537,6 +3659,7 @@ async function raceNativePlayers(wrap, tmdb) {
   });
 
   RACE_SOURCES.forEach((id) => {
+    if (!exactServerAllowed(id)) return; // CAM/unreleased: unverified native never races
     (async () => {
       const ans = await raceResolve(id, tmdb, gen);
       if (!alive() || winner) return;
@@ -5049,19 +5172,33 @@ async function fetchHolly() {
   }
   const gotTitle = d && d.title ? String(d.title).replace(/\s*\(\d{4}\)\s*$/, "").replace(/\s+Season\s+\d+\s*$/i, "") : "";
   if (!d || !d.ok || !titleMatches(gotTitle, currentTitle)) return null;
+  if (isCamItem({ quality: d.quality })) { window._currentCamCopy = true; window._currentExactOnly = true; }
   if (d.kind === "hls" && d.hls) return { kind: "hls", hls: d.hls, embed: d.embed || "" };
   return d.embed ? { kind: "embed", embed: d.embed, hls: "" } : null;
 }
 async function fetchHollyEmbed() { const g = await fetchHolly(); return g ? (g.hls || g.embed) : ""; }
+// Is the catalogue embed URL really a player page? Our worker
+// answers 502 text/plain when its upstream blocks it; an iframe
+// load event cannot tell that from a player. CORS is *, so check.
+async function hollyEmbedOk(url) {
+  try {
+    const r = await fetchT(url, 20000);
+    const ct = (r.headers.get("content-type") || "").toLowerCase();
+    try { if (r.body) r.body.cancel(); } catch {}
+    return r.ok && ct.includes("text/html");
+  } catch { return false; }
+}
 async function renderHollyPlayer(wrap, manualPick) {
   const myGen = watchRenderGen;
-  const loading = el("div", "watch-note", "Loading Server 6…");
+  const loading = el("div", "watch-note", "Loading " + raceLabel("holly") + "…");
   wrap.appendChild(loading);
   const got = await fetchHolly().catch(() => null);
   if (myGen !== watchRenderGen) return;
   if (loading.parentNode) loading.parentNode.removeChild(loading);
   if (!got) {
-    if (manualPick) wrap.appendChild(el("div", "watch-note", "Server 6 has no copy of this title — tap another server above."));
+    if (manualPick) wrap.appendChild(el("div", "watch-note", exactOnlyNow()
+      ? "No verified copy of this title could play right now — the other servers are unavailable for it rather than play a different film."
+      : raceLabel("holly") + " has no copy of this title — tap another server above."));
     else watchFallback();
     return;
   }
@@ -5081,16 +5218,28 @@ async function renderHollyPlayer(wrap, manualPick) {
       // instead of dead-ending, manual pick included.
       if (!hollyFellBack && got.embed && video.isConnected) {
         hollyFellBack = true;
-        if (watchHls) { try { watchHls.destroy(); } catch {} watchHls = null; }
-        const f = document.createElement("iframe");
-        f.src = got.embed;
-        f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
-        f.allowFullscreen = true;
-        f.title = "Watch " + currentTitle;
-        video.replaceWith(f);
+        hollyEmbedOk(got.embed).then((ok) => {
+          if (myGen !== watchRenderGen || !video.isConnected) return;
+          if (!ok) {
+            if (manualPick) wrap.appendChild(el("div", "watch-note", exactOnlyNow()
+              ? "No verified copy of this title could play right now — the other servers are unavailable for it rather than play a different film."
+              : raceLabel("holly") + " could not start — tap another server above."));
+            else watchFallback();
+            return;
+          }
+          if (watchHls) { try { watchHls.destroy(); } catch {} watchHls = null; }
+          const f = document.createElement("iframe");
+          f.src = got.embed;
+          f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+          f.allowFullscreen = true;
+          f.title = "Watch " + currentTitle;
+          video.replaceWith(f);
+        });
         return;
       }
-      if (manualPick) { if (video.isConnected) wrap.appendChild(el("div", "watch-note", "Server 7 could not start — tap another server above.")); } else watchFallback();
+      if (manualPick) { if (video.isConnected) wrap.appendChild(el("div", "watch-note", exactOnlyNow()
+        ? "No verified copy of this title could play right now — the other servers are unavailable for it rather than play a different film."
+        : raceLabel("holly") + " could not start — tap another server above.")); } else watchFallback();
     };
     if (window.Hls && Hls.isSupported()) {
       watchHls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 60 });
@@ -5104,6 +5253,15 @@ async function renderHollyPlayer(wrap, manualPick) {
     } else onErr();
     return;
   }
+  if (!(await hollyEmbedOk(got.embed))) {
+    if (myGen !== watchRenderGen) return;
+    if (manualPick) wrap.appendChild(el("div", "watch-note", exactOnlyNow()
+      ? "No verified copy of this title could play right now — the other servers are unavailable for it rather than play a different film."
+      : raceLabel("holly") + " could not start — tap another server above."));
+    else watchFallback();
+    return;
+  }
+  if (myGen !== watchRenderGen) return;
   const f = document.createElement("iframe");
   f.src = got.embed;
   f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
@@ -6001,6 +6159,7 @@ async function loadTrending() {
 // the New row uses — patched in place so the card never waits.
 function fillCardRating(card, item) {
   if (!card) return;
+  if (isCamItem(item) || isFutureYear(item.year)) return; // CAM/unreleased: no rating to show
   // Live IMDb rating first (26 Nov 2026) when this card's title
   // has one — and it REPLACES the Cinemeta rating the card was
   // rendered with, so the card and the detail panel agree
@@ -6635,7 +6794,7 @@ loadBrowse();
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=25" defer></script>
+<script src="deeplink.js?v=24" defer></script>
 <script>
 /* v16 movies fixes: row arrows, plain-nav reset, My List row. */
 (function(){
@@ -6767,6 +6926,12 @@ html body #detail-wrap.open{box-sizing:border-box;padding:max(12px,env(safe-area
  #detail-panel #watch-wrap iframe,#detail-panel #watch-wrap video,#detail-panel .clean-wrap{
   width:min(100%,calc((100dvh - 260px)*16/9))!important;max-height:calc(100dvh - 260px)}
 }
+/* Dialog title always visible (19 Dec): never clipped by the
+   sticky close button or a scrolled-mid-panel reopen. */
+#detail-panel .d-top>div:last-child{padding-right:52px}
+#detail-panel h2#detail-title{display:block!important;visibility:visible!important;opacity:1!important;
+ position:relative;z-index:1;color:#fff}
+#watch-wrap .wsrc-unavailable{opacity:.45}
 </style>
 <script>
 (function(){
