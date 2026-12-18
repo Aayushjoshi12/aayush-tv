@@ -236,7 +236,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 <meta name="twitter:image" content="https://balenshah.tech/favicon.svg">
 <meta name="theme-color" content="#0b0e14">
 <link rel="stylesheet" href="upgrade.css?v=12">
-<script src="upgrade.js?v=12" defer></script>
+<script src="upgrade.js?v=13" defer></script>
 <link rel="manifest" href="manifest.webmanifest">
 <style id="desktop-layout-fix-20261209">
 /* Player keeps 16:9 before metadata loads; label clears floated Close button. */
@@ -392,7 +392,7 @@ document.addEventListener("click",function(e){
   <video id="player" controls autoplay playsinline></video>
   <!-- sandbox: VidRift-style tokens (movies.html) + allow-presentation so fullscreen still works; blocks popup/top-navigation. Exceptions: matchora.st player refuses any sandbox ("does not play inside a sandboxed iframe", tap-tested 2026-12-06) and cdnlivetv.tv player stays solid black under sandbox (sandbox detection, tap-tested 2026-12-06), so setFrameSrc() removes the sandbox attribute for matchora.st and cdnlivetv.tv URLs only and restores it for every other embed host. allow-scripts+allow-same-origin is only safe because embeds are cross-origin. -->
   <div id="frame-wrap">
-  <iframe id="frame-player" title="Premium player" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
+  <iframe id="frame-player" title="Premium player" sandbox="allow-scripts allow-same-origin allow-presentation" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
   <div id="frame-shield" aria-hidden="true"></div>
   </div>
   <div id="source-switch" style="display:none;margin-top:8px;font-size:13px;color:#9aa1b2"></div>

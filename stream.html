@@ -1233,7 +1233,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       return frameWrap;
     }
     iframeEl = existingIframe || document.createElement('iframe');
-    iframeEl.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
+    iframeEl.setAttribute('allow', 'fullscreen *; autoplay; encrypted-media; picture-in-picture');
     iframeEl.setAttribute('allowfullscreen', '');
     // Sandbox is decided per-server further below — do NOT add
     // a blanket sandbox attribute here: StreamFree / LiveTV /
@@ -2752,7 +2752,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     function spawnEmbed(r, url){
       r.type = 'embed'; r.embedUrl = url; embedCount++;
       var f = document.createElement('iframe');
-      f.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
+      f.setAttribute('allow', 'fullscreen *; autoplay; encrypted-media; picture-in-picture');
       f.setAttribute('allowfullscreen', '');
       f.style.cssText = 'position:absolute;width:320px;height:180px;opacity:0;pointer-events:none;border:0';
       r.shieldNeeded = applyEmbedPolicy(f, url);

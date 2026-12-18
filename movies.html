@@ -2981,6 +2981,7 @@ function renderWatchPlayer() {
     if (currentWatchSource === "aura") { auraWrap = el("div", "clean-wrap"); auraWrap.appendChild(f); }
     // Server 4 loads through the wrapper host (see vidriftFrameUrl):
     // direct embeds are gated on the balenshah.tech parent.
+    f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture"; f.allowFullscreen = true; /* before src: allow after load does not grant fullscreen */
     f.src = currentWatchSource === "vidrift" ? vidriftFrameUrl(directUrl) : directUrl;
     // Server 4 (VidRift) is NOT sandboxed (6 Dec 2026): VidRift
     // now refuses sandboxed frames outright ("Remove sandboxing
@@ -2991,8 +2992,6 @@ function renderWatchPlayer() {
     // player absorbs the first-click popup there). The sandbox
     // had been restored 3 Dec 2026 to block its popup ad tabs;
     // that trade is no longer available.
-    f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
-    f.allowFullscreen = true;
     f.title = "Watch " + currentTitle;
     wrap.appendChild(auraWrap || f);
     if (currentWatchSource === "aura") cleanEmbed(f);
@@ -3363,9 +3362,9 @@ async function raceNativePlayers(wrap, tmdb) {
   const embedFallbackFrame = (id, url) => {
     if (!alive() || winner) return;
     const f = document.createElement("iframe");
-    f.src = url;
-    f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+    f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
     f.allowFullscreen = true;
+    f.src = url;
     f.title = "Watch " + currentTitle;
     f.style.display = "none";
     wrap.appendChild(f);
@@ -3417,9 +3416,9 @@ async function raceNativePlayers(wrap, tmdb) {
         if (!alive() || winner) return;
         nativePending.delete(s.id); maybeEmbedWinNow();
         const f = document.createElement("iframe");
-        f.src = url;
-        f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+        f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
         f.allowFullscreen = true;
+        f.src = url;
         f.title = "Watch " + currentTitle;
         f.style.display = "none";
         wrap.appendChild(f);
@@ -3447,12 +3446,11 @@ async function raceNativePlayers(wrap, tmdb) {
       wrap.appendChild(auraWrap);
     }
     // Server 4 loads through the wrapper host (see vidriftFrameUrl).
+    f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture"; f.allowFullscreen = true; /* before src: allow after load does not grant fullscreen */
     f.src = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : directUrl;
     // Server 4 (VidRift) is NOT sandboxed — see the single-player
     // path: VidRift refuses sandboxed frames (6 Dec 2026); its
     // popup protection lives in the vr-wrap wrapper now.
-    f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
-    f.allowFullscreen = true;
     f.title = "Watch " + currentTitle;
     if (!auraWrap) { f.style.display = "none"; wrap.appendChild(f); } // hidden until it wins
     const racer = { id: s.id, iframe: f, video: null, hls: null, blobUrl: null };
@@ -5105,8 +5103,8 @@ function cleanEmbed(f){
   f.setAttribute("allowfullscreen","");
   f.setAttribute("webkitallowfullscreen","");
   f.allowFullscreen = true;
-  { const a=(f.getAttribute("allow")||"").split(";").map(x=>x.trim()).filter(Boolean);
-    for(const t of ["autoplay","encrypted-media","fullscreen","picture-in-picture"]) if(!a.includes(t)) a.push(t);
+  { const a=(f.getAttribute("allow")||"").split(";").map(x=>x.trim()).filter(x=>x&&x!=="fullscreen");
+    for(const t of ["fullscreen *","autoplay","encrypted-media","picture-in-picture"]) if(!a.includes(t)) a.push(t);
     f.setAttribute("allow", a.join("; ")); }
   // Wrapper is the fullscreen target (not the iframe): fullscreening
   // the iframe showed the embed's own label bar and hid our button;
@@ -5245,9 +5243,9 @@ async function renderHollyPlayer(wrap, manualPick) {
           }
           if (watchHls) { try { watchHls.destroy(); } catch {} watchHls = null; }
           const f = document.createElement("iframe");
-          f.src = got.embed;
-          f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+          f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
           f.allowFullscreen = true;
+          f.src = got.embed;
           f.title = "Watch " + currentTitle;
           video.replaceWith(f);
         });
@@ -5279,9 +5277,9 @@ async function renderHollyPlayer(wrap, manualPick) {
   }
   if (myGen !== watchRenderGen) return;
   const f = document.createElement("iframe");
-  f.src = got.embed;
-  f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+  f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
   f.allowFullscreen = true;
+  f.src = got.embed;
   f.title = "Watch " + currentTitle;
   wrap.appendChild(f);
 }
@@ -5334,9 +5332,9 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
     if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
     if (watchEmbedAlive["filix"] === false && !manualPick) { watchFallback(); return; }
     const f = document.createElement("iframe");
-    f.src = watchSourceUrl("filix", tmdb);
-    f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+    f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
     f.allowFullscreen = true;
+    f.src = watchSourceUrl("filix", tmdb);
     f.title = "Watch " + currentTitle;
     wrap.appendChild(f);
     return;
@@ -5415,15 +5413,15 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
     if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
     if (watchEmbedAlive["cinesrc"] === false && !manualPick) { watchFallback(); return; }
     const f = document.createElement("iframe");
-    f.src = watchSourceUrl("cinesrc", tmdb);
+    f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
+    f.allowFullscreen = true;
     // Server 3 (CineSrc) embed opens popup ad tabs on Play, like
     // Server 4 did: sandbox it so window.open (popups) and
     // top-page navigation are blocked, while scripts + same-origin
     // keep the player itself working. No allow-popups, no
     // allow-top-navigation. (25 Nov 2026, same fix as VidRift.)
     f.sandbox = "allow-scripts allow-same-origin";
-    f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
-    f.allowFullscreen = true;
+    f.src = watchSourceUrl("cinesrc", tmdb);
     f.title = "Watch " + currentTitle;
     wrap.appendChild(f);
     return;
@@ -6800,7 +6798,7 @@ loadBrowse();
 /* Rail 3-dot menu (2 Dec 2026): tap to expand the side panel with labels. */
 (function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function set(open){rail.classList.toggle('expanded',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});})();
 </script>
-<script src="upgrade.js?v=12" defer></script>
+<script src="upgrade.js?v=13" defer></script>
 
 <script>
 (function(){var i=document.getElementById('search');if(!i)return;var b=document.createElement('button');b.type='button';b.className='search-clear';b.setAttribute('aria-label','Clear search');b.textContent='\u00d7';i.parentNode.appendChild(b);function sync(){b.classList.toggle('show',!!i.value)}i.addEventListener('input',sync);b.addEventListener('click',function(){i.value='';sync();i.dispatchEvent(new Event('input',{bubbles:true}));i.focus()});sync()})();

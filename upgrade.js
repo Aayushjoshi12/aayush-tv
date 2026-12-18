@@ -179,7 +179,7 @@
       return;
     }
     /* Nested-iframe fullscreen (19 Dec round3): shell iframe already
-       carries allow="fullscreen" allowfullscreen; a rejected request
+       carries allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen (fs-allow-star); a rejected request
        on the clean-wrap (dialog/top-layer quirks) was swallowed
        silently, so Fullscreen looked dead. Try targets in order,
        each awaited, and say so honestly if all reject. */

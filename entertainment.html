@@ -652,7 +652,7 @@ document.addEventListener("click",function(e){
       <div id="playerTitle">Episode</div>
       <button id="playerClose" type="button">← Episodes</button>
     </div>
-    <video id="player" hidden controls autoplay muted playsinline preload="auto" referrerpolicy="no-referrer"></video><iframe id="playerFrame" title="Episode player" allow="autoplay; fullscreen" allowfullscreen style="display:none;width:100%;aspect-ratio:16/9;max-height:80vh;border:0;background:#000"></iframe>
+    <video id="player" hidden controls autoplay muted playsinline preload="auto" referrerpolicy="no-referrer"></video><iframe id="playerFrame" title="Episode player" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen style="display:none;width:100%;aspect-ratio:16/9;max-height:80vh;border:0;background:#000"></iframe>
     <div id="playerBar">
       <span id="playerStatus" role="status" aria-live="polite">Loading…</span>
       <span id="serverBtns"></span><span id="partBtns"></span><span id="retryBtns"></span>
@@ -712,7 +712,7 @@ document.addEventListener("click",function(e){
     <nav><a href="channels.html">Channels</a><a href="movies.html">Movies</a><a href="entertainment.html">TV Serials</a><a href="biggboss.html">Bigg Boss</a><a href="india.html">India's Got Latent</a><a href="scoreboard.html">Live Sports</a></nav>
   </div>
 </footer>
-<script src="upgrade.js?v=12" defer></script>
+<script src="upgrade.js?v=13" defer></script>
 <script>
   // Snapshot embedded at build time from feed.xml; refreshed by refresh-episodes.py.
   // The page also tries episodes.json next to it for a fresher copy, and falls back

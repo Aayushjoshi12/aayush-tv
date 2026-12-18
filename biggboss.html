@@ -255,7 +255,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 .bb-card .big { font-size: clamp(14px, 4vw, 22px); white-space: normal; word-break: break-word; line-height: 1.15; }
 </style>
 <link rel="stylesheet" href="upgrade.css?v=12">
-<script src="upgrade.js?v=12" defer></script>
+<script src="upgrade.js?v=13" defer></script>
 <link rel="manifest" href="manifest.webmanifest">
 <style id="desktop-layout-fix-20261209">
 /* Specificity fix: long language heading fits tile and clears badge. */
@@ -656,7 +656,7 @@ function stopPlayer() {
   currentKey = null;
 }
 function iframeHtml(src, tall) {
-  return '<iframe src="' + src + '" class="' + (tall ? "tall" : "") + '" allowfullscreen allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="no-referrer-when-downgrade"></iframe>';
+  return '<iframe src="' + src + '" class="' + (tall ? "tall" : "") + '" allowfullscreen allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" referrerpolicy="no-referrer-when-downgrade"></iframe>';
 }
 function playNative(m3u8, noteHtml, frozen) { // frozen: 24/7 language feed — seek bar must not claim LIVE
   var myNative = ++nativeGen;
