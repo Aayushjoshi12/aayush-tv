@@ -1431,7 +1431,7 @@ async function runSearch(q) {
 // and taps Download, the answer is usually already here. The
 // resolved DriveSeed file URLs are stable, so they are also cached
 // in localStorage for 24h — a repeat download is instant.
-const DL_CACHE_KEY = "aayush-dl-cache-v1";
+const DL_CACHE_KEY = "aayush-dl-cache-v2";
 const DL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 let downloadPrefetch = null; // {key, promise}
 let currentIsSeries = false;
@@ -1655,7 +1655,6 @@ function openMoviesMod(item, cardEl) {
   for (const id of ["dl-btn", "watch-btn", "dl-note", "watch-wrap"]) { const b = $(id); if (b && panel.contains(b)) wrap.appendChild(b); }
   panel.innerHTML = "";
   panel.style.backgroundImage = "";
-  panel.classList.remove("has-player");
   const top = el("div", "d-top");
   const poster = el("div", "d-poster");
   const showPosterFallback = () => {
@@ -1831,7 +1830,12 @@ function openMoviesMod(item, cardEl) {
 
 function qualityLink(q, title) {
   const a = document.createElement("a");
-  a.href = q.downloadUrl;
+  // HubCloud/HubDrive file pages show a Generate button + ads;
+  // route them through the resolver, which generates + probes a
+  // live direct link and redirects so the file download starts.
+  a.href = /^https:\/\/(hubcloud|hubdrive)\./i.test(q.downloadUrl || "")
+    ? MOVIE_RESOLVER + "?file=" + encodeURIComponent(q.downloadUrl)
+    : q.downloadUrl;
   a.target = "_blank";
   a.rel = "noopener";
   a.className = "qlink";
@@ -2376,7 +2380,7 @@ async function watchTitle() {
   btn.disabled = false;
   btn.textContent = "▶ Play";
   const sheet = $("detail-panel");
-  if (sheet) { sheet.classList.add("has-player"); sheet.scrollTop = 0; } // compact header + stage fit viewport; never scroll title off
+  if (sheet) sheet.scrollTo({ top: Math.max(0, wrap.offsetTop - 170), behavior: "smooth" }); // keep dialog title/meta in view (was -14: title clipped above viewport)
 }
 
 // Server 4 (VidRift) wrapper (3 Dec 2026): VidRift gates playback on the
@@ -3052,9 +3056,7 @@ async function raceNativePlayers(wrap, tmdb) {
     list.appendChild(row);
     rows[s.id] = st;
   });
-  const stage = el("div", "race-stage");
-  stage.appendChild(list);
-  wrap.appendChild(stage);
+  wrap.appendChild(list);
   const setRow = (id, cls, mark) => {
     const r = rows[id];
     if (r) { r.className = "race-st " + cls; r.textContent = mark; }
@@ -3163,7 +3165,7 @@ async function raceNativePlayers(wrap, tmdb) {
     f.allowFullscreen = true;
     f.title = "Watch " + currentTitle;
     f.style.display = "none";
-    stage.appendChild(f);
+    wrap.appendChild(f);
     const racer = { id, iframe: f, video: null, hls: null, blobUrl: null };
     racers.push(racer);
     f.addEventListener("load", () => { if (alive() && !winner) embedWin(racer); }, { once: true });
@@ -3191,7 +3193,7 @@ async function raceNativePlayers(wrap, tmdb) {
           video.controls = true; video.playsInline = true; video.preload = "metadata";
           video.muted = true; video.title = "Watch " + currentTitle;
           video.style.display = "none";
-          stage.appendChild(video);
+          wrap.appendChild(video);
           const racer = { id: s.id, iframe: null, video, hls: null, blobUrl: null };
           racers.push(racer);
           video.addEventListener("playing", () => { if (alive() && !winner) win(racer); }, { once: true });
@@ -3215,7 +3217,7 @@ async function raceNativePlayers(wrap, tmdb) {
         f.allowFullscreen = true;
         f.title = "Watch " + currentTitle;
         f.style.display = "none";
-        stage.appendChild(f);
+        wrap.appendChild(f);
         const racer = { id: s.id, iframe: f, video: null, hls: null, blobUrl: null };
         racers.push(racer);
         f.addEventListener("load", () => { if (alive() && !winner) embedWin(racer); }, { once: true });
@@ -3236,7 +3238,7 @@ async function raceNativePlayers(wrap, tmdb) {
       auraWrap = el("div", "clean-wrap");
       auraWrap.style.display = "none";
       auraWrap.appendChild(f);
-      stage.appendChild(auraWrap);
+      wrap.appendChild(auraWrap);
     }
     // Server 4 loads through the wrapper host (see vidriftFrameUrl).
     f.src = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : directUrl;
@@ -3246,7 +3248,7 @@ async function raceNativePlayers(wrap, tmdb) {
     f.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
     f.allowFullscreen = true;
     f.title = "Watch " + currentTitle;
-    if (!auraWrap) { f.style.display = "none"; stage.appendChild(f); } // hidden until it wins
+    if (!auraWrap) { f.style.display = "none"; wrap.appendChild(f); } // hidden until it wins
     const racer = { id: s.id, iframe: f, video: null, hls: null, blobUrl: null };
     racers.push(racer);
     f.addEventListener("load", () => {
@@ -3309,7 +3311,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // Nothing untried is left: stop here with a visible way back
     // (a server tap resets the tried set) instead of re-rendering
     // a failed source and looping.
-    if (stage.parentNode) stage.parentNode.removeChild(stage);
+    if (list.parentNode) list.parentNode.removeChild(list);
     abortRace(); // a resolver still in flight must not win after this verdict
     wrap.appendChild(el("div", "watch-note",
       "No server could play this title right now — tap a server above to try again, or tap Download for the file instead."));
@@ -3479,7 +3481,7 @@ async function raceNativePlayers(wrap, tmdb) {
       video.muted = true; // muted autoplay is allowed; tap the speaker for sound
       video.title = "Watch " + currentTitle;
       video.style.display = "none"; // hidden until it wins
-      stage.appendChild(video);
+      wrap.appendChild(video);
       const racer = { id, video, hls: null, blobUrl: null, manifestText: null, mp4Url: null, mp4Label: null, nxLoader: null };
       racers.push(racer);
       (ans.tracks || []).forEach((t) => {
@@ -5365,7 +5367,7 @@ function renderSeriesNote(note, d, title) {
 // it the moment a season is picked — the user reads the pack links
 // first, so the episodes are usually ready by the time they tap
 // the button. Episode lists are also cached 24h like downloads.
-const EP_CACHE_KEY = "aayush-ep-cache-v1";
+const EP_CACHE_KEY = "aayush-ep-cache-v2";
 let episodePrefetch = null; // {key, promise}
 function epCacheKey(title, year, site, slug, seasonNum) {
   return [title, year || "", site || "", slug || "", seasonNum].join("|").toLowerCase();
@@ -5463,6 +5465,20 @@ function pickSeason(seasonNum, btn, title) {
 async function loadSeasonEpisodes(seasonNum, btn, title) {
   const holder = $("ep-holder");
   if (!holder) return;
+  const embedded = currentSeries &&
+    (currentSeries.seasons || []).find((x) => x.season === seasonNum);
+  if (embedded && (embedded.episodes || []).length) {
+    btn.style.display = "none";
+    embedded.episodes.forEach((ep, i) => {
+      const row = el("div", "dl-ep-row");
+      row.style.animationDelay = Math.min(i * 25, 300) + "ms";
+      row.appendChild(el("span", "ep-num", String(ep.ep != null ? ep.ep : i + 1)));
+      row.appendChild(el("span", "dl-ep-name", ep.label || ("Episode " + ep.ep)));
+      (ep.qualities || []).forEach((q) => row.appendChild(qualityLink(q, title)));
+      holder.appendChild(row);
+    });
+    return;
+  }
   btn.disabled = true;
   btn.textContent = "Loading episodes…";
   let d = null;
@@ -6652,22 +6668,6 @@ html body #detail-wrap.open{box-sizing:border-box;padding:max(12px,env(safe-area
  #detail-panel #watch-wrap iframe,#detail-panel #watch-wrap video,#detail-panel .clean-wrap{
   width:min(100%,calc((100dvh - 260px)*16/9))!important;max-height:calc(100dvh - 260px)}
 }
-/* Viewport modal + single race stage (19 Dec): panel never
-   extends past viewport, racers share one 16/9 stage instead
-   of stacking in flow under the race list. */
-html body #detail-wrap.open{align-items:center!important;overflow:hidden!important}
-#detail-panel{margin:auto;max-height:calc(100dvh - 24px)!important}
-#detail-panel .d-actions{position:static!important;background:none!important;padding:0!important}
-#detail-panel.has-player .d-poster{flex-basis:64px!important;width:64px!important}
-#detail-panel.has-player .desc,#detail-panel.has-player .d-overview,#detail-panel.has-player .d-cast{display:none!important}
-#detail-panel.has-player h2{font-size:22px!important}
-#detail-panel.has-player .d-top{align-items:center}
-.race-stage{position:relative;width:min(100%,calc((100dvh - 320px)*16/9));min-width:min(100%,320px);aspect-ratio:16/9;margin:10px auto 0;background:#000;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,.1)}
-.race-stage>.race-list{position:absolute;inset:0;overflow-y:auto;border:0;border-radius:0}
-.race-stage>video,.race-stage>iframe,.race-stage>.clean-wrap,.race-stage>.watch-player{position:absolute!important;inset:0;width:100%!important;height:100%!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important}
-.race-stage>.watch-player>video{width:100%!important;height:100%!important;max-height:none!important}
-.race-stage>.clean-wrap iframe.clean-embed{top:-52px;height:calc(100% + 52px)!important}
-@media(max-width:640px){.race-stage{width:100%}#detail-panel{max-height:calc(100dvh - 16px)!important}}
 </style>
 <script>
 (function(){
