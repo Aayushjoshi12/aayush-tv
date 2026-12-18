@@ -28,6 +28,52 @@
 <link rel="stylesheet" href="upgrade.css?v=11">
 <link rel="stylesheet" href="redesign.css?v=34">
 <style>body{background:#050508}.app-view{display:none}.app-view.active{display:block}</style>
+<style id="gs-style">
+/* Global search (19 Dec 2026): nav search over Movies, TV
+   Serials, Channels and Live Matches. Desktop inline in the
+   header; mobile icon opens a full-width bar under it. */
+.gs-wrap{position:relative;margin-left:14px;flex:0 1 300px;min-width:170px}
+.gs-toggle{display:none}
+.gs-box{position:relative}
+.gs-input{width:100%;box-sizing:border-box;height:42px;border-radius:999px;
+ border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);
+ color:#fff;font:600 14px 'Inter',system-ui,sans-serif;padding:0 40px 0 38px;outline:none}
+.gs-input::placeholder{color:#8b8b96}
+.gs-input:focus{border-color:#ff5252;box-shadow:0 0 0 3px rgba(255,59,59,.22);background:rgba(255,255,255,.09)}
+.gs-icon{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:#9aa1b2;pointer-events:none;display:flex}
+.gs-kbd{position:absolute;right:11px;top:50%;transform:translateY(-50%);color:#8b8b96;
+ border:1px solid rgba(255,255,255,.16);border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;pointer-events:none}
+.gs-drop{position:absolute;top:calc(100% + 10px);right:0;width:min(430px,92vw);max-height:min(70dvh,560px);
+ overflow-y:auto;background:#10101a;border:1px solid rgba(255,255,255,.12);border-radius:18px;
+ box-shadow:0 24px 60px rgba(0,0,0,.65);padding:8px;z-index:140}
+.gs-drop[hidden]{display:none!important}
+.gs-group{font-size:11px;font-weight:800;letter-spacing:.7px;color:#8b8b96;text-transform:uppercase;padding:10px 10px 4px}
+.gs-opt{display:flex;align-items:center;gap:11px;padding:9px 10px;border-radius:12px;color:#f2f4fa;text-decoration:none}
+.gs-opt img{width:34px;height:48px;object-fit:cover;border-radius:7px;flex:0 0 34px;background:#1b1b29}
+.gs-opt img.logo{height:34px;object-fit:contain;background:#fff;padding:3px;box-sizing:border-box}
+.gs-opt .gs-thumb{width:34px;height:48px;flex:0 0 34px;border-radius:7px;background:#1b1b29;
+ display:flex;align-items:center;justify-content:center;font-size:16px}
+.gs-opt .gs-main{flex:1;min-width:0}
+.gs-opt .gs-title{display:block;font-size:14.5px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gs-opt .gs-sub{display:block;font-size:12.5px;color:#9aa1b2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gs-opt .gs-sec{flex:none;font-size:11px;font-weight:800;color:#ff7a5c;border:1px solid rgba(255,122,92,.4);
+ border-radius:999px;padding:3px 8px}
+.gs-opt.active,.gs-opt:hover{background:#1d1d2e}
+.gs-empty{padding:14px 12px;color:#9aa1b2;font-size:14px}
+.gs-hint{padding:8px 12px 6px;color:#6f7382;font-size:12px;border-top:1px solid rgba(255,255,255,.07);margin-top:6px}
+@media(max-width:1180px){.gs-wrap{flex-basis:210px;min-width:150px}.gs-kbd{display:none}.gs-input{padding-right:16px}}
+@media(max-width:900px){
+ .gs-wrap{margin-left:auto;flex:none;min-width:0}
+ .gs-toggle{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;
+  border-radius:50%;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#fff;cursor:pointer}
+ .gs-box{display:none;position:fixed;top:calc(60px + 8px);left:10px;right:10px;z-index:140}
+ .gs-wrap.open .gs-box{display:block}
+ .gs-input{height:48px;font-size:16px;background:#14141f}
+ .gs-drop{width:100%;max-height:min(62dvh,520px)}
+ .app-live-pill{margin-left:10px}
+}
+.gs-drop.flip-x{right:auto;left:0}.gs-drop.flip-y{top:auto;bottom:calc(100% + 10px)}
+</style>
 </head>
 <body class="app-shell">
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Aayush TV — Live TV, Movies &amp; Shows</h1>
@@ -44,6 +90,15 @@
       <a href="#live" data-nav="live"><span class="app-live-dot" aria-hidden="true"></span>Live Sports</a>
       <a href="#streams" data-nav="streams"><span class="app-live-dot" aria-hidden="true"></span>Live Streams</a>
     </nav>
+    <div class="gs-wrap" id="gsWrap">
+      <button type="button" class="gs-toggle" id="gsToggle" aria-label="Search Aayush TV" aria-expanded="false" aria-controls="gsInput"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></button>
+      <div class="gs-box">
+        <span class="gs-icon" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></span>
+        <input class="gs-input" id="gsInput" type="search" placeholder="Search movies, serials, channels, live…" aria-label="Search movies, TV serials, channels and live matches" role="combobox" aria-expanded="false" aria-controls="gsDrop" aria-haspopup="listbox" aria-autocomplete="list" autocomplete="off">
+        <span class="gs-kbd" aria-hidden="true">⌘K</span>
+        <div class="gs-drop" id="gsDrop" role="listbox" aria-label="Search results" hidden></div>
+      </div>
+    </div>
     <a class="app-live-pill" href="#live"><span class="app-live-dot" aria-hidden="true"></span>Live</a>
   </div>
 </header>
@@ -117,13 +172,13 @@
   </section>
 </main>
 
-<section class="app-view" id="view-channels" data-view="channels" aria-label="Channels"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="channels.html?embed=1&sv=34" title="Channels" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
-<section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=46" title="Movies" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
-<section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=45" title="TV Serials" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
-<section class="app-view" id="view-biggboss" data-view="biggboss" aria-label="Bigg Boss"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="biggboss.html?embed=1&sv=31" title="Bigg Boss" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
-<section class="app-view" id="view-latent" data-view="latent" aria-label="India's Got Latent"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="india.html?embed=1&sv=31" title="India's Got Latent" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
-<section class="app-view" id="view-streams" data-view="streams" aria-label="Live Streams"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="streams.html?embed=1&sv=38" title="Live Streams" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
-<section class="app-view" id="view-live" data-view="live" aria-label="Live Sports"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="scoreboard.html?embed=1&sv=39" title="Live Sports" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
+<section class="app-view" id="view-channels" data-view="channels" aria-label="Channels"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="channels.html?embed=1&sv=33" title="Channels" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=46" title="Movies" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=44" title="TV Serials" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-biggboss" data-view="biggboss" aria-label="Bigg Boss"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="biggboss.html?embed=1&sv=30" title="Bigg Boss" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-latent" data-view="latent" aria-label="India's Got Latent"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="india.html?embed=1&sv=30" title="India's Got Latent" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-streams" data-view="streams" aria-label="Live Streams"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="streams.html?embed=1&sv=37" title="Live Streams" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-live" data-view="live" aria-label="Live Sports"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="scoreboard.html?embed=1&sv=38" title="Live Sports" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 
 <footer class="app-footer">
   <div class="foot-inner">
@@ -148,7 +203,7 @@
   <a href="#streams" data-nav="streams" role="menuitem"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"/><path d="m17 16 5 3-5 3z"/></svg>Live Streams</a>
 </div>
 
-<script src="upgrade.js?v=13" defer></script>
+<script src="upgrade.js?v=12" defer></script>
 <script>
 /* Perf pass 16 Dec 2026: pause CSS animations while the tab is
    hidden (see html.perf-hidden in the perf style block). */
@@ -787,13 +842,13 @@ try{
 "use strict";
 var VIEWS={
  home:{title:"Aayush TV — Live TV, Movies & Shows"},
- channels:{title:"Channels — Aayush TV",src:"channels.html?embed=1&sv=34"},
+ channels:{title:"Channels — Aayush TV",src:"channels.html?embed=1&sv=33"},
  movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=46"},
- serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=45"},
- biggboss:{title:"Bigg Boss — Aayush TV",src:"biggboss.html?embed=1&sv=31"},
- latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=31"},
- live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=39"},
- streams:{title:"Live Streams — Aayush TV",src:"streams.html?embed=1&sv=38"}
+ serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=44"},
+ biggboss:{title:"Bigg Boss — Aayush TV",src:"biggboss.html?embed=1&sv=30"},
+ latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=30"},
+ live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=38"},
+ streams:{title:"Live Streams — Aayush TV",src:"streams.html?embed=1&sv=37"}
 };
 var MORE_VIEWS=["serials","biggboss","latent","streams"];
 var current=null,homeScroll=0,forceHomeTop=false;
@@ -964,6 +1019,218 @@ try{var mq=window.matchMedia("(max-width:900px)");
  var onMq=function(e){if(!e.matches)closeMore();};
  if(mq.addEventListener)mq.addEventListener("change",onMq);}catch(e){}
 show();
+})();
+</script>
+<script id="global-search">
+/* Global search (19 Dec 2026): one nav search over Movies,
+   TV Serials, Channels and Live Matches. Reuses the exact
+   read-only sources the home rows / sections already use
+   (Cinemeta search, episodes.json, channels-cache.json, the
+   Live Streams list). A result routes through the existing
+   deep links (title/channel/show/mh+ma); "Search in …" rows
+   and bare Enter route to the section with ?q=, which
+   deeplink.js types into that section's own search box. */
+(function(){
+"use strict";
+var wrap=document.getElementById("gsWrap"),input=document.getElementById("gsInput"),
+    drop=document.getElementById("gsDrop"),toggle=document.getElementById("gsToggle");
+if(!wrap||!input||!drop)return;
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");}
+function norm(s){return String(s==null?"":s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();}
+function fetchJSON(url,ms){
+ var c=("AbortController" in window)?new AbortController():null;
+ var t=c?setTimeout(function(){c.abort();},ms||8000):null;
+ return fetch(url,c?{signal:c.signal}:undefined).then(function(r){
+  if(t)clearTimeout(t);
+  if(!r.ok)throw new Error(r.status);
+  return r.json();}).catch(function(e){if(t)clearTimeout(t);throw e;});}
+var CINEMETA="https://v3-cinemeta.strem.io";
+var cache={serials:null,channels:null,live:null,liveAt:0};
+function loadSerials(){
+ if(cache.serials)return Promise.resolve(cache.serials);
+ return fetchJSON("episodes.json?v=1").then(function(d){
+  var seen={},out=[];
+  (Array.isArray(d&&d.episodes)?d.episodes:[]).forEach(function(e){
+   if(!e||typeof e.show!=="string"||!e.show)return;
+   var k=e.show.toLowerCase();
+   if(seen[k])return;seen[k]=1;
+   out.push({show:e.show,channel:e.channel||"",poster:e.poster||""});});
+  cache.serials=out;return out;}).catch(function(){return[];});}
+function loadChannels(){
+ if(cache.channels)return Promise.resolve(cache.channels);
+ return fetchJSON("channels-cache.json?v=1").then(function(d){
+  cache.channels=(Array.isArray(d&&d.channels)?d.channels:[])
+   .filter(function(c){return c&&c.name;});
+  return cache.channels;}).catch(function(){return[];});}
+function loadLive(){
+ if(cache.live&&Date.now()-cache.liveAt<60000)return Promise.resolve(cache.live);
+ return fetchJSON("https://aayush-tv-minter.vercel.app/api/sources?list=1&limit=600",12000)
+ .then(function(r){
+  cache.live=(r&&Array.isArray(r.matches))?r.matches:[];
+  cache.liveAt=Date.now();return cache.live;}).catch(function(){return cache.live||[];});}
+function score(q,text){
+ var nq=norm(q),nt=norm(text);
+ if(!nq||!nt)return 0;
+ if(nt===nq)return 100;
+ if(nt.indexOf(nq)===0)return 80;
+ if(nt.indexOf(" "+nq)!==-1)return 60;
+ if(nt.indexOf(nq)!==-1)return 40;
+ var words=nq.split(" "),hit=0;
+ words.forEach(function(w){if(w&&nt.indexOf(w)!==-1)hit++;});
+ return hit===words.length&&words.length>1?30:0;}
+function top(list,q,textOf,limit){
+ return list.map(function(x){return{x:x,s:score(q,textOf(x))};})
+  .filter(function(r){return r.s>0;})
+  .sort(function(a,b){return b.s-a.s;}).slice(0,limit)
+  .map(function(r){return r.x;});}
+var gen=0,debounce=null,activeIdx=-1;
+function options(){return Array.prototype.slice.call(drop.querySelectorAll(".gs-opt"));}
+function setActive(i){
+ var opts=options();
+ activeIdx=opts.length?((i%opts.length)+opts.length)%opts.length:-1;
+ opts.forEach(function(o,j){
+  o.classList.toggle("active",j===activeIdx);
+  o.setAttribute("aria-selected",j===activeIdx?"true":"false");});
+ if(activeIdx>=0){
+  input.setAttribute("aria-activedescendant",opts[activeIdx].id);
+  opts[activeIdx].scrollIntoView({block:"nearest"});
+ }else input.removeAttribute("aria-activedescendant");}
+function closeDrop(){
+ drop.hidden=true;input.setAttribute("aria-expanded","false");
+ activeIdx=-1;input.removeAttribute("aria-activedescendant");}
+function flipDrop(){drop.classList.remove("flip-x","flip-y");var r=input.getBoundingClientRect(),w=Math.min(430,innerWidth*.92);
+ if(r.right-w<8)drop.classList.add("flip-x");
+ var below=innerHeight-r.bottom-12,above=r.top-12;
+ if(below<Math.min(drop.scrollHeight,360)&&above>below)drop.classList.add("flip-y");}
+function openDrop(){drop.hidden=false;input.setAttribute("aria-expanded","true");flipDrop();}
+function optHTML(href,img,logo,icon,title,sub,sec){
+ return '<a class="gs-opt" role="option" aria-selected="false" href="'+esc(href)+'">'+
+  (img?'<img loading="lazy" decoding="async" alt="" class="'+(logo?"logo":"")+'" src="'+esc(img)+'" onerror=\'this.style.display="none"\'>'
+      :'<span class="gs-thumb" aria-hidden="true">'+icon+'</span>')+
+  '<span class="gs-main"><span class="gs-title">'+esc(title)+'</span>'+
+  (sub?'<span class="gs-sub">'+esc(sub)+'</span>':"")+'</span>'+
+  '<span class="gs-sec">'+esc(sec)+'</span></a>';}
+function render(q,groups){
+ var html="",any=false;
+ groups.forEach(function(g){
+  if(!g.items.length)return;
+  any=true;
+  html+='<div class="gs-group" role="presentation">'+esc(g.label)+'</div>'+g.items.join("");});
+ var secs=[["Movies","#movies"],["TV Serials","#serials"],
+           ["Channels","#channels"],["Live Streams","#streams"]];
+ html+='<div class="gs-group" role="presentation">Search in section</div>'+
+  secs.map(function(s){
+   return optHTML(s[1]+"?q="+encodeURIComponent(q),"",false,"🔍",
+    "Search "+s[0]+" for “"+q+"”","",s[0]);}).join("");
+ if(!any)html='<div class="gs-empty">No matches for “'+esc(q)+'” — try a section search below.</div>'+html;
+ html+='<div class="gs-hint">↑↓ choose · Enter open · Esc close</div>';
+ drop.innerHTML=html;
+ options().forEach(function(o,i){o.id="gs-opt-"+i;});
+ setActive(-1);
+ openDrop();flipDrop();}
+function search(q){
+ var my=++gen;
+ drop.innerHTML='<div class="gs-empty">Searching…</div>';openDrop();
+ var movies=Promise.allSettled([
+   fetchJSON(CINEMETA+"/catalog/movie/top/search="+encodeURIComponent(q)+".json"),
+   fetchJSON(CINEMETA+"/catalog/series/top/search="+encodeURIComponent(q)+".json")])
+  .then(function(rs){
+   var seen={},mv=(rs[0].status==="fulfilled"&&rs[0].value&&rs[0].value.metas)||[],
+       sr=(rs[1].status==="fulfilled"&&rs[1].value&&rs[1].value.metas)||[],out=[];
+   for(var i=0;i<Math.max(mv.length,sr.length)&&out.length<5;i++){
+    [[mv[i],"movie"],[sr[i],"series"]].forEach(function(pair){
+     var m=pair[0];
+     var dk=m?norm(m.name)+"|"+String(m.year||"").slice(0,4):"";if(m&&m.name&&out.length<5&&!seen[dk]&&(seen[dk]=1))
+      out.push(optHTML("#movies?title="+encodeURIComponent(m.name)+
+       "&year="+encodeURIComponent(String(m.year||"").slice(0,4))+
+       "&type="+pair[1]+"&poster="+encodeURIComponent(m.poster||""),
+       m.poster,false,"🎬",m.name,
+       [String(m.year||"").slice(0,4),pair[1]==="series"?"Series":"Movie",
+        m.imdbRating?("★ "+m.imdbRating):""].filter(Boolean).join(" · "),
+       "Movies"));});}
+   return out;}).catch(function(){return[];});
+ var serials=loadSerials().then(function(list){
+  return top(list,q,function(x){return x.show;},4).map(function(x){
+   return optHTML("#serials?show="+encodeURIComponent(x.show),
+    x.poster,false,"📺",x.show,x.channel,"TV Serials");});});
+ var channels=loadChannels().then(function(list){
+  return top(list,q,function(x){return x.name;},4).map(function(x){
+   return optHTML("#channels?channel="+encodeURIComponent(x.id||"")+
+    "&name="+encodeURIComponent(x.name),x.logo,true,"⭐",x.name,
+    "Live channel","Channels");});});
+ var live=loadLive().then(function(list){
+  return top(list,q,function(x){
+    return (x.home||"")+" "+(x.away||"")+" "+(x.league||"");},4)
+   .filter(function(x){return x.home&&x.away;})
+   .map(function(x){
+    var liveNow=String(x.status||"").toLowerCase()==="live";
+    return optHTML("#streams?mh="+encodeURIComponent(x.home)+
+     "&ma="+encodeURIComponent(x.away)+"&ml="+encodeURIComponent(x.league||""),
+     "",false,"🔴",x.home+" vs "+x.away,
+     [x.league||"",liveNow?"Live now":""].filter(Boolean).join(" · "),
+     "Live");});});
+ Promise.all([movies,serials,channels,live]).then(function(gs){
+  if(my!==gen)return; /* a newer query already replaced this */
+  render(q,[{label:"Movies & Series",items:gs[0]},
+            {label:"TV Serials",items:gs[1]},
+            {label:"Channels",items:gs[2]},
+            {label:"Live Matches",items:gs[3]}]);});}
+input.addEventListener("input",function(){
+ var q=input.value.trim();
+ clearTimeout(debounce);
+ if(q.length<2){gen++;closeDrop();return;}
+ debounce=setTimeout(function(){search(q);},250);});
+input.addEventListener("focus",function(){
+ /* Warm the local lists so the first query feels instant. */
+ loadSerials();loadChannels();loadLive();
+ if(input.value.trim().length>=2&&drop.innerHTML)openDrop();});
+input.addEventListener("keydown",function(e){
+ if(e.key==="ArrowDown"){e.preventDefault();if(drop.hidden&&input.value.trim().length>=2)search(input.value.trim());else setActive(activeIdx+1);}
+ else if(e.key==="ArrowUp"){e.preventDefault();setActive(activeIdx-1);}
+ else if(e.key==="Enter"){
+  e.preventDefault();
+  var opts=options(),q=input.value.trim();
+  if(activeIdx>=0&&opts[activeIdx])opts[activeIdx].click();
+  else if(opts.length)opts[0].click();
+  else if(q)location.hash="#movies?q="+encodeURIComponent(q);
+  closeDrop();wrap.classList.remove("open");
+  if(toggle)toggle.setAttribute("aria-expanded","false");
+  input.blur();}
+ else if(e.key==="Escape"){
+  e.preventDefault();e.stopPropagation();
+  closeDrop();wrap.classList.remove("open");
+  if(toggle)toggle.setAttribute("aria-expanded","false");
+  input.blur();}});
+drop.addEventListener("click",function(e){
+ if(e.target.closest&&e.target.closest(".gs-opt")){
+  closeDrop();wrap.classList.remove("open");
+  if(toggle)toggle.setAttribute("aria-expanded","false");}});
+document.addEventListener("click",function(e){
+ if(!wrap.contains(e.target)){closeDrop();wrap.classList.remove("open");
+  if(toggle)toggle.setAttribute("aria-expanded","false");}});
+if(toggle)toggle.addEventListener("click",function(){
+ var open=wrap.classList.toggle("open");
+ toggle.setAttribute("aria-expanded",open?"true":"false");
+ if(open)input.focus();else closeDrop();});
+/* Ctrl/Cmd+K or / focuses search from anywhere in the shell. */
+document.addEventListener("keydown",function(e){
+ var t=e.target,tag=(t&&t.tagName||"").toLowerCase();
+ var typing=tag==="input"||tag==="textarea"||tag==="select"||(t&&t.isContentEditable);
+ if((e.key==="k"||e.key==="K")&&(e.ctrlKey||e.metaKey)){
+  e.preventDefault();
+  if(window.innerWidth<=900){wrap.classList.add("open");
+   if(toggle)toggle.setAttribute("aria-expanded","true");}
+  input.focus();input.select();}
+ else if(e.key==="/"&&!typing&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+  e.preventDefault();
+  if(window.innerWidth<=900){wrap.classList.add("open");
+   if(toggle)toggle.setAttribute("aria-expanded","true");}
+  input.focus();}});
+document.addEventListener("keydown",function(e){
+ if(e.key==="Escape"&&!drop.hidden){e.preventDefault();e.stopPropagation();closeDrop();wrap.classList.remove("open");
+  if(toggle)toggle.setAttribute("aria-expanded","false");input.blur();}},true);
+window.addEventListener("hashchange",function(){closeDrop();wrap.classList.remove("open");});
+window.addEventListener("resize",function(){if(!drop.hidden)flipDrop();});
 })();
 </script>
 </body>

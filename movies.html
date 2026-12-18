@@ -1829,6 +1829,12 @@ function openMoviesMod(item, cardEl) {
     if (detailMeta) renderDetailMeta(detailMeta);
   };
   if (!camCopy && !series) {
+    getJSON(HOLLY_WORKER + "?hollysearch=" + encodeURIComponent(currentTitle)).then((d) => {
+      const hit = ((d && d.items) || []).find((x) =>
+        normTitle(x.title || "") === normTitle(currentTitle) &&
+        String(x.year || "") === String(currentYear || ""));
+      if (hit && isCamItem(hit)) upgradeExact(true, false);
+    }).catch(() => {});
     getJSON(HOLLY_WORKER + "?hollylatest=1").then((d) => {
       const hit = ((d && d.items) || []).find((x) =>
         normTitle(x.title || "") === normTitle(currentTitle) &&
@@ -1930,7 +1936,7 @@ function openMoviesMod(item, cardEl) {
   panel.appendChild($("dl-note"));
   panel.appendChild($("watch-wrap"));
   document.body.classList.add("nfx-lock");
-  panel.scrollTop = 0; wrap.scrollTop = 0;
+  panel.scrollTop = 0; wrap.scrollTop = 0; delete panel.dataset.userScrolled;
   try { panel.focus({ preventScroll: true }); } catch {}
   /* Initial scroll (19 Dec): async meta/poster insertion and the
      sticky action bar could leave a reopened/switched dialog
@@ -2517,7 +2523,8 @@ async function watchTitle() {
     const toPlayer = () => {
       if (title !== currentTitle || !$("detail-wrap").classList.contains("open")) return;
       const pr = sheet.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
-      sheet.scrollTo({ top: Math.max(0, sheet.scrollTop + (wr.top - pr.top) - 14), behavior: "smooth" });
+      const excess = wr.bottom - pr.bottom + 14;
+      if (excess > 0) sheet.scrollTo({ top: sheet.scrollTop + excess, behavior: "smooth" });
     };
     requestAnimationFrame(toPlayer);
     setTimeout(toPlayer, 350);
