@@ -117,12 +117,12 @@
   </section>
 </main>
 
-<section class="app-view" id="view-channels" data-view="channels" aria-label="Channels"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="channels.html?embed=1&sv=29" title="Channels" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
-<section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=35" title="Movies" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-channels" data-view="channels" aria-label="Channels"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="channels.html?embed=1&sv=30" title="Channels" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=36" title="Movies" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 <section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=42" title="TV Serials" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 <section class="app-view" id="view-biggboss" data-view="biggboss" aria-label="Bigg Boss"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="biggboss.html?embed=1&sv=27" title="Bigg Boss" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 <section class="app-view" id="view-latent" data-view="latent" aria-label="India's Got Latent"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="india.html?embed=1&sv=27" title="India's Got Latent" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
-<section class="app-view" id="view-streams" data-view="streams" aria-label="Live Streams"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="streams.html?embed=1&sv=36" title="Live Streams" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
+<section class="app-view" id="view-streams" data-view="streams" aria-label="Live Streams"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="streams.html?embed=1&sv=37" title="Live Streams" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 <section class="app-view" id="view-live" data-view="live" aria-label="Live Sports"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="scoreboard.html?embed=1&sv=38" title="Live Sports" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe></section>
 
 <footer class="app-footer">
@@ -532,14 +532,29 @@ function aggMatch(home,away,league,startTs){
   var ls=!nl||!ml?0:ml===nl?2:(ml.indexOf(nl)!==-1||nl.indexOf(ml)!==-1)?1:0;
   hits.push({m:m,pair:pair,league:ls,
    live:String(m.status||"").toLowerCase()==="live"?1:0});});
- if(!hits.length)return null;
+ if(!hits.length){
+  if(!league||!startTs)return null;
+  var lw=aggCore(league),ph=aggList.filter(function(m){
+   if(!aggShown(m)||String(m.status||"").toLowerCase()!=="live")return false;
+   if(aggNorm(m.home)!==aggNorm(m.away))return false;
+   if(!m.startTs||Math.abs(m.startTs-startTs)>45*60)return false;
+   var ew=aggCore(m.league||m.home).filter(function(w){return !/^20\d\d$/.test(w);});
+   if(ew.length<2)return false;
+   if(ew.every(function(w){return lw.some(function(v){return aggWord(w,v);});}))return true;
+   var ac=ew.map(function(w){return /\d/.test(w)?w:w[0];}).join("");
+   return lw.indexOf(ac)!==-1;});
+  var pk={};ph.forEach(function(m){pk[aggCore(m.league||m.home).join(" ")]=m;});
+  var pl=Object.keys(pk).map(function(k){return pk[k];});
+  if(pl.length!==1)return null;
+  return{home:home,away:away,league:pl[0].league||league,startTs:pl[0].startTs,placeholder:true};}
+
  hits.sort(function(a,b){return b.pair-a.pair||b.live-a.live||b.league-a.league;});
  var best=hits[0];
  if(hits.length>1&&hits[1].pair===best.pair&&hits[1].live===best.live&&
     hits[1].league===best.league&&
     (aggNorm(hits[1].m.home)!==aggNorm(best.m.home)||
      aggNorm(hits[1].m.away)!==aggNorm(best.m.away)))return null;
- return{home:best.m.home,away:best.m.away,league:best.m.league||""};}
+ return{home:best.m.home,away:best.m.away,league:best.m.league||"",startTs:best.m.startTs||null};}
 function loadAggList(){
  if(aggListBusy||(aggList&&Date.now()-aggListAt<60000))return;
  aggListBusy=true;
@@ -614,7 +629,7 @@ function renderLive(games,payloadAt){
   var wm=watchOf[g.id];
   var watchHref=wm?"#streams?mh="+encodeURIComponent(wm.home)+
    "&ma="+encodeURIComponent(wm.away)+
-   "&ml="+encodeURIComponent(wm.league||""):null;
+   "&ml="+encodeURIComponent(wm.league||"")+(wm.startTs?"&ms="+wm.startTs:""):null;
   return '<article class="rd-livecard"><a class="rd-live-main" href="'+esc(href)+'">'+
    '<div class="rd-league"><span>'+esc(g.league||g.sport||"Live")+'</span>'+
    '<span class="rd-badge'+(g.status==="HT"?" up":"")+'">'+(g.status==="HT"?"HALF-TIME":"● LIVE")+'</span></div>'+
@@ -772,13 +787,13 @@ try{
 "use strict";
 var VIEWS={
  home:{title:"Aayush TV — Live TV, Movies & Shows"},
- channels:{title:"Channels — Aayush TV",src:"channels.html?embed=1&sv=29"},
- movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=35"},
+ channels:{title:"Channels — Aayush TV",src:"channels.html?embed=1&sv=30"},
+ movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=36"},
  serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=42"},
  biggboss:{title:"Bigg Boss — Aayush TV",src:"biggboss.html?embed=1&sv=27"},
  latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=27"},
  live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=38"},
- streams:{title:"Live Streams — Aayush TV",src:"streams.html?embed=1&sv=36"}
+ streams:{title:"Live Streams — Aayush TV",src:"streams.html?embed=1&sv=37"}
 };
 var MORE_VIEWS=["serials","biggboss","latent","streams"];
 var current=null,homeScroll=0,forceHomeTop=false;

@@ -1803,12 +1803,13 @@ document.addEventListener("click",function(e){
     } catch (e) { return null; }
   })();
   function mhMaPlaceholderHit(cards){
-    if (!mhMa.ml || !mhMa.ms) return null;
+    if (!mhMa.ml) return null;
     var leagueWords = norm(mhMa.ml).split(" ").filter(function(w){ return w.length > 1; });
     var ph = (cards || []).filter(function(g){
       if (!g || !streamHref(g)) return false;
       if (!norm(g.home) || norm(g.home) !== norm(g.away)) return false;
-      if (!g.startTs || Math.abs(g.startTs - mhMa.ms) > 45 * 60) return false;
+      if (mhMa.ms) { if (!g.startTs || Math.abs(g.startTs - mhMa.ms) > 45 * 60) return false; }
+      else if (String(g.status || "").toLowerCase() !== "live") return false; // no start proof: only the unique live league event
       var ew = norm(g.league || g.home).split(" ")
         .filter(function(w){ return w.length > 1 && !/^20\d\d$/.test(w); });
       if (ew.length < 2) return false;

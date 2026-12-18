@@ -6586,7 +6586,7 @@ loadBrowse();
    behind a dim backdrop; sheet scrolls, background is locked. */
 body.nfx-lock{overflow:hidden!important}
 html:has(>body.nfx-lock){overflow:hidden!important}
-html body #detail-wrap.open{position:fixed!important;inset:0;z-index:400;display:flex!important;align-items:center;justify-content:center;
+html body #detail-wrap.open{position:fixed!important;inset:0;z-index:400;display:flex!important;align-items:flex-start;justify-content:center;
  padding:22px!important;max-width:none!important;margin:0!important;background:rgba(3,3,8,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 #detail-panel:focus{outline:none}
 #detail-panel{width:min(980px,100%);max-height:calc(100dvh - 44px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
@@ -6634,6 +6634,8 @@ html body #detail-wrap.open{box-sizing:border-box;padding:max(12px,env(safe-area
  var w=document.getElementById('detail-wrap'); if(!w) return;
  document.body.appendChild(w); /* escape transformed ancestors: fixed must mean viewport */
  w.addEventListener('click',function(e){ if(e.target===w&&typeof closeDetail==='function') closeDetail(true); });
+ new MutationObserver(function(){ if(w.classList.contains('open')){ var p=document.getElementById('detail-panel'); if(p) p.scrollTop=0; } })
+   .observe(w,{attributes:true,attributeFilter:['class']});
 })();
 </script>
 </body>

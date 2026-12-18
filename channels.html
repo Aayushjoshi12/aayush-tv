@@ -1445,7 +1445,7 @@ function showAllFailed(id, name) {
   video.style.display = "none";
   try { video.pause(); } catch (_) {}
   const note = $("offline-note");
-  note.innerHTML = `${esc(name)} isn't playing right now (all servers failed). <button id="ch-retry" style="margin-left:8px;padding:8px 16px;min-height:42px;border-radius:12px;border:1px solid #22c55e;background:rgba(34,197,94,.18);color:#e8eaf0;cursor:pointer;font-weight:700">Retry</button>`;
+  note.innerHTML = `${esc(name)} isn't playing right now (all servers failed).` + (/kantipur/i.test(name) ? ' <a href="https://kantipurtv.com/live" target="_blank" rel="noopener" style="color:#22c55e;font-weight:700">Watch official 24/7 live \u2197</a> <a href="https://webtv.nettv.com.np/livetv" target="_blank" rel="noopener" style="color:#ff5252;font-weight:700">Watch on NetTV \u2197</a>' : "") + ` <button id="ch-retry" style="margin-left:8px;padding:8px 16px;min-height:42px;border-radius:12px;border:1px solid #22c55e;background:rgba(34,197,94,.18);color:#e8eaf0;cursor:pointer;font-weight:700">Retry</button>`;
   note.style.display = "block";
   const rb = document.getElementById("ch-retry");
   if (rb) rb.addEventListener("click", () => playChannel(id, name, { force: true, manual: !!(window._chCurrent && window._chCurrent.opts && window._chCurrent.opts.manual), _altOnly: window._chCurrent && window._chCurrent.opts && window._chCurrent.opts._altOnly }));
@@ -1466,7 +1466,7 @@ function showDeadChannel(id, name) {
   try { video.pause(); } catch (_) {}
   $("now-playing").innerHTML = `<b>${esc(name)}</b> <span style="color:#ff5252">● OFFLINE</span>`;
   const note = $("offline-note");
-  note.innerHTML = esc(name) + ' is offline here — its source has shut down and no free copy plays in-site. <a href="https://webtv.nettv.com.np/livetv" target="_blank" rel="noopener" style="color:#ff5252;font-weight:700">Watch on NetTV \u2197</a> <button id="ch-retry" style="margin-left:8px;padding:8px 16px;min-height:42px;border-radius:12px;border:1px solid #22c55e;background:rgba(34,197,94,.18);color:#e8eaf0;cursor:pointer;font-weight:700">Retry</button>';
+  note.innerHTML = esc(name) + ' is offline here — its source has shut down and no free copy plays in-site.' + (/kantipur/i.test(name) ? ' <a href="https://kantipurtv.com/live" target="_blank" rel="noopener" style="color:#22c55e;font-weight:700">Watch official 24/7 live \u2197</a>' : "") + ' <a href="https://webtv.nettv.com.np/livetv" target="_blank" rel="noopener" style="color:#ff5252;font-weight:700">Watch on NetTV \u2197</a> <button id="ch-retry" style="margin-left:8px;padding:8px 16px;min-height:42px;border-radius:12px;border:1px solid #22c55e;background:rgba(34,197,94,.18);color:#e8eaf0;cursor:pointer;font-weight:700">Retry</button>';
   note.style.display = "block";
   const rb = document.getElementById("ch-retry");
   if (rb) rb.addEventListener("click", () => playChannel(id, name, { force: true }));
@@ -1593,6 +1593,7 @@ async function playChannel(id, name, opts) {
     // broken home-tile handoff for grouped Premium channels.
     if (isDeadRegular(entry) && !(opts && opts._altOnly)) {
       if (tryNextVariant()) return;
+      if (YT_LIVE[ytKey] && ytFallback()) return; // Kantipur: official-live check + honest links, not dead-tile only
       showDeadChannel(id, name);
       return;
     }
