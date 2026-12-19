@@ -83,6 +83,8 @@
     return isShown(m);
   }
   function playerTitle() {
+    var pt = $('.player-title');
+    if (pt && pt.textContent.trim()) return pt.textContent.trim().slice(0, 60);
     var sels = ['#playerTitle', '#now-playing', '#bb-title'];
     for (var i = 0; i < sels.length; i++) {
       var el = $(sels[i]);
@@ -120,25 +122,31 @@
     bar.addEventListener('click', function (e) {
       var btn = e.target.closest ? e.target.closest('.atv-tbtn') : null;
       if (!btn) return;
-      var act = btn.getAttribute('data-act');
-      if (act === 'fs') doFullscreen();
-      else if (act === 'theater') {
-        markLiveMedia();
-        var on = document.body.classList.toggle('atv-theater');
-        btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-        toast(on ? '🎬 Theater on' : '🎬 Theater off');
-        if (on && state.wrap) setTimeout(function(){ scrollWrapIntoView(state.wrap); }, 60);
-      }
-      else if (act === 'mini') {
-        if (state.mini) { state.manualMini = false; exitMini(true); }
-        else if (!isShown(state.wrap) || !mediaIn(state.wrap)) toast('▶ Play something first');
-        else { state.autoMini = true; state.manualMini = true; enterMini(); }
-      }
-      else if (act === 'pip') doPiP();
+      playerAction(btn.getAttribute('data-act'), btn);
     });
     wrap.parentNode.insertBefore(bar, wrap);
     return bar;
   }
+  function playerAction(act, btn) {
+    if (!state.wrap) { state.wrap = findWrap(); if (!state.wrap) return; }
+    if (act === 'fs') doFullscreen();
+    else if (act === 'theater') {
+      markLiveMedia();
+      var on = document.body.classList.toggle('atv-theater');
+      toast(on ? '🎬 Theater on' : '🎬 Theater off');
+      syncMiniBtn();
+      if (on && state.wrap) setTimeout(function(){ scrollWrapIntoView(state.wrap); }, 60);
+    }
+    else if (act === 'mini') {
+      if (state.mini) { state.manualMini = false; exitMini(true); }
+      else if (!isShown(state.wrap) || !mediaIn(state.wrap)) toast('▶ Play something first');
+      else { state.autoMini = true; state.manualMini = true; enterMini(); }
+    }
+    else if (act === 'pip') doPiP();
+  }
+  /* Movies bottom bar (19 Dec) drives the same actions; the old
+     PLAYER strip is not built on Movies any more. */
+  window.__atvPlayerAction = playerAction;
   function inDialog(el) {
     return !!(el && el.closest && el.closest('[role="dialog"], .show-sheet, #detail-panel'));
   }
@@ -184,8 +192,9 @@
        silently, so Fullscreen looked dead. Try targets in order,
        each awaited, and say so honestly if all reject. */
     var dialog = state.wrap && state.wrap.closest ? state.wrap.closest('[role="dialog"], .show-sheet, #detail-panel, dialog') : null;
+    var stage = state.wrap ? state.wrap.querySelector('.player-stage') : null;
     var targets = [];
-    [clean, state.wrap, dialog, document.documentElement].forEach(function (t) {
+    [clean, stage, state.wrap, dialog, document.documentElement].forEach(function (t) {
       if (t && targets.indexOf(t) < 0 && (t === document.documentElement || isShown(t))) targets.push(t);
     });
     (async function () {
@@ -348,11 +357,13 @@
     syncMiniBtn();
   }
   function syncMiniBtn() {
-    if (!state.toolbar) return;
-    var b = state.toolbar.querySelector('[data-act="mini"]');
-    if (b) { b.classList.toggle('on', !!state.mini); b.setAttribute('aria-pressed', state.mini ? 'true' : 'false'); }
-    var t = state.toolbar.querySelector('[data-act="theater"]');
-    if (t) { var on = document.body.classList.contains('atv-theater'); t.classList.toggle('on', on); t.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    var on = document.body.classList.contains('atv-theater');
+    var btns = document.querySelectorAll('.atv-toolbar [data-act], .player-bar [data-act]');
+    for (var i = 0; i < btns.length; i++) {
+      var act = btns[i].getAttribute('data-act');
+      if (act === 'mini') { btns[i].classList.toggle('on', !!state.mini); btns[i].setAttribute('aria-pressed', state.mini ? 'true' : 'false'); }
+      if (act === 'theater') { btns[i].classList.toggle('on', on); btns[i].setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    }
   }
   function exitMini(scrollBack) {
     var wrap = state.wrap;
@@ -483,7 +494,7 @@
     try {
       if (!state.wrap) {
         state.wrap = findWrap();
-        if (state.wrap) state.toolbar = buildToolbar(state.wrap);
+        if (state.wrap && pageName() !== 'movies.html') state.toolbar = buildToolbar(state.wrap);
         if (!state.wrap) return;
       }
       reconcilePersisted();
@@ -628,7 +639,7 @@
   function init() {
     try { initChrome(); } catch (e) {}
     state.wrap = findWrap();
-    if (state.wrap) { try { state.toolbar = buildToolbar(state.wrap); } catch (e) {} }
+    if (state.wrap && pageName() !== 'movies.html') { try { state.toolbar = buildToolbar(state.wrap); } catch (e) {} }
     state.tickTimer = setInterval(function(){ if(!document.hidden) tick(); }, 1000);
     try { var tickQueued=false;
       new MutationObserver(function(){

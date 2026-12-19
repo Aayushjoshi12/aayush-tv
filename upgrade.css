@@ -361,3 +361,19 @@ html body #atv-mini-host #playerBar,
 html body #atv-mini-host #serverBtns,
 .atv-mini .watch-srcs,.atv-mini .ep-panel,.atv-mini #playerHead,
 .atv-mini #playerBar,.atv-mini #serverBtns{display:none!important}
+
+/* ===== Movies premium player stage (19 Dec 2026) =====
+   Theater widens the stage itself; mini shows picture only
+   (no bar, title overlay, skeleton or episode panel). */
+body.atv-theater .player-shell{width:min(100%,calc((100dvh - 96px)*16/9))!important;margin-inline:auto}
+html body #detail-panel #watch-wrap.atv-mini .player-bar,
+html body #detail-panel #watch-wrap.atv-mini .player-top,
+html body #detail-panel #watch-wrap.atv-mini .player-skeleton,
+html body #detail-panel #watch-wrap.atv-mini .ep-panel,
+html body #atv-mini-host .player-bar,
+html body #atv-mini-host .player-top,
+html body #atv-mini-host .player-skeleton,
+html body #atv-mini-host .ep-panel{display:none!important}
+.atv-mini .player-shell{width:100%!important}
+.atv-mini .player-stage{border-radius:9px!important;border:0!important}
+@media(max-width:640px){body.atv-theater .player-shell{width:100%!important}}
