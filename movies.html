@@ -1589,7 +1589,7 @@ async function runSearch(q) {
 // and taps Download, the answer is usually already here. The
 // resolved DriveSeed file URLs are stable, so they are also cached
 // in localStorage for 24h — a repeat download is instant.
-const DL_CACHE_KEY = "aayush-dl-cache-v2";
+const DL_CACHE_KEY = "aayush-dl-cache-v3";
 const DL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 let downloadPrefetch = null; // {key, promise}
 let currentIsSeries = false;
@@ -5977,7 +5977,7 @@ function renderSeriesNote(note, d, title) {
 // it the moment a season is picked — the user reads the pack links
 // first, so the episodes are usually ready by the time they tap
 // the button. Episode lists are also cached 24h like downloads.
-const EP_CACHE_KEY = "aayush-ep-cache-v2";
+const EP_CACHE_KEY = "aayush-ep-cache-v3";
 let episodePrefetch = null; // {key, promise}
 function epCacheKey(title, year, site, slug, seasonNum) {
   return [title, year || "", site || "", slug || "", seasonNum].join("|").toLowerCase();
