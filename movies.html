@@ -671,7 +671,7 @@ html,body{overflow-x:clip!important;max-width:100%}#main{max-width:100%;overflow
 .player-media .clean-wrap{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-height:none!important;aspect-ratio:auto!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}
 .player-media .watch-player{position:absolute;inset:0}
 .player-media .watch-player video{position:absolute!important;inset:0!important}
-.player-top{position:absolute;top:0;left:0;right:0;z-index:6;padding:14px 18px 34px;background:linear-gradient(180deg,rgba(0,0,0,.72),rgba(0,0,0,0));pointer-events:none;transition:opacity .35s ease}
+.player-top{position:absolute;top:0;left:0;right:0;z-index:6;padding:14px 66px 34px 18px;background:linear-gradient(180deg,rgba(0,0,0,.72),rgba(0,0,0,0));pointer-events:none;transition:opacity .35s ease}
 .player-title{font-size:clamp(17px,2.4vw,24px);font-weight:900;letter-spacing:-.3px;color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .player-sub{font-size:12.5px;font-weight:700;color:rgba(255,255,255,.78);margin-top:2px;text-shadow:0 1px 8px rgba(0,0,0,.8)}
 .player-stage[data-state="playing"] .player-top{opacity:0}
@@ -688,8 +688,8 @@ html,body{overflow-x:clip!important;max-width:100%}#main{max-width:100%;overflow
 .player-dot.ok{background:#22c55e;transform:scale(1.25)}
 .player-dot.fail{background:rgba(248,113,113,.55)}
 @keyframes playerPulse{50%{opacity:.35}}
-.player-bar{display:flex;align-items:center;gap:10px;padding:10px 12px;background:linear-gradient(180deg,#14141f,#0c0c14);border:1px solid rgba(255,255,255,.1);border-radius:0 0 18px 18px}
-.player-bar .watch-srcs{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;flex:1 1 auto;min-width:0;padding:2px}
+.player-bar{display:flex;align-items:flex-end;gap:10px;padding:10px 12px;background:linear-gradient(180deg,#14141f,#0c0c14);border:1px solid rgba(255,255,255,.1);border-radius:0 0 18px 18px}
+.player-bar .watch-srcs{display:flex;gap:6px;flex-wrap:wrap;overflow:visible;flex:1 1 auto;min-width:0;padding:2px}
 .player-bar .watch-srcs::-webkit-scrollbar{display:none}
 .player-bar .wsrc{flex:0 0 auto;padding:8px 11px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#c6cddc;font-size:13px;font-weight:800;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
 .player-bar .wsrc:hover{color:#fff;border-color:rgba(255,255,255,.35)}
@@ -699,11 +699,19 @@ html,body{overflow-x:clip!important;max-width:100%}#main{max-width:100%;overflow
 .player-act{display:inline-flex;align-items:center;gap:5px;padding:8px 11px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#e8eaf0;font-size:13px;font-weight:800;cursor:pointer;transition:background .15s,border-color .15s}
 .player-act:hover{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.32)}
 .player-act.on{background:linear-gradient(135deg,#ff3b3b,#ff5c5c);border-color:transparent;color:#fff}
+.player-close-x{position:absolute;top:12px;right:12px;z-index:20;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:rgba(8,8,14,.72);color:#fff;font-size:18px;font-weight:900;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(0,0,0,.5);transition:background .15s,transform .15s}
+.player-close-x:hover,.player-close-x:focus-visible{background:rgba(255,59,59,.9);transform:scale(1.06)}
+.player-close-hint{position:absolute;top:17px;right:64px;z-index:20;padding:7px 12px;border-radius:999px;background:rgba(8,8,14,.88);border:1px solid rgba(255,255,255,.22);color:#fff;font-size:12.5px;font-weight:800;pointer-events:none;opacity:0;transition:opacity .25s ease;white-space:nowrap}
+.player-close-hint.show{opacity:1}
+.player-stage:fullscreen .player-close-x{display:none}
+/* Bar already has Fullscreen: floating Server 5 pill only in fullscreen (auto-hide idle still applies there) */
+.player-shell .clean-wrap .fs-btn{display:none!important}
+.player-shell .clean-wrap:fullscreen .fs-btn,.player-shell .clean-wrap:-webkit-full-screen .fs-btn{display:block!important}
 .player-media .watch-loading-note{display:none}
 .player-media .watch-note{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:7;max-width:min(92%,560px);margin:0;padding:9px 16px;border-radius:999px;background:rgba(10,10,16,.88);border:1px solid rgba(255,255,255,.16);color:#e2e6f0;font-size:13px;font-weight:700;text-align:center}
 .player-media .watch-note .wsrc{margin-left:8px;padding:5px 12px;border-radius:999px;background:#fff;color:#000;border:0;font-weight:800;cursor:pointer}
 .player-media .watch-retry{position:absolute;left:50%;top:58%;transform:translateX(-50%);z-index:8;padding:12px 30px;border-radius:999px;border:0;background:linear-gradient(135deg,#ff3b3b,#ff5c5c);color:#fff;font-size:15px;font-weight:900;cursor:pointer;box-shadow:0 12px 30px rgba(255,59,59,.4)}
-.player-media .watch-quality{position:absolute;top:12px;right:12px;z-index:7;margin:0;padding:6px 8px 6px 12px;border-radius:999px;background:rgba(10,10,16,.82);border:1px solid rgba(255,255,255,.16);font-size:12.5px;font-weight:800;color:#e2e6f0}
+.player-media .watch-quality{position:absolute;top:62px;right:12px;z-index:7;margin:0;padding:6px 8px 6px 12px;border-radius:999px;background:rgba(10,10,16,.82);border:1px solid rgba(255,255,255,.16);font-size:12.5px;font-weight:800;color:#e2e6f0}
 .player-stage:fullscreen,.player-stage:-webkit-full-screen{width:100vw!important;height:100dvh!important;aspect-ratio:auto!important;border-radius:0!important;border:0!important}
 .player-stage:fullscreen .player-top{opacity:0}
 .player-stage:fullscreen:hover .player-top{opacity:1}
@@ -728,7 +736,7 @@ html,body{overflow-x:clip!important;max-width:100%}#main{max-width:100%;overflow
 #detail-panel #watch-wrap .player-media video[style*="display: none"],
 #detail-panel #watch-wrap .player-media iframe[style*="display: none"],
 #detail-panel #watch-wrap .player-media .clean-wrap[style*="display: none"]{display:none!important}
-#detail-panel #watch-wrap .player-bar .watch-srcs{flex-wrap:nowrap!important;overflow-x:auto}
+#detail-panel #watch-wrap .player-bar .watch-srcs{flex-wrap:wrap!important;overflow:visible!important}
 #detail-panel #watch-wrap .player-bar .wsrc.active{background:#fff!important;color:#000!important;border-color:#fff!important;box-shadow:none!important}
 #detail-panel #watch-wrap .player-bar .wsrc{flex:0 0 auto!important;white-space:nowrap!important}
 #detail-panel #watch-wrap .player-media .watch-player{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
@@ -1210,6 +1218,16 @@ document.addEventListener("keydown", (e) => {
   if (document.activeElement === inp && inp.value) {
     inp.value = ""; inp.dispatchEvent(new Event("input", { bubbles: true })); return;
   }
+});
+/* Shell forwards Escape when focus was lost to the shell body
+   (same pattern as Serials). When focus is inside a cross-origin
+   embed no keydown reaches either document — the stage ✕ covers
+   that case. */
+window.addEventListener("message", (e) => {
+  if (e.origin !== location.origin || !e.data || e.data.type !== "aayush:escape") return;
+  if (document.fullscreenElement || document.webkitFullscreenElement || fsWasActive) return;
+  if (Date.now() - lastFsExitAt < 350) return;
+  if ($("detail-wrap").classList.contains("open")) closeDetail(true);
 });
 let searchGen = 0; // 27 Nov 2026: stale-search guard — a slow earlier query must never overwrite a newer one
 /* CAM honesty (18 Dec): one rule for card, dialog and merges.
@@ -2984,6 +3002,26 @@ function cacheWinner(id) {
   } catch { /* ignore */ }
 }
 let playerElapsedTimer = null;
+/* Cross-origin embed focus hint: clicking inside Server 5 moves
+   focus into the embed (window blur, iframe becomes active) and
+   Escape stops reaching this page. Show "Tap ✕ to close" briefly
+   so the way out is obvious. Registered once. */
+if (!window.__atvEmbedFocusHint) {
+  window.__atvEmbedFocusHint = true;
+  window.addEventListener("blur", () => {
+    setTimeout(() => {
+      const ae = document.activeElement;
+      const wrap = $("watch-wrap");
+      if (!ae || ae.tagName !== "IFRAME" || !wrap || !wrap.contains(ae)) return;
+      if (!$("detail-wrap").classList.contains("open")) return;
+      const hint = wrap.querySelector(".player-close-hint");
+      if (!hint) return;
+      hint.classList.add("show");
+      clearTimeout(hint._t);
+      hint._t = setTimeout(() => hint.classList.remove("show"), 3500);
+    }, 0);
+  });
+}
 let playerPlayStartedAt = 0;
 let cachedWatchdog = null;
 function playerStageEl() { const w = $("watch-wrap"); return w && w.querySelector(".player-stage"); }
@@ -3078,6 +3116,19 @@ function buildPlayerShell(wrap) {
   });
   skel.appendChild(dots);
   stage.appendChild(skel);
+  /* Always-visible one-tap close above the stage (19 Dec): once
+     the user clicks inside a cross-origin embed (Server 5), focus
+     leaves this document and Escape can never reach us — the X
+     (and its hint) is the reliable way out. */
+  const closeX = el("button", "player-close-x", "✕");
+  closeX.type = "button";
+  closeX.setAttribute("aria-label", "Close player");
+  closeX.title = "Close player";
+  closeX.addEventListener("click", () => closeDetail(true));
+  stage.appendChild(closeX);
+  const closeHint = el("div", "player-close-hint", "Tap ✕ to close");
+  closeHint.setAttribute("aria-hidden", "true");
+  stage.appendChild(closeHint);
   shell.appendChild(stage);
   const bar = el("div", "player-bar");
   const srcs = el("div", "watch-srcs");
@@ -3120,6 +3171,9 @@ function buildPlayerShell(wrap) {
     setTimeout(() => stage.classList.remove("show-top"), 2600);
   });
   wrap.appendChild(shell);
+  /* Focus the close X on open so Escape works immediately;
+     playback/race underneath is unaffected. */
+  try { closeX.focus({ preventScroll: true }); } catch {}
   return shell;
 }
 function renderWatchPlayer() {
