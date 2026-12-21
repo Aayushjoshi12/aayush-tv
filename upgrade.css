@@ -55,11 +55,11 @@ button:active, .chip:active { transform: scale(.97); }
 }
 
 /* ---------- player polish ---------- */
-#player-wrap, #playerWrap, #watch-wrap, #bb-player {
+#player-wrap, #playerWrap, #watch-wrap, #ep-player {
   border-radius: 16px;
 }
 #player-wrap video, #playerWrap video, #watch-wrap video, #watch-wrap iframe,
-#bb-screen video, #bb-screen iframe, #frame-player {
+#ep-screen video, #ep-screen iframe, #frame-player {
   box-shadow: 0 18px 50px rgba(0,0,0,.5);
 }
 
@@ -84,7 +84,7 @@ button:active, .chip:active { transform: scale(.97); }
 /* ---------- theater mode ---------- */
 body.atv-theater main { max-width: min(1560px, 97vw) !important; }
 body.atv-theater #player-wrap, body.atv-theater #playerWrap,
-body.atv-theater #watch-wrap, body.atv-theater #bb-player { width: 100%; }
+body.atv-theater #watch-wrap, body.atv-theater #ep-player { width: 100%; }
 
 /* ---------- floating mini-player ---------- */
 .atv-mini {
@@ -191,7 +191,7 @@ body.atv-theater #detail-wrap.open,body.atv-theater #showView.open{padding:8px!i
 body.atv-theater #detail-wrap.open>#detail-panel,body.atv-theater #showView.open>.show-sheet{width:min(1400px,100%)!important;max-height:calc(100dvh - 16px)!important}
 body.atv-theater #detail-panel #watch-wrap iframe,body.atv-theater #detail-panel #watch-wrap video,body.atv-theater #detail-panel .clean-wrap,
 body.atv-theater .show-sheet #player:not([hidden]),body.atv-theater .show-sheet #playerFrame{width:min(100%,calc((100dvh - 110px)*16/9))!important;max-height:calc(100dvh - 110px)!important}
-body.atv-theater #player-wrap,body.atv-theater #playerWrap,body.atv-theater #bb-player{max-width:min(1400px,97vw)!important;margin-inline:auto!important}
+body.atv-theater #player-wrap,body.atv-theater #playerWrap,body.atv-theater #ep-player{max-width:min(1400px,97vw)!important;margin-inline:auto!important}
 .atv-mini{z-index:10050!important}
 #detail-panel .atv-mini,.show-sheet .atv-mini{position:fixed!important}
 .atv-mini video,.atv-mini iframe{aspect-ratio:16/9!important;height:auto!important;max-height:none!important}
@@ -199,13 +199,13 @@ body.atv-theater #player-wrap,body.atv-theater #playerWrap,body.atv-theater #bb-
 
 /* ===== Theater/Mini resize the ACTUAL video (19 Dec 2026) =====
    Containers widening was not enough: per-page height caps
-   (Channels 62dvh, BiggBoss 78dvh, dialog 100dvh-240px) kept
+   (Channels 62dvh, Latent 78dvh, dialog 100dvh-240px) kept
    the picture the same size. upgrade.js marks the shown
    media .atv-live-media and its holders .atv-live-holder;
    these rules size that element itself. No display rule:
    hidden race candidates stay hidden. */
 body.atv-theater main{max-width:min(1600px,98vw)!important}
-body.atv-theater #player-wrap,body.atv-theater #bb-player{
+body.atv-theater #player-wrap,body.atv-theater #ep-player{
   width:min(1560px,98vw)!important;max-width:min(1560px,98vw)!important;
   margin-inline:auto!important;box-sizing:border-box!important}
 body.atv-theater #player-wrap{padding-inline:10px!important}
@@ -226,7 +226,7 @@ body.atv-theater .clean-wrap.atv-live-holder{aspect-ratio:16/9!important}
 
 /* Mini: the floating box AND the picture inside it shrink,
    even if Theater is also on. */
-.atv-mini#player-wrap,.atv-mini#playerWrap,.atv-mini#watch-wrap,.atv-mini#bb-player{
+.atv-mini#player-wrap,.atv-mini#playerWrap,.atv-mini#watch-wrap,.atv-mini#ep-player{
   width:min(360px,74vw)!important;max-width:min(360px,74vw)!important;
   height:auto!important;max-height:calc(100dvh - 24px)!important;overflow:hidden!important}
 .atv-mini .atv-live-holder{
@@ -238,7 +238,7 @@ body.atv-theater .clean-wrap.atv-live-holder{aspect-ratio:16/9!important}
   min-height:0!important;aspect-ratio:16/9!important;margin:0!important}
 .atv-mini .atv-live-media.tall:not(.clean-embed){aspect-ratio:16/10!important}
 @media(max-width:640px){
-  .atv-mini#player-wrap,.atv-mini#playerWrap,.atv-mini#watch-wrap,.atv-mini#bb-player{
+  .atv-mini#player-wrap,.atv-mini#playerWrap,.atv-mini#watch-wrap,.atv-mini#ep-player{
     width:min(270px,62vw)!important;max-width:min(270px,62vw)!important}
   body.atv-theater .atv-live-media:not(.clean-embed){
     width:100%!important;max-height:none!important}
@@ -296,7 +296,7 @@ html body .show-sheet #playerWrap.atv-mini,
 html body.atv-theater #detail-panel #watch-wrap.atv-mini,
 html body.atv-theater .show-sheet #playerWrap.atv-mini,
 html body.atv-theater main #player-wrap.atv-mini,
-html body.atv-theater main #bb-player.atv-mini{
+html body.atv-theater main #ep-player.atv-mini{
   width:min(360px,74vw)!important;max-width:min(360px,74vw)!important;
   height:auto!important;max-height:calc(100dvh - 24px)!important;
   left:auto!important;right:12px!important;bottom:12px!important;top:auto!important;

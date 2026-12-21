@@ -362,17 +362,17 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 #browse-tabs .tab:hover, #browse-genres .chip:hover, button.chip:hover, .tabs .tab:hover { transform:translateY(-1px); border-color:rgba(124,92,255,.65) !important; color:#fff !important; }
 #browse-tabs .tab.active, #browse-genres .chip.active { box-shadow:0 6px 22px rgba(124,92,255,.35); }
 /* Cards: lift, glow, image zoom */
-.card, .bb-card, .showcard { transition:transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s !important; }
-.card:hover, .bb-card:hover, .showcard:hover { transform:translateY(-6px); box-shadow:0 18px 40px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.07); }
-.card .poster img, .bb-card img, .showcard img { transition:transform .6s cubic-bezier(.22,1,.36,1) !important; }
-.card:hover .poster img, .bb-card:hover img, .showcard:hover img { transform:scale(1.06); }
+.card, .ep-card, .showcard { transition:transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s !important; }
+.card:hover, .ep-card:hover, .showcard:hover { transform:translateY(-6px); box-shadow:0 18px 40px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.07); }
+.card .poster img, .ep-card img, .showcard img { transition:transform .6s cubic-bezier(.22,1,.36,1) !important; }
+.card:hover .poster img, .ep-card:hover img, .showcard:hover img { transform:scale(1.06); }
 /* Search glow */
 #search, #searchGames, #streamSearch { transition:border-color .25s, box-shadow .25s !important; }
 #search:focus, #searchGames:focus, #streamSearch:focus { border-color:#7c5cff !important; box-shadow:0 0 0 4px rgba(124,92,255,.20), 0 8px 28px rgba(124,92,255,.12) !important; outline:none !important; }
 @media (prefers-reduced-motion: reduce){
   html { scroll-behavior:auto; }
   main { animation:none; }
-  .card, .bb-card, .showcard, .card .poster img, .bb-card img, .showcard img, .side-rail { transition:none !important; }
+  .card, .ep-card, .showcard, .card .poster img, .ep-card img, .showcard img, .side-rail { transition:none !important; }
 }
 </style>
 
@@ -420,7 +420,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 #hero .hero-content { padding-left: 58px; padding-right: 58px; }
 #trending-row-wrap .grid-row { padding-left: 10px; padding-right: 10px; scroll-padding-left: 10px; }
 </style>
-<link rel="stylesheet" href="upgrade.css?v=13">
+<link rel="stylesheet" href="upgrade.css?v=14">
 <link rel="manifest" href="manifest.webmanifest">
 
 <style id="series-expand-2026">
@@ -618,8 +618,8 @@ footer { border-top:1px solid rgba(255,255,255,.07); margin-top:20px; }
    touch/small screens. No layout or behaviour change. */
 .side-rail{backdrop-filter:blur(10px) saturate(1.25);-webkit-backdrop-filter:blur(10px) saturate(1.25)}
 .rail-fab{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-.card,.bb-card,.showcard{transition:transform .28s cubic-bezier(.22,1,.36,1)!important}
-.card .poster img,.bb-card img,.showcard img{transition:transform .4s cubic-bezier(.22,1,.36,1)!important}
+.card,.ep-card,.showcard{transition:transform .28s cubic-bezier(.22,1,.36,1)!important}
+.card .poster img,.ep-card img,.showcard img{transition:transform .4s cubic-bezier(.22,1,.36,1)!important}
 html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animation-play-state:paused!important}
 @media (hover:none),(max-width:760px){body{background-attachment:scroll}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}html{scroll-behavior:auto!important}main{animation:none!important}}
@@ -633,7 +633,7 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
 .dl-ep-row{content-visibility:auto;contain-intrinsic-size:auto 64px}
 .chips,.season-pills{overscroll-behavior-x:contain}
 </style>
-<link rel="stylesheet" href="redesign.css?v=34">
+<link rel="stylesheet" href="redesign.css?v=35">
 <style id="movies-compact-20261218">
 html,body{overflow-x:clip!important;max-width:100%}#main{max-width:100%;overflow-x:clip}img{max-width:100%}#browse-grid-wrap .grid-row{grid-template-columns:repeat(auto-fill,minmax(min(165px,42vw),1fr))!important}
 /* Compact redesign 18 Dec: search (header) -> compact hero -> browse
@@ -6528,11 +6528,11 @@ function fillCardRating(card, item) {
   }
   if (item.rating) return; // no live rating: keep the Cinemeta one
   // Pass the FULL title (3 Dec 2026): cinemetaMeta drops the year
-  // for a season-suffixed title, so "Bigg Boss — Season 19" (card
+  // for a season-suffixed title, so "Show — Season 19" (card
   // year 2025) matches the show (first year 2006) and its rating
   // shows. Passing baseTitle() here stripped the suffix first, so
   // the year was wrongly required and season cards of older shows
-  // (Bigg Boss S19, Panchayat S4) got no stars — while The Empire
+  // (e.g. Panchayat S4) got no stars — while The Empire
   // S1 (first year 2021, same as the card) worked, which is why
   // only it showed a rating in Trending.
   cinemetaMetaCached(item.title, item.year, isSeries(item)).then((m) => {
@@ -7135,7 +7135,7 @@ loadBrowse();
 /* Rail 3-dot menu (2 Dec 2026): tap to expand the side panel with labels. */
 (function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function set(open){rail.classList.toggle('expanded',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});})();
 </script>
-<script src="upgrade.js?v=14" defer></script>
+<script src="upgrade.js?v=15" defer></script>
 
 <script>
 (function(){var i=document.getElementById('search');if(!i)return;var b=document.createElement('button');b.type='button';b.className='search-clear';b.setAttribute('aria-label','Clear search');b.textContent='\u00d7';i.parentNode.appendChild(b);function sync(){b.classList.toggle('show',!!i.value)}i.addEventListener('input',sync);b.addEventListener('click',function(){i.value='';sync();i.dispatchEvent(new Event('input',{bubbles:true}));i.focus()});sync()})();
@@ -7145,7 +7145,7 @@ loadBrowse();
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=24" defer></script>
+<script src="deeplink.js?v=34" defer></script>
 <script>
 /* v16 movies fixes: row arrows, plain-nav reset, My List row. */
 (function(){

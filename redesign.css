@@ -10,7 +10,7 @@ footer{padding-bottom:70px}
 .side-rail a[href="streams.html"],nav.main-nav a[href="streams.html"],
 .foot-inner nav a[href="streams.html"],.switcher a[href="streams.html"]{display:none!important}
 /* Smooth modern polish */
-.tile,.game,.card,.bb-card,.showcard{border-radius:18px!important}
+.tile,.game,.card,.ep-card,.showcard{border-radius:18px!important}
 a,button{transition:transform .25s cubic-bezier(.22,1,.36,1),border-color .25s,background .25s,color .25s}
 ::-webkit-scrollbar{width:9px;height:9px}
 ::-webkit-scrollbar-thumb{background:#26262f;border-radius:99px}
@@ -100,14 +100,14 @@ h1,h2,.row-title{letter-spacing:-.5px}
 .chips,.tabs,#cats{display:flex;gap:9px;flex-wrap:wrap}
 /* Poster grids + cards */
 .grid-row,.grid,.showgrid{gap:18px!important}
-.card,.bb-card,.showcard{border-radius:var(--rd-radius)!important;background:transparent!important}
-.card .poster,.bb-card .poster,.showcard .poster,.bb-card img,.showcard img{border-radius:18px!important;
+.card,.ep-card,.showcard{border-radius:var(--rd-radius)!important;background:transparent!important}
+.card .poster,.ep-card .poster,.showcard .poster,.ep-card img,.showcard img{border-radius:18px!important;
  border:1px solid var(--rd-line)!important;box-shadow:0 14px 34px rgba(0,0,0,.5)}
-.card:hover,.bb-card:hover,.showcard:hover{transform:translateY(-6px)}
-.card:hover .poster,.bb-card:hover .poster{border-color:rgba(255,92,92,.6)!important;
+.card:hover,.ep-card:hover,.showcard:hover{transform:translateY(-6px)}
+.card:hover .poster,.ep-card:hover .poster{border-color:rgba(255,92,92,.6)!important;
  box-shadow:0 26px 54px rgba(0,0,0,.65),0 0 0 1px rgba(255,59,59,.3)}
-.card .name,.bb-card .name,.showcard .name{font-weight:800!important;color:#fff!important}
-.card .sub,.bb-card .sub,.showcard .meta{color:var(--rd-muted)!important;font-size:13px!important}
+.card .name,.ep-card .name,.showcard .name{font-weight:800!important;color:#fff!important}
+.card .sub,.ep-card .sub,.showcard .meta{color:var(--rd-muted)!important;font-size:13px!important}
 /* Channel logo cards */
 #grid .card{background:var(--rd-panel)!important;border:1px solid var(--rd-line)!important;padding:18px 14px!important}
 #grid .card:hover{border-color:rgba(124,92,255,.6)!important;box-shadow:0 20px 44px rgba(0,0,0,.55)}
@@ -124,9 +124,9 @@ h1,h2,.row-title{letter-spacing:-.5px}
  border:none!important;border-radius:999px!important;font-weight:800!important;box-shadow:0 8px 24px rgba(255,59,59,.35)}
 .watch:hover,.streams-btn:hover{transform:translateY(-2px)}
 /* Player panels + server/quality buttons (presentation only) */
-#bb-player,#playerWrap,#detail-panel,.detail{border-radius:24px!important;background:var(--rd-panel)!important;
+#ep-player,#playerWrap,#detail-panel,.detail{border-radius:24px!important;background:var(--rd-panel)!important;
  border:1px solid var(--rd-line)!important;box-shadow:0 30px 80px rgba(0,0,0,.65)!important;overflow:hidden}
-#bb-screen,#player,#playerFrame,video#v{border-radius:16px;background:#000}
+#ep-screen,#player,#playerFrame,video#v{border-radius:16px;background:#000}
 .psrc,.p-srcs button,#altSrc button,#source-switch button{border-radius:999px!important;border:1px solid #2c2c3a!important;
  background:var(--rd-panel2)!important;color:#e8eaf0!important;font-weight:800!important;padding:9px 18px!important;cursor:pointer;
  transition:all .25s!important}
@@ -152,7 +152,7 @@ h1,h2,.row-title{letter-spacing:-.5px}
 @media(max-width:640px){.rd-card{min-height:184px}.rd-banner{min-height:260px}
  .row-title{font-size:19px!important}main{padding-bottom:150px!important}}
 @media(prefers-reduced-motion:reduce){#new-loading,#browse-loading,[id$="-loading"]{animation:none}
- .card,.bb-card,.showcard,.game,.rd-card .rd-play{transition:none!important}}
+ .card,.ep-card,.showcard,.game,.rd-card .rd-play{transition:none!important}}
 
 /* ===== v3: prototype-exact homepage rows with real posters ===== */
 .rd-track{scroll-behavior:smooth}
@@ -459,13 +459,13 @@ h1,h2,h3,.row-title{letter-spacing:-.02em}
 .rd-track{padding-bottom:8px;scrollbar-width:none}
 .rd-track::-webkit-scrollbar{display:none}
 /* Cards: aligned titles/meta, no ragged baselines, no clipping */
-.rd-poster h4,.card .name,.bb-card .name,.showcard .name{
+.rd-poster h4,.card .name,.ep-card .name,.showcard .name{
  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
  line-height:1.3;min-height:2.6em}
-.rd-poster p,.card .sub,.bb-card .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.card,.bb-card,.showcard,.game,.rd-poster,.rd-livecard{
+.rd-poster p,.card .sub,.ep-card .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card,.ep-card,.showcard,.game,.rd-poster,.rd-livecard{
  transition:transform .3s var(--rd-ease),border-color .3s,box-shadow .3s!important}
-.card img,.bb-card img,.showcard img,.rd-poster img{object-fit:cover}
+.card img,.ep-card img,.showcard img,.rd-poster img{object-fit:cover}
 /* Search + chips: same pill system, never clipped, scrollable on mobile */
 #search,.page-search,#streamSearch,#hq{min-height:52px;width:100%;box-sizing:border-box}
 .search-row,.stream-search{position:relative}
@@ -485,7 +485,7 @@ html.embed .rd-streams-frame{width:100%;border:0;border-radius:20px;display:bloc
  height:min(86dvh,900px);background:#050508}
 html.embed #liveStreams{scroll-margin-top:18px}
 /* Player panels + server/quality: one glass system everywhere */
-#bb-player,#playerWrap,#detail-panel,.detail,#player-wrap{
+#ep-player,#playerWrap,#detail-panel,.detail,#player-wrap{
  border-radius:24px!important;box-shadow:var(--rd-shadow)!important}
 .psrc,.p-srcs button,#altSrc button,#source-switch button,.watch,.watch-inline,.ep-watch{
  min-height:42px;transition:transform .25s var(--rd-ease),filter .25s,border-color .25s!important}
@@ -502,14 +502,13 @@ video,iframe{max-width:100%}
  .app-footer{padding-bottom:calc(96px + env(safe-area-inset-bottom))!important}}
 @media(prefers-reduced-motion:reduce){
  html{scroll-behavior:auto}
- .card,.bb-card,.showcard,.game,.rd-poster,.rd-livecard{transition:none!important}}
+ .card,.ep-card,.showcard,.game,.rd-poster,.rd-livecard{transition:none!important}}
 
 /* v7 visual-check fixes */
 /* 2) Live Now: tight cards, no empty dark area below Watch */
 .rd-livecard{min-height:0!important;padding:18px 20px 18px!important}
 .rd-livecard .rd-teams{min-height:0!important;margin:10px 0 2px}
 .rd-livecard .rd-watch{margin-top:14px!important}
-/* 3) Bigg Boss row: wider cards fill the row */
 /* 4) Live Streams embed: no empty gap above its search; Top Games box */
 html.embed-streams main{padding-top:10px!important}
 html.embed-streams #streamsSec{margin-top:0!important;padding-top:0!important}
@@ -541,7 +540,7 @@ html{scroll-padding-top:72px}
    above the viewport / under the sticky search header; in
    Channels it also sits outside the padded wrap, flush to the
    left edge. Reserve scroll room and inset the toolbar. */
-#player-wrap,#playerWrap,#bb-player,#detail-wrap,#watch-wrap{
+#player-wrap,#playerWrap,#ep-player,#detail-wrap,#watch-wrap{
  scroll-margin-top:168px}
 .atv-toolbar{scroll-margin-top:120px;box-sizing:border-box}
 html.embed body>.atv-toolbar{max-width:1280px;margin-inline:auto;
@@ -549,7 +548,7 @@ html.embed body>.atv-toolbar{max-width:1280px;margin-inline:auto;
 html.embed body{margin:0;overflow-x:clip}
 html.embed main,html.embed #cats,html.embed #grid{box-sizing:border-box}
 @media(max-width:640px){
- #player-wrap,#playerWrap,#bb-player,#detail-wrap,#watch-wrap{
+ #player-wrap,#playerWrap,#ep-player,#detail-wrap,#watch-wrap{
   scroll-margin-top:148px}
  html.embed body>.atv-toolbar{padding-inline:14px}}
 /* 2) Hero rotation dots */
@@ -593,15 +592,15 @@ html.embed main,html.embed #cats,html.embed #grid{box-sizing:border-box}
 /* ===== homepage bugfix round 3 (17 Dec 2026) =====
    Presentation only. */
 /* 1) Player title first-letter clipping in Latent/Big Boss embeds:
-   #bb-player is a rounded overflow:hidden panel with no inner
-   padding, so .p-title/#bb-note sat flush on the panel edge and
+   #ep-player is a rounded overflow:hidden panel with no inner
+   padding, so .p-title/#ep-note sat flush on the panel edge and
    the corner radius ate the first letter. Inset the panel
    content like the toolbar above it. */
-html.embed #bb-player{padding:18px 20px 20px;box-sizing:border-box}
-html.embed #bb-player .p-head,html.embed #bb-player .p-title,
-html.embed #bb-player #bb-note{margin-left:0;padding-left:0}
+html.embed #ep-player{padding:18px 20px 20px;box-sizing:border-box}
+html.embed #ep-player .p-head,html.embed #ep-player .p-title,
+html.embed #ep-player #ep-note{margin-left:0;padding-left:0}
 @media(max-width:640px){
- html.embed #bb-player{padding:14px 14px 16px}}
+ html.embed #ep-player{padding:14px 14px 16px}}
 /* 4) "See all" sat slightly below the row arrows: baseline
    alignment + 8px vertical padding on the link. Centre the
    whole header row on the arrows' 38px height instead. */
@@ -803,13 +802,13 @@ p{line-height:1.65}
 .rd-poster .rd-play,.rd-card .rd-play{width:42px;height:42px;
  background:linear-gradient(140deg,#e83232,#ff7a45);
  box-shadow:0 10px 28px rgba(255,59,59,.55),inset 0 1px 0 rgba(255,255,255,.45)}
-.card .poster,.bb-card .poster,.showcard .poster,.bb-card img,.showcard img{
+.card .poster,.ep-card .poster,.showcard .poster,.ep-card img,.showcard img{
  border-radius:20px!important;border:1px solid rgba(255,255,255,.11)!important;
  box-shadow:0 18px 42px rgba(0,0,0,.58)!important}
-.card:hover,.bb-card:hover,.showcard:hover{transform:translateY(-7px)}
-.card:hover .poster,.bb-card:hover .poster,.showcard:hover .poster{
+.card:hover,.ep-card:hover,.showcard:hover{transform:translateY(-7px)}
+.card:hover .poster,.ep-card:hover .poster,.showcard:hover .poster{
  border-color:rgba(255,122,92,.7)!important;box-shadow:var(--rd-glow)!important}
-.card .name,.bb-card .name,.showcard .name{font-size:15px!important;font-weight:850!important}
+.card .name,.ep-card .name,.showcard .name{font-size:15px!important;font-weight:850!important}
 .rd-card{border-radius:22px;border:1px solid rgba(255,255,255,.11);
  box-shadow:0 18px 42px rgba(0,0,0,.5)}
 .rd-card:hover{transform:translateY(-6px);box-shadow:var(--rd-glow)}
@@ -884,7 +883,7 @@ p{line-height:1.65}
  box-shadow:0 28px 70px rgba(0,0,0,.65)!important;backdrop-filter:blur(16px)}
 
 /* Modals + player panels: glass, radius, server pills */
-.overlay .detail,.detail,#bb-player,#playerWrap,#detail-panel,#player-wrap{
+.overlay .detail,.detail,#ep-player,#playerWrap,#detail-panel,#player-wrap{
  border-radius:26px!important;background:linear-gradient(165deg,#151524,#0b0b14)!important;
  border:1px solid rgba(255,255,255,.13)!important;
  box-shadow:0 36px 100px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.08)!important}
@@ -900,7 +899,7 @@ p{line-height:1.65}
 .psrc.active,.p-srcs button.active{
  background:linear-gradient(135deg,#c81e1e,#e83232)!important;
  box-shadow:0 10px 28px rgba(255,59,59,.42)!important}
-#bb-screen,#player,#playerFrame,video#v{border-radius:18px;
+#ep-screen,#player,#playerFrame,video#v{border-radius:18px;
  box-shadow:0 20px 54px rgba(0,0,0,.6)}
 
 /* Skeleton + empty states */
@@ -951,7 +950,7 @@ footer{color:var(--rd-muted)}
  #hero,.hero{border-radius:24px!important}
  .game{padding:16px 17px!important}}
 @media(prefers-reduced-motion:reduce){
- .rd-poster,.rd-poster img,.rd-livecard,.card,.bb-card,.showcard,.game,
+ .rd-poster,.rd-poster img,.rd-livecard,.card,.ep-card,.showcard,.game,
  .rd-btn,.app-nav a{transition:none!important}
  .rd-poster:hover,.rd-livecard:hover,.card:hover,.game:hover,
  .rd-btn:hover{transform:none!important}
@@ -1006,11 +1005,11 @@ html.embed header:has(.search-row){background:rgba(5,5,10,.96)!important;
 .rd-poster:not(:has(>p))::after{content:"";height:calc(1.35em + 2px)}
 .card{display:flex;flex-direction:column}
 .card .name{height:2.6em;min-height:2.6em}
-.card .year,.card .sub,.bb-card .sub,.showcard .meta{
+.card .year,.card .sub,.ep-card .sub,.showcard .meta{
  min-height:1.5em;line-height:1.5!important;
  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card:not(:has(.year,.sub))::after{content:"";height:calc(1.5em + 5px)}
-.bb-card .name,.showcard .name{height:2.6em;min-height:2.6em}
+.ep-card .name,.showcard .name{height:2.6em;min-height:2.6em}
 #browse-grid-wrap .grid-row,#featured-row-wrap .grid-row,
 #trending-row-wrap .grid-row,#new-row-wrap .grid-row,
 #topshows-row-wrap .grid-row{align-items:stretch}
@@ -1269,8 +1268,8 @@ body.atv-theater #player-wrap{max-width:none!important}
  #latest-row-wrap .card .poster{width:118px!important;border-radius:14px!important}
  #browse-grid-wrap .grid-row{grid-template-columns:repeat(3,1fr)!important;
   gap:16px 10px!important;padding:4px 0 18px!important}
- .card .name,.bb-card .name,.showcard .name{font-size:13px!important;height:2.5em;min-height:2.5em}
- .card .year,.card .sub,.bb-card .sub,.showcard .meta{font-size:12px!important}
+ .card .name,.ep-card .name,.showcard .name{font-size:13px!important;height:2.5em;min-height:2.5em}
+ .card .year,.card .sub,.ep-card .sub,.showcard .meta{font-size:12px!important}
  /* movies detail compact */
  html.embed-movies #detail-wrap,#detail-wrap{padding:10px 0 0!important;scroll-margin-top:76px}
  #detail-panel{padding:16px!important;border-radius:20px!important}
@@ -1294,7 +1293,7 @@ body.atv-theater #player-wrap{max-width:none!important}
  .grid,.showgrid{gap:10px!important}
  .ep-row img,.ep-row .noimg{width:92px!important;flex-basis:92px!important}
  /* BB/Latent cards compact grid */
- .bb-card{border-radius:16px!important}
+ .ep-card{border-radius:16px!important}
  footer{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
 }
 @media(max-width:380px){
@@ -1411,11 +1410,11 @@ body.app-shell{overflow-x:clip}
  html.embed header:has(.search-row),.search-row{background:rgba(5,5,8,.96)!important}
  .hero-info,#heroInfo{background:rgba(20,20,30,.85)!important}
  /* cheaper shadows: borders carry the premium edge instead */
- .card .poster,.bb-card .poster,.showcard .poster,.bb-card img,.showcard img,
+ .card .poster,.ep-card .poster,.showcard .poster,.ep-card img,.showcard img,
  .rd-poster .rd-img{box-shadow:0 4px 14px rgba(0,0,0,.45)!important}
- .card:hover .poster,.bb-card:hover .poster{box-shadow:0 4px 14px rgba(0,0,0,.45)!important}
+ .card:hover .poster,.ep-card:hover .poster{box-shadow:0 4px 14px rgba(0,0,0,.45)!important}
  #hero,.hero,.rd-banner{box-shadow:0 8px 24px rgba(0,0,0,.45)!important}
- #detail-panel,.detail,#bb-player,#playerWrap{box-shadow:0 10px 30px rgba(0,0,0,.55)!important}
+ #detail-panel,.detail,#ep-player,#playerWrap{box-shadow:0 10px 30px rgba(0,0,0,.55)!important}
  .rd-btn.primary,.hero-play,.hero-btn,#heroPlay,.watch,.streams-btn,.sr-watch,
  .chip.active,.tab.active,#cats button.active{box-shadow:0 4px 14px rgba(255,59,59,.3)!important}
  #search,.page-search{box-shadow:none!important}
@@ -1427,10 +1426,10 @@ body.app-shell{overflow-x:clip}
  .logo-box img{mix-blend-mode:normal!important}
  .logo-box{background:#eef2fa!important}
  /* motion: transform/opacity only, shorter, no hover lift on touch */
- a,button,.card,.bb-card,.showcard,.game,.rd-poster,.rd-livecard,.rd-card,
+ a,button,.card,.ep-card,.showcard,.game,.rd-poster,.rd-livecard,.rd-card,
  .chip,.tab,#cats button,.psrc,.p-srcs button{
   transition:transform .18s ease,opacity .18s ease,border-color .18s ease!important}
- .card:hover,.bb-card:hover,.showcard:hover,.game:hover,.rd-card:hover,
+ .card:hover,.ep-card:hover,.showcard:hover,.game:hover,.rd-card:hover,
  .rd-btn:hover,.hero-play:hover,.hero-btn:hover,.hero-info:hover,
  .chip:hover,.tab:hover,#cats button:hover,.watch:hover{transform:none!important}
  .rd-poster img,.card .poster img{transition:none!important}
@@ -1447,7 +1446,7 @@ body.app-shell{overflow-x:clip}
  img{decoding:async}
 }
 @media(hover:none){
- .card:hover,.bb-card:hover,.showcard:hover,.rd-poster:hover img{transform:none!important}
+ .card:hover,.ep-card:hover,.showcard:hover,.rd-poster:hover img{transform:none!important}
 }
 
 /* v34: pause all CSS animation while tab hidden */

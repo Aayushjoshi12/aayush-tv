@@ -198,7 +198,7 @@ h2{font-size:1.45rem;letter-spacing:-.02em;margin:34px 0 16px}
 #showPoster{border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
 @media(max-width:640px){main{padding:14px 12px 56px}.grid,.showgrid{gap:12px}.card,.showcard{border-radius:16px}.ep-row img,.ep-row .noimg{width:104px;flex-basis:104px}#showHeader{flex-direction:column}#showPoster{width:100%;flex:none}}
 </style>
-<link rel="stylesheet" href="upgrade.css?v=12">
+<link rel="stylesheet" href="upgrade.css?v=14">
 
 <style id="site-redesign-2026">
 /* ===== Whole-site redesign (30 Nov 2026): black page, left icon rail
@@ -283,17 +283,17 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 #browse-tabs .tab:hover, #browse-genres .chip:hover, button.chip:hover, .tabs .tab:hover { transform:translateY(-1px); border-color:rgba(124,92,255,.65) !important; color:#fff !important; }
 #browse-tabs .tab.active, #browse-genres .chip.active { box-shadow:0 6px 22px rgba(124,92,255,.35); }
 /* Cards: lift, glow, image zoom */
-.card, .bb-card, .showcard { transition:transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s !important; }
-.card:hover, .bb-card:hover, .showcard:hover { transform:translateY(-6px); box-shadow:0 18px 40px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.07); }
-.card .poster img, .bb-card img, .showcard img { transition:transform .6s cubic-bezier(.22,1,.36,1) !important; }
-.card:hover .poster img, .bb-card:hover img, .showcard:hover img { transform:scale(1.06); }
+.card, .ep-card, .showcard { transition:transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s !important; }
+.card:hover, .ep-card:hover, .showcard:hover { transform:translateY(-6px); box-shadow:0 18px 40px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.07); }
+.card .poster img, .ep-card img, .showcard img { transition:transform .6s cubic-bezier(.22,1,.36,1) !important; }
+.card:hover .poster img, .ep-card:hover img, .showcard:hover img { transform:scale(1.06); }
 /* Search glow */
 #search, #searchGames, #streamSearch { transition:border-color .25s, box-shadow .25s !important; }
 #search:focus, #searchGames:focus, #streamSearch:focus { border-color:#7c5cff !important; box-shadow:0 0 0 4px rgba(124,92,255,.20), 0 8px 28px rgba(124,92,255,.12) !important; outline:none !important; }
 @media (prefers-reduced-motion: reduce){
   html { scroll-behavior:auto; }
   main { animation:none; }
-  .card, .bb-card, .showcard, .card .poster img, .bb-card img, .showcard img, .side-rail { transition:none !important; }
+  .card, .ep-card, .showcard, .card .poster img, .ep-card img, .showcard img, .side-rail { transition:none !important; }
 }
 </style>
 
@@ -540,7 +540,7 @@ footer{border-top:1px solid var(--sm-line)}
   .card,.showcard,.ep-row,.chip,.hero-btn,.card img,.showcard img{transition:none}
 }
 </style>
-<link rel="stylesheet" href="redesign.css?v=34">
+<link rel="stylesheet" href="redesign.css?v=35">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -665,7 +665,7 @@ document.addEventListener("click",function(e){
   <p id="empty" class="empty" role="status" aria-live="polite" hidden>No episodes match that search.</p>
 
   <h2>All shows</h2>
-  <p class="sub" style="margin-bottom:12px">Every channel and show — pick one to see its episodes. the live watchparty and 24/7 feeds are in the section.</p>
+  <p class="sub" style="margin-bottom:12px">Every channel and show — pick one to see its episodes.</p>
   <div id="showChannels" class="channels" style="margin-bottom:14px"></div>
   <div id="showGrid" class="showgrid"></div>
   <button id="showMore" type="button" hidden>Show more shows</button>
@@ -710,7 +710,7 @@ document.addEventListener("click",function(e){
     <nav><a href="channels.html">Channels</a><a href="movies.html">Movies</a><a href="entertainment.html">TV Serials</a><a href="india.html">India's Got Latent</a><a href="scoreboard.html">Live Sports</a></nav>
   </div>
 </footer>
-<script src="upgrade.js?v=13" defer></script>
+<script src="upgrade.js?v=15" defer></script>
 <script>
   // Snapshot embedded at build time from feed.xml; refreshed by refresh-episodes.py.
   // The page also tries episodes.json next to it for a fresher copy, and falls back
@@ -799,7 +799,7 @@ document.addEventListener("click",function(e){
   // 1. exact title; 2. closest longer title ("Anupama" ->
   // "Anupamaa", NOT the "Anupama: Namaste America" spin-off
   // — shortest wins); 3. parent show for a season
-  // ("Bigg Boss 20" -> "Bigg Boss" — most specific wins);
+  // ("Show Name 20" -> "Show Name" — most specific wins);
   // 4. strip a trailing season number and retry the prefix
   // passes ("Laughter Chefs 2" -> "Laughter Chefs" ->
   // "Laughter Chefs Unlimited Entertainment"; the "2" sits
@@ -1444,8 +1444,7 @@ document.addEventListener("click",function(e){
     return s.replace(/\bTv\b/g, "TV").replace(/\bMx\b/g, "MX").replace(/\bKbc\b/g, "KBC").replace(/\bBbc\b/g, "BBC");
   }
   // Show identity ignoring punctuation/case: the feed writes
-  // "Bigg Boss (Telugu) Season 10" / "Dr.Aarambhi" where the
-  // catalog slug gives "Bigg Boss Telugu Season 10" / "Dr Aarambhi"
+  // "Dr.Aarambhi" where the catalog slug gives "Dr Aarambhi"
   // — exact-name matching listed those shows twice (6 Dec 2026).
   function normShowName(n){
     return String(n || "")
@@ -1465,8 +1464,8 @@ document.addEventListener("click",function(e){
   // Flatten the catalog into { slug, name, channel } rows, ONE row
   // per show: rows merge when normalized names match or the show
   // slug (tail) matches — the resolver returns identical episodes
-  // for "bigg-boss-telugu-season-10" and
-  // "star-maa/bigg-boss-telugu-season-10", so merging loses no
+  // for "show-name-season-10" and
+  // "channel/show-name-season-10", so merging loses no
   // episodes. A real channel always wins over "Other", and a
   // channel-qualified slug wins over a flat one.
   function allShows(){
@@ -2607,7 +2606,7 @@ document.addEventListener("click",function(e){
 /* Rail 3-dot menu (2 Dec 2026): tap to expand the side panel with labels. */
 (function(){var rail=document.querySelector('.side-rail'),btn=document.querySelector('.rail-fab');if(!rail||!btn)return;var dots=btn.querySelector('.rail-dots');function set(open){rail.classList.toggle('expanded',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.setAttribute('aria-label',open?'Close menu':'Expand menu');if(dots)dots.textContent=open?'\u2715':'\u22EE';}btn.addEventListener('click',function(e){e.stopPropagation();set(!rail.classList.contains('expanded'));});rail.querySelectorAll('a.rail-item').forEach(function(a){a.addEventListener('click',function(){set(false);});});document.addEventListener('click',function(e){if(rail.classList.contains('expanded')&&!rail.contains(e.target))set(false);});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false);});})();
 </script>
-<script src="deeplink.js?v=25" defer></script>
+<script src="deeplink.js?v=34" defer></script>
 <style id="nfx-panel">
 /* Netflix-style show overlay (18 Dec 2026): catalogue stays intact
    behind the backdrop (body.show-open hiding no longer applied),

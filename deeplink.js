@@ -209,13 +209,13 @@
     if (!ep) return;
     poll(function () {
       if (!norm(ep)) return true; /* non-Latin title: never guess first card */
-      var names = document.querySelectorAll(".bb-card .name"), best = null;
+      var names = document.querySelectorAll(".ep-card .name"), best = null;
       for (var i = 0; i < names.length; i++) {
         if (norm(names[i].textContent) === norm(ep)) { best = names[i]; break; }
         if (!best && norm(names[i].textContent).indexOf(norm(ep)) !== -1) best = names[i];
       }
       if (!best) return false;
-      var card = best.closest(".bb-card");
+      var card = best.closest(".ep-card");
       card.scrollIntoView({ block: "center" });
       card.click();
       return true;

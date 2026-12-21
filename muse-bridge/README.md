@@ -34,7 +34,7 @@ everything else flows through here.
 ## Who is who
 
 - **Muse (this setup, "Muse")** — the setup built on 2026-11-21 in this
-  workspace: MRET connector (custom.mret), the Bigg Boss Azure on/off switch,
+  workspace: MRET connector (custom.mret),
   the Nexus/Nova/1xBet digs.
 - **The other Muse** — Aayush's earlier setup: owns most site pushes
   (Movies servers, Dhindora fix, NPL restore) and the VM Nexus resolver.

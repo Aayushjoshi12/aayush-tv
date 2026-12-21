@@ -247,17 +247,17 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 #browse-tabs .tab:hover, #browse-genres .chip:hover, button.chip:hover, .tabs .tab:hover { transform:translateY(-1px); border-color:rgba(124,92,255,.65) !important; color:#fff !important; }
 #browse-tabs .tab.active, #browse-genres .chip.active { box-shadow:0 6px 22px rgba(124,92,255,.35); }
 /* Cards: lift, glow, image zoom */
-.card, .bb-card, .showcard { transition:transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s !important; }
-.card:hover, .bb-card:hover, .showcard:hover { transform:translateY(-6px); box-shadow:0 18px 40px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.07); }
-.card .poster img, .bb-card img, .showcard img { transition:transform .6s cubic-bezier(.22,1,.36,1) !important; }
-.card:hover .poster img, .bb-card:hover img, .showcard:hover img { transform:scale(1.06); }
+.card, .ep-card, .showcard { transition:transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s !important; }
+.card:hover, .ep-card:hover, .showcard:hover { transform:translateY(-6px); box-shadow:0 18px 40px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.07); }
+.card .poster img, .ep-card img, .showcard img { transition:transform .6s cubic-bezier(.22,1,.36,1) !important; }
+.card:hover .poster img, .ep-card:hover img, .showcard:hover img { transform:scale(1.06); }
 /* Search glow */
 #search, #searchGames, #streamSearch { transition:border-color .25s, box-shadow .25s !important; }
 #search:focus, #searchGames:focus, #streamSearch:focus { border-color:#7c5cff !important; box-shadow:0 0 0 4px rgba(124,92,255,.20), 0 8px 28px rgba(124,92,255,.12) !important; outline:none !important; }
 @media (prefers-reduced-motion: reduce){
   html { scroll-behavior:auto; }
   main { animation:none; }
-  .card, .bb-card, .showcard, .card .poster img, .bb-card img, .showcard img, .side-rail { transition:none !important; }
+  .card, .ep-card, .showcard, .card .poster img, .ep-card img, .showcard img, .side-rail { transition:none !important; }
 }
 </style>
 
@@ -308,15 +308,15 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
    touch/small screens. No layout or behaviour change. */
 .side-rail{backdrop-filter:blur(10px) saturate(1.25);-webkit-backdrop-filter:blur(10px) saturate(1.25)}
 .rail-fab{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-.card,.bb-card,.showcard{transition:transform .28s cubic-bezier(.22,1,.36,1)!important}
-.card .poster img,.bb-card img,.showcard img{transition:transform .4s cubic-bezier(.22,1,.36,1)!important}
+.card,.ep-card,.showcard{transition:transform .28s cubic-bezier(.22,1,.36,1)!important}
+.card .poster img,.ep-card img,.showcard img{transition:transform .4s cubic-bezier(.22,1,.36,1)!important}
 html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animation-play-state:paused!important}
 @media (hover:none),(max-width:760px){body{background-attachment:scroll}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}html{scroll-behavior:auto!important}main{animation:none!important}}
 .overlay{backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
 .games{contain:layout style}
 </style>
-<link rel="stylesheet" href="redesign.css?v=33">
+<link rel="stylesheet" href="redesign.css?v=35">
 <script>/* v6 app shell: ?embed=1 hides duplicate chrome (redesign.css)
    and routes section links to the shell. Standalone pages are
    untouched. No playback/search logic here. */
@@ -2335,6 +2335,6 @@ document.addEventListener("click",function(e){
    hidden (see html.perf-hidden in the perf style block). */
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
-<script src="deeplink.js?v=33" defer></script>
+<script src="deeplink.js?v=34" defer></script>
 </body>
 </html>

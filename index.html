@@ -25,8 +25,8 @@
 <meta name="twitter:description" content="Aayush TV — free live TV channels, movies, series and shows.">
 <meta name="twitter:image" content="https://balenshah.tech/aayush-photo.webp">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="upgrade.css?v=11">
-<link rel="stylesheet" href="redesign.css?v=34">
+<link rel="stylesheet" href="upgrade.css?v=14">
+<link rel="stylesheet" href="redesign.css?v=35">
 <style>body{background:#050508}.app-view{display:none}.app-view.active{display:block}</style>
 <style id="gs-style">
 /* Global search (19 Dec 2026): nav search over Movies, TV
@@ -194,7 +194,7 @@
   <a href="#streams" data-nav="streams" role="menuitem"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"/><path d="m17 16 5 3-5 3z"/></svg>Live Streams</a>
 </div>
 
-<script src="upgrade.js?v=12" defer></script>
+<script src="upgrade.js?v=15" defer></script>
 <script>
 /* Perf pass 16 Dec 2026: pause CSS animations while the tab is
    hidden (see html.perf-hidden in the perf style block). */
@@ -378,7 +378,6 @@ try{
    if(posterUse[e.poster]&&Object.keys(posterUse[e.poster]).length>1)return;
    if(/banner|logo|placeholder|default|no[-_]?image/i.test(e.poster))return;
    if(!/\/media-cache\//i.test(e.poster))return;
-   if(/bigg boss/i.test(e.show))return;
    var key="s:"+e.show.toLowerCase();
    if(seen[key])return;seen[key]=1;
    var href="#serials?guid="+encodeURIComponent(e.guid||"")+"&show="+encodeURIComponent(e.show);
@@ -401,7 +400,7 @@ try{
  getText("india.html",9000).then(function(html){
   if(!html)return;
   var doc=new DOMParser().parseFromString(html,"text/html"),out=[],seen={};
-  doc.querySelectorAll(".bb-card").forEach(function(c){
+  doc.querySelectorAll(".ep-card").forEach(function(c){
    var img=c.querySelector("img"),name=c.querySelector(".name");
    if(!img||!img.getAttribute("src"))return;
    var title=name?name.textContent.trim():(img.getAttribute("alt")||"Episode");
@@ -410,7 +409,7 @@ try{
   });
   fill("latent",out);
   if(out.length){
-   var first=doc.querySelector(".bb-card"),fimg=first&&first.querySelector("img"),
+   var first=doc.querySelector(".ep-card"),fimg=first&&first.querySelector("img"),
        fname=first&&first.querySelector(".name");
    var ftitle=fname?fname.textContent.trim():"India's Got Latent";
    heroAdd({key:"latent:"+ftitle,kicker:"Featured \u00b7 India's Got Latent",

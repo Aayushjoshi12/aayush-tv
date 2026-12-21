@@ -19,9 +19,9 @@
     'channels.html': '#player-wrap',
     'entertainment.html': '#playerWrap',
     'movies.html': '#watch-wrap',
-    'india.html': '#bb-player'
+    'india.html': '#ep-player'
   };
-  var WRAP_PROBE = ['#player-wrap', '#playerWrap', '#watch-wrap', '#bb-player'];
+  var WRAP_PROBE = ['#player-wrap', '#playerWrap', '#watch-wrap', '#ep-player'];
 
   var state = {
     wrap: null, toolbar: null, spacer: null, miniBar: null, miniResize: null,
@@ -84,7 +84,7 @@
   function playerTitle() {
     var pt = $('.player-title');
     if (pt && pt.textContent.trim()) return pt.textContent.trim().slice(0, 60);
-    var sels = ['#playerTitle', '#now-playing', '#bb-title'];
+    var sels = ['#playerTitle', '#now-playing', '#ep-title'];
     for (var i = 0; i < sels.length; i++) {
       var el = $(sels[i]);
       if (el && el.textContent.trim()) return el.textContent.trim().slice(0, 60);
