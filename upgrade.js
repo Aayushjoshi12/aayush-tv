@@ -19,7 +19,6 @@
     'channels.html': '#player-wrap',
     'entertainment.html': '#playerWrap',
     'movies.html': '#watch-wrap',
-    'biggboss.html': '#bb-player',
     'india.html': '#bb-player'
   };
   var WRAP_PROBE = ['#player-wrap', '#playerWrap', '#watch-wrap', '#bb-player'];

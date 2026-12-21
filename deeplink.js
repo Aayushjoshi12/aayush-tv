@@ -203,17 +203,6 @@
     return;
   }
 
-  if (page === "biggboss") {
-    var feed = cap(q.get("feed"), 40);
-    if (!feed) return;
-    poll(function () {
-      var card = document.querySelector('.bb-card[data-key="' + escSel(feed) + '"]');
-      if (card) { card.click(); return true; }
-      if (typeof window.openFeed === "function") { window.openFeed(feed); return true; }
-      return false;
-    });
-    return;
-  }
 
   if (page === "india") {
     var ep = cap(q.get("title"));

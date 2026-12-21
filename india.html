@@ -151,7 +151,7 @@ button.chip.active, .tabs .tab.active, .chips button.active { background:rgba(12
 .side-rail:focus-within .rail-label { opacity:1; }
 @media (max-width:640px){ .side-rail:focus-within { width:208px; } }
 /* Mobile (2 Dec 2026): on touch devices the rail must never expand on
-   hover/focus — same fix as Movies/Bigg Boss/Serials (30 Nov). The first
+   hover/focus — same fix as Movies/Serials (30 Nov). The first
    tap navigates instead of expanding, and the spacer can't swallow taps. */
 @media (hover: none) {
   .side-rail:hover, .side-rail:focus-within { width:76px !important; box-shadow:none !important; }
@@ -268,10 +268,10 @@ header{backdrop-filter:blur(8px) saturate(1.25);-webkit-backdrop-filter:blur(8px
    untouched. No playback/search logic here. */
 (function(){try{
 var MAP={"index.html":"home","channels.html":"channels","movies.html":"movies",
-"entertainment.html":"serials","biggboss.html":"biggboss","india.html":"latent",
+"entertainment.html":"serials","india.html":"latent",
 "scoreboard.html":"live","streams.html":"streams"};
 var FILE={home:"index.html",channels:"channels.html",movies:"movies.html",
-serials:"entertainment.html",biggboss:"biggboss.html",latent:"india.html",live:"scoreboard.html",streams:"streams.html"};
+serials:"entertainment.html",latent:"india.html",live:"scoreboard.html",streams:"streams.html"};
 window.addEventListener("message",function(e){
  if(e.origin!==location.origin||!e.data||e.data.type!=="aatv-nav"||!FILE[e.data.view])return;
  if(window.parent!==window){window.parent.postMessage(e.data,location.origin);return;}
@@ -329,7 +329,6 @@ document.addEventListener("click",function(e){
   <a class="rail-item" href="channels.html"  title="Channels"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4"/></svg><span class="rail-label">Channels</span></a>
   <a class="rail-item" href="movies.html"  title="Movies"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16v12H4z"/><path d="M4 8l1.5-4h13L20 8"/><path d="M9 4l-1.5 4M15 4l-1.5 4"/></svg><span class="rail-label">Movies</span></a>
   <a class="rail-item" href="entertainment.html"  title="TV Serials"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M8 5v14M16 5v14"/></svg><span class="rail-label">TV Serials</span></a>
-  <a class="rail-item" href="biggboss.html"  title="Bigg Boss"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/></svg><span class="rail-label">Bigg Boss</span></a>
   <a class="rail-item active" href="india.html"  title="India's Got Latent"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span class="rail-label">India's Got Latent</span></a>
   <div class="rail-spacer"></div>
   <a class="rail-item" href="scoreboard.html"  title="Live Sports"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7l3 2.2-1.1 3.6h-3.8L9 9.2zM12 3v4M20.5 9.5 17 9.2M17.5 19.5l-2.4-2.9M6.5 19.5 8.9 16.6M3.5 9.5 7 9.2"/></svg><span class="rail-label">Live Sports</span></a>
@@ -346,7 +345,6 @@ document.addEventListener("click",function(e){
       <a href="channels.html">📺 Channels</a>
       <a href="movies.html">🎬 Movies</a>
       <a href="entertainment.html">📺 TV Serials</a>
-      <a href="biggboss.html">🏠 Bigg Boss</a>
       <a href="india.html" class="active">🇮🇳 India's Got Latent</a>
       <a href="scoreboard.html">🏏 Live Sports</a>
     </nav>
@@ -400,7 +398,7 @@ document.addEventListener("click",function(e){
 <footer>
   <div class="foot-inner">
     <div><b>▶ Aayush TV</b> — free live TV, sports &amp; movies.</div>
-    <nav><a href="channels.html">Channels</a><a href="movies.html">Movies</a><a href="entertainment.html">TV Serials</a><a href="biggboss.html">Bigg Boss</a><a href="india.html">India's Got Latent</a><a href="scoreboard.html">Live Sports</a></nav>
+    <nav><a href="channels.html">Channels</a><a href="movies.html">Movies</a><a href="entertainment.html">TV Serials</a><a href="india.html">India's Got Latent</a><a href="scoreboard.html">Live Sports</a></nav>
     <div class="made-by"><div class="mini-photo aayush-photo" role="img" aria-label="Aayush Joshi"></div><span>Made by <b>Aayush Joshi</b></span></div>
     <div>© 2026 Aayush TV</div>
   </div>

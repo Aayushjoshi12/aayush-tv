@@ -42,7 +42,6 @@ a,button{transition:transform .25s cubic-bezier(.22,1,.36,1),border-color .25s,b
 .rd-movies{background:linear-gradient(155deg,#2b1424,#1a1024 65%,#0d0d16)}
 .rd-channels{background:linear-gradient(155deg,#122336,#0f1729 65%,#0d0d16)}
 .rd-tv{background:linear-gradient(155deg,#0f2b33,#0e1d27 65%,#0d0d16)}
-.rd-bb{background:linear-gradient(155deg,#33240f,#211809 65%,#0d0d16)}
 .rd-igl{background:linear-gradient(155deg,#12301e,#0f2117 65%,#0d0d16)}
 .rd-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff3b3b;margin-right:7px;animation:rdPulse 1.4s infinite;vertical-align:1px}
 @keyframes rdPulse{0%{box-shadow:0 0 0 0 rgba(255,59,59,.55)}70%{box-shadow:0 0 0 8px rgba(255,59,59,0)}100%{box-shadow:0 0 0 0 rgba(255,59,59,0)}}
@@ -74,7 +73,7 @@ main{max-width:1280px}
 h1,h2,.row-title{letter-spacing:-.5px}
 .row-title{font-size:22px!important;font-weight:900!important;margin:36px 0 16px!important;color:#fff}
 .hint,.sub{color:var(--rd-muted)!important}
-/* Page hero banners (Movies / Serials / Bigg Boss / Latent) */
+/* Page hero banners (Movies / Serials / Latent) */
 #hero,.hero{border-radius:26px!important;overflow:hidden;border:1px solid var(--rd-line);
  box-shadow:0 24px 60px rgba(0,0,0,.5)}
 .hero-title,#heroTitle{letter-spacing:-1px!important}
@@ -511,9 +510,6 @@ video,iframe{max-width:100%}
 .rd-livecard .rd-teams{min-height:0!important;margin:10px 0 2px}
 .rd-livecard .rd-watch{margin-top:14px!important}
 /* 3) Bigg Boss row: wider cards fill the row */
-.rd-track[data-rd-row="bb"] .rd-poster{flex-basis:308px}
-.rd-track[data-rd-row="bb"] .rd-poster .rd-img{aspect-ratio:16/9}
-@media(max-width:640px){.rd-track[data-rd-row="bb"] .rd-poster{flex-basis:248px}}
 /* 4) Live Streams embed: no empty gap above its search; Top Games box */
 html.embed-streams main{padding-top:10px!important}
 html.embed-streams #streamsSec{margin-top:0!important;padding-top:0!important}
@@ -1061,23 +1057,6 @@ html.embed header:has(.search-row){background:rgba(5,5,10,.96)!important;
  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .game .badge{flex:0 0 auto;margin-left:auto}
 
-/* Bigg Boss home-hero key art: the source poster carries logo/date
-   text near both edges, so cover-cropping cuts it. Show the whole
-   frame (contain) in a wider right-hand box, inset from the hero
-   edge and blended into the banner gradient on the left. Other
-   hero slides keep the cinematic cover treatment above. */
-.rd-banner[data-hero="bb"] .rd-banner-art{
- width:min(62%,760px);height:calc(100% - 36px);
- inset:18px 18px auto auto;object-fit:contain;
- object-position:right center!important;opacity:.98;
- -webkit-mask-image:linear-gradient(90deg,transparent,#000 8%);
- mask-image:linear-gradient(90deg,transparent,#000 8%)}
-@media(max-width:640px){
- .rd-banner[data-hero="bb"] .rd-banner-art{
-  width:100%;height:100%;inset:0;object-fit:contain;
-  object-position:center 8%!important;opacity:.58;
-  -webkit-mask-image:linear-gradient(180deg,#000 58%,transparent 96%);
-  mask-image:linear-gradient(180deg,#000 58%,transparent 96%)}}
 
 /* v16: premium emerald Watch-live buttons (live = green, richer).
    Deep emerald gradient keeps white text AA (5.5:1+); lift comes
@@ -1254,7 +1233,6 @@ body.atv-theater #player-wrap{max-width:none!important}
  .rd-poster{flex-basis:118px}
  .rd-poster.wide{flex-basis:172px}
  .rd-poster.logo{flex-basis:164px}
- .rd-track[data-rd-row="bb"] .rd-poster{flex-basis:196px}
  .rd-poster .rd-img{border-radius:14px}
  .rd-poster h4{font-size:13px;margin-top:8px;height:2.5em;min-height:2.5em}
  .rd-poster p{font-size:12px}
