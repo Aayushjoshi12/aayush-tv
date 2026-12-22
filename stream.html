@@ -25,7 +25,7 @@
      on file for this exact build and a guessed hash would break
      playback outright — add integrity= only with a verified hash. -->
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="preconnect" href="https://aayush-tv-minter.vercel.app" crossorigin>
+<link rel="preconnect" href="https://aayush-tv-minter.aayushjoshi592.workers.dev" crossorigin>
 <link rel="preconnect" href="https://mret.balenshah.tech" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -230,7 +230,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   const TVAPP_API = 'https://mret.balenshah.tech/tvapp-api';
   const FB_API = 'https://mret.balenshah.tech/footybite-api';
   const FB_PROXY_API = 'https://mret.balenshah.tech/fb-api'; // footybite via the VM fb-proxy: the minter's drplu segments never load in the owner's browser directly (6 Dec 2026), so playlist + segments are served from the VM
-  const SOURCES_API = 'https://aayush-tv-minter.vercel.app/api/sources';
+  const SOURCES_API = 'https://aayush-tv-minter.aayushjoshi592.workers.dev/api/sources';
   // Ranked multi-source list: the list page's sessionStorage copy,
   // the additive ?sources= param (old links only), or the
   // aggregator's /api/sources?home=&away= answer. Null = no ranked
@@ -725,7 +725,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // score), live while the match runs, final score after it.
   const SCORE_VM = 'https://mret.balenshah.tech/onexbet-api/search';
   const SCORE_LIVE_VM = 'https://mret.balenshah.tech/onexbet-api/live-score';
-  const SCORE_VERCEL = 'https://aayush-tv-minter.vercel.app/api/onexbet?mode=search&q=';
+  const SCORE_VERCEL = 'https://aayush-tv-minter.aayushjoshi592.workers.dev/api/onexbet?mode=search&q=';
   const scoreBar = document.getElementById('scoreBar');
   var scoreAnchor = null; // {sec, at} — the feed's clock value and
   // when it arrived. The clock ticks locally from this anchor so it

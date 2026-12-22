@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="preconnect" href="https://aayush-tv-minter.vercel.app" crossorigin>
+<link rel="preconnect" href="https://aayush-tv-minter.aayushjoshi592.workers.dev" crossorigin>
 <link rel="preconnect" href="https://mret.balenshah.tech" crossorigin>
 <link rel="canonical" href="https://balenshah.tech/">
 <meta property="og:type" content="website">
@@ -583,7 +583,7 @@ function aggMatch(home,away,league,startTs){
 function loadAggList(){
  if(aggListBusy||(aggList&&Date.now()-aggListAt<60000))return;
  aggListBusy=true;
- getJSON("https://aayush-tv-minter.vercel.app/api/sources?list=1&limit=600",15000)
+ getJSON("https://aayush-tv-minter.aayushjoshi592.workers.dev/api/sources?list=1&limit=600",15000)
  .then(function(r){aggListBusy=false;
   if(!r||!Array.isArray(r.matches))return;
   aggList=r.matches;aggListAt=Date.now();
@@ -713,7 +713,7 @@ function renderLiveFallback(){
     to Live Sports, where the streams section lives. Featured
     feed rendering above always wins when it recovers. */
  if(cardsKind==="featured"&&Date.now()-cardsWall<120000)return;
- getJSON("https://aayush-tv-minter.vercel.app/api/sources?list=1&limit=600",15000).then(function(r){
+ getJSON("https://aayush-tv-minter.aayushjoshi592.workers.dev/api/sources?list=1&limit=600",15000).then(function(r){
   if(cardsKind==="featured"&&Date.now()-cardsWall<120000)return;
   if(!r||!Array.isArray(r.matches))return;
   aggList=r.matches;aggListAt=Date.now();
@@ -751,7 +751,7 @@ function loadLive(){
  expireLiveIfStale();
  loadAggList();
  var legs=["https://mret.balenshah.tech/onexbet-api/featured",
-           "https://aayush-tv-minter.vercel.app/api/onexbet?mode=featured"];
+           "https://aayush-tv-minter.aayushjoshi592.workers.dev/api/onexbet?mode=featured"];
  legs.forEach(function(u){
   getJSON(u,8000).then(function(r){
    if(!r||r.error||!r.games)return;
@@ -1032,7 +1032,7 @@ function loadChannels(){
   return cache.channels;}).catch(function(){return[];});}
 function loadLive(){
  if(cache.live&&Date.now()-cache.liveAt<60000)return Promise.resolve(cache.live);
- return fetchJSON("https://aayush-tv-minter.vercel.app/api/sources?list=1&limit=600",12000)
+ return fetchJSON("https://aayush-tv-minter.aayushjoshi592.workers.dev/api/sources?list=1&limit=600",12000)
  .then(function(r){
   cache.live=(r&&Array.isArray(r.matches))?r.matches:[];
   cache.liveAt=Date.now();return cache.live;}).catch(function(){return cache.live||[];});}

@@ -240,7 +240,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 }
 @media (hover:hover){ .rail-fab { display:none !important; } }
 </style>
-<link rel="preconnect" href="https://aayush-tv-minter.vercel.app" crossorigin>
+<link rel="preconnect" href="https://aayush-tv-minter.aayushjoshi592.workers.dev" crossorigin>
 <link rel="preconnect" href="https://mret.balenshah.tech" crossorigin>
 
 <meta name="theme-color" content="#090c12">
@@ -414,7 +414,7 @@ document.addEventListener("click",function(e){
    /api/latent (aayush-tv-minter):
    it mints a fresh signed video link per play, so nothing here goes
    stale. Season 1 left YouTube in Feb 2025 and has no official copy. */
-var RESOLVER = 'https://aayush-tv-minter.vercel.app/api/latent';
+var RESOLVER = 'https://aayush-tv-minter.aayushjoshi592.workers.dev/api/latent';
 var playGen = 0; // generation token: bumped on every play/close, so a late resolve cannot hijack a newer selection or inject autoplay into a closed panel
 function playEp(yt, title) {
   playGen++; // switching to an embed invalidates any in-flight playLatent fetch
