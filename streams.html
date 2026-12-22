@@ -1025,7 +1025,7 @@ document.addEventListener("click",function(e){
         var ref = String((st && st.url) || "").trim();
         var nm = String((st && st.name) || "");
         if (!/^https:\/\/[^\s/]+\/embed\/[^/]+\/[^/?#]+$/.test(ref) &&
-            !/^https:\/\/[^\s]+\.(m3u8|mpd)($|\?)/i.test(ref)) {
+            !/^https:\/\/[^\s]+\.(m3u8|mpd)($|[?#])/i.test(ref)) {
           // Rare non-embed stream (Nepal v Jersey Fancode iframe,
           // 12 Dec 2026): keep it as an embed server so the live
           // match still shows; dead-removal drops it if it fails.
