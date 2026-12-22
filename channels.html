@@ -1083,7 +1083,7 @@ function prefetchStream(id) {
 const premiumInflight = new Map();
 function cachedPremium(id) {
   try {
-    const raw = localStorage.getItem("premium9:" + id);
+    const raw = localStorage.getItem("premium10:" + id);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     // Only a cached answer carrying a sources list is usable. The
@@ -1096,15 +1096,14 @@ function cachedPremium(id) {
   } catch (e) { return null; }
 }
 function cachePremium(id, resp) {
-  // Cache key "premium9:" — bumped 2026-12-22: resolver ordering
-  // changed (self-healing native first, then direct, then the
-  // DaddyLive embed leg), so cached premium7 answers must not be
-  // served for their remaining 30 minutes.
-  try { localStorage.setItem("premium9:" + id, JSON.stringify({ ...resp, t: Date.now() })); }
+  // Cache key "premium10:" — bumped 2026-12-22: native relay
+  // answers cached under premium9 were misrouted to the embed
+  // fallback (see isHlsUrl); do not serve them for 30 minutes.
+  try { localStorage.setItem("premium10:" + id, JSON.stringify({ ...resp, t: Date.now() })); }
   catch (e) { /* private mode: caching is only an optimisation */ }
 }
 function clearCachedPremium(id) {
-  try { localStorage.removeItem("premium9:" + id); } catch (e) {}
+  try { localStorage.removeItem("premium10:" + id); } catch (e) {}
 }
 async function fetchPremium(id) {
   const entry = PREMIUM_CHANNELS.find(c => c.id === id);
@@ -1139,6 +1138,7 @@ function resolvePremium(id) {
 // the next backup, and after the last one, to the watch page.
 let premiumEmbeds = [];
 let premiumEmbedIndex = 0;
+let premiumHlsCount = 0; // native sources ahead of the embeds: they are Server 1..N
 let premiumWatchUrl = "";
 // Watch-page fallback hosts (22 Dec 2026): the entry's own watch
 // URL first, then the same ?src= on the other known hosts. Only
@@ -1191,7 +1191,7 @@ function currentServerNumber() {
     const i = opts.findIndex(o => o.kind === "alt" ? (cur.opts && cur.opts._altOnly === o.url) : (!(cur.opts && cur.opts._altOnly) && String(o.id) === String(cur.id)));
     if (i >= 0) return i + 1;
   }
-  if (premiumEmbeds.length || premiumWatchUrl) return premiumEmbedIndex + 1;
+  if (premiumEmbeds.length || premiumWatchUrl) return premiumHlsCount + premiumEmbedIndex + 1;
   return 1;
 }
 function premiumShieldStatus(text) {
@@ -1420,21 +1420,22 @@ function updateSourceSwitch(name) {
     renderServerButtons(window._chCurrent.id, name, window._chCurrent.opts);
     return;
   }
-  const total = premiumEmbeds.length + (premiumWatchUrl ? 1 : 0);
+  const total = premiumHlsCount + premiumEmbeds.length + (premiumWatchUrl ? 1 : 0);
   if (total < 2 && window._chCurrent) { renderServerButtons(window._chCurrent.id, name, window._chCurrent.opts); return; }
-  const idx = premiumEmbedIndex;
+  const idx = premiumHlsCount + premiumEmbedIndex;
   sw.style.display = "block";
   sw.innerHTML = `<span style="margin-right:6px">Server:</span>` +
     Array.from({ length: total }, (_, i) =>
       `<button data-server="${i}" aria-pressed="${i === idx}" style="padding:7px 13px;margin:2px;border-radius:14px;border:1px solid ${i === idx ? "#22c55e" : "#2a3040"};background:${i === idx ? "rgba(34,197,94,.18)" : "#151a26"};color:#e8eaf0;cursor:pointer;font-size:12.5px;font-weight:700">Server ${i + 1}</button>`).join("");
   sw.querySelectorAll("[data-server]").forEach(b => b.addEventListener("click", () => {
     const i = Number(b.dataset.server);
-    premiumEmbedIndex = i;
+    if (i < premiumHlsCount && window._chCurrent) { playChannel(window._chCurrent.id, name, { force: true, manual: true }); return; }
+    premiumEmbedIndex = i - premiumHlsCount;
     showPremiumEmbed._nativeTried = null;
     premiumEmbedName = name;
     updateSourceSwitch(name); // pressed state moves immediately
     premiumShieldStatus("loading…");
-    showPremiumEmbed(i < premiumEmbeds.length ? premiumEmbeds[i].url : premiumWatchUrl, name);
+    showPremiumEmbed(i - premiumHlsCount < premiumEmbeds.length ? premiumEmbeds[i - premiumHlsCount].url : premiumWatchUrl, name);
   }));
 }
 
@@ -1454,6 +1455,7 @@ function clearChannelPlayer() {
   showPremiumEmbed._nativeTried = null;
   premiumEmbeds = [];
   premiumWatchUrl = "";
+  premiumHlsCount = 0;
   const wrap = $("player-wrap"), video = $("player"), fr = $("frame-player");
   if (hls) { hls.destroy(); hls = null; }
   video.onerror = null;
@@ -1593,6 +1595,7 @@ async function playChannel(id, name, opts) {
   premiumEmbeds = [];
   premiumWatchUrl = "";
   premiumEmbedIndex = 0;
+  premiumHlsCount = 0;
   video.style.display = "";
   if (hls) { hls.destroy(); hls = null; }
   // Blank the previous channel's picture while this one loads
@@ -1718,6 +1721,7 @@ async function playChannel(id, name, opts) {
         _seenEmbed.add(k); return true;
       });
       premiumEmbeds = embedSources;
+      premiumHlsCount = hlsSources.length;
       premiumWatchUrls = watchCandidates(entry.watch);
       premiumWatchUrl = premiumWatchUrls[0] || entry.watch;
       premiumEmbed = embedSources[0] || { url: entry.watch };
@@ -1825,7 +1829,13 @@ async function playChannel(id, name, opts) {
       clearWatchdog();
       $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#ff5252">● LIVE</span>`;
     };
-    const isHlsUrl = (u) => String(u || "").toLowerCase().includes(".m3u8") || /^https:\/\/jmp2\.uk\//i.test(String(u || "")); // redirector links resolve to an HLS manifest
+    // Premium native sources are HLS by kind, whatever the URL
+    // shape: the resolver hands them over as a playlist-relay URL
+    // (/api/resolve?pl=1&u=<base64>) with no ".m3u8" substring, so
+    // extension-sniffing sent beIN native into the direct-file
+    // branch, video.src failed on playlist text, and the tap fell
+    // through to the ad-shield embed (22 Dec 2026).
+    const isHlsUrl = (u) => premiumHls.includes(u) || String(u || "").toLowerCase().includes(".m3u8") || /^https:\/\/jmp2\.uk\//i.test(String(u || "")) || /[?&]pl=1&/.test(String(u || "")); // redirector/relay links resolve to an HLS manifest
     if (!isHlsUrl(url) && altUrl && isHlsUrl(altUrl)) {
       // Main copy is a direct file but the alternate is HLS: play
       // the HLS copy through the candidate loop below instead.
@@ -1841,6 +1851,7 @@ async function playChannel(id, name, opts) {
         if (myPlay !== playToken) return;
         if (directIdx >= directQueue.length) {
           clearWatchdog();
+          if (entry.source === "premium") clearCachedPremium(id);
           if (premiumEmbed) { showPremiumEmbed(premiumEmbed.url, name); return; }
           if (retryFreshOnce()) return;
           if (ytFallback()) return;
