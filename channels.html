@@ -920,7 +920,23 @@ function renderGrid() {
     const words = hay.split(/[^a-z0-9]+/).filter(Boolean);
     return qTokens.every(t => { const nt = normSearch(t); return words.some(w => w.startsWith(t) || (nt && normSearch(w).startsWith(nt))); });
   }).sort((a, b) => {
-    if (!q) return 0;
+    // Online/playable first, offline last — in All, every category
+    // and search results, so the first 80 shown are watchable.
+    // Official-live tiles still being probed sit in the middle;
+    // once their state lands renderGrid re-sorts them. Before all
+    // lists settle (_chLoaded) a tile may only LOOK dead because
+    // its backup copy has not merged yet, so keep the old order.
+    const tier = (ch) => {
+      if (!window._chLoaded) return 0;
+      if (isDeadGroup(ch)) return 2;
+      const k = ytOnlyKey(ch);
+      if (!k) return 0;
+      const s = window._ytLiveState[k];
+      return s === "live" ? 0 : s === "offline" ? 2 : 1;
+    };
+    const t = tier(a) - tier(b);
+    if (t) return t;
+    if (!q) return 0; // keep category/name order within a tier
     const rank = (ch) => { const n = ch.name.toLowerCase(); return n === q ? 0 : n.startsWith(q) ? 1 : normSearch(n).startsWith(qNorm) ? 2 : (qNorm && normSearch(n).includes(qNorm)) ? 3 : 4; };
     return rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true });
   });
