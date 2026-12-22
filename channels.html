@@ -1083,7 +1083,7 @@ function prefetchStream(id) {
 const premiumInflight = new Map();
 function cachedPremium(id) {
   try {
-    const raw = localStorage.getItem("premium8:" + id);
+    const raw = localStorage.getItem("premium9:" + id);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     // Only a cached answer carrying a sources list is usable. The
@@ -1096,15 +1096,15 @@ function cachedPremium(id) {
   } catch (e) { return null; }
 }
 function cachePremium(id, resp) {
-  // Cache key "premium8:" — bumped 2026-12-22: resolver ordering
+  // Cache key "premium9:" — bumped 2026-12-22: resolver ordering
   // changed (self-healing native first, then direct, then the
   // DaddyLive embed leg), so cached premium7 answers must not be
   // served for their remaining 30 minutes.
-  try { localStorage.setItem("premium8:" + id, JSON.stringify({ ...resp, t: Date.now() })); }
+  try { localStorage.setItem("premium9:" + id, JSON.stringify({ ...resp, t: Date.now() })); }
   catch (e) { /* private mode: caching is only an optimisation */ }
 }
 function clearCachedPremium(id) {
-  try { localStorage.removeItem("premium8:" + id); } catch (e) {}
+  try { localStorage.removeItem("premium9:" + id); } catch (e) {}
 }
 async function fetchPremium(id) {
   const entry = PREMIUM_CHANNELS.find(c => c.id === id);
