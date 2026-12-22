@@ -23,7 +23,7 @@
 <meta name="theme-color" content="#090c12">
 <!-- Player libs (hls.js/mp4box) load lazily on detail open (19 Dec player redesign):
      they no longer block/slow the browse page, and Play never waits on them. -->
-<link rel="preconnect" href="https://aayush-tv-minter.vercel.app">
+<link rel="preconnect" href="https://minter.balenshah.tech">
 <link rel="preconnect" href="https://mret.balenshah.tech">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -413,7 +413,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 }
 @media (hover:hover){ .rail-fab { display:none !important; } }
 </style>
-<link rel="preconnect" href="https://aayush-tv-minter.vercel.app" crossorigin>
+<link rel="preconnect" href="https://minter.balenshah.tech" crossorigin>
 <link rel="preconnect" href="https://mret.balenshah.tech" crossorigin>
 
 <style>
@@ -911,7 +911,7 @@ document.addEventListener("click",function(e){
    page searches the modlist catalogue and resolves one-click
    download links.
 
-   Resolver: GET https://aayush-tv-minter.vercel.app/api/resolve-movie
+   Resolver: GET https://minter.balenshah.tech/api/resolve-movie
    (Vercel is PRIMARY for downloads — Azure Korea's IPs are
    Cloudflare-blocked by links.modpro.blog, the download-link host,
    so Azure always answers noSource for ?dl= / ?dlall=)
@@ -931,7 +931,7 @@ document.addEventListener("click",function(e){
                           backwards compat)
 ------------------------------------------------------------------ */
 
-const MOVIE_RESOLVER = "https://aayush-tv-minter.vercel.app/api/resolve-movie";
+const MOVIE_RESOLVER = "https://minter.balenshah.tech/api/resolve-movie";
 // Nexus resolver on the VM (aayushbot): Vercel is 403-blocked by
 // nxsha.space, so Server 2 resolves here instead. Live since
 // 21 Nov 2026 (systemd nexus-resolver on 127.0.0.1:8801, Caddy
@@ -2638,7 +2638,7 @@ async function watchTitle() {
 // the wrapper page now carries a timed click shield instead.)
 // The liveness probe still checks the DIRECT VidRift URL (a wrapper page
 // always loads, so it cannot tell whether the title exists).
-const VIDRIFT_WRAP = "https://aayush-tv-minter.vercel.app/api/stream?vrwrap="; // rotated 6 Dec 2026: vr-wrap host flagged, fresh parent host
+const VIDRIFT_WRAP = "https://minter.balenshah.tech/api/stream?vrwrap="; // rotated 6 Dec 2026: vr-wrap host flagged, fresh parent host
 function vidriftFrameUrl(direct) { return VIDRIFT_WRAP + encodeURIComponent(direct); }
 
 function watchSourceUrl(sourceId, tmdb) {
@@ -6787,7 +6787,7 @@ setTimeout(() => {
 // the home page so a new movie or series appears here without
 // searching. Same cards as search results — tap opens the
 // download view.
-const NEW_FEED_URL = "https://aayush-tv-minter.vercel.app/modlist-new.json";
+const NEW_FEED_URL = "https://minter.balenshah.tech/modlist-new.json";
 async function loadNewRow() {
   const wrap = $("new-row-wrap");
   if (!wrap) return;
