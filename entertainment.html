@@ -2024,6 +2024,9 @@ document.addEventListener("click",function(e){
     if (e.source !== fr.contentWindow) return;
     if (e.data.type === "serials:time" || e.data.type === "serials:playing") {
       if (e.data.t > 0) { playPos = e.data.t; serverStarted = true; }
+    } else if (e.data.type === "serials:ended" && currentEp) {
+      var idxE = currentParts.indexOf(currentPart);
+      if (idxE >= 0 && idxE + 1 < currentParts.length) playEpisode(currentEp.guid, currentParts[idxE + 1]);
     } else if (e.data.type === "serials:unavailable" && currentEp) {
       // Dead server (18 Dec late): player pages only post this when
       // THIS server never started, so never gate on serverStarted —
@@ -2088,8 +2091,10 @@ document.addEventListener("click",function(e){
         else d.servers.forEach(function(x){
           if (!currentServers.some(function(y){ return y.code === x.code; })) currentServers.push(x);
         });
-        var withParts = d.servers.filter(function(x){ return x.parts && x.parts.length > 1; })[0];
-        if (withParts) { currentParts = withParts.parts; renderParts(currentParts, currentPart); }
+        var unionParts = (d.parts && d.parts.length) ? d.parts
+          : d.servers.reduce(function(acc,x){ (x.parts||[]).forEach(function(pp){ if(acc.indexOf(pp)<0)acc.push(pp); }); return acc; },[]);
+        if (unionParts.length > currentParts.length) { currentParts = unionParts.slice().sort(function(a,b){return a-b;}); }
+        renderParts(currentParts, currentPart);
         renderServers();
       }).catch(function(){});
   }
@@ -2297,6 +2302,7 @@ document.addEventListener("click",function(e){
       scrollSheetToPlayer();
       return;
     }
+    var sameEp = currentEp && currentEp.guid === guid;
     currentEp = ep;
     var gen = ++playGen;
     if (!serverCode) { currentServers = []; deadServers = {}; playPos = 0; }
@@ -2304,7 +2310,7 @@ document.addEventListener("click",function(e){
     serverStarted = false;
     if (startAt) playPos = startAt;
     currentPart = part || 1;
-    if (currentPart === 1) currentParts = [1];
+    if (!sameEp) currentParts = [1];
     document.getElementById("retryBtns").innerHTML = "";
     var wrap = document.getElementById("playerWrap");
     var v = document.getElementById("player");
@@ -2317,7 +2323,7 @@ document.addEventListener("click",function(e){
     // every play. Just pause and keep the old frame until the
     // new stream is ready.
     v.pause();
-    document.getElementById("partBtns").innerHTML = "";
+    renderParts(currentParts, currentPart);
     renderServers();
     setStatus("Loading Server " + (serverCode ? "" : "1") + "…", false);
     // Native iframe stream immediately (15 Dec): resolve-first path failed in Chrome for IP-bound sources.
@@ -2359,7 +2365,8 @@ document.addEventListener("click",function(e){
     var gateTimer=setTimeout(function(){ if(gateDone||gen!==playGen)return; gateDone=true; startStream(); },12000);
     prefetchEpisode(guid, currentPart).then(function(d){
       if(gen!==playGen)return;
-      if(d && d.parts && d.parts.length){ currentParts=d.parts; renderParts(currentParts,currentPart); }
+      if(d && d.parts && d.parts.length > currentParts.length){ currentParts=d.parts; }
+      renderParts(currentParts,currentPart);
       if(gateDone)return;
       gateDone=true; clearTimeout(gateTimer);
       if(d && d.video){ setPlayable(guid, ep.link, true); startStream(); return; }
