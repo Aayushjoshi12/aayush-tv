@@ -1494,6 +1494,18 @@ function showDeadChannel(id, name) {
   if (rb) rb.addEventListener("click", () => playChannel(id, name, { force: true }));
   renderServerButtons(id, name, window._chCurrent && window._chCurrent.opts);
 }
+const _redirectCache = new Map();
+async function resolveRedirect(u) {
+  if (_redirectCache.has(u)) return _redirectCache.get(u);
+  let finalUrl = null;
+  try {
+    const r = await fetchT(MINTER_URL + "/api/stream?chresolve=" + encodeURIComponent(u), 8000);
+    const d = await r.json();
+    if (d && typeof d.url === "string" && d.url.startsWith("https://")) finalUrl = d.url;
+  } catch (e) { /* fall through: caller fails over to next server */ }
+  if (finalUrl) _redirectCache.set(u, finalUrl);
+  return finalUrl;
+}
 async function playChannel(id, name, opts) {
   if (window._chPlayingId === String(id) && $("player-wrap").classList.contains("open") && !(opts && opts.force)) {
     $("player-wrap").scrollIntoView({ behavior: "smooth", block: "start" }); return;
@@ -1758,7 +1770,7 @@ async function playChannel(id, name, opts) {
       clearWatchdog();
       $("now-playing").innerHTML = `Now playing: <b>${esc(name)}</b> <span style="color:#ff5252">● LIVE</span>`;
     };
-    const isHlsUrl = (u) => String(u || "").toLowerCase().includes(".m3u8");
+    const isHlsUrl = (u) => String(u || "").toLowerCase().includes(".m3u8") || /^https:\/\/jmp2\.uk\//i.test(String(u || "")); // redirector links resolve to an HLS manifest
     if (!isHlsUrl(url) && altUrl && isHlsUrl(altUrl)) {
       // Main copy is a direct file but the alternate is HLS: play
       // the HLS copy through the candidate loop below instead.
@@ -1898,6 +1910,18 @@ async function playChannel(id, name, opts) {
         const altOpt = serverOptions(id).find(o => o.kind === "alt" && o.url === cand.url);
         renderServerButtons(id, name, altOpt ? { _altOnly: cand.url } : opts);
       }
+      if (candMode === "direct" && /^https:\/\/jmp2\.uk\//i.test(cand.url)) {
+        // The redirector's 302 carries no CORS header, so hls.js
+        // cannot follow it in Chrome even though the final CDN
+        // manifest is CORS-open. Ask the minter for the final URL
+        // (tiny JSON, cached; video still plays direct from CDN).
+        const myTok = myPlay;
+        resolveRedirect(cand.url).then((finalUrl) => {
+          if (myTok !== playToken) return;
+          if (finalUrl) startHls(finalUrl); else failAttempt();
+        });
+        return;
+      }
       startHls(candMode === "proxy" ? proxiedFor(cand.url) : cand.url);
     };
     const startHls = (src) => {
@@ -1985,6 +2009,7 @@ async function init() {
   // Either source may fail without taking the grid down.
   let techList = null;
   let indieList = null;
+  let extraList = null;
   let failed = 0;
   const mergeAndRender = () => {
     const merged = [];
@@ -2015,7 +2040,32 @@ async function init() {
         const ALIAS = { kantipurtv: "kantipur" };
         const hit = byNorm.get(ALIAS[norm(ch.name)] || norm(ch.name));
         if (hit) { hit.altUrls = hit.altUrls || (hit.altUrl ? [hit.altUrl] : []); if (!hit.altUrls.includes(ch.url)) hit.altUrls.push(ch.url); hit.altUrl = hit.altUrls[0]; }
-        else merged.push({ ...ch, source: "indie" });
+        else { const entry = { ...ch, source: "indie" }; merged.push(entry); if (!byNorm.has(norm(ch.name))) byNorm.set(norm(ch.name), entry); }
+      }
+    }
+    if (extraList) {
+      // Extra direct sources (22 Dec 2026): health-checked IN+NP
+      // playlist + FAST India playlist, fetched in the browser
+      // (CORS-open) and filtered in fetchExtraLists. A copy of a
+      // known channel attaches as another Server (altUrls, capped
+      // so buttons stay sane); a new channel becomes its own tile.
+      // Dead regular tiles that gain a copy here are alive again
+      // automatically (isDeadRegular honours altUrls).
+      const DEAD_EXTRA = ["streaming.tvnepal.com:19360/", "truestreamz.com/broadcaster/INDIGENOUS", "ktvmax2025/", "103.148.210.190:8000/", "ktvhdsg.ekantipur.com:8443/high_quality_85840165/"];
+      for (const ch of extraList) {
+        if (DEAD_EXTRA.some(d => String(ch.url || "").includes(d))) continue;
+        const hit = byNorm.get(norm(ch.name) === "kantipurtv" ? "kantipur" : norm(ch.name));
+        if (hit) {
+          hit.altUrls = hit.altUrls || (hit.altUrl ? [hit.altUrl] : []);
+          if (!hit.altUrls.includes(ch.url) && hit.altUrls.length < 4) hit.altUrls.push(ch.url);
+          hit.altUrl = hit.altUrls[0];
+        } else {
+          const byName = classify(ch.name);
+          const entry = { id: ch.id, name: ch.name, logo: ch.logo, url: ch.url, source: "indie",
+            category: byName === "🇳🇵 Nepali TV" ? byName : (groupCategory(ch.group) || undefined) };
+          merged.push(entry);
+          if (!byNorm.has(norm(ch.name))) byNorm.set(norm(ch.name), entry);
+        }
       }
     }
     // NEW SECTION — Premium (2026-11-11): append the premium channels
@@ -2037,7 +2087,7 @@ async function init() {
       if (!byNorm.has(norm(ch.name))) { merged.push({ ...ch }); byNorm.set(norm(ch.name), ch); }
     }
     if (!merged.length) {
-      if (techList !== null && indieList !== null) {
+      if (techList !== null && indieList !== null && extraList !== null) {
         $("status").textContent = "No channels from any source.";
       }
       return;
@@ -2099,7 +2149,7 @@ async function init() {
         (prio.indexOf(a.category) - prio.indexOf(b.category)) ||
         displayName(a.name).localeCompare(displayName(b.name), undefined, { numeric: true }));
     }
-    window._chLoaded = (techList !== null || window._chTechFailed) && (indieList !== null || window._chIndieFailed);
+    window._chLoaded = (techList !== null || window._chTechFailed) && (indieList !== null || window._chIndieFailed) && (extraList !== null || window._chExtraFailed);
     renderCats(); // refresh chip counts now channels are loaded
     renderGrid();
     probeYtLiveStates(); // settle Live/Offline badges for official-live tiles
@@ -2112,39 +2162,88 @@ async function init() {
   // headers) and parsed here with the same rules the old server
   // function used.
   const fetchTechList = async () => {
-    const r = await fetchT("channels-cache.json?v=2", 12000);
+    const r = await fetchT("channels-cache.json?v=3", 12000);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const d = await r.json();
     if (!d || !Array.isArray(d.channels)) throw new Error("Bad channel list");
     return d.channels;
   };
-  const parsePlaylist = (text) => {
+  const parsePlaylist = (text, prefix) => {
     const lines = text.split(/\r?\n/);
     const channels = [];
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim();
       if (!line.startsWith("#EXTINF:")) continue;
       const logoMatch = line.match(/tvg-logo="([^"]*)"/);
+      const groupMatch = line.match(/group-title="([^"]*)"/);
       const name = line.slice(line.lastIndexOf(",") + 1).trim();
       let url = null;
+      let needsHeaders = false;
       for (let j = i + 1; j < lines.length; j++) {
         const next = lines[j].trim();
         if (!next) continue;
         if (next.startsWith("#EXTINF:")) break; // next entry: this one has no URL — never steal the next channel's
-        if (next.startsWith("#")) continue; // entry directives (#EXTVLCOPT etc.) before the URL
+        if (next.startsWith("#")) { // entry directives before the URL
+          if (/^#EXTVLCOPT:.*(http-referrer|http-user-agent)/i.test(next) || /^#EXTHTTP/i.test(next)) needsHeaders = true;
+          continue;
+        }
         url = next;
         break;
       }
       if (name && url) {
         channels.push({
-          id: `indie-${channels.length}`,
+          id: `${prefix || "indie"}-${channels.length}`,
           name,
           logo: logoMatch ? logoMatch[1] : "",
+          group: groupMatch ? groupMatch[1] : "",
+          needsHeaders,
           url,
         });
       }
     }
     return channels;
+  };
+  // Playlist group-title -> site category (null = classify by name).
+  const groupCategory = (g) => {
+    const t = String(g || "").toLowerCase();
+    if (/news|business/.test(t)) return "📰 News";
+    if (/movie|cinema/.test(t)) return "🎬 Movies";
+    if (/music/.test(t)) return "🎵 Music";
+    if (/sport/.test(t)) return "🏏 Sports";
+    if (/kids|children/.test(t)) return "🧸 Kids";
+    if (/relig|devotion/.test(t)) return "🕉 Religious";
+    if (/documentary|infotainment|discovery/.test(t)) return "🌿 Discovery";
+    if (/entertainment|lifestyle/.test(t)) return "🎭 Entertainment";
+    return null;
+  };
+  // Extra-source entries must play direct in the browser: https
+  // only (mixed content), no raw-IP hosts, no referrer/UA-gated
+  // entries (browsers cannot set those headers), no DASH/TS files
+  // hls.js cannot use, no geo-blocked labels.
+  const usableExtra = (ch) => {
+    const u = String(ch.url || "");
+    if (!u.startsWith("https://")) return false;
+    if (/^https:\/\/(\d+\.\d+\.\d+\.\d+|\[)/.test(u)) return false;
+    if (ch.needsHeaders) return false;
+    if (/\.(mpd|ts)(\?|$)/i.test(u)) return false;
+    if (/geo[- ]?blocked/i.test(ch.name || "")) return false;
+    return true;
+  };
+  const fetchExtraLists = async () => {
+    const sources = [
+      ["https://iptv-nexus-xtream.bulutworks.workers.dev/m3u?country=in,np&online=1", "ch2"],
+      ["https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/samsungtvplus_in.m3u", "ch3"],
+    ];
+    const settled = await Promise.allSettled(sources.map(async ([url, prefix]) => {
+      const r = await fetchT(url, 15000);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return parsePlaylist(await r.text(), prefix).filter(usableExtra)
+        .map(ch => ({ ...ch, logo: String(ch.logo || "").startsWith("https://") ? ch.logo : "" }));
+    }));
+    const lists = settled.filter(x => x.status === "fulfilled").map(x => x.value);
+    if (!lists.length) throw new Error("Extra playlists failed");
+    if (lists.length < sources.length) window._chLoadNote = "some channels failed to load";
+    return lists.flat();
   };
   const fetchIndieList = async () => {
     const r = await fetchT("https://iptv-org.github.io/iptv/countries/np.m3u", 12000);
@@ -2155,8 +2254,8 @@ async function init() {
   };
   const onFail = () => {
     window._chLoadNote = "some channels failed to load";
-    if (++failed === 2) {
-      techList = techList || []; indieList = indieList || [];
+    if (++failed === 3) {
+      techList = techList || []; indieList = indieList || []; extraList = extraList || [];
       window._chLoaded = true;
       mergeAndRender(); // static Premium/free tiles must still show
     }
@@ -2168,6 +2267,9 @@ async function init() {
   fetchIndieList().then(
     (list) => { indieList = list; mergeAndRender(); },
     () => { window._chIndieFailed = true; onFail(); mergeAndRender(); });
+  fetchExtraLists().then(
+    (list) => { extraList = list; mergeAndRender(); },
+    () => { window._chExtraFailed = true; onFail(); mergeAndRender(); });
 }
 
 let _searchDeb = null;

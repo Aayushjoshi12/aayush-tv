@@ -167,7 +167,7 @@
   </section>
 </main>
 
-<section class="app-view" id="view-channels" data-view="channels" aria-label="Channels"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="channels.html?embed=1&sv=33" title="Channels" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
+<section class="app-view" id="view-channels" data-view="channels" aria-label="Channels"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="channels.html?embed=1&sv=34" title="Channels" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=49" title="Movies" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=44" title="TV Serials" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-latent" data-view="latent" aria-label="India's Got Latent"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="india.html?embed=1&sv=30" title="India's Got Latent" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
@@ -425,7 +425,7 @@ try{
 /* Channels — same channels-cache.json channels.html uses */
 try{
  getJSON("channels-cache.json?v=1").then(function(d){
-  var PLAYABLE={"516":1,"836":1,"238":1,"225":1,"778":1,"235":1,"587":1,"224":1,"365":1,"366":1,"398":1,"397":1};
+  var PLAYABLE={"516":1,"836":1,"238":1,"225":1,"778":1,"235":1,"587":1,"224":1,"365":1,"366":1,"398":1,"397":1,"391":1,"218":1,"243":1,"554":1,"919":1,"342":1,"321":1,"477":1};
   var ch=(Array.isArray(d&&d.channels)?d.channels:[]).filter(function(c){return c&&c.logo&&c.name&&PLAYABLE[String(c.id)];});
   var pref=ch.filter(function(c){return /sport|premium|cricket|football/i.test(c.name);});
   var rest=ch.filter(function(c){return pref.indexOf(c)===-1;});
@@ -811,7 +811,7 @@ try{
 "use strict";
 var VIEWS={
  home:{title:"Aayush TV — Live TV, Movies & Shows"},
- channels:{title:"Channels — Aayush TV",src:"channels.html?embed=1&sv=33"},
+ channels:{title:"Channels — Aayush TV",src:"channels.html?embed=1&sv=34"},
  movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=49"},
  serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=44"},
  latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=30"},
