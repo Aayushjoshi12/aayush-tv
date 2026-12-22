@@ -232,7 +232,7 @@ main { animation:aatvPageIn .55s cubic-bezier(.22,1,.36,1) both; }
 }
 @media (hover:hover) and (min-width:641px){ .rail-fab { display:none !important; } }
 </style>
-<link rel="preconnect" href="https://aayush-tv-minter.vercel.app" crossorigin>
+<link rel="preconnect" href="https://aayush-tv-minter.aayushjoshi592.workers.dev" crossorigin>
 <link rel="preconnect" href="https://mret.balenshah.tech" crossorigin>
 
 <meta name="theme-color" content="#0b0e14">
@@ -439,7 +439,7 @@ const NEPAL_PROXY_URL = "https://aayush-stream-proxy.aayushjoshi592.workers.dev"
 // serving GET /api/stream?id=<id> -> {"url": "..."}. When set it is
 // used for minting; NEPAL_PROXY_URL stays for the /raw segment proxy
 // on https pages only. Verified working 2026-11-03 (impers, Korea Central).
-const MINTER_URL = "https://aayush-tv-minter.vercel.app"; // base only — fetch appends /api/stream (FIX 2026-11-12: the Azure techjail minter's upstream huritv9/getlink.php is gone — http 301 -> https 404 "File not found" — so it returns "Upstream failed" for every channel. Vercel's stream.js now calls the working huritv8/getlink.php instead. The Azure function itself is untouched.)
+const MINTER_URL = "https://aayush-tv-minter.aayushjoshi592.workers.dev"; // base only — fetch appends /api/stream (FIX 2026-11-12: the Azure techjail minter's upstream huritv9/getlink.php is gone — http 301 -> https 404 "File not found" — so it returns "Upstream failed" for every channel. Vercel's stream.js now calls the working huritv8/getlink.php instead. The Azure function itself is untouched.)
 
 // Premium resolver: the minter deployed on Vercel (free Hobby tier,
 // project aayush-tv-minter, deployed 11 Nov 2026). It fetches a fresh
@@ -455,7 +455,7 @@ const MINTER_URL = "https://aayush-tv-minter.vercel.app"; // base only — fetch
 // techjail; it is NOT a resolver backup. Use the project URL, not
 // a deployment URL — deployment URLs are protected by Vercel
 // Authentication and will not answer the public site.
-const RESOLVER_URL = "https://aayush-tv-minter.vercel.app/api/resolve";
+const RESOLVER_URL = "https://aayush-tv-minter.aayushjoshi592.workers.dev/api/resolve";
 
 const CATS = ["📋 All Channels", "⭐ Premium", "🇳🇵 Nepali TV", "📰 News", "🎭 Entertainment",
   "🎬 Movies", "🏏 Sports", "🧸 Kids", "🎵 Music", "🌿 Discovery",
@@ -725,7 +725,7 @@ function ytOnlyKey(ch) {
   return key;
 }
 async function resolveYtLive(handle) {
-  const r = await fetchT("https://aayush-tv-minter.vercel.app/api/stream?ytlive=" + encodeURIComponent(handle) + "&cb=" + Date.now(), 12000);
+  const r = await fetchT("https://aayush-tv-minter.aayushjoshi592.workers.dev/api/stream?ytlive=" + encodeURIComponent(handle) + "&cb=" + Date.now(), 12000);
   const d = await r.json();
   if (!d || !d.live || !d.videoId) return { live: false };
   // Author check: oEmbed sends CORS for this origin and names the
@@ -1309,7 +1309,7 @@ function setFrameSrc(frame, url) {
     // load through the Vercel wrapper (fresh parent, inner shield)
     // instead of direct, outer shield below still applies.
     frame.removeAttribute("sandbox");
-    url = "https://aayush-tv-minter.vercel.app/api/stream?pmwrap=" + encodeURIComponent(url);
+    url = "https://aayush-tv-minter.aayushjoshi592.workers.dev/api/stream?pmwrap=" + encodeURIComponent(url);
   } else frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
   const safeDirect = /(^|\.)youtube(-nocookie)?\.com$/.test(host) || host === "player.vimeo.com" ||
     host === "player.twitch.tv" || /(^|\.)dailymotion\.com$/.test(host);
@@ -1331,7 +1331,7 @@ function showPremiumEmbed(url, name) {
   const mm = String(url).match(/^https:\/\/matchora\.st\/embed\/channel\/(\d+)/);
   if (mm && !showPremiumEmbed._nativeTried) {
     showPremiumEmbed._nativeTried = url;
-    fetch("https://aayush-tv-minter.vercel.app/api/stream?pmnative=" + mm[1], { cache: "no-store" })
+    fetch("https://aayush-tv-minter.aayushjoshi592.workers.dev/api/stream?pmnative=" + mm[1], { cache: "no-store" })
       .then(r => r.json()).then(d => {
         if (myGen !== premiumPlayGen || premiumEmbedName !== name) return; // closed/switched while minting
         if (d && d.ready && d.url) {
