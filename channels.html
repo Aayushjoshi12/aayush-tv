@@ -1083,7 +1083,7 @@ function prefetchStream(id) {
 const premiumInflight = new Map();
 function cachedPremium(id) {
   try {
-    const raw = localStorage.getItem("premium10:" + id);
+    const raw = localStorage.getItem("premium11:" + id);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     // Only a cached answer carrying a sources list is usable. The
@@ -1091,19 +1091,27 @@ function cachedPremium(id) {
     // those stale entries must be ignored, not shown — otherwise the
     // player falls back to the watch page with no source switcher.
     if (!parsed.sources || !parsed.sources.length) return null;
+    // Embed-only answers are never served from cache (23 Dec 2026):
+    // a tap during the Cloudflare-egress window cached an
+    // embed-first beIN answer under premium10 and every repeat tap
+    // for 30 min replayed the ad-shield embed without re-resolving
+    // the now-working native relay. Re-resolve instead.
+    if (!parsed.sources.some(x => x && x.kind === "hls" && x.url)) return null;
     if (Date.now() - parsed.t > 30 * 60 * 1000) return null;
     return parsed;
   } catch (e) { return null; }
 }
 function cachePremium(id, resp) {
-  // Cache key "premium10:" — bumped 2026-12-22: native relay
-  // answers cached under premium9 were misrouted to the embed
-  // fallback (see isHlsUrl); do not serve them for 30 minutes.
-  try { localStorage.setItem("premium10:" + id, JSON.stringify({ ...resp, t: Date.now() })); }
+  // Cache key "premium11:" — bumped 2026-12-23: premium10 could
+  // hold embed-only answers cached while native discovery was
+  // broken on the old resolver host; those replayed the ad-shield
+  // embed for 30 min. Embed-only answers are not cached at all.
+  if (!resp || !resp.sources || !resp.sources.some(x => x && x.kind === "hls" && x.url)) return;
+  try { localStorage.setItem("premium11:" + id, JSON.stringify({ ...resp, t: Date.now() })); }
   catch (e) { /* private mode: caching is only an optimisation */ }
 }
 function clearCachedPremium(id) {
-  try { localStorage.removeItem("premium10:" + id); } catch (e) {}
+  try { localStorage.removeItem("premium11:" + id); } catch (e) {}
 }
 async function fetchPremium(id) {
   const entry = PREMIUM_CHANNELS.find(c => c.id === id);
