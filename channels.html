@@ -1082,7 +1082,7 @@ function prefetchStream(id) {
 const premiumInflight = new Map();
 function cachedPremium(id) {
   try {
-    const raw = localStorage.getItem("premium7:" + id);
+    const raw = localStorage.getItem("premium8:" + id);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     // Only a cached answer carrying a sources list is usable. The
@@ -1095,18 +1095,15 @@ function cachedPremium(id) {
   } catch (e) { return null; }
 }
 function cachePremium(id, resp) {
-  // Cache key "premium7:" — bumped again 2026-12-06
-  // to purge cached answers holding the old single-source
-  // Eurosport (Matchora-only, busy) list after CDNLiveTV was
-  // wired first in the resolver; the new key makes
-  // every browser fetch a fresh sources list instead of serving the
-  // stale one for 30 minutes. (The previous bump purged the
-  // matchora.to -> matchora.st move earlier the same day.)
-  try { localStorage.setItem("premium7:" + id, JSON.stringify({ ...resp, t: Date.now() })); }
+  // Cache key "premium8:" — bumped 2026-12-22: resolver ordering
+  // changed (self-healing native first, then direct, then the
+  // DaddyLive embed leg), so cached premium7 answers must not be
+  // served for their remaining 30 minutes.
+  try { localStorage.setItem("premium8:" + id, JSON.stringify({ ...resp, t: Date.now() })); }
   catch (e) { /* private mode: caching is only an optimisation */ }
 }
 function clearCachedPremium(id) {
-  try { localStorage.removeItem("premium7:" + id); } catch (e) {}
+  try { localStorage.removeItem("premium8:" + id); } catch (e) {}
 }
 async function fetchPremium(id) {
   const entry = PREMIUM_CHANNELS.find(c => c.id === id);
@@ -1142,6 +1139,22 @@ function resolvePremium(id) {
 let premiumEmbeds = [];
 let premiumEmbedIndex = 0;
 let premiumWatchUrl = "";
+// Watch-page fallback hosts (22 Dec 2026): the entry's own watch
+// URL first, then the same ?src= on the other known hosts. Only
+// rotated to when the current host's iframe errors or does not
+// load within 8s — a working primary is never disturbed.
+let premiumWatchUrls = [];
+function watchCandidates(watch) {
+  const out = [];
+  try {
+    const u = new URL(watch);
+    for (const host of [u.hostname, "bintv-cc.pages.dev", "www.bintv.app", "bintvccs.pages.dev"]) {
+      const c = "https://" + host + u.pathname + u.search;
+      if (!out.includes(c)) out.push(c);
+    }
+  } catch (e) { if (watch) out.push(watch); }
+  return out;
+}
 // Set the embed iframe src with the right sandbox policy for the
 // host. Default: sandboxed (blocks popup/top-navigation ads).
 // matchora.st refuses to play inside any sandboxed iframe and
@@ -1286,7 +1299,12 @@ function setFrameSrc(frame, url) {
   // 6 Dec 2026); every other embed host stays sandboxed without
   // allow-popups/allow-top-navigation, so ad scripts cannot open
   // tabs or hijack this page.
-  if (host === "matchora.st" || host === "cdnlivetv.tv") {
+  // DaddyLive channel embeds (domain rotates; /stream/stream-N.php
+  // shape is stable) get the same treatment: unsandboxed inner
+  // frame behind the wrapper shield, ad popups absorbed.
+  let _path = "";
+  try { _path = new URL(url).pathname; } catch (e) {}
+  if (host === "matchora.st" || host === "cdnlivetv.tv" || /^\/stream\/stream-\d+\.php$/.test(_path)) {
     // Both detect ANY ancestor sandbox, so no sandbox attribute;
     // load through the Vercel wrapper (fresh parent, inner shield)
     // instead of direct, outer shield below still applies.
@@ -1350,6 +1368,23 @@ function showPremiumEmbed(url, name) {
   video.style.display = "none";
   frame.classList.add("open");
   setFrameSrc(frame, url);
+  // Watch-host rotation: if this is a watch candidate and the
+  // iframe does not load in 8s (or errors), try the next host.
+  const _wIdx = premiumWatchUrls.indexOf(url);
+  if (_wIdx >= 0 && _wIdx + 1 < premiumWatchUrls.length) {
+    let _loaded = false;
+    frame.onload = () => { _loaded = true; };
+    frame.onerror = () => {
+      if (myGen !== premiumPlayGen || premiumEmbedName !== name) return;
+      premiumWatchUrl = premiumWatchUrls[_wIdx + 1];
+      showPremiumEmbed(premiumWatchUrl, name);
+    };
+    setTimeout(() => {
+      if (_loaded || myGen !== premiumPlayGen || premiumEmbedName !== name) return;
+      premiumWatchUrl = premiumWatchUrls[_wIdx + 1];
+      showPremiumEmbed(premiumWatchUrl, name);
+    }, 8000);
+  } else { frame.onload = null; frame.onerror = null; }
   // Cross-origin embed cannot report playback, so do not claim LIVE.
   $("now-playing").innerHTML = `<b>${esc(name)}</b> <span style="color:#9aa1b2">● Server ${currentServerNumber()} — tap play in the player</span>` +
     (premiumShieldArmed ? ` <span style="color:#9aa1b2">— tap the player (ad shield), then tap play to start</span>` : "");
@@ -1668,7 +1703,9 @@ async function playChannel(id, name, opts) {
       } catch (e) { sources = null; }
       if (myPlay !== playToken) return; // closed or a newer channel won while resolving
       if (!sources) {
-        showPremiumEmbed(entry.watch, name);
+        premiumWatchUrls = watchCandidates(entry.watch);
+        premiumWatchUrl = premiumWatchUrls[0] || entry.watch;
+        showPremiumEmbed(premiumWatchUrl, name);
         return;
       }
       const hlsSources = sources.filter(s => s.kind === "hls" && s.url);
@@ -1680,7 +1717,8 @@ async function playChannel(id, name, opts) {
         _seenEmbed.add(k); return true;
       });
       premiumEmbeds = embedSources;
-      premiumWatchUrl = entry.watch;
+      premiumWatchUrls = watchCandidates(entry.watch);
+      premiumWatchUrl = premiumWatchUrls[0] || entry.watch;
       premiumEmbed = embedSources[0] || { url: entry.watch };
       if (hlsSources.length) {
         premiumHls = hlsSources.map(s => s.url);
