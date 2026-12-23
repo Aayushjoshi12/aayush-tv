@@ -347,20 +347,20 @@ try{
     var m=pair[0];
     if(m&&m.poster&&m.name&&out.length<14)
      out.push(posterCard("#movies?title="+encodeURIComponent(m.name)+
-      "&year="+encodeURIComponent(String(m.year||"").slice(0,4))+
+      "&year="+encodeURIComponent(String(m.year||m.releaseInfo||"").slice(0,4))+
       "&type="+pair[1]+"&poster="+encodeURIComponent(m.poster),m.poster,m.name,
-      [String(m.year||"").slice(0,4),m.imdbRating?("★ "+m.imdbRating):""].filter(Boolean).join(" · ")));
+      [String(m.year||m.releaseInfo||"").slice(0,4),m.imdbRating?("★ "+m.imdbRating):""].filter(Boolean).join(" · ")));
    });
   }
   fill("movies",out);
   [[mv[0],"movie","Featured \u00b7 Movie"],[sr[0],"series","Featured \u00b7 Series"]].forEach(function(pair){
    var m=pair[0];if(!m||!m.name)return;
    heroAdd({key:"mv:"+pair[1]+":"+m.name,kicker:pair[2],title:m.name,
-    text:[String(m.year||"").slice(0,4),m.imdbRating?("\u2605 "+m.imdbRating):"",
+    text:[String(m.year||m.releaseInfo||"").slice(0,4),m.imdbRating?("\u2605 "+m.imdbRating):"",
      (m.genres||[]).slice(0,3).join(", ")].filter(Boolean).join(" \u00b7 ")||
      "Now showing on Aayush TV.",
     watch:"#movies?title="+encodeURIComponent(m.name)+"&year="+
-     encodeURIComponent(String(m.year||"").slice(0,4))+"&type="+pair[1]+
+     encodeURIComponent(String(m.year||m.releaseInfo||"").slice(0,4))+"&type="+pair[1]+
      "&poster="+encodeURIComponent(m.poster||""),
     more:"#movies",art:m.background||m.poster||""});
   });
@@ -1108,12 +1108,12 @@ function search(q){
    for(var i=0;i<Math.max(mv.length,sr.length)&&out.length<5;i++){
     [[mv[i],"movie"],[sr[i],"series"]].forEach(function(pair){
      var m=pair[0];
-     var dk=m?norm(m.name)+"|"+String(m.year||"").slice(0,4):"";if(m&&m.name&&out.length<5&&!seen[dk]&&(seen[dk]=1))
+     var dk=m?norm(m.name)+"|"+String(m.year||m.releaseInfo||"").slice(0,4):"";if(m&&m.name&&out.length<5&&!seen[dk]&&(seen[dk]=1))
       out.push(optHTML("#movies?title="+encodeURIComponent(m.name)+
-       "&year="+encodeURIComponent(String(m.year||"").slice(0,4))+
+       "&year="+encodeURIComponent(String(m.year||m.releaseInfo||"").slice(0,4))+
        "&type="+pair[1]+"&poster="+encodeURIComponent(m.poster||""),
        m.poster,false,"🎬",m.name,
-       [String(m.year||"").slice(0,4),pair[1]==="series"?"Series":"Movie",
+       [String(m.year||m.releaseInfo||"").slice(0,4),pair[1]==="series"?"Series":"Movie",
         m.imdbRating?("★ "+m.imdbRating):""].filter(Boolean).join(" · "),
        "Movies"));});}
    return out;}).catch(function(){return[];});

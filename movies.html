@@ -1627,6 +1627,19 @@ function dlCacheSet(key, data) {
 // skipped — it costs a whole page fetch — and only runs if the
 // movie view comes back empty.
 async function resolveDownload(title, year, site, slug, knownSeries) {
+  // Empty-year deep links (global search used to pass year= when
+  // Cinemeta only gave releaseInfo): look the title up in the
+  // catalogue first and retry with its year/site/slug, exactly
+  // like a Movies-search tap carries them.
+  if (!year && !site && !slug) {
+    try {
+      const d = await getJSON(MOVIE_RESOLVER + "?dq=" + encodeURIComponent(title));
+      const items = (d && d.items) || [];
+      const want = String(title || "").toLowerCase();
+      const hit = items.find((it) => String(it.title || "").toLowerCase() === want) || items[0];
+      if (hit) { year = hit.year || year; site = hit.site || site; slug = hit.slug || slug; }
+    } catch {}
+  }
   const common =
     "&year=" + encodeURIComponent(year || "") +
     (site ? "&site=" + encodeURIComponent(site) : "") +
@@ -2062,7 +2075,11 @@ function qualityLink(q, title) {
   a.rel = "noopener";
   a.className = "qlink";
   a.textContent = (q.quality || "file") + (q.size ? " (" + q.size + ")" : "");
-  a.title = q.filename || title;
+  // Generic server label only: never expose the source filename
+  // (it carries the source-site name) in tooltip/accessible text.
+  // Visible chip text is unchanged (download UI hard rule).
+  a.title = a.textContent + " \u00b7 Server 1";
+  a.setAttribute("aria-label", a.title);
   return a;
 }
 
