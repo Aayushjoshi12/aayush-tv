@@ -2289,6 +2289,18 @@ function prefetchWatch() {
     if (gen !== watchPrefetchGen || title !== currentTitle) return; // a newer title owns the prefetches now
     startWatchProbes(tmdb);
     const type = isSeries ? "tv" : "movie";
+    // Server 8 pre-warm (23 Dec): its HLS playlist probe takes
+    // 13-20s cold, ~1.5s cached — longer than the whole race, so
+    // Server 8 looked dead. Warm it while the detail panel is open.
+    (async () => {
+      try {
+        const qs = "?holly=" + encodeURIComponent(baseTitle(title)) +
+          (isSeries ? "&season=" + (season || 1) + "&episode=" + (episode || 1)
+                    : "&year=" + encodeURIComponent(year || ""));
+        const d = await getJSON(HOLLY_WORKER + qs).catch(() => null);
+        if (d && d.ok && d.hls) await fetchT(d.hls, 30000).then((r) => r.text()).catch(() => "");
+      } catch { /* warm-up only */ }
+    })();
     watchNativePrefetch = {
       key: watchProbeKey(tmdb),
       at: Date.now(), // every native prefetch expires after 90s (see nativePrefetchFresh)
@@ -3723,6 +3735,11 @@ async function raceNativePlayers(wrap, tmdb) {
           racers.push(racer);
           video.addEventListener("playing", () => { if (alive() && !winner) win(racer); }, { once: true });
           video.addEventListener("error", () => { if (alive() && !winner) embedFallback(s.id, got.embed); }, { once: true });
+          // Cold playlist can take 13-20s (23 Dec): after 6s let
+          // the embed leg race too instead of Server 8 sitting
+          // silent until the race clock kills it. Native can
+          // still win if it starts playing first.
+          if (got.embed) setTimeout(() => { if (alive() && !winner) embedFallback(s.id, got.embed); }, 6000);
           await waitForHls(4000);
       if (window.Hls && Hls.isSupported()) {
             const hls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 12, maxMaxBufferLength: 20, maxBufferSize: 20 * 1000 * 1000 });
@@ -5548,7 +5565,7 @@ async function fetchHollyEmbed() { const g = await fetchHolly(); return g ? (g.h
 // load event cannot tell that from a player. CORS is *, so check.
 async function hollyEmbedOk(url) {
   try {
-    const r = await fetchT(url, 20000);
+    const r = await fetchT(url, 8000);
     const ct = (r.headers.get("content-type") || "").toLowerCase();
     try { if (r.body) r.body.cancel(); } catch {}
     return r.ok && ct.includes("text/html");
@@ -5574,10 +5591,11 @@ async function renderHollyPlayer(wrap, manualPick) {
     video.muted = true; video.title = "Watch " + currentTitle;
     wrap.appendChild(video);
     loadWatchSubtitles(video); attachSkipButtons(video);
-    watchWatchdog = setTimeout(() => { if (!manualPick) watchFallback(); }, 45000); // Server 8 playlist probe can take ~30s on a cold title
+    watchWatchdog = setTimeout(() => { onErr(); }, 12000); // 23 Dec: cold playlist 13-20s looked dead — swap to embed at 12s (pre-warm usually makes HLS fast)
     video.addEventListener("playing", () => { if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; } }, { once: true });
     let hollyFellBack = false;
     const onErr = () => {
+      if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
       // HLS host probe can miss some titles (Ultimate Avengers
       // 17 Dec: segments not on the usual CDN pattern, playlist
       // 502) — fall back to the Server 8 embed player once
