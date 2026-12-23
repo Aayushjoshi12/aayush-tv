@@ -16,7 +16,7 @@ jobs:
           python-version: "3.12"
       - run: python3 scripts/update-episodes.py
       - name: Commit if changed
-          run: |
+        run: |
           if git diff --quiet -- episodes.json; then
             echo "episodes.json unchanged"
           else
