@@ -1044,7 +1044,7 @@ document.addEventListener("click",function(e){
         var g = card.getAttribute("data-guid");
         if (typeof PLAYABLE_AT === "object" && PLAYABLE_AT && (PLAYABLE_AT[g] || PLAYABLE_AT[epKeyFromLink(typeof EP_MAP === "object" && EP_MAP && EP_MAP[g] && EP_MAP[g].link, g)])) confirmed++;
       });
-      txt = "Listings updated " + stamp.toLocaleDateString() + " · " + cards + " latest episode" + (cards === 1 ? "" : "s") + " shown" + (confirmed < cards ? " (" + confirmed + " confirmed playable)." : ", all confirmed playable.");
+      txt = "Listings updated " + stamp.toLocaleDateString() + " · " + cards + " latest episode" + (cards === 1 ? "" : "s") + " shown" + (confirmed < cards ? " (" + confirmed + " confirmed playable, rest tap to try)." : ", all confirmed playable.");
     }
     else txt = "Saved listings from " + stamp.toLocaleDateString() + " · " + cards + " episode" + (cards === 1 ? "" : "s") + " shown — checking for fresh episodes…";
     if (el.textContent !== txt) el.textContent = txt;
