@@ -26,6 +26,11 @@ gated mirror must not roll the fallback backwards).
 Usage:
   python3 scripts/update-episodes.py            # refresh in place
   python3 scripts/update-episodes.py --dry-run  # print, write nothing
+  python3 scripts/update-episodes.py --host https://apnetv.com.in --dry-run
+
+A run whose episodes match the existing file (ignoring generated_at,
+which host answered, and that host's guid/link host) writes nothing,
+so the 6-hourly automation only commits on a real change.
 
 Automation: this repo has no workflow yet (the Muse GitHub App
 cannot push .github/workflows/*). To refresh every 6 hours, add
@@ -89,10 +94,26 @@ HEADERS = {
         "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"
     )
 }
+# Each skin words the same item differently, e.g.
+#   "... Full Episode | Zee TV"            (desitashan.su, desitv.su)
+#   "... Full Episode HD | Zee TV Desi Serial"   (desitv.com.in)
+#   "... Full Episode Video | Zee TV"      (desitashan.com.in)
+#   "... Video Episode Online – Zee TV Serial"  (apnetv.com.in)
+#   "... Today Episode Watch Online"       (gogoserial.org.in, no channel)
 TITLE = re.compile(
     r"^(?P<show>.*?) (?P<day>\d{1,2})(?:st|nd|rd|th) "
-    r"(?P<month>[A-Za-z]+) (?P<year>\d{4}) Full Episode \| (?P<channel>.+)$"
+    r"(?P<month>[A-Za-z]+) (?P<year>\d{4}) (?:"
+    r"Full Episode(?: HD| Video)? \| (?P<channel>.+)"
+    r"|Video Episode Online [\u2013-] (?P<channel2>.+)"
+    r"|Today Episode Watch Online"
+    r")$"
 )
+# The slug is identical on every host and always ends
+# "-full-episode-<channel-slug>/<guid>/"; only the guid differs per
+# host. It is the channel source when the title carries none, and
+# the cross-host identity of an episode.
+SLUG_CHANNEL = re.compile(r"-full-episode-([a-z0-9-]+)/[a-f0-9]{16}/?$")
+CHANNEL_WORDS = {"tv": "TV", "mtv": "MTV", "sab": "Sab", "neo": "Neo"}
 GUID_TAIL = re.compile(r"/([a-f0-9]{16})/?$")
 CARD = re.compile(
     r'<article class="(?:spotlight-item|card has-date)"[^>]*>.*?</article>',
@@ -116,6 +137,34 @@ def get(url, timeout=25):
     raise last_error
 
 
+def slug_of(link):
+    """Episode slug without host or per-host guid tail."""
+    path = re.sub(r"^https?://[^/]+", "", link or "")
+    return GUID_TAIL.sub("/", path)
+
+
+def channel_from_slug(link):
+    match = SLUG_CHANNEL.search(link or "")
+    if not match:
+        return ""
+    return " ".join(
+        CHANNEL_WORDS.get(word, word.capitalize())
+        for word in match.group(1).split("-")
+    )
+
+
+CHANNEL_ALIASES = {"Sony SAB": "Sab TV", "Sony Sab": "Sab TV"}
+
+
+def clean_channel(raw, link):
+    # Slug channel first: identical on every host, while title
+    # channels occasionally disagree with it on a mirror.
+    channel = channel_from_slug(link) or re.sub(
+        r"\s+(?:Desi\s+)?Serial$", "", (raw or "").strip()
+    )
+    return CHANNEL_ALIASES.get(channel, channel)
+
+
 def episodes_from_feed(xml_text):
     """Parse feed items into episode dicts; skip anything unparseable."""
     root = ET.fromstring(xml_text)
@@ -129,7 +178,6 @@ def episodes_from_feed(xml_text):
         if not match or not guid:
             continue
         thumb = item.find("media:thumbnail", media)
-        path = re.sub(r"^https?://[^/]+", "", link)
         poster = thumb.get("url", "") if thumb is not None else ""
         # Same media cache on every skin; keep posters on the canonical
         # host so the fallback does not depend on which mirror answered.
@@ -138,13 +186,18 @@ def episodes_from_feed(xml_text):
             poster = CANONICAL + poster_path
         episodes.append(
             {
-                "channel": match.group("channel").strip(),
+                "channel": clean_channel(
+                    match.group("channel") or match.group("channel2"), link
+                ),
                 "date": "{} {} {}".format(
                     match.group("day"), match.group("month"), match.group("year")
                 ),
                 "episode": None,
                 "guid": guid.group(1),
-                "link": CANONICAL + path,
+                # Keep the answering host: the guid tail is minted
+                # per host, so canonicalising the host would pair a
+                # foreign guid with desitashan.su.
+                "link": link,
                 "poster": poster,
                 "pubDate": (item.findtext("pubDate") or "").strip(),
                 "show": match.group("show").strip(),
@@ -189,17 +242,49 @@ def load_existing(path):
     return {"episodes": []}
 
 
-def refresh(out_path, dry_run=False):
-    existing = load_existing(out_path)
-    known_numbers = {
-        ep["guid"]: ep["episode"]
-        for ep in existing["episodes"]
-        if ep.get("guid") and ep.get("episode") is not None
+def comparable(payload):
+    """Episode identity ignoring generated_at and host flap.
+
+    generated_at is fresh every run; `source`, each guid and link host,
+    pubDate and poster presence all depend on which mirror answered,
+    and mirrors order the same window slightly differently. Comparing
+    any of those would rewrite (and, under the workflow, commit) every
+    6 hours even when the episode list itself is unchanged. Identity
+    is therefore slug + show/date/channel/episode-number, order-free.
+    """
+    episodes = [
+        {
+            "channel": CHANNEL_ALIASES.get(ep.get("channel"), ep.get("channel")),
+            "date": ep.get("date"),
+            "episode": ep.get("episode"),
+            "show": ep.get("show"),
+            "slug": slug_of(ep.get("link")),
+        }
+        for ep in payload.get("episodes", [])
+    ]
+    episodes.sort(key=lambda ep: ep["slug"])
+    return {
+        "domain_fallbacks": payload.get("domain_fallbacks"),
+        "episodes": episodes,
+        "source_note": payload.get("source_note"),
     }
+
+
+def refresh(out_path, dry_run=False, hosts=None):
+    existing = load_existing(out_path)
+    # Keyed by guid and by slug: guids are per-host, so a number known
+    # from one mirror must still be found when another mirror answers.
+    known_numbers = {}
+    for ep in existing["episodes"]:
+        if ep.get("episode") is not None:
+            if ep.get("guid"):
+                known_numbers[ep["guid"]] = ep["episode"]
+            known_numbers[slug_of(ep.get("link"))] = ep["episode"]
     existing_newest = newest_pub(existing["episodes"])
 
     chosen = None
-    for host in HOSTS:
+    posterless = None
+    for host in hosts or HOSTS:
         try:
             episodes = episodes_from_feed(get(host + "/feed.xml"))
         except Exception as error:
@@ -211,8 +296,19 @@ def refresh(out_path, dry_run=False):
                 file=sys.stderr,
             )
             continue
-        chosen = (host, episodes[:MAX_EPISODES])
+        episodes = episodes[:MAX_EPISODES]
+        # A mirror whose feed has no thumbnails is a last resort:
+        # keep looking for one with posters, use it only if none does.
+        if sum(1 for ep in episodes if ep["poster"]) < len(episodes) // 2:
+            if posterless is None:
+                posterless = (host, episodes)
+            print("defer {}: feed has (almost) no posters".format(host),
+                  file=sys.stderr)
+            continue
+        chosen = (host, episodes)
         break
+    if chosen is None:
+        chosen = posterless
     if chosen is None:
         print("no catalogue host gave a usable feed; keeping old file",
               file=sys.stderr)
@@ -228,9 +324,21 @@ def refresh(out_path, dry_run=False):
         )
         return 1
 
+    known_posters = {
+        slug_of(ep.get("link")): ep["poster"]
+        for ep in existing["episodes"] if ep.get("poster")
+    }
+    for ep in episodes:
+        # Some mirrors' feeds carry no thumbnails; do not blank a
+        # poster the fallback already has for the same episode.
+        if not ep["poster"]:
+            ep["poster"] = known_posters.get(slug_of(ep["link"]), "")
     numbers = numbers_from_homepage(host)
     for ep in episodes:
-        ep["episode"] = numbers.get(ep["guid"], known_numbers.get(ep["guid"]))
+        ep["episode"] = numbers.get(
+            ep["guid"],
+            known_numbers.get(ep["guid"], known_numbers.get(slug_of(ep["link"]))),
+        )
 
     payload = {
         "domain_fallbacks": existing.get(
@@ -260,6 +368,13 @@ def refresh(out_path, dry_run=False):
             episodes[0]["date"], numbered, bigg_boss or "none in latest 50",
         )
     )
+    if comparable(payload) == comparable(existing):
+        print("episodes unchanged (ignoring generated_at/host); "
+              "not writing {}".format(out_path))
+        if dry_run:
+            print(json.dumps(payload, indent=2, ensure_ascii=False,
+                             sort_keys=True))
+        return 0
     if dry_run:
         print(json.dumps(payload, indent=2, ensure_ascii=False, sort_keys=True))
         return 0
@@ -281,8 +396,13 @@ def main():
     )
     parser.add_argument("--dry-run", action="store_true",
                         help="print the payload instead of writing it")
+    parser.add_argument("--host", action="append", metavar="URL",
+                        help="only try this catalogue host (repeatable; "
+                             "for testing one mirror)")
     args = parser.parse_args()
-    return refresh(os.path.normpath(args.out), dry_run=args.dry_run)
+    hosts = [h.rstrip("/") for h in args.host] if args.host else None
+    return refresh(os.path.normpath(args.out), dry_run=args.dry_run,
+                   hosts=hosts)
 
 
 if __name__ == "__main__":
