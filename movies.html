@@ -2827,6 +2827,7 @@ function startWatchProbes(tmdb) {
     // (VidRift) is not skipped on Vercel's say-so.
     embeds[s.id] = getJSON(MOVIE_RESOLVER + "?embedcheck=" + encodeURIComponent(url))
       .then(async (d) => {
+        if (d && d.frameable === false) return false; // XFO/CSP refusal = grey broken iframe, never race it
         if (d && d.status === 404) {
           // One retry before calling the host dead for this title:
           // a flaky host can 404 once and answer 200 a second later
@@ -5857,11 +5858,16 @@ async function hollyResolve(title, year, isSeries, season, episode, signal) {
         if (t.startsWith("#EXTM3U")) manifestText = absolutizeManifest(t, d.hls);
       } catch { /* dead manifest: fall through to next base */ }
       if (manifestText) return { kind: "hls", hls: d.hls, embed: d.embed || "", manifestText };
-      if (d.embed && !embedCand) embedCand = d.embed;
+      if (d.embed && !embedCand && await hollyEmbedOk(d.embed)) embedCand = d.embed;
       continue;
     }
-    if (d.embed) embedCand = d.embed;
-    if (d.embed && !/workers\.dev\/\?play=/.test(d.embed)) break; // external exact embed: good candidate
+    /* Frameability (24 Dec, Avengers CAM): external embed was
+       XFO SAMEORIGIN-refused in Chrome (grey iframe). Validate
+       before accepting; unframeable falls through to next base. */
+    if (d.embed && await hollyEmbedOk(d.embed)) {
+      embedCand = d.embed;
+      if (!/workers\.dev\/\?play=/.test(d.embed)) break; // external exact embed: good candidate
+    }
   }
   return embedCand ? { kind: "embed", embed: embedCand, hls: "" } : null;
 }
@@ -5902,9 +5908,16 @@ const HOLLY_HLS_CONFIG = { manifestLoadingMaxRetry: 4, manifestLoadingRetryDelay
 // answers 502 text/plain when its upstream blocks it; an iframe
 // load event cannot tell that from a player. CORS is *, so check.
 async function hollyEmbedOk(url) {
-  /* External embed hosts 403 server-style fetches but play in an
-     iframe; only our own worker play page (502 text) is checked. */
-  if (!/workers\.dev\/\?play=|api\/resolve-movie\?play=/.test(url || "")) return true;
+  if (!url) return false;
+  /* External embeds: ask resolver embedcheck for XFO/CSP
+     frameability; only proven-unframeable is rejected, unknown
+     (403 datacentre block, check failure) fails open. */
+  if (!/workers\.dev\/\?play=|api\/resolve-movie\?play=/.test(url)) {
+    try {
+      const d = await getJSON(MOVIE_RESOLVER + "?embedcheck=" + encodeURIComponent(url));
+      return !(d && d.frameable === false);
+    } catch { return true; }
+  }
   try {
     const r = await fetchT(url, 8000);
     const ct = (r.headers.get("content-type") || "").toLowerCase();
