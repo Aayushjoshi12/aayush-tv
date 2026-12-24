@@ -2454,7 +2454,7 @@ async function cinemetaMeta(title, year, isSeries) {
   if (!want) return null;
   const types = isSeries ? ["series", "movie"] : ["movie", "series"];
   // Parallel search (24 Dec): both catalogs at once, preferred type wins ties.
-  const found = await Promise.all(types.map(async (type) => {
+  const found = await Promise.all(types.map(async (type) => { // both parallel
     const s = await getJSON(CINEMETA + "/catalog/" + type + "/top/search=" + encodeURIComponent(query) + ".json").catch(() => null);
     const m = pickCinemetaMeta((s && s.metas) || [], want, matchYear, false);
     if (!m || !m.imdb_id) return null;
@@ -3339,21 +3339,6 @@ function renderWatchPlayer() {
   if (oldEps) oldEps.remove();
   const stage = shell.querySelector(".player-stage");
   stage.dataset.state = "loading";
-  /* Hard deadline EVERY entry point (24 Dec homepage featured:
-     auto race spun >45s, no Retry — deadline only existed on
-     manual Server 8). 15s exact-only / 25s normal from render:
-     no verified picture -> Retry / Keep waiting, never spin. */
-  const _dlGen = watchRenderGen;
-  setTimeout(() => {
-    if (_dlGen !== watchRenderGen || !media.isConnected) return;
-    if (media.querySelector(".watch-deadline-note")) return;
-    const v = media.querySelector("video");
-    if (v && v.style.opacity === "1" && atvPictureReady(v)) return;
-    const f = media.querySelector("iframe");
-    if (f && f.style.opacity === "1" && !exactOnlyNow()) return;
-    if (media.querySelector(".watch-note") && stage.dataset.state === "error") return;
-    exactDeadlineNote(media, f || v);
-  }, exactOnlyNow() ? 15000 : 25000);
   if (!playerPlayStartedAt) playerPlayStartedAt = Date.now();
   startPlayerElapsed();
   /* First-come-first-serve (23 Dec): EVERY fresh Play races all
@@ -5882,8 +5867,16 @@ async function hollyResolve(title, year, isSeries, season, episode, signal) {
     if (d.embed) return { kind: "embed", embed: d.embed, hls: "" };
     return null;
   });
-  const results = await Promise.all(attempts);
-  return results.find(r => r && r.kind === "hls") || results.find(Boolean) || null;
+  // First working copy wins (not slowest base).
+  return await new Promise((resolve) => {
+    let left = attempts.length, embed = null;
+    attempts.forEach(pr => pr.then(r => {
+      if (r && r.kind === "hls") resolve(r);
+      else { if (r && !embed) embed = r; if (--left === 0) resolve(embed); }
+    }).catch(() => { if (--left === 0) resolve(embed); }));
+    // Embed candidate after 2.5s if no native yet: don't wait slow bases.
+    setTimeout(() => { if (embed) resolve(embed); }, 2500);
+  });
 }
 function hollyManifestBlobUrl(got) {
   if (!got || !got.manifestText) return null;
@@ -5940,7 +5933,7 @@ async function hollyEmbedOk(url) {
 function exactDeadlineNote(wrap, mediaEl) {
   if (mediaEl) mediaEl.style.opacity = "0";
   playerError(); setPlayerStatus("No verified copy could play");
-  const note = el("div", "watch-note watch-deadline-note", exactOnlyNow() ? "No verified copy of this title could play within 15 seconds — the other servers are unavailable for it rather than play a different film." : "No server started playing within 25 seconds. Tap Retry to race the servers again, or Keep waiting.");
+  const note = el("div", "watch-note", "No verified copy of this title could play within 15 seconds — the other servers are unavailable for it rather than play a different film.");
   const retryBtn = el("button", "watch-retry", "↻ Retry"); retryBtn.type = "button";
   retryBtn.onclick = () => retryWatch();
   const keepBtn = el("button", "wsrc", "Keep waiting"); keepBtn.type = "button";
