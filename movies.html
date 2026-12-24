@@ -3340,7 +3340,7 @@ function renderWatchPlayer() {
   const stage = shell.querySelector(".player-stage");
   stage.dataset.state = "loading";
   if (!playerPlayStartedAt) playerPlayStartedAt = Date.now();
-  startPlayerElapsed();
+  startPlayerElapsed(); armExactDeadline();
   /* First-come-first-serve (23 Dec): EVERY fresh Play races all
      servers. The old cached-winner shortcut reopened the last
      winner (usually Server 7) without racing, so Server 7 kept
@@ -4192,7 +4192,7 @@ async function raceNativePlayers(wrap, tmdb) {
     const pending = pickPendingEmbed();
     if (pending) {
       const bufferedFor = Date.now() - (pending.embedLoadedAt || 0);
-      if (bufferedFor < 6000 && Date.now() - raceStart < 25000) { timer = setTimeout(raceClock, 6000 - bufferedFor); return; }
+      if (bufferedFor < 6000 && Date.now() - raceStart < 25000 && !exactOnlyNow()) { timer = setTimeout(raceClock, 6000 - bufferedFor); return; }
       clearTimeout(pending.embedWinTimer); pending.embedWinTimer = null; win(pending); return;
     }
     loseAll();
@@ -5931,14 +5931,33 @@ async function hollyEmbedOk(url) {
    verified native picture, stop spinner, say honestly no copy
    could play, offer Retry / Keep waiting (embed may be fine). */
 function exactDeadlineNote(wrap, mediaEl) {
+  if (wrap.querySelector(".exact-deadline-note")) return;
   if (mediaEl) mediaEl.style.opacity = "0";
   playerError(); setPlayerStatus("No verified copy could play");
-  const note = el("div", "watch-note", "No verified copy of this title could play within 15 seconds — the other servers are unavailable for it rather than play a different film.");
+  const note = el("div", "watch-note exact-deadline-note", "No verified copy of this title could play within 15 seconds — the other servers are unavailable for it rather than play a different film.");
   const retryBtn = el("button", "watch-retry", "↻ Retry"); retryBtn.type = "button";
   retryBtn.onclick = () => retryWatch();
   const keepBtn = el("button", "wsrc", "Keep waiting"); keepBtn.type = "button";
-  keepBtn.onclick = () => { note.remove(); retryBtn.remove(); keepBtn.remove(); if (mediaEl) mediaEl.style.opacity = "1"; playerPlaying(); };
+  keepBtn.onclick = () => { window._exactKeepWaitingAt = playerPlayStartedAt; note.remove(); retryBtn.remove(); keepBtn.remove(); if (mediaEl) mediaEl.style.opacity = "1"; playerPlaying(); };
   wrap.appendChild(note); wrap.appendChild(retryBtn); wrap.appendChild(keepBtn);
+}
+/* Every generation deadline (24 Dec 2nd Retry): armed from
+   playerPlayStartedAt on EVERY render/Retry, not only manual
+   Server 8 / embed win. Fallback re-renders share the same
+   start, so they cannot extend it. Only verified native
+   picture (opacity 1, time advancing) cancels. */
+function armExactDeadline() {
+  if (!exactOnlyNow() || !playerPlayStartedAt) return;
+  const startAt = playerPlayStartedAt, gen = watchRenderGen;
+  const delay = Math.max(0, startAt + 15000 - Date.now());
+  setTimeout(() => {
+    if (playerPlayStartedAt !== startAt || window._exactKeepWaitingAt === startAt) return;
+    const wrap = $("watch-wrap"); if (!wrap) return;
+    const v = wrap.querySelector("video");
+    if (v && v.style.opacity === "1" && v.currentTime > 0 && !v.paused) return;
+    if (wrap.querySelector(".watch-retry")) return; // honest Retry already shown
+    exactDeadlineNote(wrap, wrap.querySelector("iframe,video"));
+  }, delay);
 }
 async function renderHollyPlayer(wrap, manualPick) {
   const myGen = watchRenderGen;

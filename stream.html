@@ -382,7 +382,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   function storeKeyFor(matchName){
     var m = String(matchName || '').split(/\s+vs\.?\s+/i);
     if (m.length !== 2) return null;
-    return 'aayush-srcs:' + normStr(m[0]) + '|' + normStr(m[1]);
+    return 'aayush-srcs-v2:' + normStr(m[0]) + '|' + normStr(m[1]);
   }
   function readStoredSources(){
     try {
@@ -1691,7 +1691,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   function resolveSource(entry){
     var url = SOURCES_API + '?resolve=1&kind=' + encodeURIComponent(entry.kind) + '&ref=' + encodeURIComponent(entry.ref);
     return Promise.race([
-      fetchTimed(url, null, 8000).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
+      fetchTimed(url, {cache:'no-store'}, 8000).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
       new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); }) // round 7: the LiveTV resolve is a multi-hop chain that legitimately takes ~5s; the old 6s cap discarded successful resolves (player sat on "Getting the stream link…" while the resolver answered) — 12s still fails fast, well under the 30s watchdog
     ]).then(function(j){
       if (!j || typeof j !== 'object') return null;
@@ -2210,7 +2210,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       (aggStartTs ? '&startTs=' + aggStartTs : '');
     var bintvP = bintvLookup().catch(function(){ return null; });
     var aggP = Promise.race([
-      fetchTimed(url, null, 8000).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
+      fetchTimed(url, {cache:'no-store'}, 8000).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
       new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
     ]).then(function(j){
       if (!j || !Array.isArray(j.sources)) return null;
@@ -3067,7 +3067,9 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       if (cur) {
         var ni = -1;
         fresh.forEach(function(e, i){ if (ni < 0 && e.kind === cur.kind && String(e.ref) === String(cur.ref)) ni = i; });
-        if (ni < 0) return; // the playing server is gone from the fresh list — keep the old list
+        // Playing server gone from fresh pruned list: buttons
+        // MUST still replace (24 Dec India kept stale 4). Player
+        // keeps playing; currentIdx -1 = not in fresh list.
         rankedSources = fresh;
         activeList = fresh;
         currentIdx = ni;

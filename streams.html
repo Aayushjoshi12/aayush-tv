@@ -1204,7 +1204,7 @@ document.addEventListener("click",function(e){
   function storeSources(g, force){
     try {
       if (!g || !g.home || !g.away || !g.sources || !g.sources.length) return;
-      var key = "aayush-srcs:" + norm(cleanDisplayName(g.home)) + "|" + norm(cleanDisplayName(g.away));
+      var key = "aayush-srcs-v2:" + norm(cleanDisplayName(g.home)) + "|" + norm(cleanDisplayName(g.away));
       var body = JSON.stringify({ sources: g.sources,
         startTs: (typeof g.startTs === "number" && g.startTs > 0) ? g.startTs : null,
         status: g.status || "", sport: ((g.sport || "") + " " + (g.league || "")).trim(), league: g.league || "", sportName: g.sport || "" });
@@ -1232,7 +1232,7 @@ document.addEventListener("click",function(e){
         var entries = [];
         for (var i = 0; i < store.length; i++) {
           var k = store.key(i);
-          if (!k || k.indexOf("aayush-srcs:") !== 0) continue;
+          if (!k || k.indexOf("aayush-srcs-v2:") !== 0) continue;
           var ts = null;
           try { var j = JSON.parse(store.getItem(k) || "null"); if (j && typeof j.ts === "number") ts = j.ts; } catch (e) {}
           entries.push({ k: k, ts: ts });
@@ -1605,7 +1605,7 @@ document.addEventListener("click",function(e){
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261224a&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261224b&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -1618,7 +1618,7 @@ document.addEventListener("click",function(e){
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261224a&m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261224b&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
