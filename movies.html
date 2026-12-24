@@ -3915,7 +3915,7 @@ async function raceNativePlayers(wrap, tmdb) {
         // native manifest is still generating (19-24s fresh,
         // measured 23 Dec) — reveal stays skeleton-gated.
         setTimeout(() => { const fb = hollyFallbackEmbedUrl(); if (alive() && !winner && fb) embedFallback(s.id, fb); }, 4000);
-        const got = await fetchHolly(ctl.signal).catch(() => null);
+        const got = await Promise.race([fetchHolly(ctl.signal).catch(() => null), new Promise((r) => setTimeout(() => r(null), 12000))]); // hard deadline
         if (!alive() || winner) return;
         if (!got) { fail(s.id); return; }
         if (got.kind === "hls" && got.hls) {
@@ -5842,33 +5842,41 @@ async function hollyResolve(title, year, isSeries, season, episode, signal) {
      base is tried until a WORKING copy is found: manifest must
      actually fetch as #EXTM3U; a dead manifest falls through to
      the next base, keeping any embed as a candidate. */
-  let embedCand = null;
-  for (const base of [HOLLY_WORKER, MOVIE_RESOLVER_FALLBACK, MOVIE_RESOLVER,
-                      "https://aayush-tv-minter.aayushjoshi592.workers.dev/api/resolve-movie"]) {
+  /* Fail-fast (24 Dec, Avengers black stall 75s): bases raced
+     in PARALLEL with short caps instead of 4 sequential 12s
+     legs. First working HLS wins; else first frameable embed. */
+  const bases = [HOLLY_WORKER, MOVIE_RESOLVER_FALLBACK, MOVIE_RESOLVER,
+                 "https://aayush-tv-minter.aayushjoshi592.workers.dev/api/resolve-movie"];
+  const tryBase = async (base) => {
     const d = await getJSON(base + qs, signal).catch(() => null);
-    if (!d || !d.ok || !(d.hls || d.embed)) continue;
+    if (!d || !d.ok || !(d.hls || d.embed)) return null;
     const gotTitle = d.title ? String(d.title).replace(/\s*\(\d{4}\)\s*$/, "").replace(/\s+Season\s+\d+\s*$/i, "") : "";
-    if (!titleMatches(gotTitle, title)) continue;
+    if (!titleMatches(gotTitle, title)) return null;
     if (title === currentTitle && isCamItem({ quality: d.quality })) { window._currentCamCopy = true; window._currentExactOnly = true; }
     if (d.kind === "hls" && d.hls) {
-      let manifestText = "";
       try {
-        const r = await fetchT(d.hls, 12000, signal);
+        const r = await fetchT(d.hls, 6000, signal);
         const t = await r.text();
-        if (t.startsWith("#EXTM3U")) manifestText = absolutizeManifest(t, d.hls);
-      } catch { /* dead manifest: fall through to next base */ }
-      if (manifestText) return { kind: "hls", hls: d.hls, embed: d.embed || "", manifestText };
-      if (d.embed && !embedCand && await hollyEmbedOk(d.embed)) embedCand = d.embed;
-      continue;
+        if (t.startsWith("#EXTM3U")) return { kind: "hls", hls: d.hls, embed: d.embed || "", manifestText: absolutizeManifest(t, d.hls) };
+      } catch { /* dead manifest */ }
+      if (d.embed && await hollyEmbedOk(d.embed)) return { kind: "embed", embed: d.embed, hls: "" };
+      return null;
     }
-    /* Frameability (24 Dec, Avengers CAM): external embed was
-       XFO SAMEORIGIN-refused in Chrome (grey iframe). Validate
-       before accepting; unframeable falls through to next base. */
-    if (d.embed && await hollyEmbedOk(d.embed)) {
-      embedCand = d.embed;
-      if (!/workers\.dev\/\?play=/.test(d.embed)) break; // external exact embed: good candidate
-    }
+    if (d.embed && await hollyEmbedOk(d.embed)) return { kind: "embed", embed: d.embed, hls: "" };
+    return null;
+  };
+  const results = bases.map((b) => tryBase(b).catch(() => null));
+  const firstHls = await Promise.race([
+    Promise.all(results).then((rs) => rs.find((r) => r && r.kind === "hls") || rs.find(Boolean) || null),
+    new Promise((r) => setTimeout(() => r("__deadline__"), 10000)),
+  ]);
+  if (firstHls && firstHls !== "__deadline__") return firstHls;
+  if (firstHls === "__deadline__") {
+    const settled = await Promise.race([Promise.all(results), new Promise((r) => setTimeout(() => r(null), 2000))]);
+    const hit = settled && (settled.find((r) => r && r.kind === "hls") || settled.find(Boolean));
+    if (hit) return hit;
   }
+  let embedCand = null;
   return embedCand ? { kind: "embed", embed: embedCand, hls: "" } : null;
 }
 function hollyManifestBlobUrl(got) {
@@ -5942,7 +5950,7 @@ async function renderHollyPlayer(wrap, manualPick) {
   if (got === "__slow__") {
     const fb = hollyFallbackEmbedUrl();
     if (fb && !exactOnlyNow()) got = { kind: "embed", embed: fb, hls: "" };
-    else got = await fetchHolly().catch(() => null); // exact-only: wait for verified copy
+    else got = await Promise.race([fetchHolly().catch(() => null), new Promise((r) => setTimeout(() => r(null), 8000))]); // exact-only hard deadline ~15s
     if (myGen !== watchRenderGen) return;
   }
   if (loading.parentNode) loading.parentNode.removeChild(loading);
@@ -5982,7 +5990,7 @@ async function renderHollyPlayer(wrap, manualPick) {
     video.addEventListener("playing", picCheck);
     video.addEventListener("canplay", picCheck);
     setTimeout(picCheck, 500); // loop must not depend on playing/canplay firing
-    watchWatchdog = setTimeout(() => { onErr(); }, 25000);
+    watchWatchdog = setTimeout(() => { onErr(); }, 12000); // fail fast no picture
     let hollyFellBack = false;
     const onErr = () => {
       if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }

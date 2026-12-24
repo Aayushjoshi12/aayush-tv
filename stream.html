@@ -2235,7 +2235,10 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       if (!bin || !bin.sources.length) return agg;
       if (!agg) return { sources: dedupeSources(bin.sources),
         startTs: bin.startTs, status: bin.status, sport: bin.sport || '' };
-      var merged = dedupeSources((agg.sources || []).concat(bin.sources));
+      // Aggregator list is pruned/verified; browser-leg bintv is
+      // NOT (24 Dec India: unpruned MPD-key servers S5/6 added
+      // here). Only use browser leg when aggregator has none.
+      var merged = (agg.sources && agg.sources.length) ? agg.sources : dedupeSources(bin.sources);
       var status = agg.status;
       // Aggregator finished is truth (Nepal v Jersey, 12 Dec
       // 2026): the BINTV app flag stays LIVE hours after FT and
@@ -3039,7 +3042,14 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         return;
       }
       if (res.status === 'finished' || res.status === 'FT') ftConfirmed = true;
-      if (raceActive) { enforceFtGate(); return; } // never re-order under a race; FT gate may stop channel racers
+      if (raceActive) {
+        // Fresh pruned list replaces stored/unpruned buttons even
+        // mid-race (24 Dec India wrong/blog/MPD servers stayed
+        // because refresh returned here). Playing entry kept in
+        // player; buttons/manual taps use fresh list only.
+        rankedSources = res.sources; activeList = res.sources;
+        renderSourceButtons(); syncSourcesUrl(); enforceFtGate(); return;
+      }
       aggStartTs = res.startTs; aggStatus = res.status; if (res.sport) aggSport = res.sport;
       var fresh = res.sources;
       // The entry currently playing. Prefer the stored playing
