@@ -2643,8 +2643,7 @@ async function watchTitle() {
   // prefetch started); if the TMDB id came from cache, the meta
   // was never fetched, so fetch it now before rendering.
   if (currentIsSeries && currentWatchMetaTitle !== title) {
-    const m = await cinemetaMeta(title, currentYear, true).catch(() => null);
-    if (m) { currentWatchMeta = m; currentWatchMetaTitle = title; }
+    cinemetaMeta(title, currentYear, true).then((m) => { if (m && title === currentTitle) { currentWatchMeta = m; currentWatchMetaTitle = title; } }).catch(() => {}); // parallel: race starts now, picker meta lands when ready
   }
   /* No hls.js wait here (19 Dec): the race starts at once; only a
      native HLS racer that needs the lib waits for it, in parallel. */
@@ -3719,7 +3718,7 @@ async function raceNativePlayers(wrap, tmdb) {
     deferredEmbeds.splice(0).forEach((fn) => { try { fn(); } catch {} });
   };
   const deferEmbed = (fn) => { if (embedGateOpen) fn(); else deferredEmbeds.push(fn); };
-  const embedGateTimer = setTimeout(() => { if (alive() && !winner) openEmbedGate(); }, 800);
+  const embedGateTimer = setTimeout(() => { if (alive() && !winner) openEmbedGate(); }, 0); // FCFS parallel: embeds load from t0 like natives/manual
   // Frame-verified native win. onStall: 'playing' fired (audio
   // clock running) but no picture within 4s -> not a winner.
   const armNativeWin = (racer, video, onStall) => {
@@ -3817,7 +3816,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // Buffer delay: a merely-loaded embed is black inside; it may
     // only win 6s after load, and a frame-verified native can
     // still preempt it during that whole window.
-    const settleWait = first ? Math.max(200, (first.embedLoadedAt || 0) + 800 - Date.now()) : 200;
+    const settleWait = 0; // earliest loaded embed wins immediately
     embedSettleTimer = setTimeout(() => {
       embedSettleTimer = null;
       if (!alive() || winner) return;
@@ -3837,7 +3836,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // that the earliest loaded embed wins at once (FCFS). The old
     // 7s cap + preference list held early embeds back and then
     // handed the win to Server 7 regardless of load order.
-    const wait = Math.max(150, 1500 - (Date.now() - raceStart), (racer.embedLoadedAt || 0) + 800 - Date.now());
+    const wait = Math.max(0, (racer.embedLoadedAt || 0) + 400 - Date.now()); // picture buffer only, no native-preference floor
     racer.embedWinTimer = setTimeout(() => {
       racer.embedWinTimer = null;
       if (alive() && !winner) {
@@ -3911,7 +3910,7 @@ async function raceNativePlayers(wrap, tmdb) {
         // Embed leg joins at 8s from race start even while the
         // native manifest is still generating (19-24s fresh,
         // measured 23 Dec) — reveal stays skeleton-gated.
-        setTimeout(() => { const fb = hollyFallbackEmbedUrl(); if (alive() && !winner && fb) embedFallback(s.id, fb); }, 3000);
+        setTimeout(() => { const fb = hollyFallbackEmbedUrl(); if (alive() && !winner && fb) embedFallback(s.id, fb); }, 0); // parallel from t0
         const got = await fetchHolly(ctl.signal).catch(() => null);
         if (!alive() || winner) return;
         if (!got) { fail(s.id); return; }
@@ -3929,7 +3928,7 @@ async function raceNativePlayers(wrap, tmdb) {
           // the embed leg race too instead of Server 8 sitting
           // silent until the race clock kills it. Native can
           // still win if it starts playing first.
-          setTimeout(() => { if (alive() && !winner) embedFallback(s.id, hollyFallbackEmbedUrl() || got.embed); }, 3000); // embed reveal is skeleton-gated load+10s, so no black+unmuted; 20s left Server 8 silent (23 Dec speed)
+          setTimeout(() => { if (alive() && !winner) embedFallback(s.id, hollyFallbackEmbedUrl() || got.embed); }, 0); // embed reveal is skeleton-gated load+10s, so no black+unmuted; 20s left Server 8 silent (23 Dec speed)
           await waitForHls(4000);
       if (window.Hls && Hls.isSupported()) {
             const hls = new Hls({ ...HOLLY_HLS_CONFIG, maxBufferLength: 12, maxMaxBufferLength: 20, maxBufferSize: 20 * 1000 * 1000 });
@@ -4004,7 +4003,7 @@ async function raceNativePlayers(wrap, tmdb) {
       // so waiting for it costs nothing in the normal case.)
       const probe = watchProbes && watchProbes.embeds && watchProbes.embeds[s.id];
       if (probe && typeof probe.then === "function") {
-        Promise.race([probe,new Promise(r=>setTimeout(()=>r(true),1200))]).then((v) => {
+        Promise.race([probe,new Promise(r=>setTimeout(()=>r(true),600))]).then((v) => {
           if (!alive() || winner) return;
           if (v === false) { fail(s.id); return; }
           embedWin(racer);
@@ -4088,7 +4087,7 @@ async function raceNativePlayers(wrap, tmdb) {
       // (load + 7s, at least 1.2s from the win): revealing on
       // iframe load showed unmuted black spinner (23 Dec).
       setPlayerStatus(raceLabel(racer.id) + " buffering picture…");
-      const revealDelay = Math.min(10000, Math.max(1200, (racer.embedLoadedAt || Date.now()) + 10000 - Date.now()));
+      const revealDelay = Math.max(0, (racer.embedLoadedAt || Date.now()) + 400 - Date.now()); // was load+10s skeleton hold = auto ~15s
       setTimeout(() => {
         if (!alive() || currentWatchSource !== racer.id || !racer.iframe.isConnected) return;
         showRacer(racer.iframe);
@@ -4191,13 +4190,11 @@ async function raceNativePlayers(wrap, tmdb) {
     if (!alive() || winner) return;
     const pending = pickPendingEmbed();
     if (pending) {
-      const bufferedFor = Date.now() - (pending.embedLoadedAt || 0);
-      if (bufferedFor < 6000 && Date.now() - raceStart < 25000 && !exactOnlyNow()) { timer = setTimeout(raceClock, 6000 - bufferedFor); return; }
       clearTimeout(pending.embedWinTimer); pending.embedWinTimer = null; win(pending); return;
     }
     loseAll();
   };
-  timer = setTimeout(raceClock, 15000);
+  timer = setTimeout(raceClock, 8000);
 
   // Embed probe answers land as they settle: mark each embed
   // ✕ (no copy) or ✓ (has a copy) while the race is still
@@ -4219,7 +4216,7 @@ async function raceNativePlayers(wrap, tmdb) {
       const ctl = new AbortController(); aborters.push(ctl);
       const ans = await Promise.race([
         raceResolve(id, tmdb, gen, ctl.signal).catch(() => null),
-        new Promise((r) => setTimeout(() => { try { ctl.abort(); } catch {} r(null); }, 10000)),
+        new Promise((r) => setTimeout(() => { try { ctl.abort(); } catch {} r(null); }, 6000)),
       ]);
       if (!alive() || winner) return;
       if (!ans) {
@@ -4246,7 +4243,7 @@ async function raceNativePlayers(wrap, tmdb) {
         if (!alive() || winner || racer.settled) return;
         const sd = WATCH_SOURCES.find((x) => x.id === id);
         if (sd && sd.base && tmdb) embedFallback(id, watchSourceUrl(id, tmdb)); else fail(id);
-      }, 9000);
+      }, 6000);
       (ans.tracks || []).forEach((t) => {
         if (!t || !t.url) return;
         const tr = document.createElement("track");
