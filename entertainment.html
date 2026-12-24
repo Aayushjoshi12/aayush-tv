@@ -1178,9 +1178,13 @@ document.addEventListener("click",function(e){
     fetch(RESOLVER+"?search="+encodeURIComponent(q)).then(function(r){return r.ok?r.json():null;}).then(function(d){
       if(!d||seq!==remoteSearchSeq||query.trim()!==q) return;
       var added=0;
+      activeChannel="All";
       (d.episodes||[]).forEach(function(e){
         var key=(e.show+"|"+e.date).toLowerCase();
-        if(EPISODES.some(function(x){return (x.show+"|"+x.date).toLowerCase()===key;})) return;
+        e.guid="q"+key.replace(/[^a-z0-9]+/g,"-");
+        delete PLAYABLE[e.guid]; delete PLAYABLE[epKeyFromLink(e.link,e.guid)];
+        var ex=EPISODES.find(function(x){return (x.show+"|"+x.date).toLowerCase()===key;});
+        if(ex){ EP_MAP[e.guid]=ex; if(!ex.poster&&e.poster)ex.poster=e.poster; return; }
         EPISODES.push(e); EP_MAP[e.guid]=e; added++;
       });
       EPISODES.sort(function(a,b){return Date.parse(b.date)-Date.parse(a.date);});
@@ -2387,8 +2391,8 @@ document.addEventListener("click",function(e){
     // + hide card. Slow/unknown -> proceed, server now returns a
     // clean HTML unavailable page, never JSON.
     var gateDone=false;
-    var gateTimer=setTimeout(function(){ if(gateDone||gen!==playGen)return; gateDone=true; startStream(); },2500);
-    prefetchEpisode(guid, currentPart).then(function(d){
+    var gateTimer=setTimeout(function(){ if(gateDone||gen!==playGen)return; gateDone=true; startStream(); },0);
+    (PREFETCH[guid+"|"+currentPart]||Promise.resolve(null)).then(function(d){
       if(gen!==playGen)return;
       if(d && d.parts && d.parts.length > currentParts.length){ currentParts=d.parts; }
       renderParts(currentParts,currentPart);
