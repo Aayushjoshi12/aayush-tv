@@ -2088,7 +2088,7 @@ document.addEventListener("click",function(e){
       var cur = currentServers.filter(function(x){ return x.code === (code || activeServer); })[0];
       if (cur && cur.embed) return; // embeds never post playing
       if (currentServers.length > 1) advanceFromDead(code || activeServer || (currentServers[0] && currentServers[0].code));
-    }, 30000);
+    }, 12000);
   }
   function loadServers(ep, part, gen){
     fetch(RESOLVER + "?servers=1&url=" + encodeURIComponent(ep.link) + "&part=" + part)
@@ -2370,7 +2370,7 @@ document.addEventListener("click",function(e){
     // + hide card. Slow/unknown -> proceed, server now returns a
     // clean HTML unavailable page, never JSON.
     var gateDone=false;
-    var gateTimer=setTimeout(function(){ if(gateDone||gen!==playGen)return; gateDone=true; startStream(); },12000);
+    var gateTimer=setTimeout(function(){ if(gateDone||gen!==playGen)return; gateDone=true; startStream(); },2500);
     prefetchEpisode(guid, currentPart).then(function(d){
       if(gen!==playGen)return;
       if(d && d.parts && d.parts.length > currentParts.length){ currentParts=d.parts; }
