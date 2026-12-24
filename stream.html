@@ -2691,6 +2691,11 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
             iframeTimer = null;
             window.removeEventListener('blur', onInteract);
             if (interacted || myGen !== playGen) return;
+            /* Broken-icon/black embed, no interaction in 8s:
+               auto fail over to next server instead of sitting
+               on a grey broken iframe (24 Dec Al-Nasr Server 2). */
+            deadServers[r.idx] = 1;
+            if (hasNextServer()) { handleFatal(); return; }
             if (iframeHelpEl) { iframeHelpEl.innerHTML=''; var bb=document.createElement('button'); bb.textContent='Still black? Retry Server '+(r.idx+1)+' →'; bb.onclick=function(){ clearIframeTimer(); playSource(r.entry, r.idx, {manual:true}); }; iframeHelpEl.appendChild(bb); }
           }, 8000);
         } else if (hasNextServer()) {
@@ -2806,6 +2811,9 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       document.querySelector('.wrap').appendChild(v);
       r.video = v;
       v.addEventListener('playing', function(){
+        /* Dead live manifest: finite seconds-long clip (ENDLIST)
+           is not a live server — fail over, never win. */
+        if (isFinite(v.duration) && v.duration > 0 && v.duration < 180) { r.fail(); return; }
         if (v.currentTime > 0 && !r.ready) onReady(r);
       });
       v.addEventListener('error', function(){
