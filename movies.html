@@ -5861,13 +5861,14 @@ async function hollyResolve(title, year, isSeries, season, episode, signal) {
         if (t.startsWith("#EXTM3U")) manifestText = absolutizeManifest(t, d.hls);
       } catch { /* dead manifest: fall through to next base */ }
       if (manifestText) return { kind: "hls", hls: d.hls, embed: d.embed || "", manifestText };
-      if (d.embed && !embedCand) embedCand = d.embed;
-      continue;
+      if (d.embed) return { kind: "embed", embed: d.embed, hls: "" };
+      return null;
     }
-    if (d.embed) embedCand = d.embed;
-    if (d.embed && !/workers\.dev\/\?play=/.test(d.embed)) break; // external exact embed: good candidate
-  }
-  return embedCand ? { kind: "embed", embed: embedCand, hls: "" } : null;
+    if (d.embed) return { kind: "embed", embed: d.embed, hls: "" };
+    return null;
+  });
+  const results = await Promise.all(attempts);
+  return results.find(r => r && r.kind === "hls") || results.find(Boolean) || null;
 }
 function hollyManifestBlobUrl(got) {
   if (!got || !got.manifestText) return null;
