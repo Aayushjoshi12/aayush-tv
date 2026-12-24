@@ -2453,16 +2453,15 @@ async function cinemetaMeta(title, year, isSeries) {
   const want = normTitle(query);
   if (!want) return null;
   const types = isSeries ? ["series", "movie"] : ["movie", "series"];
-  for (const type of types) {
+  // Parallel search (24 Dec): both catalogs at once, preferred type wins ties.
+  const found = await Promise.all(types.map(async (type) => {
     const s = await getJSON(CINEMETA + "/catalog/" + type + "/top/search=" + encodeURIComponent(query) + ".json").catch(() => null);
-    const metas = (s && s.metas) || [];
-    if (!metas.length) continue;
-    const m = pickCinemetaMeta(metas, want, matchYear, false);
-    if (!m || !m.imdb_id) continue;
+    const m = pickCinemetaMeta((s && s.metas) || [], want, matchYear, false);
+    if (!m || !m.imdb_id) return null;
     const meta = await getJSON(CINEMETA + "/meta/" + type + "/" + m.imdb_id + ".json").catch(() => null);
-    if (meta && meta.meta) return meta.meta;
-  }
-  return null;
+    return meta && meta.meta ? meta.meta : null;
+  }));
+  return found[0] || found[1] || null;
 }
 
 // In-memory Cinemeta meta cache (24 Nov 2026): the detail panel
@@ -2741,8 +2740,9 @@ async function directWatchText(tmdb, signal) {
   const type = currentIsSeries ? "tv" : "movie";
   const base = MOVIE_RESOLVER + "?watch=" + tmdb + "&type=" + type +
     "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode;
-  let text = "";
-  try { text = await (await fetchT(base + "&hevc=0", 7000, signal)).text(); } catch { text = ""; }
+  // Parallel (24 Dec): Titan + Orion at once, Titan preferred.
+  const [titanP, orionP] = [0,1].map(h => fetchT(base + "&hevc=" + h, 7000, signal).then(r=>r.text()).catch(()=>""));
+  let text = await titanP;
   if (text.startsWith("#EXTM3U")) return text;
   // The resolver could not fetch Titan itself (its host bot-checks
   // servers) and handed back the Titan link for this browser to
@@ -2761,10 +2761,8 @@ async function directWatchText(tmdb, signal) {
       }
     }
   } catch { /* fall through to Orion below */ }
-  try {
-    const t2 = await (await fetchT(base + "&hevc=1", 7000, signal)).text();
-    if (t2.startsWith("#EXTM3U")) return t2;
-  } catch { /* no Direct copy */ }
+  const t2 = await orionP;
+  if (t2.startsWith("#EXTM3U")) return t2;
   return "";
 }
 // Server 8 (NetMirror) MP4 check with retries (5 Dec 2026): the
@@ -4006,7 +4004,7 @@ async function raceNativePlayers(wrap, tmdb) {
       // so waiting for it costs nothing in the normal case.)
       const probe = watchProbes && watchProbes.embeds && watchProbes.embeds[s.id];
       if (probe && typeof probe.then === "function") {
-        probe.then((v) => {
+        Promise.race([probe,new Promise(r=>setTimeout(()=>r(true),1200))]).then((v) => {
           if (!alive() || winner) return;
           if (v === false) { fail(s.id); return; }
           embedWin(racer);
@@ -5846,12 +5844,14 @@ async function hollyResolve(title, year, isSeries, season, episode, signal) {
      actually fetch as #EXTM3U; a dead manifest falls through to
      the next base, keeping any embed as a candidate. */
   let embedCand = null;
-  for (const base of [HOLLY_WORKER, MOVIE_RESOLVER_FALLBACK, MOVIE_RESOLVER,
-                      "https://aayush-tv-minter.aayushjoshi592.workers.dev/api/resolve-movie"]) {
+  // Parallel bases (24 Dec): all 4 at once, first working manifest wins;
+  // sequential bases were the 15s Server 8 delay.
+  const attempts = [HOLLY_WORKER, MOVIE_RESOLVER_FALLBACK, MOVIE_RESOLVER,
+                      "https://aayush-tv-minter.aayushjoshi592.workers.dev/api/resolve-movie"].map(async (base) => {
     const d = await getJSON(base + qs, signal).catch(() => null);
-    if (!d || !d.ok || !(d.hls || d.embed)) continue;
+    if (!d || !d.ok || !(d.hls || d.embed)) return null;
     const gotTitle = d.title ? String(d.title).replace(/\s*\(\d{4}\)\s*$/, "").replace(/\s+Season\s+\d+\s*$/i, "") : "";
-    if (!titleMatches(gotTitle, title)) continue;
+    if (!titleMatches(gotTitle, title)) return null;
     if (title === currentTitle && isCamItem({ quality: d.quality })) { window._currentCamCopy = true; window._currentExactOnly = true; }
     if (d.kind === "hls" && d.hls) {
       let manifestText = "";
