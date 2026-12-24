@@ -1306,7 +1306,8 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       // Proven sandbox refusal 7 Dec 2026 (Burgos tap-test:
       // "NOT ALLOWED / Sandbox not allowed" on both hosts).
       /(^|\.)zicotvhd\.xyz$/.test(host) ||
-      /(^|\.)sporrtsonline\.top$/.test(host);
+      /(^|\.)sporrtsonline\.top$/.test(host) ||
+      /(^|\.)ondemand\.st$/.test(host) || /(^|\.)damitv\.st$/.test(host); // Raja sandbox-detected embed
     if (isSafeEmbedHost(host)) {
       el.removeAttribute('sandbox');
       return false;
