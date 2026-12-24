@@ -3719,7 +3719,7 @@ async function raceNativePlayers(wrap, tmdb) {
     deferredEmbeds.splice(0).forEach((fn) => { try { fn(); } catch {} });
   };
   const deferEmbed = (fn) => { if (embedGateOpen) fn(); else deferredEmbeds.push(fn); };
-  const embedGateTimer = setTimeout(() => { if (alive() && !winner) openEmbedGate(); }, 5000);
+  const embedGateTimer = setTimeout(() => { if (alive() && !winner) openEmbedGate(); }, 800);
   // Frame-verified native win. onStall: 'playing' fired (audio
   // clock running) but no picture within 4s -> not a winner.
   const armNativeWin = (racer, video, onStall) => {
@@ -3736,7 +3736,7 @@ async function raceNativePlayers(wrap, tmdb) {
         // rVFC presented frames when available; if the browser
         // never fires it for an opacity-0 element, advancing
         // currentTime + verified picture for 1.5s is the fallback.
-        if (advanced && (frames >= 2 || (playingAt && Date.now() - playingAt > 1500))) { finish(); return; }
+        if (advanced && (frames >= 2 || (playingAt && Date.now() - playingAt > 800))) { finish(); return; }
       }
       // Verified-black stream gets 12s for picture to arrive
       // (Server 8 black intro), other stalls fail at 4s as before.
@@ -3817,7 +3817,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // Buffer delay: a merely-loaded embed is black inside; it may
     // only win 6s after load, and a frame-verified native can
     // still preempt it during that whole window.
-    const settleWait = first ? Math.max(200, (first.embedLoadedAt || 0) + 6000 - Date.now()) : 200;
+    const settleWait = first ? Math.max(200, (first.embedLoadedAt || 0) + 800 - Date.now()) : 200;
     embedSettleTimer = setTimeout(() => {
       embedSettleTimer = null;
       if (!alive() || winner) return;
@@ -3837,7 +3837,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // that the earliest loaded embed wins at once (FCFS). The old
     // 7s cap + preference list held early embeds back and then
     // handed the win to Server 7 regardless of load order.
-    const wait = Math.max(200, 5000 - (Date.now() - raceStart), (racer.embedLoadedAt || 0) + 10000 - Date.now());
+    const wait = Math.max(150, 1500 - (Date.now() - raceStart), (racer.embedLoadedAt || 0) + 800 - Date.now());
     racer.embedWinTimer = setTimeout(() => {
       racer.embedWinTimer = null;
       if (alive() && !winner) {
@@ -3911,7 +3911,7 @@ async function raceNativePlayers(wrap, tmdb) {
         // Embed leg joins at 8s from race start even while the
         // native manifest is still generating (19-24s fresh,
         // measured 23 Dec) — reveal stays skeleton-gated.
-        setTimeout(() => { const fb = hollyFallbackEmbedUrl(); if (alive() && !winner && fb) embedFallback(s.id, fb); }, 8000);
+        setTimeout(() => { const fb = hollyFallbackEmbedUrl(); if (alive() && !winner && fb) embedFallback(s.id, fb); }, 3000);
         const got = await fetchHolly(ctl.signal).catch(() => null);
         if (!alive() || winner) return;
         if (!got) { fail(s.id); return; }
@@ -3929,7 +3929,7 @@ async function raceNativePlayers(wrap, tmdb) {
           // the embed leg race too instead of Server 8 sitting
           // silent until the race clock kills it. Native can
           // still win if it starts playing first.
-          setTimeout(() => { if (alive() && !winner) embedFallback(s.id, hollyFallbackEmbedUrl() || got.embed); }, 8000); // embed reveal is skeleton-gated load+10s, so no black+unmuted; 20s left Server 8 silent (23 Dec speed)
+          setTimeout(() => { if (alive() && !winner) embedFallback(s.id, hollyFallbackEmbedUrl() || got.embed); }, 3000); // embed reveal is skeleton-gated load+10s, so no black+unmuted; 20s left Server 8 silent (23 Dec speed)
           await waitForHls(4000);
       if (window.Hls && Hls.isSupported()) {
             const hls = new Hls({ ...HOLLY_HLS_CONFIG, maxBufferLength: 12, maxMaxBufferLength: 20, maxBufferSize: 20 * 1000 * 1000 });
@@ -5903,8 +5903,8 @@ async function fetchHollyEmbed() { const g = await fetchHolly(); return g ? (g.h
 function hollyFallbackEmbedUrl() {
   if (!currentWatchTmdb || exactOnlyNow()) return ""; // CAM/exact-only: verified catalogue copy only, never an unverified embed
   return currentIsSeries
-    ? "https://vidsrc.me/embed/tv/" + currentWatchTmdb + "/" + (currentWatchSeason || 1) + "/" + (currentWatchEpisode || 1)
-    : "https://vidsrc.me/embed/movie/" + currentWatchTmdb;
+    ? "https://vidsrc.me/embed/tv/" + currentWatchTmdb + "/" + (currentWatchSeason || 1) + "/" + (currentWatchEpisode || 1) + "?autoplay=1"
+    : "https://vidsrc.me/embed/movie/" + currentWatchTmdb + "?autoplay=1";
 }
 // Server 8 native HLS config: segment host intermittently 503s
 // (verified 23 Dec: segments 3/4/5/8/20 503 then 206 on retry).
