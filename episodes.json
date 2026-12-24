@@ -6,6 +6,16 @@
   ],
   "episodes": [
     {
+      "channel": "Zee TV",
+      "date": "24 December 2026",
+      "episode": 163,
+      "guid": "3763dcb0ea466848",
+      "link": "https://www.desitashan.su/hamari-radha-24th-december-2026-full-episode-zee-tv/3763dcb0ea466848/",
+      "poster": "https://www.desitashan.su/media-cache/ba/bab89be1216fc53f9c4583b2bf6a0542.jpg",
+      "pubDate": "Thu, 24 Dec 2026 16:32:01 +0300",
+      "show": "Hamari Radha"
+    },
+    {
       "channel": "Star Plus",
       "date": "24 December 2026",
       "episode": 279,
@@ -494,19 +504,9 @@
       "poster": "https://www.desitashan.su/media-cache/e9/e9f677d53a24f642826fea6e3c8bd0a0.jpg",
       "pubDate": "Wed, 23 Dec 2026 07:56:01 +0300",
       "show": "Rimjhim"
-    },
-    {
-      "channel": "Star Plus",
-      "date": "23 December 2026",
-      "episode": null,
-      "guid": "2474ce3be1b565dd",
-      "link": "https://www.desitashan.su/kyunki-rishton-ke-bhi-roop-badalte-hai-23rd-december-2026-full-episode-star-plus/2474ce3be1b565dd/",
-      "poster": "https://www.desitashan.su/media-cache/c2/c209769d63b17ff99bb185b1bc41ee37.jpg",
-      "pubDate": "Wed, 23 Dec 2026 04:32:01 +0300",
-      "show": "Kyunki Rishton Ke Bhi Roop Badalte Hai"
     }
   ],
-  "generated_at": "2026-12-24T05:58:54Z",
+  "generated_at": "2026-12-24T13:47:26Z",
   "source": "https://www.desitashan.su/feed.xml",
   "source_note": "Static fallback snapshot of the 50-item catalogue RSS feed, refreshed by scripts/update-episodes.py (same feed + homepage episode-number pipeline as the minter's ?latest=1, with host failover). Posters come from the feed thumbnails; episode is null when no number was found. No show is filtered out. Resolved stream URLs are never stored."
 }
