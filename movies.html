@@ -2651,7 +2651,7 @@ async function watchTitle() {
      native HLS racer that needs the lib waits for it, in parallel. */
   if (title !== currentTitle) { btn.disabled = false; btn.textContent = "▶ Play"; return; }
   currentWatchSource = "direct";
-  watchTriedSources = new Set(); // a new Watch open retries every source
+  watchTriedSources = new Set(); watchServerStatus = {}; // a new Watch open retries every source
   try {
     renderWatchPlayer();
   } finally {
@@ -3164,9 +3164,27 @@ function playerError() {
   stopPlayerElapsed();
   if (cachedWatchdog) { clearTimeout(cachedWatchdog); cachedWatchdog = null; }
 }
+/* Server sorting (24 Dec, all movies): pills re-sort live by
+   real status — playing/ready first (fastest settle first),
+   then trying, then failed/unavailable last. Labels unchanged. */
+let watchServerStatus = {}; // id -> {rank, at}
+function setWatchServerStatus(id, rank) {
+  const prev = watchServerStatus[id];
+  if (prev && prev.rank <= rank && rank > 0) return;
+  watchServerStatus[id] = { rank, at: Date.now() };
+  const row = document.querySelector(".watch-srcs");
+  if (row) renderServerPills(row);
+}
 function renderServerPills(row) {
   row.innerHTML = "";
-  WATCH_SOURCES.forEach((s) => {
+  const sorted = [...WATCH_SOURCES].sort((a, b) => {
+    const sa = watchServerStatus[a.id], sb = watchServerStatus[b.id];
+    const ra = !exactServerAllowed(a.id) ? 9 : sa ? sa.rank : 2;
+    const rb = !exactServerAllowed(b.id) ? 9 : sb ? sb.rank : 2;
+    return ra - rb || ((sa && sa.at) || 0) - ((sb && sb.at) || 0) ||
+      WATCH_SOURCES.indexOf(a) - WATCH_SOURCES.indexOf(b);
+  });
+  sorted.forEach((s) => {
     const unavailable = !exactServerAllowed(s.id);
     const b = el("button", "wsrc" + (s.id === currentWatchSource ? " active" : "") +
       (unavailable ? " wsrc-unavailable" : ""), s.label + (unavailable ? " ✕" : ""));
@@ -3675,6 +3693,7 @@ async function raceNativePlayers(wrap, tmdb) {
     setPlayerDot(id, cls === "race-ok" ? "ok" : cls === "race-fail" ? "fail" :
       cls === "race-ready" ? "ok" : "trying");
     if (cls === "race-fail" || cls === "race-ready" || cls === "race-ok") {
+      setWatchServerStatus(id, cls === "race-fail" ? 8 : 1);
       checked.add(id);
       if (alive()) setPlayerStatus("Finding fastest server… " + checked.size + "/" + WATCH_SOURCES.length + " checked");
     }
@@ -4054,6 +4073,7 @@ async function raceNativePlayers(wrap, tmdb) {
     if (!alive() || winner) return;
     if (!exactServerAllowed(racer.id)) { destroyRacer(racer); fail(racer.id); return; }
     winner = racer;
+    setWatchServerStatus(racer.id, 0);
     clearTimeout(timer);
     clearTimeout(embedGateTimer); deferredEmbeds.length = 0;
     raceCleanupFn = null;
@@ -5813,24 +5833,37 @@ async function hollyResolve(title, year, isSeries, season, episode, signal) {
   const qs = "?holly=" + encodeURIComponent(baseTitle(title)) +
     (isSeries ? "&season=" + (season || 1) + "&episode=" + (episode || 1)
                      : "&year=" + encodeURIComponent(year || ""));
-  let d = null;
-  for (const base of [HOLLY_WORKER, MOVIE_RESOLVER_FALLBACK, MOVIE_RESOLVER]) {
-    d = await getJSON(base + qs, signal).catch(() => null);
-    if (d && d.ok && (d.hls || d.embed)) break;
+  /* Server 8 fix (24 Dec): the first base answering ok used to
+     win even when its manifest was dead (Avengers: Doomsday
+     manifest/embed both 502 nohost), so the race/manual tap
+     hung on a broken Server 8 and never tried the other bases,
+     one of which had a working exact-title embed. Now every
+     base is tried until a WORKING copy is found: manifest must
+     actually fetch as #EXTM3U; a dead manifest falls through to
+     the next base, keeping any embed as a candidate. */
+  let embedCand = null;
+  for (const base of [HOLLY_WORKER, MOVIE_RESOLVER_FALLBACK, MOVIE_RESOLVER,
+                      "https://aayush-tv-minter.aayushjoshi592.workers.dev/api/resolve-movie"]) {
+    const d = await getJSON(base + qs, signal).catch(() => null);
+    if (!d || !d.ok || !(d.hls || d.embed)) continue;
+    const gotTitle = d.title ? String(d.title).replace(/\s*\(\d{4}\)\s*$/, "").replace(/\s+Season\s+\d+\s*$/i, "") : "";
+    if (!titleMatches(gotTitle, title)) continue;
+    if (title === currentTitle && isCamItem({ quality: d.quality })) { window._currentCamCopy = true; window._currentExactOnly = true; }
+    if (d.kind === "hls" && d.hls) {
+      let manifestText = "";
+      try {
+        const r = await fetchT(d.hls, 12000, signal);
+        const t = await r.text();
+        if (t.startsWith("#EXTM3U")) manifestText = absolutizeManifest(t, d.hls);
+      } catch { /* dead manifest: fall through to next base */ }
+      if (manifestText) return { kind: "hls", hls: d.hls, embed: d.embed || "", manifestText };
+      if (d.embed && !embedCand) embedCand = d.embed;
+      continue;
+    }
+    if (d.embed) embedCand = d.embed;
+    if (d.embed && !/workers\.dev\/\?play=/.test(d.embed)) break; // external exact embed: good candidate
   }
-  const gotTitle = d && d.title ? String(d.title).replace(/\s*\(\d{4}\)\s*$/, "").replace(/\s+Season\s+\d+\s*$/i, "") : "";
-  if (!d || !d.ok || !titleMatches(gotTitle, title)) return null;
-  if (title === currentTitle && isCamItem({ quality: d.quality })) { window._currentCamCopy = true; window._currentExactOnly = true; }
-  if (d.kind === "hls" && d.hls) {
-    let manifestText = "";
-    try {
-      const r = await fetchT(d.hls, 30000, signal);
-      const t = await r.text();
-      if (t.startsWith("#EXTM3U")) manifestText = absolutizeManifest(t, d.hls);
-    } catch { /* hls.js will fetch the URL itself as before */ }
-    return { kind: "hls", hls: d.hls, embed: d.embed || "", manifestText };
-  }
-  return d.embed ? { kind: "embed", embed: d.embed, hls: "" } : null;
+  return embedCand ? { kind: "embed", embed: embedCand, hls: "" } : null;
 }
 function hollyManifestBlobUrl(got) {
   if (!got || !got.manifestText) return null;
@@ -5869,6 +5902,9 @@ const HOLLY_HLS_CONFIG = { manifestLoadingMaxRetry: 4, manifestLoadingRetryDelay
 // answers 502 text/plain when its upstream blocks it; an iframe
 // load event cannot tell that from a player. CORS is *, so check.
 async function hollyEmbedOk(url) {
+  /* External embed hosts 403 server-style fetches but play in an
+     iframe; only our own worker play page (502 text) is checked. */
+  if (!/workers\.dev\/\?play=|api\/resolve-movie\?play=/.test(url || "")) return true;
   try {
     const r = await fetchT(url, 8000);
     const ct = (r.headers.get("content-type") || "").toLowerCase();
