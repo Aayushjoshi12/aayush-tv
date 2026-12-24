@@ -1170,11 +1170,28 @@ document.addEventListener("click",function(e){
     if (card) { ev.preventDefault(); openShowForEpisode(card.getAttribute("data-guid")); }
   });
 
+
+  var remoteSearchSeq=0;
+  function remoteSerialSearch(){
+    var q=query.trim(); if(q.length<2) return;
+    var seq=++remoteSearchSeq;
+    fetch(RESOLVER+"?search="+encodeURIComponent(q)).then(function(r){return r.ok?r.json():null;}).then(function(d){
+      if(!d||seq!==remoteSearchSeq||query.trim()!==q) return;
+      var added=0;
+      (d.episodes||[]).forEach(function(e){
+        var key=(e.show+"|"+e.date).toLowerCase();
+        if(EPISODES.some(function(x){return (x.show+"|"+x.date).toLowerCase()===key;})) return;
+        EPISODES.push(e); EP_MAP[e.guid]=e; added++;
+      });
+      EPISODES.sort(function(a,b){return Date.parse(b.date)-Date.parse(a.date);});
+      if(added){ render(); renderShowBrowse(); }
+    }).catch(function(){});
+  }
   var searchTimer = null;
   document.getElementById("search").addEventListener("input", function(ev){
     query = ev.target.value;
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(function(){ SHOW_LIMIT = 60; render(); renderShowBrowse(); }, 120);
+    searchTimer = setTimeout(function(){ SHOW_LIMIT = 60; render(); renderShowBrowse(); remoteSerialSearch(); }, 250);
   });
   document.getElementById("search").addEventListener("keydown", function(ev){
     if (ev.key !== "Escape") return;
