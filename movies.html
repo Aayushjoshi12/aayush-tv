@@ -2107,6 +2107,16 @@ async function downloadTitle() {
       res = await resolveDownload(currentTitle, currentYear, currentSite, currentSlug, currentIsSeries);
       if (res) dlCacheSet(key, res);
     }
+    if (!res) {
+      // Transient first-lookup failure (23 Dec 2026): the prefetch
+      // can abort/noSource while the resolver warms up, and a manual
+      // second tap then succeeds. Retry once automatically before
+      // showing "No download found" — same lookup, UI unchanged.
+      await new Promise((r) => setTimeout(r, 800));
+      if (title !== currentTitle) { btn.disabled = false; return; }
+      res = await resolveDownload(currentTitle, currentYear, currentSite, currentSlug, currentIsSeries);
+      if (res) dlCacheSet(key, res);
+    }
   } catch {
     res = null;
   }
