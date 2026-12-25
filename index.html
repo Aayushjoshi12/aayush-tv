@@ -580,10 +580,20 @@ function aggMatch(home,away,league,startTs){
     (aggNorm(hits[1].m.home)!==aggNorm(best.m.home)||
      aggNorm(hits[1].m.away)!==aggNorm(best.m.away)))return null;
  return{home:best.m.home,away:best.m.away,league:best.m.league||"",startTs:best.m.startTs||null};}
+var sourcesListPromise=null,sourcesListAt=0;
+function fetchSourcesList(){
+ /* One shared in-flight/cached promise for the sources list
+    (25 Dec 2026 Worker CPU trim): homepage previously called
+    this heavy endpoint from three places independently. */
+ if(sourcesListPromise&&Date.now()-sourcesListAt<10000)return sourcesListPromise;
+ sourcesListAt=Date.now();
+ sourcesListPromise=getJSON("https://aayush-tv-minter.aayushjoshi592.workers.dev/api/sources?list=1&limit=600",15000)
+  .catch(function(e){sourcesListPromise=null;throw e;});
+ return sourcesListPromise;}
 function loadAggList(){
  if(aggListBusy||(aggList&&Date.now()-aggListAt<60000))return;
  aggListBusy=true;
- getJSON("https://aayush-tv-minter.aayushjoshi592.workers.dev/api/sources?list=1&limit=600",15000)
+ fetchSourcesList()
  .then(function(r){aggListBusy=false;
   if(!r||!Array.isArray(r.matches))return;
   aggList=r.matches;aggListAt=Date.now();
@@ -713,7 +723,7 @@ function renderLiveFallback(){
     to Live Sports, where the streams section lives. Featured
     feed rendering above always wins when it recovers. */
  if(cardsKind==="featured"&&Date.now()-cardsWall<120000)return;
- getJSON("https://aayush-tv-minter.aayushjoshi592.workers.dev/api/sources?list=1&limit=600",15000).then(function(r){
+ fetchSourcesList().then(function(r){
   if(cardsKind==="featured"&&Date.now()-cardsWall<120000)return;
   if(!r||!Array.isArray(r.matches))return;
   aggList=r.matches;aggListAt=Date.now();
@@ -1032,7 +1042,7 @@ function loadChannels(){
   return cache.channels;}).catch(function(){return[];});}
 function loadLive(){
  if(cache.live&&Date.now()-cache.liveAt<60000)return Promise.resolve(cache.live);
- return fetchJSON("https://aayush-tv-minter.aayushjoshi592.workers.dev/api/sources?list=1&limit=600",12000)
+ return fetchSourcesList()
  .then(function(r){
   cache.live=(r&&Array.isArray(r.matches))?r.matches:[];
   cache.liveAt=Date.now();return cache.live;}).catch(function(){return cache.live||[];});}
