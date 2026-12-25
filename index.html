@@ -590,6 +590,9 @@ function fetchSourcesList(){
  sourcesListPromise=getJSON("https://aayush-tv-minter.aayushjoshi592.workers.dev/api/sources?list=1&limit=600",15000)
   .catch(function(e){sourcesListPromise=null;throw e;});
  return sourcesListPromise;}
+/* Global search script is a separate IIFE: expose the shared
+   helper or its loadLive throws ReferenceError (25 Dec 2026). */
+window.fetchSourcesList=fetchSourcesList;
 function loadAggList(){
  if(aggListBusy||(aggList&&Date.now()-aggListAt<60000))return;
  aggListBusy=true;
@@ -1044,7 +1047,7 @@ function loadChannels(){
   return cache.channels;}).catch(function(){return[];});}
 function loadLive(){
  if(cache.live&&Date.now()-cache.liveAt<60000)return Promise.resolve(cache.live);
- return fetchSourcesList()
+ return Promise.resolve().then(function(){return fetchSourcesList();})
  .then(function(r){
   cache.live=(r&&Array.isArray(r.matches))?r.matches:[];
   cache.liveAt=Date.now();return cache.live;}).catch(function(){return cache.live||[];});}
