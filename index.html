@@ -1018,10 +1018,12 @@ function norm(s){return String(s==null?"":s).toLowerCase().normalize("NFD").repl
 function fetchJSON(url,ms){
  var c=("AbortController" in window)?new AbortController():null;
  var t=c?setTimeout(function(){c.abort();},ms||8000):null;
+ /* Timer stays armed through body parse (25 Dec 2026): clearing
+    it on headers let a stalled body hang search forever. */
  return fetch(url,c?{signal:c.signal}:undefined).then(function(r){
-  if(t)clearTimeout(t);
   if(!r.ok)throw new Error(r.status);
-  return r.json();}).catch(function(e){if(t)clearTimeout(t);throw e;});}
+  return r.json();}).then(function(j){if(t)clearTimeout(t);return j;},
+  function(e){if(t)clearTimeout(t);throw e;});}
 var CINEMETA="https://v3-cinemeta.strem.io";
 var cache={serials:null,channels:null,live:null,liveAt:0};
 function loadSerials(){
@@ -1147,12 +1149,24 @@ function search(q){
      "",false,"🔴",x.home+" vs "+x.away,
      [x.league||"",liveNow?"Live now":""].filter(Boolean).join(" · "),
      "Live");});});
- Promise.all([movies,serials,channels,live]).then(function(gs){
-  if(my!==gen)return; /* a newer query already replaced this */
-  render(q,[{label:"Movies & Series",items:gs[0]},
-            {label:"TV Serials",items:gs[1]},
-            {label:"Channels",items:gs[2]},
-            {label:"Live Matches",items:gs[3]}]);});}
+ /* Progressive render (25 Dec 2026): each group shows as it
+    settles with a 4s per-leg deadline, instead of Promise.all
+    letting one stalled leg block every result. */
+ var groups=[{label:"Movies & Series",items:[]},
+             {label:"TV Serials",items:[]},
+             {label:"Channels",items:[]},
+             {label:"Live Matches",items:[]}];
+ var settled=0;
+ [movies,serials,channels,live].forEach(function(p,i){
+  var done=false;
+  function finish(items){
+   if(done)return;done=true;settled++;
+   if(my!==gen)return;
+   groups[i].items=items||[];
+   if(settled===4||groups.some(function(g){return g.items.length;}))
+    render(q,groups);}
+  p.then(finish,function(){finish([]);});
+  setTimeout(function(){finish([]);},4000);});}
 input.addEventListener("input",function(){
  var q=input.value.trim();
  clearTimeout(debounce);
