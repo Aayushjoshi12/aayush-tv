@@ -6,6 +6,16 @@
   ],
   "episodes": [
     {
+      "channel": "Zee TV",
+      "date": "25 December 2026",
+      "episode": 188,
+      "guid": "c66aa1b30d00692a",
+      "link": "https://www.desitashan.su/tu-hi-re-dil-mein-25th-december-2026-full-episode-zee-tv/c66aa1b30d00692a/",
+      "poster": "https://www.desitashan.su/media-cache/c9/c9c0c4f0fa527b8ad019b57857591644.jpg",
+      "pubDate": "Fri, 25 Dec 2026 16:37:01 +0300",
+      "show": "Tu Hi Re Dil Mein"
+    },
+    {
       "channel": "Star Plus",
       "date": "25 December 2026",
       "episode": 280,
@@ -494,19 +504,9 @@
       "poster": "https://www.desitashan.su/media-cache/35/355a19bbf6558c0e6a8bbbc739a75dd5.jpg",
       "pubDate": "Thu, 24 Dec 2026 04:08:02 +0300",
       "show": "Tu Juliet Jatt Di"
-    },
-    {
-      "channel": "Colors TV",
-      "date": "24 December 2026",
-      "episode": null,
-      "guid": "008d5d151b8982b8",
-      "link": "https://www.desitashan.su/queen-24th-december-2026-full-episode-colors-tv/008d5d151b8982b8/",
-      "poster": "https://www.desitashan.su/media-cache/15/15ca2453b8d8e6e93712d2ad97542e18.jpg",
-      "pubDate": "Thu, 24 Dec 2026 04:04:02 +0300",
-      "show": "Queen"
     }
   ],
-  "generated_at": "2026-12-25T05:55:32Z",
+  "generated_at": "2026-12-25T13:40:47Z",
   "source": "https://www.desitashan.su/feed.xml",
   "source_note": "Static fallback snapshot of the 50-item catalogue RSS feed, refreshed by scripts/update-episodes.py (same feed + homepage episode-number pipeline as the minter's ?latest=1, with host failover). Posters come from the feed thumbnails; episode is null when no number was found. No show is filtered out. Resolved stream URLs are never stored."
 }
