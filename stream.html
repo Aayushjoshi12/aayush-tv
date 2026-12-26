@@ -1194,8 +1194,23 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   }
   var lastHeartbeatAt=0,lastHeartbeatPlaying=false;
   window.addEventListener('message',function(ev){
-    if(ev.data&&ev.data.atv==='heartbeat'){lastHeartbeatAt=Date.now();lastHeartbeatPlaying=!!ev.data.playing;}
+    if(ev.data&&ev.data.atv==='heartbeat'){lastHeartbeatAt=Date.now();lastHeartbeatPlaying=!!ev.data.playing;
+      if(ev.data.playing&&iframeShown&&statusEl&&/tap|starting|opened|black/i.test(statusEl.textContent||''))
+        setStatus('Playing — tap the player for sound.');}
   });
+  // Click forwarding (26 Dec 2026): a tap anywhere on this page
+  // is a user gesture the cross-origin proxy player cannot see;
+  // forward it so its injected tryPlay can unmute+play without
+  // the viewer hunting the player's own play button. Muted
+  // autoplay retries inside the proxy need no gesture at all.
+  function forwardPlayToProxy(unmute){
+    try{
+      if(iframeEl&&iframeEl.contentWindow&&isTrustedProxyEmbed(iframeEl.src))
+        iframeEl.contentWindow.postMessage({atv:'play',unmute:!!unmute},'*');
+    }catch(e){}
+  }
+  window.addEventListener('pointerdown',function(){forwardPlayToProxy(true);},true);
+  window.addEventListener('keydown',function(){forwardPlayToProxy(true);},true);
   function isSafeEmbedHost(host){
     return /(^|\.)youtube(-nocookie)?\.com$/.test(host) || host === 'player.vimeo.com' ||
       host === 'player.twitch.tv' || /(^|\.)dailymotion\.com$/.test(host);
@@ -1287,6 +1302,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       shieldArmed = false; // permanent for this embed: never re-arm over the play button
       clickShieldEl.style.display = 'none';
       subEl.textContent = 'Direct stream';
+      forwardPlayToProxy(true);
       setStatus(isOnlyServer() ? 'Tap play again to start. This is the only server for this match.' : 'Tap play again to start.');
     });
     frameWrap.appendChild(clickShieldEl);
@@ -1407,6 +1423,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     frameWrap.style.borderRadius = ddHost ? '10px' : '';
     iframeEl.style.transform = '';
     iframeEl.style.transformOrigin = ddHost ? '50% 15%' : '';
+    iframeEl.onload = function(){ forwardPlayToProxy(false); setTimeout(function(){forwardPlayToProxy(false);},800); };
     iframeEl.src = embedUrlWithAutoplay(url);
     // Last-server memory for embeds: playback cannot be observed
     // cross-origin, but an embed still on screen 20s after it
@@ -1423,6 +1440,8 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     if (shieldArmed) {
       setStatus(isOnlyServer() ? 'Tap the player, then tap play to start. This is the only server for this match.'
         : 'Tap the player, then tap play to start. If the picture stays black, tap another server below.');
+    } else if (isTrustedProxyEmbed(url)) {
+      setStatus('Starting stream…');
     } else if (isOnlyServer()) {
       setStatus('Stream opened — tap play in the player if it does not start. This is the only server for this match.');
     } else {
