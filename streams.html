@@ -1605,7 +1605,7 @@ document.addEventListener("click",function(e){
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261224b&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261226a&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -1618,7 +1618,7 @@ document.addEventListener("click",function(e){
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261224b&m=" + matchToken(g) + "&start=" + idx + q;
+    return "stream.html?v=20261226a&m=" + matchToken(g) + "&start=" + idx + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
