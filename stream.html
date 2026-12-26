@@ -1307,7 +1307,11 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       // "NOT ALLOWED / Sandbox not allowed" on both hosts).
       /(^|\.)zicotvhd\.xyz$/.test(host) ||
       /(^|\.)sporrtsonline\.top$/.test(host) ||
-      /(^|\.)ondemand\.st$/.test(host) || /(^|\.)damitv\.st$/.test(host); // Raja sandbox-detected embed
+      /(^|\.)ondemand\.st$/.test(host) || /(^|\.)damitv\.st$/.test(host) || // Raja sandbox-detected embed
+      // Ad-stripped player proxy (26 Dec 2026): same ondemand
+      // player served by our backend with ADEX loader removed;
+      // it still refuses sandboxed iframes, shield stays on.
+      /[?&]player=1(&|$)/.test(String(url || ''));
     if (isSafeEmbedHost(host)) {
       el.removeAttribute('sandbox');
       return false;
