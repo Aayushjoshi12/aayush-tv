@@ -603,12 +603,19 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   function armWatchdog(myGen){
     if (typeof myGen !== 'number') myGen = playGen;
     clearWatchdog();
-    watchdogTimer = setTimeout(function(){
-      watchdogTimer = null;
+    var extCount=0,lastCt=-1,lastReady=-1;
+    var tick=function(){
+      watchdogTimer=null;
       if (myGen !== playGen || (!hlsActive && !nativeActive) || playedYet) return;
+      var ct=video.currentTime||0,rs=video.readyState||0;
+      var buffered=0;try{if(video.buffered&&video.buffered.length)buffered=video.buffered.end(video.buffered.length-1);}catch(e){}
+      var progress=ct>lastCt+0.05||rs>lastReady||buffered>ct+1||(Date.now()-lastHeartbeatAt<5000);
+      lastCt=ct;lastReady=rs;
+      if(progress&&extCount<3){extCount++;watchdogTimer=setTimeout(tick,15000);return;} // extend, not cancel/fail, while loading progresses
       setStatus('Source failed — trying next server…', 'err');
       failCurrentSource();
-    }, 15000);
+    };
+    watchdogTimer=setTimeout(tick,15000);
     armStallWatch(myGen);
   }
   // Stall watch (6 Dec 2026): ANY native source (race winner,
@@ -1181,6 +1188,14 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   function embedHost(url){
     try { return new URL(url, location.href).hostname.toLowerCase(); } catch (e) { return ''; }
   }
+  function isTrustedProxyEmbed(url){
+    try{var u=new URL(url,location.href);return u.searchParams.get('player')==='1'&&
+      (/(^|\.)workers\.dev$/.test(u.hostname)||u.hostname==='minter.balenshah.tech');}catch(e){return false;}
+  }
+  var lastHeartbeatAt=0,lastHeartbeatPlaying=false;
+  window.addEventListener('message',function(ev){
+    if(ev.data&&ev.data.atv==='heartbeat'){lastHeartbeatAt=Date.now();lastHeartbeatPlaying=!!ev.data.playing;}
+  });
   function isSafeEmbedHost(host){
     return /(^|\.)youtube(-nocookie)?\.com$/.test(host) || host === 'player.vimeo.com' ||
       host === 'player.twitch.tv' || /(^|\.)dailymotion\.com$/.test(host);
@@ -1207,6 +1222,9 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         u.searchParams.set('autoplay', 'true'); u.searchParams.set('muted', 'true');
       } else if (/(^|\.)dailymotion\.com$/.test(host)) {
         u.searchParams.set('autoplay', '1'); u.searchParams.set('mute', '1');
+      } else if (isTrustedProxyEmbed(url)) {
+        u.searchParams.set('autoplay','1');u.searchParams.set('muted','1');
+        u.searchParams.set('mute','1');u.searchParams.set('playsinline','1');
       } else {
         return url; // unknown wrapper: never guess params that could break a signed embed
       }
@@ -1312,9 +1330,9 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       // player served by our backend with ADEX loader removed;
       // it still refuses sandboxed iframes, shield stays on.
       /[?&]player=1(&|$)/.test(String(url || ''));
-    if (isSafeEmbedHost(host)) {
+    if (isSafeEmbedHost(host) || isTrustedProxyEmbed(url)) {
       el.removeAttribute('sandbox');
-      return false;
+      return false; // trusted ad-stripped proxy: no shield, muted autoplay
     } else if (sandboxRefusing) {
       el.removeAttribute('sandbox');
       return true;
@@ -1418,16 +1436,18 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     // the picture.
     clearIframeTimer();
     if (!hasNextServer()) return; // no next server: never offer a dead-end button
-    iframeTimer = setTimeout(function(){
+    var iframeTick=function(){
       iframeTimer = null;
       if (typeof myGen !== 'number' || myGen !== playGen) return;
+      if(Date.now()-lastHeartbeatAt<10000){iframeTimer=setTimeout(iframeTick,15000);return;} // heartbeat: extend watchdog, not cancel/fail
       if (!iframeHelpEl || !hasNextServer()) return;
       iframeHelpEl.innerHTML = '';
       var b = document.createElement('button');
       b.textContent = noAutoAdvance() ? ('Still black? Retry Server ' + (currentIdx + 1) + ' →') : 'Still black? Try next server →';
       b.onclick = function(){ clearIframeTimer(); if (noAutoAdvance()) { var e=currentEntry,i=currentIdx; if(e) playSource(e,i,{manual:true}); } else handleFatal(); };
       iframeHelpEl.appendChild(b);
-    }, 15000);
+    };
+    iframeTimer=setTimeout(iframeTick,15000);
   }
   function showVideo(){
     iframeShown = false;
@@ -1693,7 +1713,20 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // CORS on the gate/watch POST, frame-ancestors 'self'), so no
   // server offered from here can play. Do not re-add without a
   // playback route that does not defeat that gate.
+  var resolveCache={};
   function resolveSource(entry){
+    var ck=entry.kind+'|'+entry.ref,hit=resolveCache[ck];
+    if(hit&&Date.now()-hit.at<60000)return hit.p;
+    var p=resolveSourceFresh(entry);
+    resolveCache[ck]={at:Date.now(),p:p};
+    p.then(function(r){if(!r)delete resolveCache[ck];});
+    return p;
+  }
+  function prefetchResolve(list){
+    if(!list||!list.length)return;
+    list.slice(0,6).forEach(function(e){if(RESOLVABLE_KINDS[e.kind]||e.kind==='iframe')resolveSource(e).catch(function(){});});
+  }
+  function resolveSourceFresh(entry){
     var url = SOURCES_API + '?resolve=1&kind=' + encodeURIComponent(entry.kind) + '&ref=' + encodeURIComponent(entry.ref);
     return Promise.race([
       fetchTimed(url, {cache:'no-store'}, 8000).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
@@ -2438,7 +2471,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   var deadServers = {};   // idx -> 1, proven dead this page load
   var RACE_MAX = 6;            // Movies-style: proven top servers only, not every duplicate
   var RACE_EMBED_MAX = 3;      // cap parallel hidden iframes (bandwidth)
-  var RACE_DEADLINE_MS = 7000; // 18 Dec: 12s black wait before embed fallback
+  var RACE_DEADLINE_MS = 15000; // race patience 15s // 18 Dec: 12s black wait before embed fallback
   var EMBED_DWELL_DIRECT_MS = 0;    // known-good direct player only
   var EMBED_DWELL_WRAPPER_MS = 800; // known-good dembed id60 only
   // Embed load != playing (Yas pit embed loaded "Not allowed
@@ -2447,7 +2480,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // embeds are fallback only, tried after natives fail/deadline
   // with 8s auto try-next.
   function knownGoodEmbed(url){
-    try{var u=new URL(url,location.href);var h=u.hostname.toLowerCase();return ((/(^|\.)youtube(-nocookie)?\.com$/.test(h)&&/^\/embed\//.test(u.pathname))||h==='player.vimeo.com'||h==='player.twitch.tv'||(/(^|\.)dailymotion\.com$/.test(h)&&/^\/embed/.test(u.pathname))||(h==='dembed.st'&&u.pathname==='/premiumtv/daddy.php'&&u.searchParams.get('id')==='60'));}catch(e){return false;}
+    try{var u=new URL(url,location.href);var h=u.hostname.toLowerCase();return (isTrustedProxyEmbed(url)||(/(^|\.)youtube(-nocookie)?\.com$/.test(h)&&/^\/embed\//.test(u.pathname))||h==='player.vimeo.com'||h==='player.twitch.tv'||(/(^|\.)dailymotion\.com$/.test(h)&&/^\/embed/.test(u.pathname))||(h==='dembed.st'&&u.pathname==='/premiumtv/daddy.php'&&u.searchParams.get('id')==='60'));}catch(e){return false;}
   }
   // Proven tier: 0 = event native (tvapp/footybite/sf),
   // 1 = event resolvable (pit/taifood/ppv/hls/dash),
@@ -2481,7 +2514,9 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // a 360 floor so a labelled HD native still outranks them.
   function raceScore(r){
     var q = r.q || (r.type === 'embed' ? 360 : 0);
-    return q * 10 + (r.type === 'native' || r.type === 'dash' ? 5 : 0) + (r.remembered ? 2 : 0);
+    var tier=(r.entry?raceTier(r.entry):2);
+    return q*10+(r.type==='native'||r.type==='dash'?500:0)+(r.embedUrl&&isTrustedProxyEmbed(r.embedUrl)?400:0)
+      +(r.heartbeatAt?300:0)+(r.loaded?100:0)-tier*1000+(r.remembered?200:0)-r.idx;
   }
   function abortRace(){
     raceGen++;
@@ -2586,6 +2621,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         }
       }
     }
+    racersWanted.sort(function(a,b){return (a.tier-b.tier)||(b.q-a.q)||(a.idx-b.idx);}); // ranking: tier, quality, ranked order
     var overflow = byProven.filter(function(x){ return racersWanted.indexOf(x) < 0; });
     abortRace();
     var gen = raceGen;
@@ -2612,6 +2648,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     function setRaceRow(idx, cls, text){ var m = raceRows[idx]; if (m) { m.className = 'race-st ' + cls; m.textContent = text; } }
     function removeRaceList(){ if (raceListEl.parentNode) raceListEl.parentNode.removeChild(raceListEl); }
     function destroyRacer(r){
+      if(r.heartbeatHandler)window.removeEventListener('message',r.heartbeatHandler);
       if (r.dwellTimer) clearTimeout(r.dwellTimer); if (r.picTimer) clearInterval(r.picTimer);
       try { if (r.hls) r.hls.destroy(); } catch (e) {}
       try { if (r.shaka) r.shaka.destroy(); } catch (e) {}
@@ -2635,7 +2672,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     function promoteFallbackEmbed(){
       if (racers.some(function(x){ return !x.failed && !x.settled && (x.resolving || x.type === 'native' || x.type === 'dash'); })) return false;
       var cands = racers.filter(function(x){ return x.type === 'embed' && !x.failed && !knownGoodEmbed(x.embedUrl); })
-        .sort(function(a,b){ return (b.loaded?1:0)-(a.loaded?1:0) || a.idx-b.idx; });
+        .sort(function(a,b){ return raceScore(b)-raceScore(a); });
       if (!cands.length) return false;
       var r = cands[0];
       // Remaining racers are dead weight once fallback starts.
@@ -2656,7 +2693,9 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
            only AFTER natives truly fail; extend in 5s steps
            to 25s while any native is still pending. Servers
            are kept, only ads/verify are stripped elsewhere. */
-        if (hasNativePending() && Date.now() - t0 < 25000) { armDeadline(5000); return; }
+        if (provisional && !hasNativePending()) { var pv=provisional; provisional=null; promote(pv); return; }
+        if (hasNativePending() && Date.now() - t0 < 15000) { armDeadline(5000); return; }
+        if (provisional) { var pv2=provisional; provisional=null; promote(pv2); return; }
         var raced={}; racers.forEach(function(x){raced[x.idx]=1;});
         var hasOverflow=list.some(function(e,i){return !raced[i]&&!deadServers[i];});
         if (hasOverflow) finishNoWinner(); else if (!promoteFallbackEmbed()) finishNoWinner();
@@ -2752,11 +2791,25 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       subEl.textContent = 'Direct stream';
       rememberServer(r.entry);
     }
+    var provisional=null;
+    function showProvisional(r){
+      provisional=r;r.provisional=true;
+      destroyPlayers();try{video.pause();}catch(e){}video.style.display='none';
+      ensureFrameWrap(r.iframe);
+      r.iframe.style.cssText='width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:10px;display:block';
+      frameWrap.style.display='block';iframeShown=true;disarmShield();
+      currentIdx=r.idx;currentEntry=r.entry;renderSourceButtons();
+      setStatus('Server '+(r.idx+1)+' playing — checking other servers…');
+    }
     function onReady(r){
-      // Movies rule: first ready wins INSTANTLY. No grace, no
-      // holding a playing picture for a pending higher quality.
       if (gen !== raceGen || winner || r.failed) return;
       r.ready = true;
+      // Provisional: trusted proxy embed shows at once (muted
+      // autoplay, no shield) while natives keep racing up to
+      // the 15s patience deadline; a ready native swaps in,
+      // otherwise provisional is finalized at deadline.
+      if(r.type==='embed'&&isTrustedProxyEmbed(r.embedUrl)&&hasNativePending()&&!provisional){showProvisional(r);return;}
+      if(provisional&&provisional!==r){var pv=provisional;provisional=null;pv.provisional=false;destroyRacer(pv);}
       promote(r);
     }
     function makeRacer(item){
@@ -2798,6 +2851,12 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         return;
       }
       document.querySelector('.wrap').appendChild(f);
+      r.heartbeatHandler=function(ev){
+        if(ev.source!==f.contentWindow||!ev.data||ev.data.atv!=='heartbeat')return;
+        r.heartbeatAt=Date.now();lastHeartbeatAt=r.heartbeatAt;lastHeartbeatPlaying=!!ev.data.playing;
+        if(isTrustedProxyEmbed(url)&&!r.loaded){r.loaded=true;onReady(r);}
+      };
+      window.addEventListener('message',r.heartbeatHandler);
       var loaded = false;
       f.addEventListener('load', function(){
         if (loaded || r.failed || gen !== raceGen || winner) return;
@@ -2822,7 +2881,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       // Load event can be missed/refused silently: cap embed
       // readiness wait so a dead embed fails by deadline path.
       r.dwellTimer = setTimeout(function(){
-        if (!loaded && !r.settled) r.fail();
+        if (!loaded && !r.loaded && !r.heartbeatAt && !r.settled) r.fail();
       }, 12000);
     }
     function spawnNative(r, ans){
@@ -3052,7 +3111,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     setStatus('Finding the best stream…');
     fetchRankedSources().then(function(res){
       if (res && res.sources && res.sources.length) {
-        rankedSources = res.sources;
+        rankedSources = res.sources; prefetchResolve(rankedSources);
         aggStartTs = res.startTs; aggStatus = res.status; if (res.sport) aggSport = res.sport;
         if (res.status === 'finished' || res.status === 'FT') ftConfirmed = true;
         syncSourcesUrl();
