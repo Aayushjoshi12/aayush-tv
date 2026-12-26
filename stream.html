@@ -128,7 +128,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20261226c';
+  var STREAM_BUILD = '20261226d';
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -1222,7 +1222,25 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     return /(^|\.)youtube(-nocookie)?\.com$/.test(host) || host === 'player.vimeo.com' ||
       host === 'player.twitch.tv' || /(^|\.)dailymotion\.com$/.test(host);
   }
+  function unwrapEmbed(url){
+    // Tottenham Server 3 (26 Dec): huri resolves to
+    // hlsplayers.pages.dev/iframe?url=https://streamer.st/embed/...
+    // Outer iframe was already unsandboxed, but wrapper puts inner
+    // streamer.st iframe in a sandbox -> "Remove sandbox attributes"
+    // warning + black. Embed inner player directly (unsandboxed,
+    // shield blocks ad click). Display-stage only: resolve needs
+    // the wrapper ref.
+    try {
+      var u = new URL(url, location.href);
+      if (u.hostname.toLowerCase() === 'hlsplayers.pages.dev') {
+        var inner = u.searchParams.get('url') || '';
+        if (/^https:\/\//i.test(inner)) return inner;
+      }
+    } catch (e) {}
+    return url;
+  }
   function embedUrlWithAutoplay(url){
+    url = unwrapEmbed(url);
     // Channel embeds (8 Dec 2026): embed the original player
     // directly. The ddwrap cleaned proxy broke picture (its
     // verification ticket is bound to the player origin/IP, so
@@ -1339,9 +1357,10 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   }
   function applyEmbedPolicy(el, url){
     el.removeAttribute('csp');
+    url = unwrapEmbed(url);
     var host = embedHost(url);
-    // Sandbox ONLY the proven DaddyLive family (dlhd/thedaddy/
-    // dembed play sandboxed, popups blocked). Every other raw
+    // NO sandbox on any embed. DaddyLive family was last sandboxed;
+    // Tottenham Server 3 proved it also refuses. Every raw
     // wrapper (livetv, pitsport, strmfree .st/.pk, ppv, taifood,
     // cdnlivetv, zico, ondemand/damitv, sports4u, embdlol and
     // future mirrors) refuses sandboxed iframes with "Remove
@@ -1350,19 +1369,14 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     // missed livetv/pitsport/strmfree.pk, so invert it: raw and
     // proxy embeds are unsandboxed, first-click shield blocks the
     // ad popup instead. Servers kept, ads blocked by shield.
-    var daddyFamily = /(^|\.)(dlhd\.st|thedaddy\.li|dembed\.st)$/.test(host);
+    // Remove sandbox for ALL embeds (incl. Daddy family, last
+    // sandboxed host); first-click shield blocks ads. Tottenham
+    // Server 3 warning was inner wrapper sandbox, see unwrapEmbed.
+    el.removeAttribute('sandbox');
     if (isSafeEmbedHost(host) || isTrustedProxyEmbed(url)) {
-      el.removeAttribute('sandbox');
       return false; // trusted ad-stripped proxy: no shield, muted autoplay
-    } else if (daddyFamily) {
-      // No allow-same-origin/popups/top-navigation: opaque origin
-      // starves fake popup ads; player only needs scripts.
-      el.setAttribute('sandbox', 'allow-scripts allow-presentation');
-      return true; // shield absorbs first overlay click
-    } else {
-      el.removeAttribute('sandbox');
-      return true; // unsandboxed raw wrapper: shield blocks ad click
     }
+    return true; // unsandboxed embed: shield blocks ad click
   }
   function showIframe(url, myGen){
     iframeShown = true;
