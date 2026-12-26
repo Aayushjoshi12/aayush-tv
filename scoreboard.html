@@ -1084,11 +1084,11 @@ document.addEventListener("click",function(e){
     if (!g || isFinished(g)) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "") +
       "&name=" + encodeURIComponent(g.home + " vs " + g.away);
-    if (g.tvappId && g.tvappAvailable && streamFresh(g.tvappCheckedAt)) return "stream.html?v=20261226b&tvapp=" + encodeURIComponent(g.tvappId) + q;
-    if (g.fbId && g.fbAvailable && streamFresh(g.fbCheckedAt)) return "stream.html?v=20261226b&footybite=" + encodeURIComponent(g.fbId) + q;
+    if (g.tvappId && g.tvappAvailable && streamFresh(g.tvappCheckedAt)) return "stream.html?v=20261226c&tvapp=" + encodeURIComponent(g.tvappId) + q;
+    if (g.fbId && g.fbAvailable && streamFresh(g.fbCheckedAt)) return "stream.html?v=20261226c&footybite=" + encodeURIComponent(g.fbId) + q;
     if (g.streamSoon) {
-      if (g.tvappId && !(g.tvappAvailable === false && streamFresh(g.tvappCheckedAt))) return "stream.html?v=20261226b&tvapp=" + encodeURIComponent(g.tvappId) + q;
-      if (g.fbId && !(g.fbAvailable === false && streamFresh(g.fbCheckedAt))) return "stream.html?v=20261226b&footybite=" + encodeURIComponent(g.fbId) + q;
+      if (g.tvappId && !(g.tvappAvailable === false && streamFresh(g.tvappCheckedAt))) return "stream.html?v=20261226c&tvapp=" + encodeURIComponent(g.tvappId) + q;
+      if (g.fbId && !(g.fbAvailable === false && streamFresh(g.fbCheckedAt))) return "stream.html?v=20261226c&footybite=" + encodeURIComponent(g.fbId) + q;
     }
     return null;
   }
@@ -1553,7 +1553,7 @@ document.addEventListener("click",function(e){
     return m.placeholder ? (d.home + " vs " + d.away) : (m.home + " vs " + m.away);
   }
   function aggPlayerHref(d){
-    return "stream.html?v=20261226b&m=" + aggB64(aggPlayerTitle(d)) + "&start=0";
+    return "stream.html?v=20261226c&m=" + aggB64(aggPlayerTitle(d)) + "&start=0";
   }
   function storeAggHandoff(d){
     try {
