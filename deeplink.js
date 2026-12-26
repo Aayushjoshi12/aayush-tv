@@ -47,7 +47,7 @@
       if (typeof window.__aatvJumpToMatch === "function") {
         window.__aatvJumpToMatch(mh2, ma2, ml2); return;
       }
-      location.replace("streams.html?embed=1&sv=33&mh=" +
+      location.replace("streams.html?embed=1&sv=40&mh=" +
         encodeURIComponent(mh2) + "&ma=" + encodeURIComponent(ma2) +
         (ml2 ? "&ml=" + encodeURIComponent(ml2) : ""));
       return;

@@ -128,7 +128,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20261226a';
+  var STREAM_BUILD = '20261226b';
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -1192,10 +1192,17 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     try{var u=new URL(url,location.href);return u.searchParams.get('player')==='1'&&
       (/(^|\.)workers\.dev$/.test(u.hostname)||u.hostname==='minter.balenshah.tech');}catch(e){return false;}
   }
-  var lastHeartbeatAt=0,lastHeartbeatPlaying=false;
+  var lastHeartbeatAt=0,lastHeartbeatPlaying=false,lastHeartbeatCt=0,lastHeartbeatAdvanceAt=0;
   window.addEventListener('message',function(ev){
-    if(ev.data&&ev.data.atv==='heartbeat'){lastHeartbeatAt=Date.now();lastHeartbeatPlaying=!!ev.data.playing;
-      if(ev.data.playing&&iframeShown&&statusEl&&/tap|starting|opened|black/i.test(statusEl.textContent||''))
+    if(ev.data&&ev.data.atv==='heartbeat'){var ct=+ev.data.ct||0;
+      // Playing only counts with a real, advancing clock (ct>0):
+      // a paused/black shell can report playing at ct=0 forever.
+      var advancing=!!ev.data.playing&&ct>0&&ct>lastHeartbeatCt+0.05;
+      if(advancing)lastHeartbeatAdvanceAt=Date.now();
+      lastHeartbeatCt=Math.max(ct,advancing?ct:lastHeartbeatCt);
+      if(!ev.data.playing||ct===0)lastHeartbeatCt=ct;
+      lastHeartbeatAt=Date.now();lastHeartbeatPlaying=!!ev.data.playing&&ct>0;
+      if(lastHeartbeatPlaying&&iframeShown&&statusEl&&/tap|starting|opened|black/i.test(statusEl.textContent||''))
         setStatus('Playing — tap the player for sound.');}
   });
   // Click forwarding (26 Dec 2026): a tap anywhere on this page
@@ -1421,7 +1428,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     var ddHost = /(^|\.)(dlhd\.st|thedaddy\.li|dembed\.st)$/.test(embedHost(url));
     frameWrap.style.overflow = ddHost ? 'hidden' : '';
     frameWrap.style.borderRadius = ddHost ? '10px' : '';
-    iframeEl.style.transform = '';
+    iframeEl.style.transform = ddHost ? 'scale(1.06)' : 'none';
     iframeEl.style.transformOrigin = ddHost ? '50% 15%' : '';
     iframeEl.onload = function(){ forwardPlayToProxy(false); setTimeout(function(){forwardPlayToProxy(false);},800); };
     iframeEl.src = embedUrlWithAutoplay(url);
@@ -1437,11 +1444,11 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     // An iframe's playback can never be observed from outside
     // (cross-origin), so it must never claim "Playing." — the
     // honest status is that the server's page was opened.
-    if (shieldArmed) {
+    if (isTrustedProxyEmbed(url)) {
+      setStatus('Starting stream…');
+    } else if (shieldArmed) {
       setStatus(isOnlyServer() ? 'Tap the player, then tap play to start. This is the only server for this match.'
         : 'Tap the player, then tap play to start. If the picture stays black, tap another server below.');
-    } else if (isTrustedProxyEmbed(url)) {
-      setStatus('Starting stream…');
     } else if (isOnlyServer()) {
       setStatus('Stream opened — tap play in the player if it does not start. This is the only server for this match.');
     } else {
@@ -1458,7 +1465,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     var iframeTick=function(){
       iframeTimer = null;
       if (typeof myGen !== 'number' || myGen !== playGen) return;
-      if(Date.now()-lastHeartbeatAt<10000){iframeTimer=setTimeout(iframeTick,15000);return;} // heartbeat: extend watchdog, not cancel/fail
+      if(lastHeartbeatPlaying&&Date.now()-lastHeartbeatAdvanceAt<10000){iframeTimer=setTimeout(iframeTick,15000);return;} // advancing ct heartbeat: extend watchdog, not cancel/fail
       if (!iframeHelpEl || !hasNextServer()) return;
       iframeHelpEl.innerHTML = '';
       var b = document.createElement('button');
