@@ -2612,7 +2612,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     function setRaceRow(idx, cls, text){ var m = raceRows[idx]; if (m) { m.className = 'race-st ' + cls; m.textContent = text; } }
     function removeRaceList(){ if (raceListEl.parentNode) raceListEl.parentNode.removeChild(raceListEl); }
     function destroyRacer(r){
-      if (r.dwellTimer) clearTimeout(r.dwellTimer);
+      if (r.dwellTimer) clearTimeout(r.dwellTimer); if (r.picTimer) clearInterval(r.picTimer);
       try { if (r.hls) r.hls.destroy(); } catch (e) {}
       try { if (r.shaka) r.shaka.destroy(); } catch (e) {}
       if (r.video) { try { r.video.pause(); r.video.removeAttribute('src'); } catch (e) {} if (r.video.parentNode) r.video.parentNode.removeChild(r.video); }
@@ -2633,6 +2633,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       if (!advanceOrMint()) showTerminal();
     }
     function promoteFallbackEmbed(){
+      if (racers.some(function(x){ return !x.failed && !x.settled && (x.resolving || x.type === 'native' || x.type === 'dash'); })) return false;
       var cands = racers.filter(function(x){ return x.type === 'embed' && !x.failed && !knownGoodEmbed(x.embedUrl); })
         .sort(function(a,b){ return (b.loaded?1:0)-(a.loaded?1:0) || a.idx-b.idx; });
       if (!cands.length) return false;
@@ -2642,12 +2643,26 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       promote(r);
       return true;
     }
-    var deadline = setTimeout(function(){
-      if (gen !== raceGen || winner) return;
-      var raced={}; racers.forEach(function(x){raced[x.idx]=1;});
-      var hasOverflow=list.some(function(e,i){return !raced[i]&&!deadServers[i];});
-      if (hasOverflow) finishNoWinner(); else if (!promoteFallbackEmbed()) finishNoWinner();
-    }, RACE_DEADLINE_MS);
+    function hasNativePending(){
+      return racers.some(function(x){ return !x.failed && !x.settled && (x.resolving || x.type === 'native' || x.type === 'dash'); });
+    }
+    var deadline = null;
+    function armDeadline(ms){
+      deadline = setTimeout(function(){
+        if (gen !== raceGen || winner) return;
+        /* Patience (26 Dec Blackburn): Server 1 native still
+           resolving/loading at 7s must not lose to a black
+           Server 2 HD iframe. Unproven embeds are fallback
+           only AFTER natives truly fail; extend in 5s steps
+           to 25s while any native is still pending. Servers
+           are kept, only ads/verify are stripped elsewhere. */
+        if (hasNativePending() && Date.now() - t0 < 25000) { armDeadline(5000); return; }
+        var raced={}; racers.forEach(function(x){raced[x.idx]=1;});
+        var hasOverflow=list.some(function(e,i){return !raced[i]&&!deadServers[i];});
+        if (hasOverflow) finishNoWinner(); else if (!promoteFallbackEmbed()) finishNoWinner();
+      }, ms);
+    }
+    armDeadline(RACE_DEADLINE_MS);
     function promote(r){
       if (gen !== raceGen || winner) return;
       if (ftConfirmed && !feedSaysLive && !manualOverride && sourceClass(r.entry) === 'channel') {
@@ -2747,7 +2762,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     function makeRacer(item){
       var r = { entry: item.entry, idx: item.idx, q: item.q, remembered: item.remembered,
                 type: 'native', video: null, iframe: null, hls: null, shaka: null,
-                failed: false, ready: false, promoted: false, embedUrl: null, loadErrs: 0 };
+                failed: false, ready: false, promoted: false, embedUrl: null, loadErrs: 0, resolving: true, picHits: 0, picSince: 0 };
       racers.push(r);
       r.fail = function(){
         if (r.failed || gen !== raceGen || winner) return;
@@ -2822,7 +2837,27 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         /* Dead live manifest: finite seconds-long clip (ENDLIST)
            is not a live server — fail over, never win. */
         if (isFinite(v.duration) && v.duration > 0 && v.duration < 180) { r.fail(); return; }
-        if (v.currentTime > 0 && !r.ready) onReady(r);
+        if (!(v.currentTime > 0) || r.ready || r.picTimer) return;
+        /* Picture gate (Movies-style): playing + clock can be
+           black frames. Sample 32x18; win only on real picture
+           (2 hits). Tainted canvas accepts after 3s; pure black
+           for 12s fails this racer so a clean server can win. */
+        if (!r.picSince) r.picSince = Date.now();
+        var cv = document.createElement('canvas'); cv.width = 32; cv.height = 18;
+        var cx = cv.getContext('2d', { willReadFrequently: true });
+        r.picTimer = setInterval(function(){
+          if (gen !== raceGen || winner || r.failed || r.ready) { clearInterval(r.picTimer); r.picTimer = null; return; }
+          var waited = Date.now() - r.picSince;
+          try {
+            cx.drawImage(v, 0, 0, 32, 18);
+            var d = cx.getImageData(0, 0, 32, 18).data, bright = 0, sum = 0, n = 0;
+            for (var i = 0; i < d.length; i += 16) { var lum = (d[i] + d[i+1] + d[i+2]) / 3; sum += lum; n++; if (lum > 42) bright++; }
+            if (bright / n > 0.01 || sum / n > 10) { if (++r.picHits >= 2) { clearInterval(r.picTimer); r.picTimer = null; onReady(r); } }
+            else if (waited > 12000) { clearInterval(r.picTimer); r.picTimer = null; r.fail(); }
+          } catch (e) {
+            if (waited > 3000) { clearInterval(r.picTimer); r.picTimer = null; onReady(r); }
+          }
+        }, 400);
       });
       v.addEventListener('error', function(){
         if (r.promoted) handleFatal(); else r.fail();
@@ -2901,6 +2936,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         if (spawnDelay) return new Promise(function(res){ setTimeout(function(){ res(ans); }, spawnDelay); });
         return ans;
       }).then(function(ans){
+        r.resolving = false;
         if (gen !== raceGen || winner || r.failed) return;
         if (!ans) { r.fail(); return; }
         if (ans.iframe) {
