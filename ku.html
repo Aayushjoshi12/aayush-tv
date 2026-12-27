@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>KU Old Questions — Aayush TV</title>
-<meta name="description" content="Kathmandu University old questions — search by subject, course code or year, 2010 to 2026, grouped in year bundles.">
+<meta name="description" content="Kathmandu University old questions — search by subject, course code or year, 1999 to 2026, grouped in year bundles.">
 <link rel="canonical" href="https://balenshah.tech/ku.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Aayush TV">
 <meta property="og:title" content="KU Old Questions — Aayush TV">
-<meta property="og:description" content="Search KU past questions by subject, code or year — 2010 to 2026.">
+<meta property="og:description" content="Search KU past questions by subject, code or year — 1999 to 2026.">
 <meta property="og:url" content="https://balenshah.tech/ku.html">
 <meta property="og:image" content="https://balenshah.tech/aayush-photo.webp">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="KU Old Questions — Aayush TV">
-<meta name="twitter:description" content="Search KU past questions by subject, code or year — 2010 to 2026.">
+<meta name="twitter:description" content="Search KU past questions by subject, code or year — 1999 to 2026.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -125,7 +125,7 @@ document.addEventListener("click",function(e){
 <main>
   <section class="hero">
     <h1>KU <em>Old Questions</em></h1>
-    <p>Kathmandu University past papers, easy to find. Search a subject or course code — try <b>DSA</b> or <b>COMP 202</b> — then pick the year. Every subject is one bundle with all its years together, 2010–2026.</p>
+    <p>Kathmandu University past papers, easy to find. Search a subject or course code — try <b>DSA</b> or <b>COMP 202</b> — then pick the year. Every subject is one bundle with all its years together, 1999–2026.</p>
     <div class="stats" id="stats" aria-live="polite"></div>
   </section>
 
@@ -148,7 +148,7 @@ document.addEventListener("click",function(e){
   <div class="filters">
     <label for="semFilter">Semester</label>
     <select id="semFilter"><option value="">All semesters</option></select>
-    <label for="degFilter">Degree</label>
+    <label for="degFilter" id="degLabel">Degree</label>
     <select id="degFilter"><option value="">All degrees</option></select>
     <label for="sortSel">Sort</label>
     <select id="sortSel">
@@ -196,6 +196,18 @@ var SYN={
  dsap:"data structures algorithms",cprog:"c programming",cpp:"c programming",
  java:"java programming",python:"python programming",beee:"basic electrical electronics"
 };
+/* Course-code aliases: names students use vs names in the index.
+   COMP 202 is KU's DSA course but indexed as just "Algorithms";
+   EEEG 202 is Digital Electronics but indexed as "Digital Logic". */
+var CODE_ALIAS={
+ comp202:"dsa data structures and algorithms",
+ comp201:"dsa data structures",
+ comp314:"dsa algorithms and complexity",
+ eeeg202:"digital electronics digital logic",
+ comp232:"dbms database management system",
+ comp301:"os operating system",comp307:"os operating system"
+};
+var CODE_NAME={comp202:"Data Structures and Algorithms"};
 function norm(s){return String(s==null?"":s).toLowerCase().normalize("NFD")
  .replace(/[\u0300-\u036f]/g,"").replace(/&/g," and ")
  .replace(/[^a-z0-9]+/g," ").trim();}
@@ -215,10 +227,11 @@ function flatten(data){
   var code=pick(o,["code","courseCode","subjectCode","course_code","subject_code","id_code"])||ctx.code||"";
   var year=yearOf(pick(o,["year","examYear","exam_year","date","session"])||ctx.year||"")||
            yearOf(subject)||yearOf(o.title||"");
-  var url=pick(o,["url","link","href","pdf","pdfUrl","pdf_url","file","fileUrl","download","downloadUrl","path"])||"";
+  var url=pick(o,["pdf","pdfUrl","pdf_url","file","fileUrl","download","downloadUrl","url","link","href","path"])||"";
   var sem=pick(o,["semester","sem","term"])||ctx.sem||"";
   var deg=pick(o,["degree","program","programme","faculty","school","level","stream"])||ctx.deg||"";
   var type=pick(o,["type","examType","exam_type","exam","kind"])||ctx.type||"";
+  var session=pick(o,["session","month","term_name"])||ctx.session||"";
   var title=pick(o,["title","name","label"])||"";
   if(!subject&&!url)return;
   /* clean subject: drop trailing year / "old question" noise */
@@ -227,14 +240,15 @@ function flatten(data){
     .replace(/[\s\-–—|:]+$/,"").replace(/\s{2,}/g," ").trim()||String(title||"KU Question");
   if(!code){var cm=String(title+" "+subject).match(/\b([A-Z]{2,6})[\s\-]?(\d{3})\b/);
     if(cm)code=cm[1]+" "+cm[2];}
+  if(CODE_NAME[compact(code)])subject=CODE_NAME[compact(code)];
   out.push({subject:subject,code:String(code).trim(),year:year,url:String(url).trim(),
-    sem:String(sem).trim(),deg:String(deg).trim(),type:String(type).trim(),title:String(title).trim()});
+    sem:String(sem).trim(),deg:String(deg).trim(),type:String(type).trim(),session:String(session).trim(),title:String(title).trim()});
  }
  function walk(node,ctx,depth){
   if(!node||depth>6)return;
   if(Array.isArray(node)){node.forEach(function(n){walk(n,ctx,depth+1);});return;}
   if(typeof node!=="object")return;
-  var next={subject:ctx.subject,code:ctx.code,year:ctx.year,sem:ctx.sem,deg:ctx.deg,type:ctx.type};
+  var next={subject:ctx.subject,code:ctx.code,year:ctx.year,sem:ctx.sem,deg:ctx.deg,type:ctx.type,session:ctx.session};
   var s=pick(node,["subject","subjectName","course","courseName"]);
   if(s)next.subject=s;
   var c=pick(node,["code","courseCode","subjectCode","course_code","subject_code"]);
@@ -251,11 +265,11 @@ function flatten(data){
    else if(v&&typeof v==="object"){hasChild=true;
      Object.keys(v).forEach(function(key){
        var c2={subject:next.subject,code:next.code,year:yearOf(key)||next.year,
-               sem:next.sem,deg:next.deg,type:next.type};
+               sem:next.sem,deg:next.deg,type:next.type,session:next.session};
        if(!yearOf(key)&&k==="subjects")c2.subject=key;
        walk(v[key],c2,depth+1);});}
   });
-  var url=pick(node,["url","link","href","pdf","pdfUrl","pdf_url","file","fileUrl","download","downloadUrl","path"]);
+  var url=pick(node,["pdf","pdfUrl","pdf_url","file","fileUrl","download","downloadUrl","url","link","href","path"]);
   if(url||(!hasChild&&(node.subject||node.title||node.name)))emit(node,ctx);
  }
  walk(data,{},0);
@@ -267,7 +281,7 @@ function flatten(data){
 }
 
 function haystack(r){
- var base=[r.subject,r.code,r.year,r.sem,r.deg,r.type,r.title].join(" ");
+ var base=[r.subject,r.code,r.year,r.sem,r.deg,r.type,r.session,r.title].join(" ")+" "+(CODE_ALIAS[compact(r.code)]||"");
  var extra="";
  Object.keys(SYN).forEach(function(k){
   if(norm(base).indexOf(norm(SYN[k]))!==-1)extra+=" "+k;});
@@ -278,6 +292,8 @@ function matches(r){
  if(state.sem&&norm(r.sem)!==norm(state.sem))return false;
  if(state.deg&&norm(r.deg)!==norm(state.deg))return false;
  if(!state.q)return true;
+ var qn0=norm(state.q);
+ if(/^[a-z]{2,6} ?\d{2,3}$/.test(qn0))return compact(r.code).indexOf(compact(qn0))===0;
  var hay=haystack(r),hayC=compact(hay);
  return norm(state.q).split(" ").filter(Boolean).every(function(tok){
    if(/^(19|20)\d{2}$/.test(tok))return r.year===tok;
@@ -286,10 +302,11 @@ function matches(r){
    if(syn)return norm(syn).split(" ").every(function(w){return hay.indexOf(w)!==-1;});
    return false;});
 }
+function subjectKey(r){return r.code?compact(r.code)+"|"+compact(r.subject):compact(r.subject);}
 function bundleOf(rows){
  var map={},order=[];
  rows.forEach(function(r){
-  var k=compact(r.code||r.subject)+"|"+compact(r.subject);
+  var k=subjectKey(r);
   if(!map[k]){map[k]={subject:r.subject,code:r.code,sems:{},degs:{},rows:[]};order.push(map[k]);}
   if(r.sem)map[k].sems[r.sem]=1;
   if(r.deg)map[k].degs[r.deg]=1;
@@ -301,6 +318,14 @@ function bundleOf(rows){
   b.ny=Object.keys(b.yearCount).length;});
  if(state.sort==="newest")order.sort(function(a,b){return (b.newest||"").localeCompare(a.newest||"")||a.subject.localeCompare(b.subject);});
  else if(state.sort==="most")order.sort(function(a,b){return b.ny-a.ny||a.subject.localeCompare(b.subject);});
+ else if(state.q){var qn=norm(state.q),qc=compact(state.q);
+  var score=function(b){var bc=compact(b.code),bs=norm(b.subject);
+   if(qc&&bc===qc)return 0;
+   if(SYN[qn]&&bs===norm(SYN[qn]))return 1;
+   if((CODE_ALIAS[bc]||"").split(" ").indexOf(qn)!==-1)return 2;
+   if(bs.indexOf(qn)===0)return 3;
+   if(bs.indexOf(qn)!==-1)return 4;return 5;};
+  order.sort(function(a,b){return score(a)-score(b)||a.subject.localeCompare(b.subject);});}
  else order.sort(function(a,b){return a.subject.localeCompare(b.subject);});
  return order;
 }
@@ -321,8 +346,8 @@ function render(){
            Object.keys(b.degs).map(function(d){return "<span>"+esc(d)+"</span>";}).join("")+
            "<span>"+b.ny+" year"+(b.ny===1?"":"s")+"</span>";
   var years=b.rows.map(function(r){
-   var label=[r.type,r.sem?("Sem "+r.sem):"",r.deg].filter(Boolean).join(" · ");
-   var btn=r.url?'<a class="open-btn" href="'+esc(r.url)+'" target="_blank" rel="noopener">Open PDF</a>'
+   var label=[r.session,r.type==="internal"?"Internal":(r.type==="end-semester"?"End semester":r.type),r.sem?("Sem "+r.sem):"",r.deg].filter(Boolean).join(" · ");
+   var btn=r.url?'<a class="open-btn" href="'+esc(r.url)+'" target="_blank" rel="noopener">'+(/\.pdf($|\?)/i.test(r.url)?"Open PDF":"Open paper")+'</a>'
                 :'<span class="open-btn alt" aria-disabled="true">No file</span>';
    return '<div class="year-row"><span class="y">'+esc(r.year||"—")+'</span><span class="t">'+esc(label||r.title||"Question paper")+'</span>'+btn+"</div>";
   }).join("");
@@ -346,8 +371,11 @@ function syncChips(){
   ch.classList.toggle("on",ch.getAttribute("data-year")===state.year);});}
 function buildChips(){
  var counts={};all.forEach(function(r){if(r.year)counts[r.year]=(counts[r.year]||0)+1;});
+ var chipYears=YEARS.slice();
+ Object.keys(counts).forEach(function(y){if(chipYears.indexOf(+y)===-1)chipYears.push(+y);});
+ chipYears.sort(function(a,b){return b-a;});
  var html='<button type="button" class="chip on" data-year="">All years <small>'+all.length+"</small></button>";
- YEARS.forEach(function(y){
+ chipYears.forEach(function(y){
   var n=counts[String(y)]||0;
   html+='<button type="button" class="chip'+(n?"":" zero")+'" data-year="'+y+'">'+y+" <small>"+n+"</small></button>";});
  var box=document.getElementById("yearChips");box.innerHTML=html;
@@ -362,15 +390,15 @@ function fillSelect(id,values,label){
   return '<option value="'+esc(v)+'">'+esc(v)+"</option>";}).join("");
  sel.value=cur;}
 function uniq(vals){var s={},o=[];vals.forEach(function(v){v=String(v||"").trim();
- if(v&&!s[norm(v)]){s[norm(v)]=1;o.push(v);}});return o.sort();}
+ if(v&&!s[norm(v)]){s[norm(v)]=1;o.push(v);}});return o.sort(function(a,b){var na=parseFloat(a),nb=parseFloat(b);return(!isNaN(na)&&!isNaN(nb)&&String(na)===a&&String(nb)===b)?na-nb:a.localeCompare(b);});}
 function stats(){
  var subs={},yrs={};
- all.forEach(function(r){subs[compact(r.code||r.subject)]=1;if(r.year)yrs[r.year]=1;});
+ all.forEach(function(r){subs[subjectKey(r)]=1;if(r.year)yrs[r.year]=1;});
  document.getElementById("stats").innerHTML=
   '<div class="stat"><b>'+all.length+'</b><span>papers</span></div>'+
   '<div class="stat"><b>'+Object.keys(subs).length+'</b><span>subjects</span></div>'+
   '<div class="stat"><b>'+Object.keys(yrs).length+'</b><span>years</span></div>'+
-  '<div class="stat"><b>2010–2026</b><span>range</span></div>';
+  '<div class="stat"><b>'+(Object.keys(yrs).length?Math.min.apply(null,Object.keys(yrs).map(Number))+"–"+Math.max.apply(null,Object.keys(yrs).map(Number)):"—")+'</b><span>range</span></div>';
  var dl=document.getElementById("kuSubjects");
  dl.innerHTML=uniq(all.map(function(r){return r.subject;})
    .concat(all.map(function(r){return r.code;})))
@@ -392,7 +420,10 @@ function load(){
   all=flatten(data);grid.removeAttribute("aria-busy");
   buildChips();stats();
   fillSelect("semFilter",uniq(all.map(function(r){return r.sem;})),"All semesters");
-  fillSelect("degFilter",uniq(all.map(function(r){return r.deg;})),"All degrees");
+  var degs=uniq(all.map(function(r){return r.deg;}));
+  fillSelect("degFilter",degs,"All degrees");
+  if(!degs.length){document.getElementById("degFilter").style.display="none";
+   document.getElementById("degLabel").style.display="none";}
   applyParams();
   if(state.sem)document.getElementById("semFilter").value=state.sem;
   if(state.deg)document.getElementById("degFilter").value=state.deg;
