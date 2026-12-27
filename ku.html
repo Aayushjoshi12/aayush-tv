@@ -49,6 +49,18 @@ html:not(.embed) .search-row{top:64px}
 #search::placeholder{color:#7d8296}
 .clear-btn{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:50%;border:0;background:rgba(255,255,255,.09);color:#fff;font-size:17px;cursor:pointer;display:none}
 .clear-btn.show{display:block}
+/* Custom search suggestions (2026-12-27): replaces native <datalist>,
+   whose browser popup drifted to the right edge with a huge list.
+   Absolute inside .search-box, so it always sits under the input,
+   same width, on PC and mobile. */
+.search-sug{position:absolute;left:0;right:0;top:calc(100% + 8px);z-index:40;background:#14141f;border:1px solid rgba(255,255,255,.16);border-radius:16px;box-shadow:0 22px 50px rgba(0,0,0,.55);overflow-y:auto;overflow-x:hidden;max-height:min(52vh,380px);padding:6px;scrollbar-width:thin}
+.search-sug[hidden]{display:none}
+.sug-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-radius:11px;color:#eef0f6;font:600 15px 'Inter',system-ui,sans-serif;padding:11px 12px;cursor:pointer;min-height:48px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.sug-item .sug-name{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.3}
+.sug-item .sug-code{flex:none;background:rgba(255,82,82,.15);color:#ff9a7a;border:1px solid rgba(255,122,92,.35);border-radius:999px;padding:3px 9px;font-size:12px;font-weight:800}
+.sug-item .sug-n{flex:none;color:#8b90a2;font-size:12px;font-weight:700}
+.sug-item:hover,.sug-item.on{background:rgba(255,82,82,.14)}
+@media(max-width:700px){.search-sug{border-radius:14px;max-height:46vh}.sug-item{font-size:16px;padding:12px 10px}}
 .hint{color:#7d8296;font-size:13px;margin:8px 2px 0}
 .hint button{background:none;border:0;color:#ff8a5c;font:inherit;font-weight:700;cursor:pointer;padding:0}
 .filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
@@ -182,8 +194,8 @@ document.addEventListener("click",function(e){
   <div class="search-row">
     <div class="search-box">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
-      <input id="search" type="search" placeholder="Search subject, code or year — e.g. DSA, COMP 202, 2024…" aria-label="Search KU old questions by subject, course code or year" autocomplete="off" list="kuSubjects">
-      <datalist id="kuSubjects"></datalist>
+      <input id="search" type="search" placeholder="Search subject, code or year — e.g. DSA, COMP 202, 2024…" aria-label="Search KU old questions by subject, course code or year" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="searchSug" aria-autocomplete="list">
+      <div class="search-sug" id="searchSug" role="listbox" aria-label="Search suggestions" hidden></div>
       <button type="button" class="clear-btn" id="clearBtn" aria-label="Clear search">✕</button>
     </div>
     <p class="hint">Popular:
@@ -587,11 +599,7 @@ function stats(){
   '<div class="stat"><b>'+Object.keys(subs).length+'</b><span>subjects</span></div>'+
   '<div class="stat"><b>'+Object.keys(yrs).length+'</b><span>years</span></div>'+
   '<div class="stat"><b>'+(Object.keys(yrs).length?Math.min.apply(null,Object.keys(yrs).map(Number))+"–"+Math.max.apply(null,Object.keys(yrs).map(Number)):"—")+'</b><span>range</span></div>';
- var dl=document.getElementById("kuSubjects");
- dl.innerHTML=uniq(all.map(function(r){return r.subject;})
-   .concat(all.map(function(r){return r.code;}))
-   .concat(["DSA","English","DBMS","Operating System","Data Structures","MATH 208","COMP 202","Digital Electronics","Microprocessor","Thermodynamics"]))
-   .map(function(v){return '<option value="'+esc(v)+'">';}).join("");
+ buildSugIndex();
 }
 function applyParams(){
  var p;try{p=new URLSearchParams(location.search);}catch(e){return;}
@@ -602,6 +610,70 @@ function applyParams(){
  if(p.get("program")){state.program=p.get("program");state.view="browse";if(p.get("semester")||p.get("sem"))state.progSem=p.get("semester")||p.get("sem");}
  else if(state.year&&!q)state.view="all";
  if(p.get("degree")||p.get("deg"))state.deg=p.get("degree")||p.get("deg");
+}
+/* ---- custom search suggestions dropdown ---- */
+var sugIndex=[],sugItems=[],sugActive=-1;
+function buildSugIndex(){
+ var map={};
+ all.forEach(function(r){var k=subjectKey(r);
+  if(!map[k])map[k]={subject:r.subject,code:r.code||"",q:r.code||r.subject,n:0,row:r};
+  map[k].n++;});
+ sugIndex=Object.keys(map).map(function(k){return map[k];});
+}
+function sugScore(it,qn,qc,toks){
+ var bc=compact(it.code),bs=norm(it.subject);
+ if(qc&&bc===qc)return 0;
+ if(qc.length>=2&&bc.indexOf(qc)===0)return 10;
+ if(bs.indexOf(qn)===0)return 20;
+ if(qc.length>=3&&bc.indexOf(qc)!==-1)return 30;
+ if(bs.split(" ").some(function(w){return w.indexOf(qn)===0;}))return 35;
+ if(bs.indexOf(qn)!==-1)return 40;
+ if(toks.length&&toks.every(function(t){return tokenMatch(t,it.row);}))return 50;
+ return 99;
+}
+function hideSug(){
+ var box=document.getElementById("searchSug");if(!box)return;
+ box.hidden=true;box.innerHTML="";sugItems=[];sugActive=-1;
+ var inp=document.getElementById("search");
+ inp.setAttribute("aria-expanded","false");inp.removeAttribute("aria-activedescendant");
+}
+function showSug(v){
+ var box=document.getElementById("searchSug"),inp=document.getElementById("search");
+ var q=String(v||"").trim();
+ if(!q||!sugIndex.length){hideSug();return;}
+ var qn=norm(q),qc=compact(q);
+ var toks=qn.split(" ").filter(function(t){return t&&!STOP[t];});
+ var scored=[];
+ sugIndex.forEach(function(it){var sc=sugScore(it,qn,qc,toks);
+  if(sc<99)scored.push({it:it,sc:sc});});
+ if(!scored.length){hideSug();return;}
+ scored.sort(function(a,b){return a.sc-b.sc||b.it.n-a.it.n||a.it.subject.localeCompare(b.it.subject);});
+ sugItems=scored.slice(0,8).map(function(x){return x.it;});
+ sugActive=-1;
+ box.innerHTML=sugItems.map(function(it,i){
+  return '<button type="button" class="sug-item" role="option" aria-selected="false" id="sug-'+i+'" data-sug-i="'+i+'">'+
+   '<span class="sug-name">'+esc(it.subject)+'</span>'+
+   (it.code?'<span class="sug-code">'+esc(it.code)+'</span>':"")+
+   '<span class="sug-n">'+it.n+' paper'+(it.n===1?"":"s")+'</span></button>';}).join("");
+ box.hidden=false;box.scrollTop=0;
+ inp.setAttribute("aria-expanded","true");
+ box.querySelectorAll("[data-sug-i]").forEach(function(b){
+  /* pointerdown fires before blur, so tap/click always lands */
+  b.addEventListener("pointerdown",function(e){e.preventDefault();pickSug(+b.getAttribute("data-sug-i"));});});
+}
+function markSug(){
+ var box=document.getElementById("searchSug"),inp=document.getElementById("search");
+ box.querySelectorAll(".sug-item").forEach(function(b,i){
+  b.classList.toggle("on",i===sugActive);
+  b.setAttribute("aria-selected",i===sugActive?"true":"false");
+  if(i===sugActive)b.scrollIntoView({block:"nearest"});});
+ if(sugActive>=0)inp.setAttribute("aria-activedescendant","sug-"+sugActive);
+ else inp.removeAttribute("aria-activedescendant");
+}
+function pickSug(i){
+ var it=sugItems[i];if(!it)return;
+ var inp=document.getElementById("search");
+ inp.value=it.q;state.q=it.q;shown=PAGE;hideSug();syncClear();render();
 }
 function load(){
  var grid=document.getElementById("grid");grid.setAttribute("aria-busy","true");
@@ -628,20 +700,39 @@ function load(){
   document.getElementById("retryBtn").onclick=load;});
 }
 var deb=null;
-document.getElementById("search").addEventListener("input",function(e){
+var searchInp=document.getElementById("search");
+searchInp.addEventListener("input",function(e){
  clearTimeout(deb);var v=e.target.value;
+ showSug(v);
  deb=setTimeout(function(){state.q=v.trim();shown=PAGE;syncClear();render();},120);});
+searchInp.addEventListener("focus",function(){if(searchInp.value.trim())showSug(searchInp.value);});
+searchInp.addEventListener("keydown",function(e){
+ var box=document.getElementById("searchSug");
+ if(e.key==="Escape"){hideSug();return;}
+ if(box.hidden||!sugItems.length)return;
+ if(e.key==="ArrowDown"||e.key==="ArrowUp"){
+  e.preventDefault();
+  sugActive=e.key==="ArrowDown"
+   ?(sugActive+1)%sugItems.length
+   :(sugActive-1+sugItems.length)%sugItems.length;
+  markSug();}
+ else if(e.key==="Enter"&&sugActive>=0){e.preventDefault();pickSug(sugActive);}});
+document.addEventListener("pointerdown",function(e){
+ var box=document.getElementById("searchSug");
+ if(box.hidden)return;
+ if(e.target===searchInp||box.contains(e.target))return;
+ hideSug();});
 document.getElementById("clearBtn").onclick=function(){
- state.q="";document.getElementById("search").value="";shown=PAGE;syncClear();render();
+ state.q="";document.getElementById("search").value="";hideSug();shown=PAGE;syncClear();render();
  document.getElementById("search").focus();};
 document.querySelectorAll("[data-q]").forEach(function(b){
  b.onclick=function(){state.q=b.getAttribute("data-q");
-  document.getElementById("search").value=state.q;shown=PAGE;syncClear();render();};});
+  document.getElementById("search").value=state.q;hideSug();shown=PAGE;syncClear();render();};});
 document.getElementById("semFilter").onchange=function(e){state.sem=e.target.value;shown=PAGE;render();};
 document.getElementById("degFilter").onchange=function(e){state.deg=e.target.value;shown=PAGE;render();};
 document.getElementById("sortSel").onchange=function(e){state.sort=e.target.value;shown=PAGE;render();};
 document.getElementById("moreBtn").onclick=function(){shown+=PAGE;render();};
-document.getElementById("tabBrowse").onclick=function(){state.view="browse";state.q="";state.year="";document.getElementById("search").value="";syncChips();syncClear();syncUrl();render();};
+document.getElementById("tabBrowse").onclick=function(){state.view="browse";state.q="";state.year="";document.getElementById("search").value="";hideSug();syncChips();syncClear();syncUrl();render();};
 document.getElementById("tabAll").onclick=function(){state.view="all";state.program="";state.progSem="";syncUrl();render();};
 window.addEventListener("popstate",function(){applyParams();render();});
 load();
