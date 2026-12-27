@@ -83,6 +83,9 @@ html:not(.embed) .search-row{top:64px}
 .meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .meta span{background:rgba(255,255,255,.07);border-radius:999px;padding:4px 10px;font-size:12px;color:#c6cad8;font-weight:650}
 .years{margin-top:14px;border-top:1px solid rgba(255,255,255,.08)}
+.years-more[hidden]{display:none}
+.years-toggle{width:100%;min-height:44px;margin-top:10px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:11px 16px;font:800 14px 'Inter',system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
+.years-toggle:hover{border-color:rgba(255,82,82,.6);background:rgba(255,82,82,.12)}
 .year-row{display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid rgba(255,255,255,.06)}
 .year-row:last-child{border-bottom:0}
 .year-row .y{font-weight:900;font-size:16px;min-width:52px}
@@ -552,17 +555,35 @@ function renderBundles(){
   var meta=Object.keys(b.sems).map(function(s){return "<span>Semester "+esc(s)+"</span>";}).join("")+
            Object.keys(b.degs).map(function(d){return "<span>"+esc(d)+"</span>";}).join("")+
            "<span>"+b.ny+" year"+(b.ny===1?"":"s")+"</span>";
-  var years=b.rows.map(function(r){
+  /* Latest 3 years shown; older years hidden behind Show all years.
+     Distinct years (rows already newest-first), not 3 rows: a year can
+     have internal + end-semester papers, all of them stay visible. */
+  var yearList=[];b.rows.forEach(function(r){if(r.year&&yearList.indexOf(r.year)<0)yearList.push(r.year);});
+  var topYears=yearList.slice(0,3),hiddenYears=yearList.slice(3);
+  var rowHtml=function(r){
    var label=[r.session,r.type==="internal"?"Internal":(r.type==="end-semester"?"End semester":r.type),r.sem?("Sem "+r.sem):"",r.deg].filter(Boolean).join(" · ");
    var mobileTap=window.matchMedia&&window.matchMedia("(max-width:820px), (pointer:coarse)").matches;
    var btn=r.url?'<a class="open-btn" href="'+esc(r.url)+'"'+(mobileTap?' target="_top"':' target="_blank" rel="noopener"')+'>'+(/\.pdf($|\?)/i.test(r.url)?"Open PDF":"Open paper")+'</a>'
                 :'<span class="open-btn alt" aria-disabled="true">No file</span>';
    return '<div class="year-row"><span class="y">'+esc(r.year||"—")+'</span><span class="t">'+esc(label||r.title||"Question paper")+'</span>'+btn+"</div>";
-  }).join("");
+  };
+  var visibleRows=b.rows.filter(function(r){return !r.year||topYears.indexOf(r.year)>=0;});
+  var hiddenRows=b.rows.filter(function(r){return r.year&&hiddenYears.indexOf(r.year)>=0;});
+  var years=visibleRows.map(rowHtml).join("");
+  if(hiddenRows.length){
+   years+='<div class="years-more" hidden>'+hiddenRows.map(rowHtml).join("")+"</div>"+
+    '<button type="button" class="years-toggle" aria-expanded="false" data-hidden-years="'+hiddenYears.length+'" data-hidden-papers="'+hiddenRows.length+'">Show all years ('+hiddenYears.length+' more year'+(hiddenYears.length===1?"":"s")+' · '+hiddenRows.length+' paper'+(hiddenRows.length===1?"":"s")+')</button>';
+  }
   return '<article class="bundle"><h3>'+esc(b.subject)+"</h3>"+
    (b.code?'<span class="code">'+esc(b.code)+"</span>":"")+
    '<div class="meta">'+meta+'</div><div class="years">'+years+"</div></article>";
  }).join("");
+ grid.querySelectorAll(".years-toggle").forEach(function(btn){
+  btn.onclick=function(){
+   var box=btn.previousElementSibling,open=box.hidden;
+   box.hidden=!open;btn.setAttribute("aria-expanded",open?"true":"false");
+   btn.textContent=open?"Hide older years":("Show all years ("+btn.getAttribute("data-hidden-years")+" more year"+(btn.getAttribute("data-hidden-years")==="1"?"":"s")+" · "+btn.getAttribute("data-hidden-papers")+" paper"+(btn.getAttribute("data-hidden-papers")==="1"?"":"s")+")");
+  };});
  var more=document.getElementById("moreBtn");
  more.hidden=bundles.length<=shown;
  more.textContent="Show more subjects ("+(bundles.length-shown)+" left)";
