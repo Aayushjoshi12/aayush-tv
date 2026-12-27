@@ -88,7 +88,7 @@ footer{border-top:1px solid rgba(255,255,255,.08);color:#8b90a2}
 footer nav{display:flex;gap:14px;flex-wrap:wrap}footer a{color:#c6cad8;text-decoration:none}
 .skel{height:210px;border-radius:20px;background:linear-gradient(100deg,rgba(255,255,255,.05) 40%,rgba(255,255,255,.11) 50%,rgba(255,255,255,.05) 60%);background-size:200% 100%;animation:sh 1.3s infinite}
 @keyframes sh{to{background-position:-200% 0}}
-.prog-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.prog-tabs button,.crumb button{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:9px 16px;font:700 14px Inter;cursor:pointer}.prog-tabs button.on{background:#ff3b3b;border-color:#ff3b3b}.crumb{margin:10px 0;color:#aab}.prog-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin:14px 0}.prog-card{text-align:left;background:rgba(255,255,255,.06);color:#fff;border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:18px;cursor:pointer;font-family:Inter}.prog-card:hover{border-color:#ff3b3b}.prog-card b{font-size:17px;display:block}.prog-card span{color:#aab;font-size:13px;display:block;margin-top:6px}.sem-chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.prog-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.prog-tabs button,.crumb button{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:9px 16px;font:700 14px Inter;cursor:pointer}.prog-tabs button.on{background:#ff3b3b;border-color:#ff3b3b}.crumb{margin:10px 0;color:#aab}.prog-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin:14px 0}.prog-card{text-align:left;background:rgba(255,255,255,.06);color:#fff;border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:18px;cursor:pointer;font-family:Inter}.prog-card:hover{border-color:#ff3b3b}.prog-card.zero{opacity:.42}.prog-card.zero:hover{opacity:.75;border-color:rgba(255,255,255,.3)}.school-head{grid-column:1/-1;margin:18px 0 2px;font-size:15px;font-weight:900;letter-spacing:.6px;text-transform:uppercase;color:#ff9a7a}.school-head small{color:#9aa1b2;font-weight:700;text-transform:none;letter-spacing:0}.prog-card b{font-size:17px;display:block}.prog-card span{color:#aab;font-size:13px;display:block;margin-top:6px}.sem-chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 
 /* Mobile (2026-12-27): phone-first KU — no horizontal overflow,
    big tap targets, filters/chips scroll instead of squeezing. */
@@ -494,7 +494,7 @@ function render(){
  document.getElementById("tabBrowse").classList.toggle("on",state.view==="browse"&&!state.q);
  document.getElementById("tabAll").classList.toggle("on",state.view!=="browse"||!!state.q);
  if(state.view==="browse"&&!state.q&&programs.length){
-  if(!state.program&&!state.year){pg.innerHTML=programs.map(function(pr){var c=progCounts(pr);return '<button type="button" class="prog-card" data-prog="'+pr.id+'"><b>'+esc(pr.name)+'</b><span>'+esc(pr.school)+'</span><span>'+pr.semesters+' semesters · '+c.sub+' subjects · '+c.papers+' papers</span></button>'}).join("");
+  if(!state.program&&!state.year){var schools=[];programs.forEach(function(pr){if(schools.indexOf(pr.school)<0)schools.push(pr.school)});pg.innerHTML=schools.map(function(sch){var ps=programs.filter(function(x){return x.school===sch});return '<div class="school-head">'+esc(sch)+' <small>'+ps.length+' programs</small></div>'+ps.map(function(pr){var c=progCounts(pr);return '<button type="button" class="prog-card'+(c.papers?'':' zero')+'" data-prog="'+pr.id+'"><b>'+esc(pr.name)+'</b><span>'+pr.semesters+' semesters · '+(c.papers?c.sub+' subjects · '+c.papers+' papers':'No papers yet')+'</span></button>'}).join("")}).join("");
    pg.querySelectorAll("[data-prog]").forEach(function(b){b.onclick=function(){clearSideFilters();state.program=b.getAttribute("data-prog");state.progSem="";shown=PAGE;syncUrl();render();}});sc.innerHTML="";cr.innerHTML="KU &gt; Programs";
    document.getElementById("grid").innerHTML="";document.getElementById("resultLine").innerHTML="<b>"+programs.length+"</b> programs — pick one, then semester";document.getElementById("moreBtn").hidden=true;return;}
   if(!state.program){pg.innerHTML="";sc.innerHTML="";cr.innerHTML="All programs &gt; "+esc(state.year);}
@@ -605,7 +605,7 @@ function applyParams(){
 }
 function load(){
  var grid=document.getElementById("grid");grid.setAttribute("aria-busy","true");
- Promise.all([fetch("ku-questions.json?v=7",{cache:"no-cache"}),fetch("ku-programs.json?v=7",{cache:"no-cache"}).then(function(r){return r.ok?r.json():{programs:[]}}).catch(function(){return{programs:[]}})]).then(function(res){programs=(res[1]&&res[1].programs)||[];return res[0];}).then(function(r){
+ Promise.all([fetch("ku-questions.json?v=10",{cache:"no-cache"}),fetch("ku-programs.json?v=10",{cache:"no-cache"}).then(function(r){return r.ok?r.json():{programs:[]}}).catch(function(){return{programs:[]}})]).then(function(res){programs=(res[1]&&res[1].programs)||[];return res[0];}).then(function(r){
   if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
  .then(function(data){
   all=flatten(data);grid.removeAttribute("aria-busy");
