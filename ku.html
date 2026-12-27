@@ -292,11 +292,12 @@ function haystack(r){
  return norm(base+extra)+" "+compact(r.code)+" "+compact(r.subject);
 }
 function codeSet(cs){return new Set((cs||[]).map(function(c){return compact(c)}));}
+function clearSideFilters(){state.q="";state.year="";state.sem="";state.deg="";var se=document.getElementById("search");if(se)se.value="";var sf=document.getElementById("semFilter");if(sf)sf.value="";var df=document.getElementById("degFilter");if(df)df.value="";syncChips();syncClear();}
 function progCodes(){if(!state.program||state.q)return null;var pr=programs.filter(function(x){return x.id===state.program})[0];if(!pr)return null;var cs=state.progSem?(pr.subjects[state.progSem]||[]):Object.values(pr.subjects).flat();return codeSet(cs);}
 function matches(r){var pc=progCodes();if(pc&&!pc.has(compact(r.code)))return false;
  if(state.year&&r.year!==state.year)return false;
  if(state.sem&&!state.program&&norm(r.sem)!==norm(state.sem))return false;
- if(state.deg&&norm(r.deg)!==norm(state.deg))return false;
+ if(state.deg&&!state.program&&norm(r.deg)!==norm(state.deg))return false;
  if(!state.q)return true;
  var qn0=norm(state.q);
  if(/^[a-z]{2,6} ?\d{2,3}$/.test(qn0))return compact(r.code).indexOf(compact(qn0))===0;
@@ -342,13 +343,13 @@ function render(){
  document.getElementById("tabAll").classList.toggle("on",state.view!=="browse"||!!state.q);
  if(state.view==="browse"&&!state.q&&programs.length){
   if(!state.program){pg.innerHTML=programs.map(function(pr){var c=progCounts(pr);return '<button type="button" class="prog-card" data-prog="'+pr.id+'"><b>'+esc(pr.name)+'</b><span>'+esc(pr.school)+'</span><span>'+pr.semesters+' semesters · '+c.sub+' subjects · '+c.papers+' papers</span></button>'}).join("");
-   pg.querySelectorAll("[data-prog]").forEach(function(b){b.onclick=function(){state.program=b.getAttribute("data-prog");state.progSem="";shown=PAGE;syncUrl();render();}});sc.innerHTML="";cr.innerHTML="KU &gt; Programs";
+   pg.querySelectorAll("[data-prog]").forEach(function(b){b.onclick=function(){clearSideFilters();state.program=b.getAttribute("data-prog");state.progSem="";shown=PAGE;syncUrl();render();}});sc.innerHTML="";cr.innerHTML="KU &gt; Programs";
    document.getElementById("grid").innerHTML="";document.getElementById("resultLine").innerHTML="<b>"+programs.length+"</b> programs — pick one, then semester";document.getElementById("moreBtn").hidden=true;return;}
   var pr=programs.filter(function(x){return x.id===state.program})[0];
   if(pr){pg.innerHTML="";cr.innerHTML='<button type="button" id="crumbAll">← All programs</button> KU &gt; '+esc(pr.name)+(state.progSem?" &gt; Sem "+state.progSem:"");
    document.getElementById("crumbAll").onclick=function(){state.program="";state.progSem="";syncUrl();render();};
    sc.innerHTML=Array.from({length:pr.semesters},function(_,i){var sem=String(i+1),cs=codeSet(pr.subjects[sem]||[]),have={},n=0;all.forEach(function(r){var c=compact(r.code);if(cs.has(c)){n++;have[c]=1;}});return '<button type="button" class="chip'+(state.progSem===sem?" on":"")+(n?"":" zero")+'" data-sem="'+sem+'">Sem '+sem+' <small>'+Object.keys(have).length+' subjects · '+n+'</small></button>'}).join("");
-   sc.querySelectorAll("[data-sem]").forEach(function(b){b.onclick=function(){state.progSem=state.progSem===b.getAttribute("data-sem")?"":b.getAttribute("data-sem");shown=PAGE;syncUrl();render();}});
+   sc.querySelectorAll("[data-sem]").forEach(function(b){b.onclick=function(){var ns=state.progSem===b.getAttribute("data-sem")?"":b.getAttribute("data-sem");clearSideFilters();state.progSem=ns;shown=PAGE;syncUrl();render();}});
    if(!state.progSem){document.getElementById("grid").innerHTML="";document.getElementById("resultLine").innerHTML="Pick a semester — <b>"+esc(pr.name)+"</b>";document.getElementById("moreBtn").hidden=true;return;}
   }
  } else {pg.innerHTML="";sc.innerHTML="";cr.innerHTML=state.q?"Search results — all programs":"";}
@@ -441,7 +442,7 @@ function applyParams(){
 }
 function load(){
  var grid=document.getElementById("grid");grid.setAttribute("aria-busy","true");
- Promise.all([fetch("ku-questions.json",{cache:"no-cache"}),fetch("ku-programs.json",{cache:"no-cache"}).then(function(r){return r.ok?r.json():{programs:[]}}).catch(function(){return{programs:[]}})]).then(function(res){programs=(res[1]&&res[1].programs)||[];return res[0];}).then(function(r){
+ Promise.all([fetch("ku-questions.json?v=6",{cache:"no-cache"}),fetch("ku-programs.json?v=6",{cache:"no-cache"}).then(function(r){return r.ok?r.json():{programs:[]}}).catch(function(){return{programs:[]}})]).then(function(res){programs=(res[1]&&res[1].programs)||[];return res[0];}).then(function(r){
   if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
  .then(function(data){
   all=flatten(data);grid.removeAttribute("aria-busy");
