@@ -128,7 +128,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20261226d';
+  var STREAM_BUILD = '20261227a';
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -1478,7 +1478,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       b.onclick = function(){ clearIframeTimer(); if (noAutoAdvance()) { var e=currentEntry,i=currentIdx; if(e) playSource(e,i,{manual:true}); } else handleFatal(); };
       iframeHelpEl.appendChild(b);
     };
-    iframeTimer=setTimeout(iframeTick,15000);
+    iframeTimer=setTimeout(iframeTick,isTrustedProxyEmbed(url)?20000:15000);
   }
   function showVideo(){
     iframeShown = false;
@@ -2884,8 +2884,8 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       document.querySelector('.wrap').appendChild(f);
       r.heartbeatHandler=function(ev){
         if(ev.source!==f.contentWindow||!ev.data||ev.data.atv!=='heartbeat')return;
-        r.heartbeatAt=Date.now();lastHeartbeatAt=r.heartbeatAt;lastHeartbeatPlaying=!!ev.data.playing;
-        if(isTrustedProxyEmbed(url)&&!r.loaded){r.loaded=true;onReady(r);}
+        r.heartbeatAt=Date.now();lastHeartbeatAt=r.heartbeatAt;lastHeartbeatPlaying=!!ev.data.playing&&(+ev.data.ct||0)>0;
+        if(isTrustedProxyEmbed(url)&&lastHeartbeatPlaying&&!r.loaded){r.loaded=true;onReady(r);}
       };
       window.addEventListener('message',r.heartbeatHandler);
       var loaded = false;
