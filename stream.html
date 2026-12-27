@@ -128,7 +128,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20261227b';
+  var STREAM_BUILD = '20261227c';
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -603,14 +603,18 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   function armWatchdog(myGen){
     if (typeof myGen !== 'number') myGen = playGen;
     clearWatchdog();
-    var extCount=0,lastCt=-1,lastReady=-1;
+    var extCount=0,lastCt=-1,lastReady=-1,lastBuffered=-1;
     var tick=function(){
       watchdogTimer=null;
       if (myGen !== playGen || (!hlsActive && !nativeActive) || playedYet) return;
       var ct=video.currentTime||0,rs=video.readyState||0;
       var buffered=0;try{if(video.buffered&&video.buffered.length)buffered=video.buffered.end(video.buffered.length-1);}catch(e){}
-      var progress=ct>lastCt+0.05||rs>lastReady||buffered>ct+1||(Date.now()-lastHeartbeatAt<5000);
-      lastCt=ct;lastReady=rs;
+      // Buffered-ahead alone is NOT progress: a black native
+      // player can sit ct=0 with 10s buffered and re-extend
+      // this watchdog 3x (60s black, 27 Dec). Only growth
+      // counts. Heartbeat is embed proof, never native proof.
+      var progress=ct>lastCt+0.05||rs>lastReady||buffered>lastBuffered+1;
+      lastCt=ct;lastReady=rs;lastBuffered=buffered;
       if(progress&&extCount<3){extCount++;watchdogTimer=setTimeout(tick,15000);return;} // extend, not cancel/fail, while loading progresses
       setStatus('Source failed — trying next server…', 'err');
       failCurrentSource();
@@ -1510,19 +1514,41 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     // a slow embed can still be fine, and only the user can see
     // the picture.
     clearIframeTimer();
-    if (!hasNextServer()) return; // no next server: never offer a dead-end button
+    // Proof watchdog (27 Dec black Server 1): a trusted proxy
+    // embed CAN prove playback (advancing heartbeat). The old
+    // sequential/manual path only offered a button after 20s
+    // and never failed over, so a black trusted Server 1 sat
+    // on "Starting stream…" forever. Reset stale proof from
+    // any previous server/racer first, then: proof within
+    // 12s = keep watching in 9s windows; no proof = auto
+    // re-race the other servers (auto attempt), or a
+    // try-next button (locked manual choice). Untrusted
+    // embeds keep the 15s still-black offer (no proof exists).
+    lastHeartbeatPlaying = false; lastHeartbeatAdvanceAt = 0;
+    lastHeartbeatSource = null; lastHeartbeatStreak = 0; lastHeartbeatCt = 0;
+    var trusted = isTrustedProxyEmbed(url);
+    var shownAt = Date.now();
     var iframeTick=function(){
       iframeTimer = null;
-      if (typeof myGen !== 'number' || myGen !== playGen) return;
-      if(lastHeartbeatPlaying&&Date.now()-lastHeartbeatAdvanceAt<10000){iframeTimer=setTimeout(iframeTick,15000);return;} // advancing ct heartbeat: extend watchdog, not cancel/fail
-      if (!iframeHelpEl || !hasNextServer()) return;
+      if (typeof myGen !== 'number' || myGen !== playGen || !iframeShown) return;
+      var proven = lastHeartbeatPlaying && Date.now() - lastHeartbeatAdvanceAt < 5000;
+      if (proven) { iframeTimer = setTimeout(iframeTick, 9000); return; }
+      if (trusted && document.hidden) { iframeTimer = setTimeout(iframeTick, 9000); return; }
+      if (trusted && Date.now() - shownAt < 12000) { iframeTimer = setTimeout(iframeTick, 3000); return; }
+      var canFailover = (rankedSources && rankedSources.length > 1) || hasNextServer();
+      if (trusted && !attemptLock && canFailover) {
+        deadServers[currentIdx] = 1;
+        setStatus('Server ' + (currentIdx + 1) + ' did not start — trying other servers…', 'err');
+        handleFatal(); return;
+      }
+      if (!iframeHelpEl) return;
       iframeHelpEl.innerHTML = '';
       var b = document.createElement('button');
-      b.textContent = noAutoAdvance() ? ('Still black? Retry Server ' + (currentIdx + 1) + ' →') : 'Still black? Try next server →';
-      b.onclick = function(){ clearIframeTimer(); if (noAutoAdvance()) { var e=currentEntry,i=currentIdx; if(e) playSource(e,i,{manual:true}); } else handleFatal(); };
+      b.textContent = canFailover ? 'Still black? Try next server →' : ('Still black? Retry Server ' + (currentIdx + 1) + ' →');
+      b.onclick = function(){ clearIframeTimer(); if (canFailover) { deadServers[currentIdx] = 1; attemptLock = false; handleFatal(); } else { var e=currentEntry,i=currentIdx; if(e) playSource(e,i,{manual:true}); } };
       iframeHelpEl.appendChild(b);
     };
-    iframeTimer=setTimeout(iframeTick,isTrustedProxyEmbed(url)?20000:15000);
+    iframeTimer=setTimeout(iframeTick,trusted?3000:15000);
   }
   function showVideo(){
     iframeShown = false;
