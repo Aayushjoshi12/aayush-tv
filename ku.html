@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KU Old Questions — Aayush TV</title>
+<meta name="description" content="Kathmandu University old questions — search by subject, course code or year, 2010 to 2026, grouped in year bundles.">
+<link rel="canonical" href="https://balenshah.tech/ku.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Aayush TV">
+<meta property="og:title" content="KU Old Questions — Aayush TV">
+<meta property="og:description" content="Search KU past questions by subject, code or year — 2010 to 2026.">
+<meta property="og:url" content="https://balenshah.tech/ku.html">
+<meta property="og:image" content="https://balenshah.tech/aayush-photo.webp">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="KU Old Questions — Aayush TV">
+<meta name="twitter:description" content="Search KU past questions by subject, code or year — 2010 to 2026.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="upgrade.css?v=14">
+<link rel="stylesheet" href="redesign.css?v=35">
+<style>
+*{box-sizing:border-box}
+body{background:#050508;color:#eef0f6;font-family:'Inter',system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background-image:radial-gradient(900px 340px at 50% -80px,rgba(255,59,59,.16),transparent 70%),radial-gradient(700px 300px at 92% 0,rgba(80,120,255,.10),transparent 70%);background-attachment:fixed}
+header.ku-head{position:sticky;top:0;z-index:20;background:rgba(5,5,8,.86);backdrop-filter:blur(16px);border-bottom:1px solid rgba(255,255,255,.08)}
+.head-inner{max-width:1280px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{font-size:23px;font-weight:900;color:#fff;text-decoration:none}
+.brand span{background:linear-gradient(135deg,#ff3b3b,#ff8a5c);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+nav.main-nav{display:flex;gap:4px;flex-wrap:wrap}
+nav.main-nav a{padding:8px 13px;border-radius:20px;font-size:14px;font-weight:650;color:#cfd3dd;text-decoration:none}
+nav.main-nav a:hover{background:#1c2338;color:#fff}
+nav.main-nav a.active{background:linear-gradient(135deg,#ff3b3b,#ff5c5c);color:#fff}
+html.embed header.ku-head,html.embed footer{display:none!important}
+main{max-width:1280px;margin:0 auto;padding:24px 20px 70px}
+.hero h1{font-size:clamp(30px,4.5vw,44px);font-weight:900;letter-spacing:-.8px;margin:0 0 8px}
+.hero h1 em{font-style:normal;background:linear-gradient(135deg,#ff3b3b,#ff8a5c);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.hero p{color:#a8adbd;margin:0;max-width:760px;line-height:1.55}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0 4px}
+.stat{background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:10px 16px}
+.stat b{font-size:20px;display:block}.stat span{font-size:12px;color:#9aa1b2;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.search-row{position:sticky;top:0;z-index:15;padding:16px 0 10px;background:linear-gradient(#050508 82%,transparent)}
+html:not(.embed) .search-row{top:64px}
+.search-box{position:relative}
+.search-box svg{position:absolute;left:18px;top:50%;transform:translateY(-50%);color:#9aa1b2;pointer-events:none}
+#search{width:100%;height:58px;border-radius:18px;border:1px solid rgba(255,255,255,.16);background:#10101a;color:#fff;font:600 17px 'Inter',system-ui,sans-serif;padding:0 52px 0 50px;outline:none}
+#search:focus{border-color:#ff5252;box-shadow:0 0 0 3px rgba(255,59,59,.22)}
+#search::placeholder{color:#7d8296}
+.clear-btn{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:50%;border:0;background:rgba(255,255,255,.09);color:#fff;font-size:17px;cursor:pointer;display:none}
+.clear-btn.show{display:block}
+.hint{color:#7d8296;font-size:13px;margin:8px 2px 0}
+.hint button{background:none;border:0;color:#ff8a5c;font:inherit;font-weight:700;cursor:pointer;padding:0}
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+.filters label{font-size:12px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#9aa1b2}
+.filters select{height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:#10101a;color:#fff;font:600 14px 'Inter',system-ui,sans-serif;padding:0 12px;max-width:100%}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 6px}
+.chip{padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.055);color:#e8eaf0;font:700 13.5px 'Inter',system-ui,sans-serif;cursor:pointer}
+.chip small{opacity:.65;font-weight:650}
+.chip:hover{border-color:rgba(255,255,255,.4)}
+.chip.on{background:linear-gradient(135deg,#ff3b3b,#ff5c5c);border-color:transparent;color:#fff}
+.chip.zero{opacity:.38}
+.result-line{color:#a8adbd;margin:16px 2px 12px;font-size:14.5px}
+.result-line b{color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px}
+@media(max-width:560px){.grid{grid-template-columns:1fr}main{padding:18px 14px 60px}}
+.bundle{background:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:18px;content-visibility:auto;contain-intrinsic-size:auto 240px}
+.bundle:hover{border-color:rgba(255,255,255,.22)}
+.bundle h3{margin:0;font-size:18.5px;line-height:1.3}
+.code{display:inline-block;margin-top:7px;background:rgba(255,82,82,.15);color:#ff9a7a;border:1px solid rgba(255,122,92,.35);border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:800;letter-spacing:.3px}
+.meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.meta span{background:rgba(255,255,255,.07);border-radius:999px;padding:4px 10px;font-size:12px;color:#c6cad8;font-weight:650}
+.years{margin-top:14px;border-top:1px solid rgba(255,255,255,.08)}
+.year-row{display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid rgba(255,255,255,.06)}
+.year-row:last-child{border-bottom:0}
+.year-row .y{font-weight:900;font-size:16px;min-width:52px}
+.year-row .t{flex:1;color:#9aa1b2;font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.open-btn{flex:none;background:#e50914;color:#fff;text-decoration:none;font-weight:800;font-size:13.5px;border-radius:11px;padding:9px 14px}
+.open-btn:hover{background:#ff2e2e}
+.open-btn.alt{background:rgba(255,255,255,.1)}
+.empty{text-align:center;color:#a8adbd;padding:56px 20px;border:1px dashed rgba(255,255,255,.16);border-radius:20px;line-height:1.6}
+.empty b{color:#fff;font-size:18px;display:block;margin-bottom:6px}
+.empty button{margin-top:14px;background:#e50914;color:#fff;border:0;border-radius:12px;padding:11px 20px;font:800 14px 'Inter',system-ui,sans-serif;cursor:pointer}
+.more-wrap{text-align:center;margin:24px 0}
+#moreBtn{background:rgba(255,255,255,.09);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:13px 28px;font:800 15px 'Inter',system-ui,sans-serif;cursor:pointer}
+footer{border-top:1px solid rgba(255,255,255,.08);color:#8b90a2}
+.foot-inner{max-width:1280px;margin:0 auto;padding:22px 20px;display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
+footer nav{display:flex;gap:14px;flex-wrap:wrap}footer a{color:#c6cad8;text-decoration:none}
+.skel{height:210px;border-radius:20px;background:linear-gradient(100deg,rgba(255,255,255,.05) 40%,rgba(255,255,255,.11) 50%,rgba(255,255,255,.05) 60%);background-size:200% 100%;animation:sh 1.3s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+</style>
+<script>/* app shell embed: hide duplicate chrome, route section links to shell */
+(function(){try{
+var MAP={"index.html":"home","channels.html":"channels","movies.html":"movies","entertainment.html":"serials","india.html":"latent","scoreboard.html":"live","streams.html":"streams","ku.html":"ku"};
+var FILE={home:"index.html",channels:"channels.html",movies:"movies.html",serials:"entertainment.html",latent:"india.html",live:"scoreboard.html",streams:"streams.html",ku:"ku.html"};
+window.addEventListener("message",function(e){
+ if(e.origin!==location.origin||!e.data||e.data.type!=="aatv-nav"||!FILE[e.data.view])return;
+ if(window.parent!==window){window.parent.postMessage(e.data,location.origin);return;}
+ location.href=FILE[e.data.view]+(e.data.query?"?"+e.data.query:"");});
+if(new URLSearchParams(location.search).get("embed")!=="1")return;
+document.documentElement.classList.add("embed","embed-ku");
+if(window.parent===window)return;
+document.addEventListener("click",function(e){
+ if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+ var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;
+ if(!a||a.target==="_blank"||a.hasAttribute("download"))return;
+ var u;try{u=new URL(a.getAttribute("href"),location.href);}catch(_){return;}
+ if(u.origin!==location.origin)return;
+ var f=u.pathname.split("/").pop(),v=MAP[f];if(!v)return;
+ e.preventDefault();u.searchParams.delete("embed");
+ window.parent.postMessage({type:"aatv-nav",view:v,query:u.searchParams.toString()},location.origin);});
+}catch(_){}})();</script>
+</head>
+<body>
+<header class="ku-head"><div class="head-inner">
+  <a class="brand" href="index.html"><span>▶</span> Aayush TV</a>
+  <nav class="main-nav" aria-label="Sections">
+    <a href="index.html">Home</a><a href="channels.html">Channels</a><a href="movies.html">Movies</a>
+    <a href="entertainment.html">TV Serials</a><a href="india.html">Latent</a>
+    <a href="scoreboard.html">Live Sports</a><a href="streams.html">Live Streams</a>
+    <a href="ku.html" class="active" aria-current="page">KU</a><a href="download.html">Get the app</a>
+  </nav>
+</div></header>
+
+<main>
+  <section class="hero">
+    <h1>KU <em>Old Questions</em></h1>
+    <p>Kathmandu University past papers, easy to find. Search a subject or course code — try <b>DSA</b> or <b>COMP 202</b> — then pick the year. Every subject is one bundle with all its years together, 2010–2026.</p>
+    <div class="stats" id="stats" aria-live="polite"></div>
+  </section>
+
+  <div class="search-row">
+    <div class="search-box">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+      <input id="search" type="search" placeholder="Search subject, code or year — e.g. DSA, COMP 202, 2024…" aria-label="Search KU old questions by subject, course code or year" autocomplete="off" list="kuSubjects">
+      <datalist id="kuSubjects"></datalist>
+      <button type="button" class="clear-btn" id="clearBtn" aria-label="Clear search">✕</button>
+    </div>
+    <p class="hint">Popular:
+      <button type="button" data-q="DSA">DSA</button> ·
+      <button type="button" data-q="MATH 208">MATH 208</button> ·
+      <button type="button" data-q="digital electronics">Digital Electronics</button> ·
+      <button type="button" data-q="operating system">Operating System</button> ·
+      <button type="button" data-q="2024">2024</button>
+    </p>
+  </div>
+
+  <div class="filters">
+    <label for="semFilter">Semester</label>
+    <select id="semFilter"><option value="">All semesters</option></select>
+    <label for="degFilter">Degree</label>
+    <select id="degFilter"><option value="">All degrees</option></select>
+    <label for="sortSel">Sort</label>
+    <select id="sortSel">
+      <option value="bundle">Subject A–Z</option>
+      <option value="newest">Newest year first</option>
+      <option value="most">Most years</option>
+    </select>
+  </div>
+
+  <div class="chips" id="yearChips" role="group" aria-label="Filter by year"></div>
+  <p class="result-line" id="resultLine" role="status">Loading questions…</p>
+  <div class="grid" id="grid" aria-busy="true">
+    <div class="skel"></div><div class="skel"></div><div class="skel"></div>
+  </div>
+  <div class="more-wrap"><button type="button" id="moreBtn" hidden>Show more subjects</button></div>
+</main>
+
+<footer><div class="foot-inner">
+  <div><b>▶ Aayush TV</b> — KU old questions</div>
+  <nav><a href="index.html">Home</a><a href="movies.html">Movies</a><a href="channels.html">Channels</a><a href="streams.html">Live Streams</a><a href="ku.html">KU</a></nav>
+  <div>© 2026 Aayush TV</div>
+</div></footer>
+
+<script>
+(function(){
+"use strict";
+var YEARS=[];for(var y=2026;y>=2010;y--)YEARS.push(y);
+var PAGE=60,shown=PAGE,all=[],state={q:"",year:"",sem:"",deg:"",sort:"bundle"};
+
+/* Synonyms: short name students type -> words in real subject names */
+var SYN={
+ dsa:"data structures and algorithms",ds:"data structures",
+ oop:"object oriented programming",oops:"object oriented programming",
+ os:"operating system",dbms:"database management system",db:"database",
+ cn:"computer network",toc:"theory of computation",coa:"computer organization architecture",
+ ca:"computer architecture",se:"software engineering",ai:"artificial intelligence",
+ ml:"machine learning",dl:"deep learning",cg:"computer graphics",
+ mp:"microprocessor",de:"digital electronics",dlc:"digital logic",
+ eee:"electrical electronics engineering",eeeeg:"electrical electronics engineering",
+ maths:"mathematics",math:"mathematics",stats:"statistics",prob:"probability",
+ dsd:"digital system design",ada:"design analysis algorithms",
+ daa:"design analysis algorithms",compiler:"compiler design",
+ web:"web technology",iot:"internet of things",dm:"discrete mathematics",
+ nm:"numerical method",or:"operations research",hci:"human computer interaction",
+ dsap:"data structures algorithms",cprog:"c programming",cpp:"c programming",
+ java:"java programming",python:"python programming",beee:"basic electrical electronics"
+};
+function norm(s){return String(s==null?"":s).toLowerCase().normalize("NFD")
+ .replace(/[\u0300-\u036f]/g,"").replace(/&/g," and ")
+ .replace(/[^a-z0-9]+/g," ").trim();}
+function compact(s){return norm(s).replace(/ /g,"");}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+ return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function pick(o,keys){for(var i=0;i<keys.length;i++){var v=o&&o[keys[i]];
+ if(v!==undefined&&v!==null&&String(v).trim()!=="")return v;}return "";}
+function yearOf(v){var m=String(v==null?"":v).match(/(19|20)\d{2}/);return m?m[0]:"";}
+
+/* Tolerant flatten: accepts array, {questions|items|data|papers|results|bundles:[...]},
+   nested subjects/years groups, and many field-name spellings. */
+function flatten(data){
+ var out=[];
+ function emit(o,ctx){
+  var subject=pick(o,["subject","subjectName","course","courseName","name","title","paper","topic"])||ctx.subject||"";
+  var code=pick(o,["code","courseCode","subjectCode","course_code","subject_code","id_code"])||ctx.code||"";
+  var year=yearOf(pick(o,["year","examYear","exam_year","date","session"])||ctx.year||"")||
+           yearOf(subject)||yearOf(o.title||"");
+  var url=pick(o,["url","link","href","pdf","pdfUrl","pdf_url","file","fileUrl","download","downloadUrl","path"])||"";
+  var sem=pick(o,["semester","sem","term"])||ctx.sem||"";
+  var deg=pick(o,["degree","program","programme","faculty","school","level","stream"])||ctx.deg||"";
+  var type=pick(o,["type","examType","exam_type","exam","kind"])||ctx.type||"";
+  var title=pick(o,["title","name","label"])||"";
+  if(!subject&&!url)return;
+  /* clean subject: drop trailing year / "old question" noise */
+  subject=String(subject).replace(/\b(19|20)\d{2}\b/g,"")
+    .replace(/\b(old questions?|past questions?|question paper|final exam(ination)?|end semester)\b/gi,"")
+    .replace(/[\s\-–—|:]+$/,"").replace(/\s{2,}/g," ").trim()||String(title||"KU Question");
+  if(!code){var cm=String(title+" "+subject).match(/\b([A-Z]{2,6})[\s\-]?(\d{3})\b/);
+    if(cm)code=cm[1]+" "+cm[2];}
+  out.push({subject:subject,code:String(code).trim(),year:year,url:String(url).trim(),
+    sem:String(sem).trim(),deg:String(deg).trim(),type:String(type).trim(),title:String(title).trim()});
+ }
+ function walk(node,ctx,depth){
+  if(!node||depth>6)return;
+  if(Array.isArray(node)){node.forEach(function(n){walk(n,ctx,depth+1);});return;}
+  if(typeof node!=="object")return;
+  var next={subject:ctx.subject,code:ctx.code,year:ctx.year,sem:ctx.sem,deg:ctx.deg,type:ctx.type};
+  var s=pick(node,["subject","subjectName","course","courseName"]);
+  if(s)next.subject=s;
+  var c=pick(node,["code","courseCode","subjectCode","course_code","subject_code"]);
+  if(c)next.code=c;
+  var yr=yearOf(pick(node,["year","examYear","exam_year"]));
+  if(yr)next.year=yr;
+  var sm=pick(node,["semester","sem"]);if(sm)next.sem=sm;
+  var dg=pick(node,["degree","program","programme","faculty","school"]);if(dg)next.deg=dg;
+  var childKeys=["questions","items","data","papers","results","bundles","years","subjects","files","links","entries","children"];
+  var hasChild=false;
+  childKeys.forEach(function(k){
+   var v=node[k];
+   if(Array.isArray(v)){hasChild=true;v.forEach(function(n){walk(n,next,depth+1);});}
+   else if(v&&typeof v==="object"){hasChild=true;
+     Object.keys(v).forEach(function(key){
+       var c2={subject:next.subject,code:next.code,year:yearOf(key)||next.year,
+               sem:next.sem,deg:next.deg,type:next.type};
+       if(!yearOf(key)&&k==="subjects")c2.subject=key;
+       walk(v[key],c2,depth+1);});}
+  });
+  var url=pick(node,["url","link","href","pdf","pdfUrl","pdf_url","file","fileUrl","download","downloadUrl","path"]);
+  if(url||(!hasChild&&(node.subject||node.title||node.name)))emit(node,ctx);
+ }
+ walk(data,{},0);
+ /* dedupe same subject+code+year+url */
+ var seen={},dedup=[];
+ out.forEach(function(r){var k=compact(r.subject)+"|"+compact(r.code)+"|"+r.year+"|"+r.url;
+  if(seen[k])return;seen[k]=1;dedup.push(r);});
+ return dedup;
+}
+
+function haystack(r){
+ var base=[r.subject,r.code,r.year,r.sem,r.deg,r.type,r.title].join(" ");
+ var extra="";
+ Object.keys(SYN).forEach(function(k){
+  if(norm(base).indexOf(norm(SYN[k]))!==-1)extra+=" "+k;});
+ return norm(base+extra)+" "+compact(r.code)+" "+compact(r.subject);
+}
+function matches(r){
+ if(state.year&&r.year!==state.year)return false;
+ if(state.sem&&norm(r.sem)!==norm(state.sem))return false;
+ if(state.deg&&norm(r.deg)!==norm(state.deg))return false;
+ if(!state.q)return true;
+ var hay=haystack(r),hayC=compact(hay);
+ return norm(state.q).split(" ").filter(Boolean).every(function(tok){
+   if(/^(19|20)\d{2}$/.test(tok))return r.year===tok;
+   if(hay.indexOf(tok)!==-1||hayC.indexOf(tok)!==-1)return true;
+   var syn=SYN[tok];
+   if(syn)return norm(syn).split(" ").every(function(w){return hay.indexOf(w)!==-1;});
+   return false;});
+}
+function bundleOf(rows){
+ var map={},order=[];
+ rows.forEach(function(r){
+  var k=compact(r.code||r.subject)+"|"+compact(r.subject);
+  if(!map[k]){map[k]={subject:r.subject,code:r.code,sems:{},degs:{},rows:[]};order.push(map[k]);}
+  if(r.sem)map[k].sems[r.sem]=1;
+  if(r.deg)map[k].degs[r.deg]=1;
+  map[k].rows.push(r);});
+ order.forEach(function(b){
+  b.rows.sort(function(a,c){return (c.year||"0").localeCompare(a.year||"0");});
+  b.newest=b.rows.length?b.rows[0].year:"";
+  b.yearCount={};b.rows.forEach(function(r){if(r.year)b.yearCount[r.year]=1;});
+  b.ny=Object.keys(b.yearCount).length;});
+ if(state.sort==="newest")order.sort(function(a,b){return (b.newest||"").localeCompare(a.newest||"")||a.subject.localeCompare(b.subject);});
+ else if(state.sort==="most")order.sort(function(a,b){return b.ny-a.ny||a.subject.localeCompare(b.subject);});
+ else order.sort(function(a,b){return a.subject.localeCompare(b.subject);});
+ return order;
+}
+function render(){
+ var rows=all.filter(matches),bundles=bundleOf(rows);
+ var grid=document.getElementById("grid");
+ document.getElementById("resultLine").innerHTML=
+  "<b>"+bundles.length+"</b> subject"+(bundles.length===1?"":"s")+" · <b>"+rows.length+"</b> paper"+(rows.length===1?"":"s")+
+  (state.q?" for “"+esc(state.q)+"”":"")+(state.year?" in <b>"+esc(state.year)+"</b>":"");
+ if(!bundles.length){
+  grid.innerHTML='<div class="empty"><b>No questions found</b>Try a shorter search — subject name, code like COMP 202, or a year like 2024.'+
+   '<br><button type="button" id="resetBtn">Clear all filters</button></div>';
+  var rb=document.getElementById("resetBtn");
+  if(rb)rb.onclick=resetAll;
+  document.getElementById("moreBtn").hidden=true;return;}
+ grid.innerHTML=bundles.slice(0,shown).map(function(b){
+  var meta=Object.keys(b.sems).map(function(s){return "<span>Semester "+esc(s)+"</span>";}).join("")+
+           Object.keys(b.degs).map(function(d){return "<span>"+esc(d)+"</span>";}).join("")+
+           "<span>"+b.ny+" year"+(b.ny===1?"":"s")+"</span>";
+  var years=b.rows.map(function(r){
+   var label=[r.type,r.sem?("Sem "+r.sem):"",r.deg].filter(Boolean).join(" · ");
+   var btn=r.url?'<a class="open-btn" href="'+esc(r.url)+'" target="_blank" rel="noopener">Open PDF</a>'
+                :'<span class="open-btn alt" aria-disabled="true">No file</span>';
+   return '<div class="year-row"><span class="y">'+esc(r.year||"—")+'</span><span class="t">'+esc(label||r.title||"Question paper")+'</span>'+btn+"</div>";
+  }).join("");
+  return '<article class="bundle"><h3>'+esc(b.subject)+"</h3>"+
+   (b.code?'<span class="code">'+esc(b.code)+"</span>":"")+
+   '<div class="meta">'+meta+'</div><div class="years">'+years+"</div></article>";
+ }).join("");
+ var more=document.getElementById("moreBtn");
+ more.hidden=bundles.length<=shown;
+ more.textContent="Show more subjects ("+(bundles.length-shown)+" left)";
+}
+function resetAll(){
+ state={q:"",year:"",sem:"",deg:"",sort:state.sort};shown=PAGE;
+ document.getElementById("search").value="";
+ document.getElementById("semFilter").value="";
+ document.getElementById("degFilter").value="";
+ syncChips();syncClear();render();}
+function syncClear(){document.getElementById("clearBtn").classList.toggle("show",!!state.q);}
+function syncChips(){
+ document.querySelectorAll("#yearChips .chip").forEach(function(ch){
+  ch.classList.toggle("on",ch.getAttribute("data-year")===state.year);});}
+function buildChips(){
+ var counts={};all.forEach(function(r){if(r.year)counts[r.year]=(counts[r.year]||0)+1;});
+ var html='<button type="button" class="chip on" data-year="">All years <small>'+all.length+"</small></button>";
+ YEARS.forEach(function(y){
+  var n=counts[String(y)]||0;
+  html+='<button type="button" class="chip'+(n?"":" zero")+'" data-year="'+y+'">'+y+" <small>"+n+"</small></button>";});
+ var box=document.getElementById("yearChips");box.innerHTML=html;
+ box.querySelectorAll(".chip").forEach(function(ch){
+  ch.onclick=function(){
+   var y=ch.getAttribute("data-year");
+   state.year=(state.year===y&&y)?"":y;shown=PAGE;syncChips();render();};});
+}
+function fillSelect(id,values,label){
+ var sel=document.getElementById(id),cur=sel.value;
+ sel.innerHTML='<option value="">'+label+"</option>"+values.map(function(v){
+  return '<option value="'+esc(v)+'">'+esc(v)+"</option>";}).join("");
+ sel.value=cur;}
+function uniq(vals){var s={},o=[];vals.forEach(function(v){v=String(v||"").trim();
+ if(v&&!s[norm(v)]){s[norm(v)]=1;o.push(v);}});return o.sort();}
+function stats(){
+ var subs={},yrs={};
+ all.forEach(function(r){subs[compact(r.code||r.subject)]=1;if(r.year)yrs[r.year]=1;});
+ document.getElementById("stats").innerHTML=
+  '<div class="stat"><b>'+all.length+'</b><span>papers</span></div>'+
+  '<div class="stat"><b>'+Object.keys(subs).length+'</b><span>subjects</span></div>'+
+  '<div class="stat"><b>'+Object.keys(yrs).length+'</b><span>years</span></div>'+
+  '<div class="stat"><b>2010–2026</b><span>range</span></div>';
+ var dl=document.getElementById("kuSubjects");
+ dl.innerHTML=uniq(all.map(function(r){return r.subject;})
+   .concat(all.map(function(r){return r.code;})))
+   .map(function(v){return '<option value="'+esc(v)+'">';}).join("");
+}
+function applyParams(){
+ var p;try{p=new URLSearchParams(location.search);}catch(e){return;}
+ var q=p.get("q")||p.get("subject")||p.get("code")||"";
+ if(q){state.q=q;document.getElementById("search").value=q;}
+ var y=yearOf(p.get("year")||"");if(y)state.year=y;
+ if(p.get("semester")||p.get("sem"))state.sem=p.get("semester")||p.get("sem");
+ if(p.get("degree")||p.get("deg"))state.deg=p.get("degree")||p.get("deg");
+}
+function load(){
+ var grid=document.getElementById("grid");grid.setAttribute("aria-busy","true");
+ fetch("ku-questions.json",{cache:"no-cache"}).then(function(r){
+  if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
+ .then(function(data){
+  all=flatten(data);grid.removeAttribute("aria-busy");
+  buildChips();stats();
+  fillSelect("semFilter",uniq(all.map(function(r){return r.sem;})),"All semesters");
+  fillSelect("degFilter",uniq(all.map(function(r){return r.deg;})),"All degrees");
+  applyParams();
+  if(state.sem)document.getElementById("semFilter").value=state.sem;
+  if(state.deg)document.getElementById("degFilter").value=state.deg;
+  syncChips();syncClear();render();})
+ .catch(function(){
+  grid.removeAttribute("aria-busy");
+  document.getElementById("resultLine").textContent="";
+  buildChips();
+  grid.innerHTML='<div class="empty"><b>Questions are being added</b>The KU question list could not be loaded yet. Please try again in a little while.'+
+   '<br><button type="button" id="retryBtn">Try again</button></div>';
+  document.getElementById("retryBtn").onclick=load;});
+}
+var deb=null;
+document.getElementById("search").addEventListener("input",function(e){
+ clearTimeout(deb);var v=e.target.value;
+ deb=setTimeout(function(){state.q=v.trim();shown=PAGE;syncClear();render();},120);});
+document.getElementById("clearBtn").onclick=function(){
+ state.q="";document.getElementById("search").value="";shown=PAGE;syncClear();render();
+ document.getElementById("search").focus();};
+document.querySelectorAll("[data-q]").forEach(function(b){
+ b.onclick=function(){state.q=b.getAttribute("data-q");
+  document.getElementById("search").value=state.q;shown=PAGE;syncClear();render();};});
+document.getElementById("semFilter").onchange=function(e){state.sem=e.target.value;shown=PAGE;render();};
+document.getElementById("degFilter").onchange=function(e){state.deg=e.target.value;shown=PAGE;render();};
+document.getElementById("sortSel").onchange=function(e){state.sort=e.target.value;shown=PAGE;render();};
+document.getElementById("moreBtn").onclick=function(){shown+=PAGE;render();};
+load();
+})();
+</script>
+<script src="deeplink.js?v=41" defer></script>
+</body>
+</html>

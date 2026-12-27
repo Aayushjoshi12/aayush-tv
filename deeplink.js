@@ -1,4 +1,4 @@
-/* v8 direct-open deep links + global-search ?q= (19 Dec 2026).
+/* v9 KU ?q= + direct-open deep links + global-search ?q= (19 Dec 2026).
    Additive only: reads ?title= / ?channel= / ?guid= / ?feed= /
    ?mh=&ma= params and invokes each page's EXISTING handler
    (openMoviesMod / playChannel / Watch button / openFeed /
@@ -87,7 +87,7 @@
   var gq = cap(q.get("q"), 120);
   if (gq) {
     var qInput = { movies: "search", entertainment: "search",
-                   channels: "search", streams: "streamSearch",
+                   channels: "search", streams: "streamSearch", ku: "search",
                    scoreboard: "hq" }[page];
     if (qInput) {
       poll(function () {
