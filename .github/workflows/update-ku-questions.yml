@@ -1,0 +1,31 @@
+name: Refresh KU questions
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: update-ku-questions
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Rebuild KU index
+        run: python3 scripts/update-ku-questions.py --output ku-questions.json
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- ku-questions.json; then
+            echo "No new papers - nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ku-questions.json
+          git commit -m "KU questions auto-refresh"
+          git push
