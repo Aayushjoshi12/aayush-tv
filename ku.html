@@ -88,6 +88,7 @@ footer{border-top:1px solid rgba(255,255,255,.08);color:#8b90a2}
 footer nav{display:flex;gap:14px;flex-wrap:wrap}footer a{color:#c6cad8;text-decoration:none}
 .skel{height:210px;border-radius:20px;background:linear-gradient(100deg,rgba(255,255,255,.05) 40%,rgba(255,255,255,.11) 50%,rgba(255,255,255,.05) 60%);background-size:200% 100%;animation:sh 1.3s infinite}
 @keyframes sh{to{background-position:-200% 0}}
+.prog-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.prog-tabs button,.crumb button{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:9px 16px;font:700 14px Inter;cursor:pointer}.prog-tabs button.on{background:#ff3b3b;border-color:#ff3b3b}.crumb{margin:10px 0;color:#aab}.prog-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin:14px 0}.prog-card{text-align:left;background:rgba(255,255,255,.06);color:#fff;border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:18px;cursor:pointer;font-family:Inter}.prog-card:hover{border-color:#ff3b3b}.prog-card b{font-size:17px;display:block}.prog-card span{color:#aab;font-size:13px;display:block;margin-top:6px}.sem-chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 </style>
 <script>/* app shell embed: hide duplicate chrome, route section links to shell */
 (function(){try{
@@ -145,7 +146,9 @@ document.addEventListener("click",function(e){
     </p>
   </div>
 
-  <div class="filters">
+  <div class="prog-tabs"><button type="button" id="tabBrowse" class="on">Browse by Program</button><button type="button" id="tabAll">All Subjects</button></div>
+<div class="crumb" id="crumb"></div><div class="prog-grid" id="programGrid"></div><div class="sem-chips" id="semChips"></div>
+<div class="filters">
     <label for="semFilter">Semester</label>
     <select id="semFilter"><option value="">All semesters</option></select>
     <label for="degFilter" id="degLabel">Degree</label>
@@ -176,7 +179,7 @@ document.addEventListener("click",function(e){
 (function(){
 "use strict";
 var YEARS=[];for(var y=2026;y>=2010;y--)YEARS.push(y);
-var PAGE=60,shown=PAGE,all=[],state={q:"",year:"",sem:"",deg:"",sort:"bundle"};
+var PAGE=60,shown=PAGE,all=[],state={q:"",year:"",sem:"",deg:"",sort:"bundle",program:"",progSem:"",view:"browse"};var programs=[];
 
 /* Synonyms: short name students type -> words in real subject names */
 var SYN={
@@ -287,9 +290,10 @@ function haystack(r){
   if(norm(base).indexOf(norm(SYN[k]))!==-1)extra+=" "+k;});
  return norm(base+extra)+" "+compact(r.code)+" "+compact(r.subject);
 }
-function matches(r){
+function progCodes(){if(!state.program||state.q)return null;var pr=programs.filter(function(x){return x.id===state.program})[0];if(!pr)return null;var cs=state.progSem?(pr.subjects[state.progSem]||[]):Object.values(pr.subjects).flat();return new Set(cs);}
+function matches(r){var pc=progCodes();if(pc&&!pc.has(compact(r.code)))return false;
  if(state.year&&r.year!==state.year)return false;
- if(state.sem&&norm(r.sem)!==norm(state.sem))return false;
+ if(state.sem&&!state.program&&norm(r.sem)!==norm(state.sem))return false;
  if(state.deg&&norm(r.deg)!==norm(state.deg))return false;
  if(!state.q)return true;
  var qn0=norm(state.q);
@@ -329,7 +333,27 @@ function bundleOf(rows){
  else order.sort(function(a,b){return a.subject.localeCompare(b.subject);});
  return order;
 }
+function progCounts(pr){var cs=new Set(Object.values(pr.subjects).flat());var papers=all.filter(function(r){return cs.has(compact(r.code))}).length;return{sub:cs.size,papers:papers};}
 function render(){
+ var pg=document.getElementById("programGrid"),sc=document.getElementById("semChips"),cr=document.getElementById("crumb");
+ document.getElementById("tabBrowse").classList.toggle("on",state.view==="browse"&&!state.q);
+ document.getElementById("tabAll").classList.toggle("on",state.view!=="browse"||!!state.q);
+ if(state.view==="browse"&&!state.q&&programs.length){
+  if(!state.program){pg.innerHTML=programs.map(function(pr){var c=progCounts(pr);return '<button type="button" class="prog-card" data-prog="'+pr.id+'"><b>'+esc(pr.name)+'</b><span>'+esc(pr.school)+'</span><span>'+pr.semesters+' semesters · '+c.sub+' subjects · '+c.papers+' papers</span></button>'}).join("");
+   pg.querySelectorAll("[data-prog]").forEach(function(b){b.onclick=function(){state.program=b.getAttribute("data-prog");state.progSem="";shown=PAGE;syncUrl();render();}});sc.innerHTML="";cr.innerHTML="KU &gt; Programs";
+   document.getElementById("grid").innerHTML="";document.getElementById("resultLine").innerHTML="<b>"+programs.length+"</b> programs — pick one, then semester";document.getElementById("moreBtn").hidden=true;return;}
+  var pr=programs.filter(function(x){return x.id===state.program})[0];
+  if(pr){pg.innerHTML="";cr.innerHTML='<button type="button" id="crumbAll">← All programs</button> KU &gt; '+esc(pr.name)+(state.progSem?" &gt; Sem "+state.progSem:"");
+   document.getElementById("crumbAll").onclick=function(){state.program="";state.progSem="";syncUrl();render();};
+   sc.innerHTML=Array.from({length:pr.semesters},function(_,i){var sem=String(i+1),cs=new Set(pr.subjects[sem]||[]),n=all.filter(function(r){return cs.has(compact(r.code))}).length;return '<button type="button" class="chip'+(state.progSem===sem?" on":"")+(cs.size?"":" zero")+'" data-sem="'+sem+'">Sem '+sem+' <small>'+cs.size+' subjects · '+n+'</small></button>'}).join("");
+   sc.querySelectorAll("[data-sem]").forEach(function(b){b.onclick=function(){state.progSem=state.progSem===b.getAttribute("data-sem")?"":b.getAttribute("data-sem");shown=PAGE;syncUrl();render();}});
+   if(!state.progSem){document.getElementById("grid").innerHTML="";document.getElementById("resultLine").innerHTML="Pick a semester — <b>"+esc(pr.name)+"</b>";document.getElementById("moreBtn").hidden=true;return;}
+  }
+ } else {pg.innerHTML="";sc.innerHTML="";cr.innerHTML=state.q?"Search results — all programs":"";}
+ renderBundles();
+}
+function syncUrl(){try{var u=new URL(location.href);if(state.program)u.searchParams.set("program",state.program);else u.searchParams.delete("program");if(state.progSem)u.searchParams.set("semester",state.progSem);else u.searchParams.delete("semester");history.pushState(null,"",u);}catch(e){}}
+function renderBundles(){
  var rows=all.filter(matches),bundles=bundleOf(rows);
  var grid=document.getElementById("grid");
  document.getElementById("resultLine").innerHTML=
@@ -360,7 +384,7 @@ function render(){
  more.textContent="Show more subjects ("+(bundles.length-shown)+" left)";
 }
 function resetAll(){
- state={q:"",year:"",sem:"",deg:"",sort:state.sort};shown=PAGE;
+ state={q:"",year:"",sem:"",deg:"",sort:state.sort,program:"",progSem:"",view:"browse"};shown=PAGE;
  document.getElementById("search").value="";
  document.getElementById("semFilter").value="";
  document.getElementById("degFilter").value="";
@@ -410,11 +434,12 @@ function applyParams(){
  if(q){state.q=q;document.getElementById("search").value=q;}
  var y=yearOf(p.get("year")||"");if(y)state.year=y;
  if(p.get("semester")||p.get("sem"))state.sem=p.get("semester")||p.get("sem");
+ if(p.get("program")){state.program=p.get("program");state.view="browse";if(p.get("semester")||p.get("sem"))state.progSem=p.get("semester")||p.get("sem");}
  if(p.get("degree")||p.get("deg"))state.deg=p.get("degree")||p.get("deg");
 }
 function load(){
  var grid=document.getElementById("grid");grid.setAttribute("aria-busy","true");
- fetch("ku-questions.json",{cache:"no-cache"}).then(function(r){
+ Promise.all([fetch("ku-questions.json",{cache:"no-cache"}),fetch("ku-programs.json",{cache:"no-cache"}).then(function(r){return r.ok?r.json():{programs:[]}}).catch(function(){return{programs:[]}})]).then(function(res){programs=(res[1]&&res[1].programs)||[];return res[0];}).then(function(r){
   if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
  .then(function(data){
   all=flatten(data);grid.removeAttribute("aria-busy");
@@ -450,6 +475,9 @@ document.getElementById("semFilter").onchange=function(e){state.sem=e.target.val
 document.getElementById("degFilter").onchange=function(e){state.deg=e.target.value;shown=PAGE;render();};
 document.getElementById("sortSel").onchange=function(e){state.sort=e.target.value;shown=PAGE;render();};
 document.getElementById("moreBtn").onclick=function(){shown+=PAGE;render();};
+document.getElementById("tabBrowse").onclick=function(){state.view="browse";state.q="";document.getElementById("search").value="";syncClear();render();};
+document.getElementById("tabAll").onclick=function(){state.view="all";state.program="";state.progSem="";syncUrl();render();};
+window.addEventListener("popstate",function(){applyParams();render();});
 load();
 })();
 </script>
