@@ -207,6 +207,9 @@ var CODE_ALIAS={
  comp201:"dsa data structures",
  comp314:"dsa algorithms and complexity",
  eeeg202:"digital electronics digital logic",
+ engt101:"english technical writing communication",engt102:"english technical writing communication",
+ engt103:"english technical writing communication",engt104:"english technical writing communication",
+ engt105:"english technical writing communication",
  comp232:"dbms database management system",
  comp301:"os operating system",comp307:"os operating system"
 };
@@ -285,7 +288,7 @@ function flatten(data){
 }
 
 function haystack(r){
- var base=[r.subject,r.code,r.year,r.sem,r.deg,r.type,r.session,r.title].join(" ")+" "+(CODE_ALIAS[compact(r.code)]||"");
+ var base=[r.subject,r.code,r.year,r.sem,r.deg,r.type,r.session,r.title].join(" ")+" "+(CODE_ALIAS[compact(r.code)]||"")+(compact(r.code).indexOf("engt")===0?" english technical writing communication":"");
  var extra="";
  Object.keys(SYN).forEach(function(k){
   if(norm(base).indexOf(norm(SYN[k]))!==-1)extra+=" "+k;});
@@ -342,20 +345,21 @@ function render(){
  document.getElementById("tabBrowse").classList.toggle("on",state.view==="browse"&&!state.q);
  document.getElementById("tabAll").classList.toggle("on",state.view!=="browse"||!!state.q);
  if(state.view==="browse"&&!state.q&&programs.length){
-  if(!state.program){pg.innerHTML=programs.map(function(pr){var c=progCounts(pr);return '<button type="button" class="prog-card" data-prog="'+pr.id+'"><b>'+esc(pr.name)+'</b><span>'+esc(pr.school)+'</span><span>'+pr.semesters+' semesters · '+c.sub+' subjects · '+c.papers+' papers</span></button>'}).join("");
+  if(!state.program&&!state.year){pg.innerHTML=programs.map(function(pr){var c=progCounts(pr);return '<button type="button" class="prog-card" data-prog="'+pr.id+'"><b>'+esc(pr.name)+'</b><span>'+esc(pr.school)+'</span><span>'+pr.semesters+' semesters · '+c.sub+' subjects · '+c.papers+' papers</span></button>'}).join("");
    pg.querySelectorAll("[data-prog]").forEach(function(b){b.onclick=function(){clearSideFilters();state.program=b.getAttribute("data-prog");state.progSem="";shown=PAGE;syncUrl();render();}});sc.innerHTML="";cr.innerHTML="KU &gt; Programs";
    document.getElementById("grid").innerHTML="";document.getElementById("resultLine").innerHTML="<b>"+programs.length+"</b> programs — pick one, then semester";document.getElementById("moreBtn").hidden=true;return;}
+  if(!state.program){pg.innerHTML="";sc.innerHTML="";cr.innerHTML="All programs &gt; "+esc(state.year);}
   var pr=programs.filter(function(x){return x.id===state.program})[0];
   if(pr){pg.innerHTML="";cr.innerHTML='<button type="button" id="crumbAll">← All programs</button> KU &gt; '+esc(pr.name)+(state.progSem?" &gt; Sem "+state.progSem:"");
    document.getElementById("crumbAll").onclick=function(){state.program="";state.progSem="";syncUrl();render();};
    sc.innerHTML=Array.from({length:pr.semesters},function(_,i){var sem=String(i+1),cs=codeSet(pr.subjects[sem]||[]),have={},n=0;all.forEach(function(r){var c=compact(r.code);if(cs.has(c)){n++;have[c]=1;}});return '<button type="button" class="chip'+(state.progSem===sem?" on":"")+(n?"":" zero")+'" data-sem="'+sem+'">Sem '+sem+' <small>'+Object.keys(have).length+' subjects · '+n+'</small></button>'}).join("");
    sc.querySelectorAll("[data-sem]").forEach(function(b){b.onclick=function(){var ns=state.progSem===b.getAttribute("data-sem")?"":b.getAttribute("data-sem");clearSideFilters();state.progSem=ns;shown=PAGE;syncUrl();render();}});
-   if(!state.progSem){document.getElementById("grid").innerHTML="";document.getElementById("resultLine").innerHTML="Pick a semester — <b>"+esc(pr.name)+"</b>";document.getElementById("moreBtn").hidden=true;return;}
+   if(!state.progSem&&!state.year){document.getElementById("grid").innerHTML="";document.getElementById("resultLine").innerHTML="Pick a semester — <b>"+esc(pr.name)+"</b>";document.getElementById("moreBtn").hidden=true;return;}
   }
  } else {pg.innerHTML="";sc.innerHTML="";cr.innerHTML=state.q?"Search results — all programs":"";}
  renderBundles();
 }
-function syncUrl(){try{var u=new URL(location.href);if(state.program)u.searchParams.set("program",state.program);else u.searchParams.delete("program");if(state.progSem)u.searchParams.set("semester",state.progSem);else u.searchParams.delete("semester");history.pushState(null,"",u);}catch(e){}}
+function syncUrl(){try{var u=new URL(location.href);if(state.program)u.searchParams.set("program",state.program);else u.searchParams.delete("program");if(state.progSem)u.searchParams.set("semester",state.progSem);else u.searchParams.delete("semester");if(state.year)u.searchParams.set("year",state.year);else u.searchParams.delete("year");history.pushState(null,"",u);}catch(e){}}
 function renderBundles(){
  var rows=all.filter(matches),bundles=bundleOf(rows);
  var grid=document.getElementById("grid");
@@ -409,7 +413,9 @@ function buildChips(){
  box.querySelectorAll(".chip").forEach(function(ch){
   ch.onclick=function(){
    var y=ch.getAttribute("data-year");
-   state.year=(state.year===y&&y)?"":y;shown=PAGE;syncChips();render();};});
+   state.year=(state.year===y&&y)?"":y;shown=PAGE;
+   if(state.year&&state.view==="browse"&&!state.program)state.view="all";
+   syncChips();syncUrl();render();};});
 }
 function fillSelect(id,values,label){
  var sel=document.getElementById(id),cur=sel.value;
@@ -438,11 +444,12 @@ function applyParams(){
  var y=yearOf(p.get("year")||"");if(y)state.year=y;
  if(p.get("semester")||p.get("sem"))state.sem=p.get("semester")||p.get("sem");
  if(p.get("program")){state.program=p.get("program");state.view="browse";if(p.get("semester")||p.get("sem"))state.progSem=p.get("semester")||p.get("sem");}
+ else if(state.year&&!q)state.view="all";
  if(p.get("degree")||p.get("deg"))state.deg=p.get("degree")||p.get("deg");
 }
 function load(){
  var grid=document.getElementById("grid");grid.setAttribute("aria-busy","true");
- Promise.all([fetch("ku-questions.json?v=6",{cache:"no-cache"}),fetch("ku-programs.json?v=6",{cache:"no-cache"}).then(function(r){return r.ok?r.json():{programs:[]}}).catch(function(){return{programs:[]}})]).then(function(res){programs=(res[1]&&res[1].programs)||[];return res[0];}).then(function(r){
+ Promise.all([fetch("ku-questions.json?v=7",{cache:"no-cache"}),fetch("ku-programs.json?v=7",{cache:"no-cache"}).then(function(r){return r.ok?r.json():{programs:[]}}).catch(function(){return{programs:[]}})]).then(function(res){programs=(res[1]&&res[1].programs)||[];return res[0];}).then(function(r){
   if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
  .then(function(data){
   all=flatten(data);grid.removeAttribute("aria-busy");
@@ -478,7 +485,7 @@ document.getElementById("semFilter").onchange=function(e){state.sem=e.target.val
 document.getElementById("degFilter").onchange=function(e){state.deg=e.target.value;shown=PAGE;render();};
 document.getElementById("sortSel").onchange=function(e){state.sort=e.target.value;shown=PAGE;render();};
 document.getElementById("moreBtn").onclick=function(){shown+=PAGE;render();};
-document.getElementById("tabBrowse").onclick=function(){state.view="browse";state.q="";document.getElementById("search").value="";syncClear();render();};
+document.getElementById("tabBrowse").onclick=function(){state.view="browse";state.q="";state.year="";document.getElementById("search").value="";syncChips();syncClear();syncUrl();render();};
 document.getElementById("tabAll").onclick=function(){state.view="all";state.program="";state.progSem="";syncUrl();render();};
 window.addEventListener("popstate",function(){applyParams();render();});
 load();
