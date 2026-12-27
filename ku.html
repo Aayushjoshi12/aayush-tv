@@ -344,7 +344,9 @@ function flatten(data){
   url=/^https?:\/\//i.test(String(url).trim())?String(url).trim():"";
   var sem=pick(o,["semester","sem","term"])||ctx.sem||"";
   var deg=pick(o,["degree","program","programme","faculty","school","level","stream"])||ctx.deg||"";
-  var type=pick(o,["type","examType","exam_type","exam","kind"])||ctx.type||"";
+  var type=pick(o,["type","examType","exam_type","exam"])||ctx.type||"";
+  var kind=pick(o,["kind","paperKind"])||ctx.kind||"";
+  var source=pick(o,["source"])||ctx.source||"";
   var session=pick(o,["session","month","term_name"])||ctx.session||"";
   var title=pick(o,["title","name","label"])||"";
   if(!subject&&!url)return;
@@ -356,13 +358,13 @@ function flatten(data){
     if(cm)code=cm[1]+" "+cm[2];}
   if(CODE_NAME[compact(code)])subject=CODE_NAME[compact(code)];
   out.push({subject:subject,code:String(code).trim(),year:year,url:String(url).trim(),
-    sem:String(sem).trim(),deg:String(deg).trim(),type:String(type).trim(),session:String(session).trim(),title:String(title).trim()});
+    sem:String(sem).trim(),deg:String(deg).trim(),type:String(type).trim(),kind:String(kind).trim(),source:String(source).trim(),session:String(session).trim(),title:String(title).trim()});
  }
  function walk(node,ctx,depth){
   if(!node||depth>6)return;
   if(Array.isArray(node)){node.forEach(function(n){walk(n,ctx,depth+1);});return;}
   if(typeof node!=="object")return;
-  var next={subject:ctx.subject,code:ctx.code,year:ctx.year,sem:ctx.sem,deg:ctx.deg,type:ctx.type,session:ctx.session};
+  var next={subject:ctx.subject,code:ctx.code,year:ctx.year,sem:ctx.sem,deg:ctx.deg,type:ctx.type,kind:ctx.kind,source:ctx.source,session:ctx.session};
   var s=pick(node,["subject","subjectName","course","courseName"]);
   if(s)next.subject=s;
   var c=pick(node,["code","courseCode","subjectCode","course_code","subject_code"]);
@@ -379,7 +381,7 @@ function flatten(data){
    else if(v&&typeof v==="object"){hasChild=true;
      Object.keys(v).forEach(function(key){
        var c2={subject:next.subject,code:next.code,year:yearOf(key)||next.year,
-               sem:next.sem,deg:next.deg,type:next.type,session:next.session};
+               sem:next.sem,deg:next.deg,type:next.type,kind:next.kind,source:next.source,session:next.session};
        if(!yearOf(key)&&k==="subjects")c2.subject=key;
        walk(v[key],c2,depth+1);});}
   });
@@ -503,7 +505,7 @@ function bundleOf(rows){
   if(r.deg)map[k].degs[r.deg]=1;
   map[k].rows.push(r);});
  order.forEach(function(b){
-  b.rows.sort(function(a,c){return (c.year||"0").localeCompare(a.year||"0");});
+  b.rows.sort(function(a,c){return (c.year||"0").localeCompare(a.year||"0")||paperRank(a)-paperRank(c);});
   b.newest=b.rows.length?b.rows[0].year:"";
   b.yearCount={};b.rows.forEach(function(r){if(r.year)b.yearCount[r.year]=1;});
   b.ny=Object.keys(b.yearCount).length;});
@@ -513,6 +515,8 @@ function bundleOf(rows){
  else order.sort(function(a,b){return a.subject.localeCompare(b.subject);});
  return order;
 }
+function paperRank(r){if(r.kind==="full"||(r.type==="end-semester"&&r.source==="papersorted"))return 0;if(r.type==="internal"||r.kind==="internal")return 2;return 1;}
+function paperLabel(r){var k=paperRank(r);return k===0?"Full paper · Subjective + Objective":k===2?"Internal":"Full paper · Objective + Subjective";}
 function progCounts(pr){var cs=codeSet(Object.values(pr.subjects).flat());var have={},papers=0;all.forEach(function(r){var c=compact(r.code);if(cs.has(c)){papers++;have[c]=1;}});return{sub:Object.keys(have).length,papers:papers};}
 function render(){
  var pg=document.getElementById("programGrid"),sc=document.getElementById("semChips"),cr=document.getElementById("crumb");
@@ -561,7 +565,7 @@ function renderBundles(){
   var yearList=[];b.rows.forEach(function(r){if(r.year&&yearList.indexOf(r.year)<0)yearList.push(r.year);});
   var topYears=yearList.slice(0,3),hiddenYears=yearList.slice(3);
   var rowHtml=function(r){
-   var label=[r.session,r.type==="internal"?"Internal":(r.type==="end-semester"?"End semester":r.type),r.sem?("Sem "+r.sem):"",r.deg].filter(Boolean).join(" · ");
+   var label=[paperLabel(r),r.session,r.sem?("Sem "+r.sem):"",r.deg].filter(Boolean).join(" · ");
    var mobileTap=window.matchMedia&&window.matchMedia("(max-width:820px), (pointer:coarse)").matches;
    var btn=r.url?'<a class="open-btn" href="'+esc(r.url)+'"'+(mobileTap?' target="_top"':' target="_blank" rel="noopener"')+'>'+(/\.pdf($|\?)/i.test(r.url)?"Open PDF":"Open paper")+'</a>'
                 :'<span class="open-btn alt" aria-disabled="true">No file</span>';
@@ -708,7 +712,7 @@ function pickSug(i){
 }
 function load(){
  var grid=document.getElementById("grid");grid.setAttribute("aria-busy","true");
- Promise.all([fetch("ku-questions.json?v=10",{cache:"no-cache"}),fetch("ku-programs.json?v=10",{cache:"no-cache"}).then(function(r){return r.ok?r.json():{programs:[]}}).catch(function(){return{programs:[]}})]).then(function(res){programs=(res[1]&&res[1].programs)||[];return res[0];}).then(function(r){
+ Promise.all([fetch("ku-questions.json?v=14",{cache:"no-cache"}),fetch("ku-programs.json?v=14",{cache:"no-cache"}).then(function(r){return r.ok?r.json():{programs:[]}}).catch(function(){return{programs:[]}})]).then(function(res){programs=(res[1]&&res[1].programs)||[];return res[0];}).then(function(r){
   if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
  .then(function(data){
   all=flatten(data);grid.removeAttribute("aria-busy");

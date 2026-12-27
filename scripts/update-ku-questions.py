@@ -115,7 +115,7 @@ def paperguides():
                         "session": MONTH_NAME[MONTHS[mon]], "_months": {MONTHS[mon]},
                         "url": url,
                         "pdf": f"https://api.paperguides.org/papers/kathmandu-university/{code_slug}/{year}/{slug}.pdf",
-                        "source": "paperguides", "type": "end-semester"})
+                        "source": "paperguides", "type": "end-semester", "kind": "full-objective-first"})
     print("paperguides entries", len(entries), "subjects", len(code_name))
     return entries, code_name, code_semesters
 
@@ -159,7 +159,7 @@ def papersorted(code_name, code_semesters, prog_sem):
                             "session": session, "_months": months,
                             "url": "https://papersorted.github.io/" + path[len("public/"):],
                             "pdf": "https://papersorted.github.io/" + path[len("public/"):],
-                            "source": "papersorted", "type": "end-semester"})
+                            "source": "papersorted", "type": "end-semester", "kind": "full"})
             continue
         m = int_re.match(path)
         if m:
@@ -175,7 +175,7 @@ def papersorted(code_name, code_semesters, prog_sem):
                             "session": session, "_months": months,
                             "url": "https://papersorted.github.io/" + path[len("public/"):],
                             "pdf": "https://papersorted.github.io/" + path[len("public/"):],
-                            "source": "papersorted", "type": "internal"})
+                            "source": "papersorted", "type": "internal", "kind": "internal"})
     print("papersorted entries", len(entries))
     return entries
 
@@ -187,23 +187,34 @@ def build():
     ps = papersorted(code_name, code_semesters, program_semesters())
     if len(ps) < MIN_PAPERSORTED:
         raise RuntimeError(f"papersorted only {len(ps)} (<{MIN_PAPERSORTED}) - abort, old index kept")
+    # Prefer PaperSorted full papers (subjective first, objective appended)
+    # over the PaperGuides copy of the same exam (objective/MCQ first, which
+    # looks MCQ-only). Drop the PaperGuides duplicate, keep its metadata.
     pg_by = collections.defaultdict(list)
     for e in pg:
         pg_by[(e["code"], e["year"])].append(e)
-    merged, dupes, seen = list(pg), 0, set()
-    for e in ps:
-        if e["pdf"] in seen:
+    dropped_pg, dupes, seen = set(), 0, set()
+    kept_ps = []
+    for e in sorted(ps, key=lambda x: len(x["pdf"])):
+        key = (e["code"], e["year"], e["type"], tuple(sorted(e["_months"])), "compart" if "compart" in e["session"].lower() else "back" if "back" in e["session"].lower() else "")
+        if e["pdf"] in seen or (e["type"] == "end-semester" and e["_months"] and key in seen):
             continue
-        seen.add(e["pdf"])
-        if e["type"] == "end-semester" and e["_months"] and any(
-                e["_months"] & p["_months"] for p in pg_by.get((e["code"], e["year"]), [])):
-            dupes += 1
-            continue
-        merged.append(e)
-    print("dupes dropped", dupes)
+        seen.add(e["pdf"]); seen.add(key)
+        kept_ps.append(e)
+        if e["type"] == "end-semester" and e["_months"]:
+            for p in pg_by.get((e["code"], e["year"]), []):
+                if id(p) not in dropped_pg and e["_months"] & p["_months"]:
+                    dropped_pg.add(id(p)); dupes += 1
+                    if e["name"] == e["code"] and p["name"] != p["code"]:
+                        e["name"] = p["name"]
+                    if e["semester"] is None:
+                        e["semester"] = p["semester"]
+    merged = [e for e in pg if id(e) not in dropped_pg] + kept_ps
+    print("paperguides dupes dropped for papersorted full", dupes)
     for e in merged:
         e.pop("_months", None)
-    merged.sort(key=lambda e: (-e["year"], e["code"], e["session"]))
+    rank = {"full": 0, "full-objective-first": 1, "internal": 2}
+    merged.sort(key=lambda e: (-e["year"], rank.get(e.get("kind"), 1), e["code"], e["session"]))
     return merged
 
 
