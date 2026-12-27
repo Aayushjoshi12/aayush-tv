@@ -128,7 +128,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20261227a';
+  var STREAM_BUILD = '20261227b';
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -551,7 +551,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   var hlsActive = false, nativeActive = false, playedYet = false, playedAt = 0;
   var watchdogTimer = null, failGuard = false;
   var iframeTimer = null; // "still black?" prompt timer for iframe sources (no watchdog can watch an iframe)
-  function clearIframeTimer(){ if (iframeTimer) { clearTimeout(iframeTimer); iframeTimer = null; } if (iframeHelpEl) iframeHelpEl.innerHTML = ''; }
+  function clearIframeTimer(){ if (iframeTimer) { clearTimeout(iframeTimer); iframeTimer = null; } embedInteractHook = null; if (iframeHelpEl) iframeHelpEl.innerHTML = ''; }
   var currentHls = null, currentShaka = null, shakaLoading = null, hlsLoading = null;
   // Auto quality drop: once per page load, a 1080p source that
   // cannot get going (or keeps rebuffering) drops to the 720p
@@ -1161,6 +1161,8 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   var shieldTimer = null;  // legacy: shield has NO timed expiry (see armShield)
   var shieldGen = 0;       // play generation the shield belongs to
   var shieldLoadSeen = false; // first embed load already shortened the shield window
+  var shieldTapAt = 0;        // last shield tap: counts as player interaction for fallback recovery
+  var embedInteractHook = null; // promoted fallback embed's interaction handler (shield/frame tap), if any
   function clearShieldTimer(){ if (shieldTimer) { clearTimeout(shieldTimer); shieldTimer = null; } }
   // Arm the click shield until the viewer's first click
   // (6 Dec 2026, revised): timed expiry exposed the embed's
@@ -1193,15 +1195,22 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       (/(^|\.)workers\.dev$/.test(u.hostname)||u.hostname==='minter.balenshah.tech');}catch(e){return false;}
   }
   var lastHeartbeatAt=0,lastHeartbeatPlaying=false,lastHeartbeatCt=0,lastHeartbeatAdvanceAt=0;
+  var lastHeartbeatSource=null,lastHeartbeatStreak=0;
   window.addEventListener('message',function(ev){
     if(ev.data&&ev.data.atv==='heartbeat'){var ct=+ev.data.ct||0;
-      // Playing only counts with a real, advancing clock (ct>0):
-      // a paused/black shell can report playing at ct=0 forever.
-      var advancing=!!ev.data.playing&&ct>0&&ct>lastHeartbeatCt+0.05;
+      // Playing proof needs >=2 samples from the SAME embed with
+      // ct advancing between them: one sample (or interleaved
+      // racers) can be a paused/black shell at ct>0, or another
+      // server's clock. First playing sample is only a baseline.
+      if(ev.source!==lastHeartbeatSource){lastHeartbeatSource=ev.source;lastHeartbeatCt=0;lastHeartbeatStreak=0;}
+      var advancing=false;
+      if(ev.data.playing&&ct>0){
+        if(ct>lastHeartbeatCt+0.05){lastHeartbeatStreak++;advancing=lastHeartbeatStreak>=2;}
+        else lastHeartbeatStreak=1; // same/reset clock: baseline only, not advancing
+        lastHeartbeatCt=ct;
+      }else{lastHeartbeatStreak=0;lastHeartbeatCt=ct;}
       if(advancing)lastHeartbeatAdvanceAt=Date.now();
-      lastHeartbeatCt=Math.max(ct,advancing?ct:lastHeartbeatCt);
-      if(!ev.data.playing||ct===0)lastHeartbeatCt=ct;
-      lastHeartbeatAt=Date.now();lastHeartbeatPlaying=!!ev.data.playing&&ct>0;
+      lastHeartbeatAt=Date.now();lastHeartbeatPlaying=advancing;
       if(lastHeartbeatPlaying&&iframeShown&&statusEl&&/tap|starting|opened|black/i.test(statusEl.textContent||''))
         setStatus('Playing — tap the player for sound.');}
   });
@@ -1212,7 +1221,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // autoplay retries inside the proxy need no gesture at all.
   function forwardPlayToProxy(unmute){
     try{
-      if(iframeEl&&iframeEl.contentWindow&&isTrustedProxyEmbed(iframeEl.src))
+      if(iframeEl&&iframeEl.parentNode&&iframeEl.contentWindow&&isTrustedProxyEmbed(iframeEl.src))
         iframeEl.contentWindow.postMessage({atv:'play',unmute:!!unmute},'*');
     }catch(e){}
   }
@@ -1284,18 +1293,51 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     return n || 1;
   }
   function isOnlyServer(){ return serverCount() <= 1 && !videoId; }
-  function ensureFrameWrap(existingIframe){
+  // Embed racers spawn INSIDE frameWrap (hidden absolute), so
+  // promotion/provisional is style-only: moving a loaded iframe
+  // in the DOM reloads it (black picture). ensureFrameWrap must
+  // therefore never move an iframe that already has a parent;
+  // only a parentless iframe gets its first insertion here.
+  // forRacer=true creates the wrap (collapsed, absolute racers
+  // only) without a visible placeholder iframe.
+  function freshEmbedIframe(){
+    var f = document.createElement('iframe');
+    f.setAttribute('allow', 'fullscreen *; autoplay; encrypted-media; picture-in-picture');
+    f.setAttribute('allowfullscreen', '');
+    f.style.cssText = 'width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:10px;display:block';
+    return f;
+  }
+  function ensureFrameWrap(existingIframe, forRacer){
     if (frameWrap) {
-      if (existingIframe && existingIframe !== iframeEl) {
-        if (iframeEl && iframeEl.parentNode === frameWrap) frameWrap.replaceChild(existingIframe, iframeEl);
-        else frameWrap.insertBefore(existingIframe, clickShieldEl || null);
+      if (forRacer) frameWrap.style.display = 'block'; // collapsed while racers are absolute; display:none can stall embed load/autoplay
+      if (existingIframe) {
+        if (iframeEl && iframeEl !== existingIframe && iframeEl.parentNode === frameWrap) {
+          // Retire the previous embed only; the winner itself
+          // is already inside frameWrap and is not moved.
+          try { iframeEl.src = 'about:blank'; } catch (e) {}
+          frameWrap.removeChild(iframeEl);
+        }
+        if (!existingIframe.parentNode) frameWrap.insertBefore(existingIframe, clickShieldEl || null); // first insertion only
         iframeEl = existingIframe;
+      } else if (!iframeEl || iframeEl.parentNode !== frameWrap) {
+        // Detached iframeEl (e.g. a destroyed provisional racer
+        // was the shown embed): never style/post to a detached
+        // node. Racers get no placeholder; showIframe gets a
+        // fresh iframe inserted once, before the shield.
+        iframeEl = null;
+        if (!forRacer) {
+          iframeEl = freshEmbedIframe();
+          frameWrap.insertBefore(iframeEl, clickShieldEl || null);
+        }
       }
       return frameWrap;
     }
-    iframeEl = existingIframe || document.createElement('iframe');
-    iframeEl.setAttribute('allow', 'fullscreen *; autoplay; encrypted-media; picture-in-picture');
-    iframeEl.setAttribute('allowfullscreen', '');
+    iframeEl = existingIframe || (forRacer ? null : freshEmbedIframe());
+    if (iframeEl && !existingIframe) { /* freshEmbedIframe already styled/allowed */ }
+    else if (iframeEl) {
+      iframeEl.setAttribute('allow', 'fullscreen *; autoplay; encrypted-media; picture-in-picture');
+      iframeEl.setAttribute('allowfullscreen', '');
+    }
     // Sandbox is decided per-server further below — do NOT add
     // a blanket sandbox attribute here: StreamFree / LiveTV /
     // Pitsport demand "Remove sandbox attributes on the iframe
@@ -1304,10 +1346,10 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     // Server 1 native unaffected). Only the DaddyLive-family
     // embeds and the taifood (PPV) embed get the popup shield,
     // applied per URL below.
-    iframeEl.style.cssText = 'width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:10px;display:block';
+    if (iframeEl && !existingIframe) iframeEl.style.cssText = 'width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:10px;display:block';
     frameWrap = document.createElement('div');
     frameWrap.style.cssText = 'position:relative;width:100%;display:block';
-    frameWrap.appendChild(iframeEl);
+    if (iframeEl && !iframeEl.parentNode) frameWrap.appendChild(iframeEl); // first insertion only, never a move
     // Click shield: a transparent layer over embeds that may
     // NOT be sandboxed (StreamFree / LiveTV / Pitsport and the
     // other partner embeds refuse to load with a sandbox).
@@ -1326,6 +1368,8 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       clearShieldTimer();
       shieldArmed = false; // permanent for this embed: never re-arm over the play button
       clickShieldEl.style.display = 'none';
+      shieldTapAt = Date.now(); // shield tap counts as interaction (it stopPropagation()s, so frameWrap never sees it)
+      if (embedInteractHook) { try { embedInteractHook(); } catch (e) {} }
       subEl.textContent = 'Direct stream';
       forwardPlayToProxy(true);
       setStatus(isOnlyServer() ? 'Tap play again to start. This is the only server for this match.' : 'Tap play again to start.');
@@ -1550,11 +1594,18 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // fallback after the list is exhausted. Returns true if something
   // was started, false if there is nothing left to try.
   function advanceOrMint(){
-    if (activeList && currentIdx + 1 < activeList.length) {
-      setStatus('Source failed — trying next server…', 'err');
-      playSource(activeList[currentIdx + 1], currentIdx + 1);
-      return true;
+    // Skip servers already proven dead this round (they stay
+    // listed for a manual tap): advancing blindly into one
+    // replays a black server the failover just escaped.
+    if (activeList) {
+      for (var ni = currentIdx + 1; ni < activeList.length; ni++) {
+        if (deadServers[ni]) continue;
+        setStatus('Source failed — trying next server…', 'err');
+        playSource(activeList[ni], ni);
+        return true;
+      }
     }
+    while (pendingEmbeds.length && deadServers[pendingEmbeds[0].idx]) pendingEmbeds.shift();
     if (pendingEmbeds.length) {
       var pe = pendingEmbeds.shift();
       currentIdx = pe.idx; currentEntry = pe.entry; startIdx = pe.idx;
@@ -2684,14 +2735,20 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       try { if (r.hls) r.hls.destroy(); } catch (e) {}
       try { if (r.shaka) r.shaka.destroy(); } catch (e) {}
       if (r.video) { try { r.video.pause(); r.video.removeAttribute('src'); } catch (e) {} if (r.video.parentNode) r.video.parentNode.removeChild(r.video); }
-      if (r.iframe) { try { r.iframe.src = 'about:blank'; } catch (e) {} if (r.iframe.parentNode) r.iframe.parentNode.removeChild(r.iframe); }
+      if (r.iframe) { try { r.iframe.src = 'about:blank'; } catch (e) {} if (r.iframe.parentNode) r.iframe.parentNode.removeChild(r.iframe); if (iframeEl === r.iframe) iframeEl = null; }
     }
     raceCleanup = function(){ racers.forEach(destroyRacer); clearTimeout(deadline); removeRaceList(); };
-    function finishNoWinner(){
+    function finishNoWinner(preserveFallback){
       if (gen !== raceGen || winner) return;
       removeRaceList();
       var racedIdx = {};
-      racers.forEach(function(x){ racedIdx[x.idx] = 1; deadServers[x.idx] = 1; });
+      racers.forEach(function(x){
+        racedIdx[x.idx] = 1;
+        // Deadline overflow round: an unloaded/deferred fallback
+        // was never actually tried, so do not mark it dead --
+        // it stays listed and can race/play after the overflow.
+        if (!(preserveFallback && x.type === 'embed' && !x.failed && !x.loaded && !knownGoodEmbed(x.embedUrl))) deadServers[x.idx] = 1;
+      });
       abortRace();
       if (opts.incumbent) return;
       // Overflow servers (beyond cap) race next, in parallel.
@@ -2700,9 +2757,13 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       if (left.length === 1) { var li = list.indexOf(left[0]); playSource(left[0], li, { fromRace: true }); return; }
       if (!advanceOrMint()) showTerminal();
     }
-    function promoteFallbackEmbed(){
-      if (racers.some(function(x){ return !x.failed && !x.settled && (x.resolving || x.type === 'native' || x.type === 'dash'); })) return false;
-      var cands = racers.filter(function(x){ return x.type === 'embed' && !x.failed && !knownGoodEmbed(x.embedUrl); })
+    function promoteFallbackEmbed(loadedOnly, force){
+      if (provisional) {
+        if (force) { var pvf = provisional; provisional = null; pvf.provisional = false; promote(pvf); return true; }
+        return maybePromoteProvisional();
+      }
+      if (!force && hasNativePending()) return false;
+      var cands = racers.filter(function(x){ return x.type === 'embed' && !x.failed && !knownGoodEmbed(x.embedUrl) && (!loadedOnly || x.loaded || x.heartbeatAt); })
         .sort(function(a,b){ return raceScore(b)-raceScore(a); });
       if (!cands.length) return false;
       var r = cands[0];
@@ -2714,6 +2775,17 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     function hasNativePending(){
       return racers.some(function(x){ return !x.failed && !x.settled && (x.resolving || x.type === 'native' || x.type === 'dash'); });
     }
+    // Provisional trusted embed is already showing/playing: the
+    // moment no native is pending it finalizes at once, instead
+    // of sitting unpromoted until the deadline (or losing to a
+    // fallback/overflow round). Called from every path that can
+    // clear the last native/resolving racer.
+    function maybePromoteProvisional(){
+      if (!provisional || winner || gen !== raceGen || hasNativePending()) return false;
+      var pv = provisional; provisional = null; pv.provisional = false;
+      promote(pv);
+      return true;
+    }
     var deadline = null;
     function armDeadline(ms){
       deadline = setTimeout(function(){
@@ -2724,12 +2796,20 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
            only AFTER natives truly fail; extend in 5s steps
            to 25s while any native is still pending. Servers
            are kept, only ads/verify are stripped elsewhere. */
-        if (provisional && !hasNativePending()) { var pv=provisional; provisional=null; promote(pv); return; }
-        if (hasNativePending() && Date.now() - t0 < 15000) { armDeadline(5000); return; }
-        if (provisional) { var pv2=provisional; provisional=null; promote(pv2); return; }
+        if (maybePromoteProvisional()) return;
+        var elapsed = Date.now() - t0;
+        // Bound is 25s from race start: at the first 15s tick
+        // elapsed is already >=15000, so the old <15000 test
+        // never extended at all. Extend in <=5s steps to 25s.
+        if (hasNativePending() && elapsed < 25000) { armDeadline(Math.min(5000, 25000 - elapsed)); return; }
+        if (provisional) { var pv2=provisional; provisional=null; pv2.provisional=false; promote(pv2); return; }
+        // A fallback embed that actually loaded plays now,
+        // before discarding it for an overflow race (force:
+        // deadline expired, stuck natives are done waiting).
+        if (promoteFallbackEmbed(true, true)) return;
         var raced={}; racers.forEach(function(x){raced[x.idx]=1;});
         var hasOverflow=list.some(function(e,i){return !raced[i]&&!deadServers[i];});
-        if (hasOverflow) finishNoWinner(); else if (!promoteFallbackEmbed()) finishNoWinner();
+        if (hasOverflow) finishNoWinner(true); else if (!promoteFallbackEmbed(false, true)) finishNoWinner();
       }, ms);
     }
     armDeadline(RACE_DEADLINE_MS);
@@ -2740,7 +2820,8 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         // it; event racers may still win, else finished-manual.
         r.failed = true; setRaceRow(r.idx, 'race-fail', '✕');
         destroyRacer(r);
-        if (--pending <= 0 && !promoteFallbackEmbed()) finishNoWinner();
+        if (!r.settled) { r.settled = true; pending--; }
+        if (pending <= 0 && !promoteFallbackEmbed()) finishNoWinner();
         return;
       }
       // No mid-play swap: deep-link incumbent already playing
@@ -2758,10 +2839,16 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         destroyPlayers(); clearWatchdog(); clearIframeTimer(); clearSlowStart();
         try { video.pause(); } catch (e) {}
         video.style.display = 'none';
-        ensureFrameWrap(r.iframe);
-        if (r.deferredEmbed && r.embedUrl) { applyEmbedPolicy(r.iframe, r.embedUrl); r.iframe.removeAttribute('aria-hidden'); r.iframe.tabIndex=0; r.iframe.src = embedUrlWithAutoplay(r.embedUrl); }
+        ensureFrameWrap(r.iframe); // already inside frameWrap: style-only, no DOM move/reload
+        r.iframe.removeAttribute('aria-hidden'); r.iframe.tabIndex = 0;
+        // onload/forward-play in promote: a racer that loaded
+        // hidden will not fire onload again after styling, so
+        // forward play now (and once more shortly); a deferred
+        // embed gets onload set BEFORE its first src.
+        r.iframe.onload = function(){ forwardPlayToProxy(false); setTimeout(function(){ forwardPlayToProxy(false); }, 800); };
+        if (r.deferredEmbed && r.embedUrl) { applyEmbedPolicy(r.iframe, r.embedUrl); r.iframe.src = embedUrlWithAutoplay(r.embedUrl); }
         r.iframe.style.cssText = 'width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:10px;display:block';
-        frameWrap.style.display = 'block';
+        frameWrap.style.display = 'block'; frameWrap.style.overflow = ''; frameWrap.style.borderRadius = '';
         iframeShown = true;
         playGen++;
         var myGen = playGen;
@@ -2769,28 +2856,80 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         renderSourceButtons(); syncSourcesUrl();
         setStatus(isTrustedProxyEmbed(r.embedUrl) ? 'Starting stream…' : ('Server ' + (r.idx + 1) + ' ready in ' + secs + 's — tap the player, then tap play to start.'));
         subEl.textContent = 'Direct stream';
+        forwardPlayToProxy(false);
+        setTimeout(function(){ if (myGen === playGen && iframeShown) forwardPlayToProxy(false); }, 800);
         var dwellEntry = r.entry;
         setTimeout(function(){ if (currentEntry === dwellEntry && iframeShown) rememberServer(dwellEntry); }, 20000);
-        if (!knownGoodEmbed(r.embedUrl)) {
+        if (isTrustedProxyEmbed(r.embedUrl)) {
+          // Trusted proxy embed CAN report playback: if no
+          // advancing heartbeat proof (>=2 samples, recent)
+          // arrives within 9s of promotion, it is black/stuck
+          // -- auto re-race/next server instead of sitting on
+          // it. Server stays listed (deadServers only excludes
+          // it from this auto round; manual tap re-enables it).
+          // Proven playback keeps being checked in 9s windows;
+          // a viewer pause (recent heartbeat, paused, ct>0) or
+          // a hidden tab never triggers failover.
+          var trustedTick = function(){
+            iframeTimer = null;
+            if (myGen !== playGen || !iframeShown) return;
+            var nowT = Date.now();
+            if (r.hbProofAt && nowT - (r.hbLastAdvanceAt || 0) < 5000) { iframeTimer = setTimeout(trustedTick, 9000); return; }
+            if (document.hidden || (r.heartbeatAt && nowT - r.heartbeatAt < 4000 && r.hbPaused && (r.hbLastCt || 0) > 0)) { iframeTimer = setTimeout(trustedTick, 9000); return; }
+            deadServers[r.idx] = 1;
+            if ((rankedSources && rankedSources.length > 1) || hasNextServer()) {
+              setStatus('Server ' + (r.idx + 1) + ' did not start — trying other servers…', 'err');
+              handleFatal(); return;
+            }
+            if (iframeHelpEl) { iframeHelpEl.innerHTML=''; var tb=document.createElement('button'); tb.textContent='Still black? Retry Server '+(r.idx+1)+' →'; tb.onclick=function(){ clearIframeTimer(); playSource(r.entry, r.idx, {manual:true}); }; iframeHelpEl.appendChild(tb); }
+          };
+          iframeTimer = setTimeout(trustedTick, 9000);
+        } else if (!knownGoodEmbed(r.embedUrl)) {
           // Unproven embed: cannot verify picture cross-origin.
-          // Auto try-next in 8s unless user interacts (play tap
-          // = iframe focus/blur or shield click), then keep it.
+          // Longer 15s watchdog (was 8s: shield tap + play tap
+          // + load legitimately takes longer). No interaction
+          // at all -> auto try-next. Interaction (shield tap
+          // counts, frame tap, iframe focus/blur) does NOT
+          // cancel recovery forever: it extends the window
+          // 15s from the tap, then offers a still-black
+          // try-next/retry button without yanking a picture
+          // the viewer may be watching.
           setStatus('Server ' + (r.idx + 1) + ' opened — tap the player, then tap play. If no picture, pick another server below.');
+          var promotedAt = Date.now();
           var interacted = false;
-          var onInteract = function(){ interacted = true; clearIframeTimer(); };
+          var fallbackTick = function(){
+            iframeTimer = null;
+            if (myGen !== playGen || !iframeShown) { embedInteractHook = null; return; }
+            if (shieldTapAt > promotedAt) interacted = true; // shield tap counts even if hook was missed
+            if (lastHeartbeatPlaying && Date.now() - lastHeartbeatAdvanceAt < 10000) { embedInteractHook = null; return; }
+            window.removeEventListener('blur', onInteract);
+            embedInteractHook = null;
+            var canFailover = (rankedSources && rankedSources.length > 1) || hasNextServer();
+            if (!interacted) {
+              /* Broken-icon/black embed, no interaction in 15s:
+                 auto fail over to other servers instead of sitting
+                 on a grey broken iframe (24 Dec Al-Nasr Server 2).
+                 Earlier servers count too, not only a next index. */
+              deadServers[r.idx] = 1;
+              if (canFailover) { handleFatal(); return; }
+            }
+            if (iframeHelpEl) {
+              iframeHelpEl.innerHTML='';
+              var bb=document.createElement('button');
+              bb.textContent = interacted && canFailover ? 'Still black? Try next server →' : ('Still black? Retry Server '+(r.idx+1)+' →');
+              bb.onclick=function(){ clearIframeTimer(); if (interacted && canFailover) { deadServers[r.idx] = 1; handleFatal(); } else playSource(r.entry, r.idx, {manual:true}); };
+              iframeHelpEl.appendChild(bb);
+            }
+          };
+          var onInteract = function(){
+            if (myGen !== playGen || interacted) return;
+            interacted = true;
+            if (iframeTimer) { clearTimeout(iframeTimer); iframeTimer = setTimeout(fallbackTick, 15000); }
+          };
+          embedInteractHook = onInteract;
           window.addEventListener('blur', onInteract, { once: true });
           if (frameWrap) frameWrap.addEventListener('pointerdown', onInteract, { once: true });
-          iframeTimer = setTimeout(function(){
-            iframeTimer = null;
-            window.removeEventListener('blur', onInteract);
-            if (interacted || myGen !== playGen) return;
-            /* Broken-icon/black embed, no interaction in 8s:
-               auto fail over to next server instead of sitting
-               on a grey broken iframe (24 Dec Al-Nasr Server 2). */
-            deadServers[r.idx] = 1;
-            if (hasNextServer()) { handleFatal(); return; }
-            if (iframeHelpEl) { iframeHelpEl.innerHTML=''; var bb=document.createElement('button'); bb.textContent='Still black? Retry Server '+(r.idx+1)+' →'; bb.onclick=function(){ clearIframeTimer(); playSource(r.entry, r.idx, {manual:true}); }; iframeHelpEl.appendChild(bb); }
-          }, 8000);
+          iframeTimer = setTimeout(fallbackTick, 15000);
         } else if (hasNextServer()) {
           iframeTimer = setTimeout(function(){
             iframeTimer = null;
@@ -2825,11 +2964,19 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     var provisional=null;
     function showProvisional(r){
       provisional=r;r.provisional=true;
+      // Settled for race accounting exactly once: without this
+      // pending never reached 0 when the natives failed, so
+      // the provisional sat unpromoted until the deadline.
+      if(!r.settled){r.settled=true;pending--;}
       destroyPlayers();try{video.pause();}catch(e){}video.style.display='none';
-      ensureFrameWrap(r.iframe);
+      ensureFrameWrap(r.iframe); // already inside frameWrap: style-only, no DOM move/reload
+      r.iframe.removeAttribute('aria-hidden');r.iframe.tabIndex=0;
+      r.iframe.onload=function(){forwardPlayToProxy(false);setTimeout(function(){forwardPlayToProxy(false);},800);};
       r.iframe.style.cssText='width:100%;aspect-ratio:16/9;background:#000;border:0;border-radius:10px;display:block';
-      frameWrap.style.display='block';iframeShown=true;disarmShield();
+      frameWrap.style.display='block';frameWrap.style.overflow='';frameWrap.style.borderRadius='';iframeShown=true;disarmShield();
       currentIdx=r.idx;currentEntry=r.entry;renderSourceButtons();
+      forwardPlayToProxy(false);
+      setTimeout(function(){if(provisional===r&&iframeShown)forwardPlayToProxy(false);},800);
       setStatus('Server '+(r.idx+1)+' playing — checking other servers…');
     }
     function onReady(r){
@@ -2855,11 +3002,15 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         if (r.type === 'native' && r.embedUrl && embedCount < RACE_EMBED_MAX && !(r.entry.kind === 'pit' && !knownGoodEmbed(r.embedUrl))) {
           destroyRacer(r); r.hls = null; r.video = null;
           spawnEmbed(r, r.embedUrl);
+          maybePromoteProvisional(); // native pending may have just cleared
           return;
         }
-        r.failed = true; pending--;
+        r.failed = true;
+        if (!r.settled) { r.settled = true; pending--; }
+        if (provisional === r) provisional = null;
         destroyRacer(r);
         setRaceRow(r.idx, 'race-fail', '✕');
+        if (maybePromoteProvisional()) return;
         if (pending <= 0 && !promoteFallbackEmbed()) finishNoWinner();
       };
       return r;
@@ -2869,23 +3020,38 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       var f = document.createElement('iframe');
       f.setAttribute('allow', 'fullscreen *; autoplay; encrypted-media; picture-in-picture');
       f.setAttribute('allowfullscreen', '');
-      f.style.cssText = 'position:absolute;width:320px;height:180px;opacity:0;pointer-events:none;border:0';
+      f.style.cssText = 'position:absolute;top:0;left:0;width:320px;height:180px;opacity:0;pointer-events:none;border:0';
       r.shieldNeeded = applyEmbedPolicy(f, url);
       r.iframe = f; f.tabIndex=-1; f.setAttribute('aria-hidden','true');
+      // Spawn inside frameWrap, hidden absolute: promotion is
+      // then style-only and never reloads the embed. Deferred
+      // embeds spawn there too (no src yet, first insertion).
+      ensureFrameWrap(null, true);
+      frameWrap.insertBefore(f, clickShieldEl || null);
       if (r.shieldNeeded && !isSafeEmbedHost(embedHost(url)) && !knownGoodEmbed(url)) {
         // NO ADS: never preload an unsandboxed ad wrapper hidden.
         // It loads only if promoted as fallback (promote creates src then).
         r.deferredEmbed = true; r.loaded = false;
         if (!r.settled) { r.settled = true; pending--; }
         setRaceRow(r.idx, 'race-trying', '…');
+        if (maybePromoteProvisional()) return;
         if (pending <= 0 && !winner) { if (!promoteFallbackEmbed()) finishNoWinner(); }
         return;
       }
-      document.querySelector('.wrap').appendChild(f);
+      r.hbLastCt=0;r.hbStreak=0;r.hbLastAdvanceAt=0;r.hbProofAt=0;r.hbPaused=false;
       r.heartbeatHandler=function(ev){
         if(ev.source!==f.contentWindow||!ev.data||ev.data.atv!=='heartbeat')return;
-        r.heartbeatAt=Date.now();lastHeartbeatAt=r.heartbeatAt;lastHeartbeatPlaying=!!ev.data.playing&&(+ev.data.ct||0)>0;
-        if(isTrustedProxyEmbed(url)&&lastHeartbeatPlaying&&!r.loaded){r.loaded=true;onReady(r);}
+        var ct=+ev.data.ct||0;
+        r.heartbeatAt=Date.now();lastHeartbeatAt=r.heartbeatAt;
+        r.hbPaused=!!ev.data.paused;
+        // Proof = >=2 playing samples with ct advancing between
+        // them; first sample is only a baseline.
+        if(ev.data.playing&&ct>0){
+          if(ct>(r.hbLastCt||0)+0.05){r.hbStreak=(r.hbStreak||0)+1;r.hbLastAdvanceAt=r.heartbeatAt;if(r.hbStreak>=2)r.hbProofAt=r.heartbeatAt;}
+          else r.hbStreak=1;
+          r.hbLastCt=ct;
+        }else{r.hbStreak=0;r.hbLastCt=ct;}
+        if(isTrustedProxyEmbed(url)&&r.hbProofAt&&!r.loaded){r.loaded=true;onReady(r);}
       };
       window.addEventListener('message',r.heartbeatHandler);
       var loaded = false;
@@ -2904,6 +3070,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
           // or deadline hits (promoteFallbackEmbed).
           if (!r.settled) { r.settled = true; pending--; }
           setRaceRow(r.idx, 'race-trying', '…');
+          if (maybePromoteProvisional()) return;
           if (pending <= 0 && !winner) { if (!promoteFallbackEmbed()) finishNoWinner(); }
         }
       });
@@ -2914,6 +3081,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       r.dwellTimer = setTimeout(function(){
         if (!loaded && !r.loaded && !r.heartbeatAt && !r.settled) r.fail();
       }, 12000);
+      maybePromoteProvisional(); // resolving->embed may have cleared the last native pending
     }
     function spawnNative(r, ans){
       r.type = ans.dash ? 'dash' : 'native';
