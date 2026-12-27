@@ -246,8 +246,41 @@ var SYN={
  web:"web technology",iot:"internet of things",dm:"discrete mathematics",
  nm:"numerical method",or:"operations research",hci:"human computer interaction",
  dsap:"data structures algorithms",cprog:"c programming",cpp:"c programming",
- java:"java programming",python:"python programming",beee:"basic electrical electronics"
+ java:"java programming",python:"python programming",beee:"basic electrical electronics",
+ eng:"english",english:"technical writing communication",phy:"physics",phys:"physics",
+ chem:"chemistry",bio:"biology",biotech:"biotechnology",comp:"computer",cs:"computer science",
+ elec:"electrical electronics",electrical:"eeeg",electronics:"eeeg",mech:"mechanical",
+ civil:"cieg",arch:"architecture",pharm:"pharmacy",env:"environmental",
+ mgmt:"management",mgt:"management",probab:"probability",stat:"statistics",
+ calc:"calculus",thermo:"thermodynamics",fluid:"fluid mechanics",som:"strength materials",
+ toc2:"theory computation",daa2:"algorithms",ai2:"artificial intelligence",
+ networking:"computer network",networks:"computer network",database:"dbms",
+ programming:"program",coding:"programming",maths2:"mathematics",
+ discrete:"discrete mathematics",numerical:"numerical methods",
+ micro:"microprocessor",embedded:"embedded system",signal:"signals systems",
+ control:"control system",power:"power system",survey:"surveying",
+ structure:"structures",structural:"structure",geotech:"geotechnical",
+ hydrology:"hydrology",irrigation:"irrigation",transport:"transportation",
+ biochem:"biochemistry",microbio:"microbiology",genetics:"genetics",
+ anatomy:"anatomy",physiology:"physiology",pathology:"pathology",
+ accounting:"account",finance:"financial",marketing:"marketing",
+ economics:"economic",eco:"economics",law:"law",drawing:"engineering drawing",
+ workshop:"workshop technology",material:"materials",manufacturing:"manufacturing"
 };
+/* token -> any of these words may match (ambiguous short forms) */
+var ALT={de:["digital","electronics"],ca:["computer","architecture"],
+ se:["software","engineering"],or:["operations","research"],dm:["discrete","mathematics"],
+ nm:["numerical","methods"],db:["database"],ai:["artificial","intelligence"],
+ ml:["machine","learning"],os:["operating","system"],cn:["computer","network"]};
+var PREFIX_ALIAS={engt:"english technical writing communication",comp:"computer",
+ math:"mathematics maths",phys:"physics",chem:"chemistry",biol:"biology",
+ eeeg:"electrical electronics engineering",eteg:"electronics communication engineering",
+ epeg:"electrical power engineering",cieg:"civil engineering",meeg:"mechanical engineering",
+ arch:"architecture",biot:"biotechnology biotech",phar:"pharmacy",geom:"geomatics surveying",
+ enve:"environmental engineering",envs:"environmental science",mgts:"management",
+ cheg:"chemical engineering",mcsc:"mathematics computer science",stat:"statistics",
+ agrs:"agriculture",hbio:"human biology",aicc:"artificial intelligence",aics:"artificial intelligence computer science"};
+
 /* Course-code aliases: names students use vs names in the index.
    COMP 202 is KU's DSA course but indexed as just "Algorithms";
    EEEG 202 is Digital Electronics but indexed as "Digital Logic". */
@@ -336,30 +369,104 @@ function flatten(data){
  return dedup;
 }
 
+function stem(w){w=String(w||"");
+ if(w.length>5&&/ies$/.test(w))return w.slice(0,-3)+"y";
+ if(w.length>5&&/ing$/.test(w))return w.slice(0,-3);
+ if(w.length>4&&/es$/.test(w))return w.slice(0,-2);
+ if(w.length>3&&/s$/.test(w)&&!/ss$/.test(w))return w.slice(0,-1);
+ return w;}
+function editDist(a,b,max){ /* bounded Levenshtein, early exit */
+ if(Math.abs(a.length-b.length)>max)return max+1;
+ var prev=[],cur=[],i,j;
+ for(j=0;j<=b.length;j++)prev[j]=j;
+ for(i=1;i<=a.length;i++){cur[0]=i;var best=cur[0];
+  for(j=1;j<=b.length;j++){var cost=a[i-1]===b[j-1]?0:1;
+   cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+cost);if(cur[j]<best)best=cur[j];}
+  if(best>max)return max+1;var t=prev;prev=cur;cur=t;}
+ return prev[b.length];}
 function haystack(r){
- var base=[r.subject,r.code,r.year,r.sem,r.deg,r.type,r.session,r.title].join(" ")+" "+(CODE_ALIAS[compact(r.code)]||"")+(compact(r.code).indexOf("engt")===0?" english technical writing communication":"");
- var extra="";
+ if(r._hay)return r._hay;
+ var pref=(compact(r.code).match(/^[a-z]+/)||[""])[0];
+ var base=[r.subject,r.code,r.year,r.sem,r.deg,r.type,r.session,r.title].join(" ")+" "+
+   (CODE_ALIAS[compact(r.code)]||"")+" "+(PREFIX_ALIAS[pref]||"");
+ var nb=norm(base),extra="";
  Object.keys(SYN).forEach(function(k){
-  if(norm(base).indexOf(norm(SYN[k]))!==-1)extra+=" "+k;});
- return norm(base+extra)+" "+compact(r.code)+" "+compact(r.subject);
+  if(nb.indexOf(norm(SYN[k]))!==-1)extra+=" "+k;});
+ r._hay=norm(base+extra)+" "+compact(r.code)+" "+compact(r.subject);
+ r._words=r._hay.split(" ").filter(Boolean);
+ r._stems=r._words.map(stem);
+ return r._hay;
+}
+function tokenMatch(tok,r){
+ haystack(r);
+ if(/^(19|20)\d{2}$/.test(tok))return r.year===tok;
+ if(/^\d{3}$/.test(tok))return compact(r.code).slice(-3)===tok; /* "202" alone */
+ if(tok.length>=4&&(r._hay.indexOf(tok)!==-1||compact(r._hay).indexOf(tok)!==-1))return true;
+ if(tok.length<4&&r._words.indexOf(tok)!==-1)return true;
+ var st=stem(tok);
+ if(r._stems.indexOf(st)!==-1)return true;
+ /* prefix: "datab" -> database, "electr" -> electronics */
+ if(tok.length>=4&&r._words.some(function(w){return w.indexOf(tok)===0||w.indexOf(st)===0;}))return true;
+ var syn=SYN[tok];
+ if(syn&&norm(syn).split(" ").every(function(w){return r._hay.indexOf(w)!==-1||r._stems.indexOf(stem(w))!==-1;}))return true;
+ var alt=ALT[tok];
+ if(alt&&alt.some(function(w){return r._hay.indexOf(w)!==-1;}))return true;
+ /* fuzzy typo: "algoritm", "databse", "physcis" */
+ if(tok.length>=4){var max=tok.length>=8?2:1;
+  for(var i=0;i<r._words.length;i++){var w=r._words[i];
+   if(Math.abs(w.length-tok.length)<=max&&editDist(tok,w,max)<=max)return true;
+   if(w.length===tok.length){for(var j=0;j+1<tok.length;j++){
+     if(tok.slice(0,j)+tok[j+1]+tok[j]+tok.slice(j+2)===w)return true;}}}}
+ return false;
 }
 function codeSet(cs){return new Set((cs||[]).map(function(c){return compact(c)}));}
 function clearSideFilters(){state.q="";state.year="";state.sem="";state.deg="";var se=document.getElementById("search");if(se)se.value="";var sf=document.getElementById("semFilter");if(sf)sf.value="";var df=document.getElementById("degFilter");if(df)df.value="";syncChips();syncClear();}
 function progCodes(){if(!state.program||state.q)return null;var pr=programs.filter(function(x){return x.id===state.program})[0];if(!pr)return null;var cs=state.progSem?(pr.subjects[state.progSem]||[]):Object.values(pr.subjects).flat();return codeSet(cs);}
+var STOP={the:1,a:1,an:1,of:1,for:1,in:1,to:1,and:1,old:1,question:1,questions:1,paper:1,papers:1,ku:1,semester:1,sem:1};
 function matches(r){var pc=progCodes();if(pc&&!pc.has(compact(r.code)))return false;
  if(state.year&&r.year!==state.year)return false;
  if(state.sem&&!state.program&&norm(r.sem)!==norm(state.sem))return false;
  if(state.deg&&!state.program&&norm(r.deg)!==norm(state.deg))return false;
  if(!state.q)return true;
- var qn0=norm(state.q);
- if(/^[a-z]{2,6} ?\d{2,3}$/.test(qn0))return compact(r.code).indexOf(compact(qn0))===0;
- var hay=haystack(r),hayC=compact(hay);
- return norm(state.q).split(" ").filter(Boolean).every(function(tok){
-   if(/^(19|20)\d{2}$/.test(tok))return r.year===tok;
-   if(hay.indexOf(tok)!==-1||hayC.indexOf(tok)!==-1)return true;
-   var syn=SYN[tok];
-   if(syn)return norm(syn).split(" ").every(function(w){return hay.indexOf(w)!==-1;});
-   return false;});
+ var qn0=norm(state.q),qc=compact(state.q);
+ if(/^[a-z]{2,6}\d{1,3}$/.test(qc))return compact(r.code).indexOf(qc)===0; /* comp202, comp20 */
+ if(qc&&compact(r.code)===qc)return true;
+ var toks=qn0.split(" ").filter(function(t){return t&&!STOP[t];});
+ if(!toks.length)return true;
+ /* "comp 202 2024" / "math208 2024": code part + year part */
+ var joined=toks.join("");
+ var cm=joined.match(/^([a-z]{2,6})(\d{2,3})((?:19|20)\d{2})?$/);
+ if(cm)return compact(r.code).indexOf(cm[1]+cm[2])===0&&(!cm[3]||r.year===cm[3]);
+ return toks.every(function(tok){return tokenMatch(tok,r);});
+}
+function searchScore(b){
+ var qn=norm(state.q),qc=compact(state.q),bc=compact(b.code),bs=norm(b.subject);
+ if(qc&&bc===qc)return 0;
+ if(qc&&bc.indexOf(qc)===0)return 1;
+ if(SYN[qn]&&bs===norm(SYN[qn]))return 2;
+ if((CODE_ALIAS[bc]||"").split(" ").indexOf(qn)!==-1)return 3;
+ if(bs===qn)return 4;
+ if(bs.indexOf(qn)===0)return 5;
+ if(bs.indexOf(qn)!==-1)return 6;
+ var toks=qn.split(" ").filter(function(t){return t&&!STOP[t];});
+ var inSubj=toks.filter(function(t){return bs.indexOf(t)!==-1||bs.indexOf(stem(t))!==-1;}).length;
+ if(toks.length&&inSubj===toks.length)return 7;
+ if(inSubj)return 8;
+ return 9;
+}
+function suggestions(q){
+ var toks=norm(q).split(" ").filter(function(t){return t.length>=3&&!STOP[t];});
+ if(!toks.length)return[];
+ var seen={},out=[];
+ all.forEach(function(r){var k=subjectKey(r);if(seen[k])return;
+  var words=norm(r.subject+" "+r.code).split(" ");
+  var best=99;
+  toks.forEach(function(t){words.forEach(function(w){
+   var d=editDist(t,w,3);if(d<best)best=d;
+   if(w.indexOf(t)===0||t.indexOf(w)===0)best=Math.min(best,1);});});
+  if(best<=2){seen[k]=1;out.push({label:r.subject+(r.code?" ("+r.code+")":""),q:r.code||r.subject,d:best});}});
+ out.sort(function(a,b){return a.d-b.d||a.label.localeCompare(b.label);});
+ return out.slice(0,6);
 }
 function subjectKey(r){return r.code?compact(r.code)+"|"+compact(r.subject):compact(r.subject);}
 function bundleOf(rows){
@@ -377,14 +484,7 @@ function bundleOf(rows){
   b.ny=Object.keys(b.yearCount).length;});
  if(state.sort==="newest")order.sort(function(a,b){return (b.newest||"").localeCompare(a.newest||"")||a.subject.localeCompare(b.subject);});
  else if(state.sort==="most")order.sort(function(a,b){return b.ny-a.ny||a.subject.localeCompare(b.subject);});
- else if(state.q){var qn=norm(state.q),qc=compact(state.q);
-  var score=function(b){var bc=compact(b.code),bs=norm(b.subject);
-   if(qc&&bc===qc)return 0;
-   if(SYN[qn]&&bs===norm(SYN[qn]))return 1;
-   if((CODE_ALIAS[bc]||"").split(" ").indexOf(qn)!==-1)return 2;
-   if(bs.indexOf(qn)===0)return 3;
-   if(bs.indexOf(qn)!==-1)return 4;return 5;};
-  order.sort(function(a,b){return score(a)-score(b)||a.subject.localeCompare(b.subject);});}
+ else if(state.q){order.sort(function(a,b){return searchScore(a)-searchScore(b)||b.ny-a.ny||a.subject.localeCompare(b.subject);});}
  else order.sort(function(a,b){return a.subject.localeCompare(b.subject);});
  return order;
 }
@@ -416,8 +516,13 @@ function renderBundles(){
   "<b>"+bundles.length+"</b> subject"+(bundles.length===1?"":"s")+" · <b>"+rows.length+"</b> paper"+(rows.length===1?"":"s")+
   (state.q?" for “"+esc(state.q)+"”":"")+(state.year?" in <b>"+esc(state.year)+"</b>":"");
  if(!bundles.length){
+  var sug=state.q?suggestions(state.q):[];
   grid.innerHTML='<div class="empty"><b>No questions found</b>Try a shorter search — subject name, code like COMP 202, or a year like 2024.'+
+   (sug.length?'<br>Did you mean: '+sug.map(function(x){return '<button type="button" data-sug="'+esc(x.q)+'">'+esc(x.label)+'</button>';}).join(" "):"")+
    '<br><button type="button" id="resetBtn">Clear all filters</button></div>';
+  grid.querySelectorAll("[data-sug]").forEach(function(b){b.onclick=function(){
+   state.q=b.getAttribute("data-sug");document.getElementById("search").value=state.q;
+   shown=PAGE;syncClear();render();};});
   var rb=document.getElementById("resetBtn");
   if(rb)rb.onclick=resetAll;
   document.getElementById("moreBtn").hidden=true;return;}
@@ -484,7 +589,8 @@ function stats(){
   '<div class="stat"><b>'+(Object.keys(yrs).length?Math.min.apply(null,Object.keys(yrs).map(Number))+"–"+Math.max.apply(null,Object.keys(yrs).map(Number)):"—")+'</b><span>range</span></div>';
  var dl=document.getElementById("kuSubjects");
  dl.innerHTML=uniq(all.map(function(r){return r.subject;})
-   .concat(all.map(function(r){return r.code;})))
+   .concat(all.map(function(r){return r.code;}))
+   .concat(["DSA","English","DBMS","Operating System","Data Structures","MATH 208","COMP 202","Digital Electronics","Microprocessor","Thermodynamics"]))
    .map(function(v){return '<option value="'+esc(v)+'">';}).join("");
 }
 function applyParams(){
