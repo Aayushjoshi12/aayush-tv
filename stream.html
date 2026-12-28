@@ -2656,7 +2656,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       // tvapp keeps its direct minter URL and 4s probe).
       var api = isFb ? (FB_PROXY_API + '/playlist?id=' + encodeURIComponent(entry.ref))
                      : (TVAPP_API + '/stream?id=' + encodeURIComponent(entry.ref));
-      var probeMs = isFb ? 10000 : 4000;
+      var probeMs = isFb ? 10000 : 8000; // parity manual mint timeout
       return Promise.race([
         fetchTimed(api, null, probeMs),
         new Promise(function(res, rej){ setTimeout(function(){ rej(new Error('mint-timeout')); }, probeMs); })
@@ -2842,10 +2842,9 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         // A fallback embed that actually loaded plays now,
         // before discarding it for an overflow race (force:
         // deadline expired, stuck natives are done waiting).
-        if (promoteFallbackEmbed(true, true)) return;
         var raced={}; racers.forEach(function(x){raced[x.idx]=1;});
         var hasOverflow=list.some(function(e,i){return !raced[i]&&!deadServers[i];});
-        if (hasOverflow) finishNoWinner(true); else if (!promoteFallbackEmbed(false, true)) finishNoWinner();
+        if (hasOverflow) finishNoWinner(true); else if (!promoteFallbackEmbed(true, true) && !promoteFallbackEmbed(false, true)) finishNoWinner(); // untried direct overflow before black embed fallback
       }, ms);
     }
     armDeadline(RACE_DEADLINE_MS);
