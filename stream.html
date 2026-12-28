@@ -122,18 +122,30 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   name = name.replace(/([A-Za-z])Russia(?=[A-Za-z])/g, '$1nga');
   var startIdx = parseInt(q.get('start') || '0', 10);
   if (isNaN(startIdx) || startIdx < 0) startIdx = 0;
+  // Stable server identity (29 Dec Vegas): list Server buttons carry
+  // srv = base64url(kind + "\n" + ref). start is only a label hint;
+  // a list/player refresh reordering sources must never remap a tap
+  // to a different kind+ref. Manual Server 1 (start=0 + srv) is an
+  // explicit choice too, not an auto race.
+  var pickedSrv = q.get('srv') || '';
+  var pickedEntry = null;
+  try {
+    var _srvDec = pickedSrv ? b64urlDecode(pickedSrv) : '';
+    var _srvCut = _srvDec.indexOf('\n');
+    if (_srvCut > 0) pickedEntry = { kind: _srvDec.slice(0, _srvCut).toLowerCase(), ref: _srvDec.slice(_srvCut + 1), quality: '' };
+  } catch (e) { pickedEntry = null; }
   // Reload race (user, 6 Dec 2026 23:20 NPT): first-come-
   // first-serve on first open AND on reload; a manual server
   // click plays only that server. Reload detection must work
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20261229a';
+  var STREAM_BUILD = '20261229b';
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
       (p.get('m') || p.get('tvapp') || p.get('footybite') || p.get('videoId') || p.get('id') || p.get('name') || '') +
-      '|' + (p.get('start') || '0');
+      '|' + (p.get('start') || '0') + '|' + (p.get('srv') || '');
   }
   function navigationIsReload(entry, legacyType, markerIntent){
     if (markerIntent === 'race') return true;
@@ -141,7 +153,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     if (entry && entry.type) return entry.type === 'reload';
     return legacyType === 1; // performance.navigation TYPE_RELOAD fallback
   }
-  function explicitPillFor(start, reload){ return start > 0 && !reload; }
+  function explicitPillFor(start, reload){ return !reload && (start > 0 || !!pickedEntry); }
   function readEtagIntent(){
     try {
       var raw = sessionStorage.getItem('stream-etag-intent');
@@ -184,6 +196,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       u.searchParams.set('v', STREAM_BUILD);
       u.searchParams.set('cb', et.replace(/[^a-z0-9]/gi, ''));
       if (manualMode && currentIdx >= 0) u.searchParams.set('start', String(currentIdx));
+      if (manualMode && currentEntry) u.searchParams.set('srv', b64urlEncode(currentEntry.kind + '\n' + currentEntry.ref));
       var intent = (manualMode || explicitPillFor(startIdx, isReload)) ? 'manual' : 'race';
       try {
         sessionStorage.setItem('stream-etag-intent', JSON.stringify({
@@ -364,6 +377,48 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     });
     return orderSources(out);
   }
+  function entryKey(e){ return e ? String(e.kind) + '|' + String(e.ref) : ''; }
+  function sameEntry(a, b){ return !!(a && b && a.kind === b.kind && String(a.ref) === String(b.ref)); }
+  function findEntryIdx(list, entry){
+    if (!list || !entry) return -1;
+    for (var i = 0; i < list.length; i++) if (sameEntry(list[i], entry)) return i;
+    return -1;
+  }
+  // deadServers is keyed by kind+ref identity, never index: a refresh
+  // reordering the list must not mark a different server dead.
+  function markDead(entry){ if (entry) deadServers[entryKey(entry)] = 1; }
+  function isDead(entry){ return !!(entry && deadServers[entryKey(entry)]); }
+  // Sandbox-warning / ad-shell embeds: keep the server, strip ads.
+  // Mirror of the minter isAdShellEmbed allowlist; transform any raw
+  // embed URL (entry.iframe fallback, iframe-kind ref, resolver
+  // answer) to the ad-stripped player proxy at display time, so
+  // manual tap and auto race show the identical proxied player
+  // (heartbeat-provable, no sandbox warning, no ad popunder).
+  function isAdShellHost(host, path){
+    return /(^|\.)ondemand\.st$/.test(host) || /(^|\.)damitv\.st$/.test(host) ||
+      host === 'offside.st' || /\.offside\.st$/.test(host) || host === 'hls.st' ||
+      host === 'frame.embedme.cfd' || host === 'streamer.st' ||
+      /^[a-z0-9-]+\.ddns\.net$/.test(host) ||
+      host === 'matchora.pro' || host === 'matchora.st' ||
+      (host === 'reedstreams.pk' && /^\/embed\//.test(path || ''));
+  }
+  function embedPlayUrl(url){
+    url = unwrapEmbed(url);
+    try {
+      var u = new URL(url, location.href);
+      if (u.protocol !== 'https:' || isTrustedProxyEmbed(url)) return url;
+      var host = u.hostname.toLowerCase();
+      if (!isAdShellHost(host, u.pathname)) return url;
+      var qq = new URLSearchParams(u.search);
+      var lm = u.pathname.match(/^\/embed\/[^/]+\/\d{4}-\d{2}-\d{2}\/([^/]+)\/(\d+)$/);
+      if (/\.offside\.st$/.test(host) || host === 'offside.st') {
+        if (lm) { qq.set('slug', decodeURIComponent(lm[1])); qq.set('sourceIndex', String(Math.max(0, Number(lm[2]) - 1))); }
+      }
+      qq.set('player', '1'); qq.set('phost', host); qq.set('ppath', u.pathname);
+      if (!qq.has('nopop')) qq.set('nopop', '1');
+      return 'https://minter.balenshah.tech/api/sources?' + qq.toString();
+    } catch (e) { return url; }
+  }
   function parseSourcesParam(){
     try {
       var raw = q.get('sources');
@@ -538,7 +593,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       if (!currentEntry && !raceActive) return false; // auto-start gate decides
       if (noAutoAdvance() && !raceActive) { if (currentEntry) showFinishedManual(); return !!currentEntry; } // no race after initial/manual
       var exclude = {};
-      list.forEach(function(e, i){ if (sourceClass(e) !== 'event') exclude[i] = 1; });
+      list.forEach(function(e){ if (sourceClass(e) !== 'event') exclude[entryKey(e)] = 1; });
       abortRace(); playGen++;
       if (startRace(list, { exclude: exclude })) return true;
       for (var i = 0; i < list.length; i++) {
@@ -597,7 +652,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     if (ti < 0) return false;
     autoDropped = true;
     setStatus('Connection is slow — racing the other servers…');
-    deadServers[currentIdx] = 1;
+    markDead(currentEntry);
     if (rankedSources && startRace(rankedSources, { exclude: deadServers })) return true;
     playSource(activeList[ti], ti);
     return true;
@@ -669,8 +724,8 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       }
     }, 3000);
   }
-  // The TVApp segments are TS video disguised as WebP images: a small image
-  // header sits in front of the TS data. This loader strips everything
+  // The TVApp segments are TS video disguised as PNG/WebP images: a small
+  // image header sits in front of the TS data. This loader strips everything
   // before the first TS sync byte (0x47 repeating every 188 bytes), the
   // same trick the source's own player uses. Only fragment loads are
   // touched; manifests and keys pass through untouched.
@@ -1270,7 +1325,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     return url;
   }
   function embedUrlWithAutoplay(url){
-    url = unwrapEmbed(url);
+    url = embedPlayUrl(url); // ad-shell -> stripped proxy, wrapper -> inner
     // Channel embeds (8 Dec 2026): embed the original player
     // directly. The ddwrap cleaned proxy broke picture (its
     // verification ticket is bound to the player origin/IP, so
@@ -1422,7 +1477,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   }
   function applyEmbedPolicy(el, url){
     el.removeAttribute('csp');
-    url = unwrapEmbed(url);
+    url = embedPlayUrl(url);
     var host = embedHost(url);
     // NO sandbox on any embed. DaddyLive family was last sandboxed;
     // Tottenham Server 3 proved it also refuses. Every raw
@@ -1554,7 +1609,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       if (trusted && Date.now() - shownAt < 6000) { iframeTimer = setTimeout(iframeTick, 2000); return; }
       var canFailover = (rankedSources && rankedSources.length > 1) || hasNextServer();
       if (!attemptLock && canFailover) {
-        deadServers[currentIdx] = 1;
+        markDead(currentEntry);
         setStatus('Server ' + (currentIdx + 1) + ' did not start — trying other servers…', 'err');
         handleFatal(); return;
       }
@@ -1562,7 +1617,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       iframeHelpEl.innerHTML = '';
       var b = document.createElement('button');
       b.textContent = canFailover ? 'Still black? Try next server →' : ('Still black? Retry Server ' + (currentIdx + 1) + ' →');
-      b.onclick = function(){ clearIframeTimer(); if (canFailover) { deadServers[currentIdx] = 1; attemptLock = false; handleFatal(); } else { var e=currentEntry,i=currentIdx; if(e) playSource(e,i,{manual:true}); } };
+      b.onclick = function(){ clearIframeTimer(); if (canFailover) { markDead(currentEntry); attemptLock = false; handleFatal(); } else { var e=currentEntry,i=currentIdx; if(e) playSource(e,i,{manual:true}); } };
       iframeHelpEl.appendChild(b);
     };
     iframeTimer=setTimeout(iframeTick,trusted?2000:6000);
@@ -1627,7 +1682,12 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         u.searchParams.delete('title');
         u.searchParams.set('m', b64urlEncode(name));
       }
-      if (rankedSources && rankedSources.length && currentIdx >= 0) u.searchParams.set('start', String(currentIdx));
+      // start+srv follow the playing entry by kind+ref identity,
+      // recomputed against the current list — never a stale index.
+      var _ci = findEntryIdx(rankedSources, currentEntry);
+      if (_ci >= 0) u.searchParams.set('start', String(_ci));
+      else if (currentEntry) u.searchParams.delete('start');
+      if (currentEntry) u.searchParams.set('srv', b64urlEncode(currentEntry.kind + '\n' + currentEntry.ref));
       u.searchParams.set('v', STREAM_BUILD);
       u.searchParams.delete('cb');
       history.replaceState(null, '', u.toString());
@@ -1642,24 +1702,25 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     // replays a black server the failover just escaped.
     if (activeList) {
       for (var di = 0; di < activeList.length; di++) {
-        if (di === currentIdx || deadServers[di] || !isDirectEntry(activeList[di])) continue;
+        if (di === currentIdx || isDead(activeList[di]) || !isDirectEntry(activeList[di])) continue;
         setStatus('Trying direct Server ' + (di + 1) + '…', 'err');
         playSource(activeList[di], di);
         return true;
       }
       for (var ni = currentIdx + 1; ni < activeList.length; ni++) {
-        if (deadServers[ni]) continue;
+        if (isDead(activeList[ni])) continue;
         setStatus('Source failed — trying next server…', 'err');
         playSource(activeList[ni], ni);
         return true;
       }
     }
-    while (pendingEmbeds.length && deadServers[pendingEmbeds[0].idx]) pendingEmbeds.shift();
+    while (pendingEmbeds.length && isDead(pendingEmbeds[0].entry)) pendingEmbeds.shift();
     if (pendingEmbeds.length) {
       var pe = pendingEmbeds.shift();
-      currentIdx = pe.idx; currentEntry = pe.entry; startIdx = pe.idx;
+      var peIdx = findEntryIdx(activeList, pe.entry);
+      currentIdx = peIdx >= 0 ? peIdx : pe.idx; currentEntry = pe.entry; startIdx = currentIdx;
       renderSourceButtons(); syncSourcesUrl();
-      setStatus('Trying the embed player for Server ' + (pe.idx + 1) + '…');
+      setStatus('Trying the embed player for Server ' + (currentIdx + 1) + '…');
       attemptLock = false;
       showIframe(pe.url, ++playGen);
       return true;
@@ -1721,7 +1782,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   }
   function handleSourceFailure(){
     if (attemptLock) { showManualFailure(); return; }
-    if (currentIdx >= 0) deadServers[currentIdx] = 1; // never ping-pong back to a just-failed server
+    if (currentIdx >= 0) markDead(currentEntry); // never ping-pong back to a just-failed server
     if (!advanceOrMint()) showTerminal();
   }
   // Same-server reconnect (6 Dec 2026, Fulham 53s drop): a
@@ -1785,8 +1846,8 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     // Winner died (fatal/stall/codec): re-race ALL remaining
     // servers in parallel, never one-by-one (6 Dec 2026).
     if (rankedSources && rankedSources.length > 1 && currentIdx >= 0) {
-      deadServers[currentIdx] = 1;
-      var left = rankedSources.filter(function(e, i){ return !deadServers[i]; });
+      markDead(currentEntry);
+      var left = rankedSources.filter(function(e){ return !isDead(e); });
       if (left.length && startRace(rankedSources, { exclude: deadServers, retryAll: true })) return;
       if (left.length === 1) { var li = rankedSources.indexOf(left[0]); playSource(left[0], li, { fromRace: true }); return; }
     }
@@ -1812,8 +1873,8 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       soonTimer = null;
       if (playedYet || iframeShown) return;
       if (!noAutoAdvance() && rankedSources && rankedSources.length > 1 && retryIdx >= 0 && !matchNotStarted()) {
-        deadServers[retryIdx] = 1;
-        var left = rankedSources.filter(function(e, i){ return !deadServers[i]; });
+        markDead(retryEntry);
+        var left = rankedSources.filter(function(e){ return !isDead(e); });
         if (left.length > 1 && startRace(rankedSources, { exclude: deadServers })) return;
         if (left.length === 1) { playSource(left[0], rankedSources.indexOf(left[0]), {}); return; }
         deadServers = {}; // every server said soon: fresh round
@@ -1866,7 +1927,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); }) // round 7: the LiveTV resolve is a multi-hop chain that legitimately takes ~5s; the old 6s cap discarded successful resolves (player sat on "Getting the stream link…" while the resolver answered) — 12s still fails fast, well under the 30s watchdog
     ]).then(function(j){
       if (!j || typeof j !== 'object') return null;
-      if (j.kind === 'hls' && typeof j.url === 'string' && j.url) return {kind: 'hls', url: j.url};
+      if (j.kind === 'hls' && typeof j.url === 'string' && j.url) return {kind: 'hls', url: j.url, strip: !!j.strip || /tvapp-api\/stream\?/.test(j.url)};
       if (j.kind === 'dash' && typeof j.url === 'string' && j.url) return {kind: 'dash', url: j.url, key: (j.key && j.key.length === 2) ? [String(j.key[0]), String(j.key[1])] : null};
       if (j.kind === 'iframe' && typeof j.url === 'string' && j.url) return {kind: 'iframe', url: j.url};
       // Pitsport (round 10): the manifest token is bound to whoever
@@ -2120,118 +2181,63 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       setStatus('Server ' + (currentIdx + 1) + ' did not start — trying next server…', 'err');
       failGuard = false;
       failCurrentSource();
-    }, 12000);
+    }, 25000); // manual/auto parity: race patience is 25s, manual tap on the proven winner must not be killed at 12s
     renderSourceButtons();
     setStatus(opts.reconnect ? ('Reconnecting Server ' + (currentIdx + 1) + '…') : 'Getting the stream link…');
-    if (entry.kind === 'iframe') {
-      if (!opts.manual && matchNotStarted()) { showSoonAndRetry(opts.manual); return; }
-      // Dead-embed probe (6 Dec 2026): aggregator fetches the
-      // embed page server-side; refusal ("Not allowed to
-      // stream") / parked-domain / 404 answers null here and we
-      // fail over instead of showing the dead page as a server.
-      resolveSource(entry).then(function(r){
-        if (myGen !== playGen) return;
-        if (r && r.kind === 'iframe') { showIframe(r.url, myGen); return; }
-        setStatus('Server ' + (currentIdx + 1) + ' is not available — trying next server…', 'err');
-        handleSourceFailure();
-      });
-      return;
-    }
-    if (entry.kind === 'hls') { showVideo(); playUrl(entry.ref, {onFatal: guardedFatal, watchdog: true, gen: myGen}); return; }
-    if (entry.kind === 'dash') { playDash(entry.ref, entry.key, {onFatal: guardedFatal, watchdog: true, gen: myGen}); return; }
-    if (RESOLVABLE_KINDS[entry.kind]) {
-      if (!opts.manual && matchNotStarted()) { showSoonAndRetry(opts.manual); return; }
-      resolveSource(entry).then(function(r){
-        if (myGen !== playGen) return; // user switched source while resolving
-        if (!r) {
-          if (entry.iframe) { showIframe(entry.iframe, myGen); return; }
-          handleSourceFailure();
+    if (!opts.manual && matchNotStarted() && entry.kind !== 'hls' && entry.kind !== 'dash') { showSoonAndRetry(opts.manual); return; }
+    // MANUAL/AUTO PARITY (29 Dec Vegas: auto picture, manual Server
+    // 1-6 black/sandbox/unable): one resolve route for both. Manual
+    // tap, pill open, retry and the auto race all call
+    // raceResolveUrl(entry) on the exact kind+ref, so manual plays
+    // the identical native URL (tvapp StripLoader, footybite proxy
+    // playlist, zico token) or identical embed (ad-shell stripped
+    // proxy / unwrapped inner) that auto proved with picture.
+    raceResolveUrl(entry).then(function(ans){
+      if (myGen !== playGen) return;
+      if (!ans) {
+        if (entry.kind === 'footybite' && !opts._mintRetried) {
+          playSource(entry, currentIdx, {manual: !!opts.manual, _mintRetried: true});
           return;
         }
-        if (r.kind === 'hls') {
-          var playOpts = {onFatal: guardedFatal, watchdog: true, gen: myGen};
-          if (r.zico) {
-            var zc = r.zico;
-            playOpts.xhrSetup = function(xhr, u){
-              if (Date.now() - zc.at > zc.ttl * 500) zc.refresh();
-              if (zc.token && u.indexOf('token=') >= 0) {
-                var nu = u.replace(/([?&]token=)[^&]+/, '$1' + zc.token);
-                if (nu !== u) xhr.open('GET', nu, true);
-              }
-            };
-          }
-          if (!opts.reconnect) armSlowStart(entry, myGen); showVideo(); playUrl(r.url, playOpts); return;
-        }
-        if (r.kind === 'dash') { if (!opts.reconnect) armSlowStart(entry, myGen); playDash(r.url, r.key, {onFatal: guardedFatal, watchdog: true, gen: myGen}); return; }
-        if (r.kind === 'iframe') { showIframe(r.url, myGen); return; }
+        setStatus('Server ' + (currentIdx + 1) + ' is not available — trying next server…', 'err');
         handleSourceFailure();
-      });
-      return;
-    }
-    showVideo();
-    var base = entry.kind === 'tvapp' ? TVAPP_API : FB_API;
-    var strip = entry.kind === 'tvapp';
-    var api = base + '/stream?id=' + encodeURIComponent(entry.ref);
-    if (entry.kind === 'footybite') {
-      // Play footybite through the VM fb-proxy (6 Dec 2026):
-      // the minter's playlist points at drplu segments that
-      // never load in the owner's browser, so fb-proxy fetches
-      // the playlist on the VM and proxies the segments from
-      // there. No probe fetch either — the old probe mint was
-      // discarded and hls.js then paid a SECOND cold mint
-      // (~3.5-5s each), blowing the 20s attempt deadline.
-      // hls.js fatal errors fail over like any other source.
-      // (tvapp keeps the probe below: it needs the 503
-      // "starts soon" response body.)
-      playUrl(FB_PROXY_API + '/playlist?id=' + encodeURIComponent(entry.ref), {onFatal: guardedFatal, watchdog: true, gen: myGen});
-      return;
-    }
-    // The mint must never hang the player: race it at 8s like
-    // the other fetches. The 30s watchdog only runs once hls.js
-    // has started, so a hung mint used to sit on "Getting the
-    // stream link…" forever. A timeout lands in the .catch
-    // below and advances to the next server.
-    Promise.race([
-      fetchTimed(api, null, 8000), // abort deadline also bounds the 503 body read below
-      new Promise(function(res, rej){ setTimeout(function(){ rej(new Error('mint-timeout')); }, 8000); })
-    ]).then(function(r){
-      if (myGen !== playGen) return; // user switched source while this fetch was in flight
-      if (r.ok) { discardBody(r); playUrl(api, {strip: strip, onFatal: guardedFatal, watchdog: true, gen: myGen}); return; }
-      if (r.status === 503 && entry.kind === 'tvapp') {
-        // "Stream starts soon": only wait and retry when there is
-        // no other live source after this one — a live alternate
-        // must be tried next instead of waiting 30s for this one.
-        // A MANUAL tap is never overridden: the user picked this
-        // server, so it waits on this server (and the active
-        // marker stays on it) instead of silently moving to the
-        // next one.
-        return r.json().catch(function(){ return {}; }).then(function(j){
-          if (myGen !== playGen) return;
-          var when = '';
-          if (j && j.startsAt) {
-            var t = new Date(j.startsAt > 1e12 ? j.startsAt : j.startsAt * 1000);
-            when = ' — kicks off at ' + t.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
-          }
-          setStatus('Stream starts soon' + when + (noAutoAdvance() ? ' — retrying this server…' : ' — trying other servers…'));
-          subEl.textContent = (j && j.name) ? j.name : '';
-          // 8s then race the others (manual tap included: a soon
-          // server must not hold the player for 30s, 6 Dec 2026).
-          soonFailover(entry, currentIdx, opts.manual);
-        });
+        return;
+      }
+      if (ans.soon) {
+        var when = '';
+        if (ans.startsAt) {
+          var tt = new Date(ans.startsAt > 1e12 ? ans.startsAt : ans.startsAt * 1000);
+          when = ' — kicks off at ' + tt.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+        }
+        setStatus('Stream starts soon' + when + (noAutoAdvance() ? ' — retrying this server…' : ' — trying other servers…'));
+        if (ans.name) subEl.textContent = ans.name;
+        soonFailover(entry, currentIdx, opts.manual);
+        return;
+      }
+      if (ans.iframe) { showIframe(ans.iframe, myGen); return; }
+      if (ans.dash) {
+        if (!opts.reconnect) armSlowStart(entry, myGen);
+        playDash(ans.dash, ans.key || entry.key, {onFatal: guardedFatal, watchdog: true, gen: myGen});
+        return;
+      }
+      if (ans.url) {
+        var playOpts = {onFatal: guardedFatal, watchdog: true, gen: myGen, strip: !!ans.strip, startedAt: Date.now()};
+        if (ans.zico) {
+          var zc = ans.zico;
+          playOpts.xhrSetup = function(xhr, u){
+            if (Date.now() - zc.at > zc.ttl * 500) zc.refresh();
+            if (zc.token && u.indexOf('token=') >= 0) {
+              var nu = u.replace(/([?&]token=)[^&]+/, '$1' + zc.token);
+              if (nu !== u) xhr.open('GET', nu, true);
+            }
+          };
+        }
+        if (!opts.reconnect) armSlowStart(entry, myGen);
+        showVideo(); playUrl(ans.url, playOpts); return;
       }
       handleSourceFailure();
     }).catch(function(){
       if (myGen !== playGen) return;
-      // Round 8: the Footybite minter sometimes takes >8s to mint
-      // (cold upstream fetches — the 22:39 NPT check saw a re-select
-      // sit on "Getting the stream link…" then auto-advance). One
-      // retry gives it a second chance; the first call usually warms
-      // the upstream. TVApp is untouched (its 503/soon path lives in
-      // .then, not here) and the retry flag stops a loop.
-      if (entry.kind === 'footybite' && !opts._mintRetried) {
-        playSource(entry, currentIdx, {manual: !!opts.manual, _mintRetried: true});
-        return;
-      }
       handleSourceFailure();
     });
   }
@@ -2451,7 +2457,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       // of 3, and hold up to 60s, so a slow segment download stalls the
       // picture less often. The 1080p stream needs ~6 Mbps steady.
       var cfg = {maxBufferLength: 60, maxMaxBufferLength: 600, liveSyncDurationCount: 5, manifestLoadingMaxRetry: 4, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 1000};
-      if (opts.strip && initStripLoader()) cfg.fLoader = StripLoader;
+      if ((opts.strip || /tvapp-api\/stream\?/.test(url)) && initStripLoader()) cfg.fLoader = StripLoader; // tvapp PNG-prefixed TS segments
       if (opts.xhrSetup) cfg.xhrSetup = opts.xhrSetup;
       var hls = new Hls(cfg);
       currentHls = hls;
@@ -2473,7 +2479,10 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         // Server 1 with fragLoadError (Yas Marina, 6 Dec).
         if (!playedYet && /^(fragLoadError|fragLoadTimeOut|levelLoadError|levelLoadTimeOut|manifestLoadError|manifestLoadTimeOut)$/.test(data.details || '')) {
           opts._loadErrs = (opts._loadErrs || 0) + 1;
-          if (opts._loadErrs >= 3) data = Object.assign({}, data, { fatal: true });
+          // Manual/auto parity: race racers tolerate transient frag
+          // errors (>=5 and >10s); manual tap must not die sooner
+          // on the exact server auto just proved with picture.
+          if (opts._loadErrs >= 5 && Date.now() - (opts.startedAt || 0) > 10000) data = Object.assign({}, data, { fatal: true });
         }
         if (!data.fatal && !codecBad && playedYet && window.Hls) {
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) { try { hls.startLoad(-1); } catch (e) {} }
@@ -2599,9 +2608,9 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // in parallel. Manual tap aborts the race. Deep-link
   // incumbent plays at once; challengers swap only pre-play.
   // ============================================================
-  var raceGen = 0, raceActive = false, raceCleanup = null;
+  var raceGen = 0, raceActive = false, raceCleanup = null, raceRemap = null, raceEntries = []; // refresh remaps racer idx by identity
   var pendingEmbeds = []; // legacy queue, tried before terminal
-  var deadServers = {};   // idx -> 1, proven dead this page load
+  var deadServers = {};   // kind|ref -> 1, proven dead this page load (identity, not index)
   var RACE_MAX = 6;            // Movies-style: proven top servers only, not every duplicate
   var RACE_EMBED_MAX = 3;      // cap parallel hidden iframes (bandwidth)
   var RACE_DEADLINE_MS = 15000; // race patience 15s // 18 Dec: 12s black wait before embed fallback
@@ -2613,7 +2622,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // embeds are fallback only, tried after natives fail/deadline
   // with 8s auto try-next.
   function knownGoodEmbed(url){
-    try{var u=new URL(url,location.href);var h=u.hostname.toLowerCase();return (isTrustedProxyEmbed(url)||(/(^|\.)youtube(-nocookie)?\.com$/.test(h)&&/^\/embed\//.test(u.pathname))||h==='player.vimeo.com'||h==='player.twitch.tv'||(/(^|\.)dailymotion\.com$/.test(h)&&/^\/embed/.test(u.pathname))||(h==='dembed.st'&&u.pathname==='/premiumtv/daddy.php'&&u.searchParams.get('id')==='60'));}catch(e){return false;}
+    try{var u=new URL(url,location.href);var h=u.hostname.toLowerCase();return (isTrustedProxyEmbed(embedPlayUrl(url))||(/(^|\.)youtube(-nocookie)?\.com$/.test(h)&&/^\/embed\//.test(u.pathname))||h==='player.vimeo.com'||h==='player.twitch.tv'||(/(^|\.)dailymotion\.com$/.test(h)&&/^\/embed/.test(u.pathname))||(h==='dembed.st'&&u.pathname==='/premiumtv/daddy.php'&&u.searchParams.get('id')==='60'));}catch(e){return false;}
   }
   // Proven tier: 0 = event native (tvapp/footybite/sf),
   // 1 = event resolvable (pit/taifood/ppv/hls/dash),
@@ -2653,48 +2662,67 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       +(r.heartbeatAt?300:0)+(r.loaded?100:0)-tier*1000+(r.remembered?200:0)-r.idx;
   }
   function abortRace(){
-    raceGen++;
+    raceGen++; raceRemap = null; raceEntries = [];
     if (raceCleanup) { var f = raceCleanup; raceCleanup = null; try { f(); } catch (e) {} }
     raceActive = false;
   }
+  // Single resolve route for auto race AND manual tap (parity):
+  // same entry kind+ref -> same {url,strip,zico}|{dash,key}|
+  // {iframe: proxied/unwrapped}|{soon}|null, whoever asked.
   function raceResolveUrl(entry){
-    if (entry.kind === 'hls') return Promise.resolve({ url: entry.ref });
+    if (entry.kind === 'hls') return Promise.resolve({ url: entry.ref, strip: /tvapp-api\/stream\?/.test(entry.ref) });
     if (entry.kind === 'dash') return Promise.resolve({ dash: entry.ref, key: entry.key || null });
     if (entry.kind === 'iframe') {
-      // Dead-embed probe in parallel with everyone else.
+      // Dead-embed probe in parallel with everyone else. If the
+      // probe says dead but the ref is an ad-shell/wrapper embed,
+      // the stripped proxy / unwrapped inner is the route that
+      // removes the sandbox warning — keep the server via proxy
+      // instead of "not available". Other dead embeds stay dead.
       return resolveSource(entry).then(function(r){
-        return (r && r.kind === 'iframe' && r.url) ? { iframe: r.url } : null;
-      }).catch(function(){ return null; });
+        if (r && r.kind === 'iframe' && r.url) return { iframe: embedPlayUrl(r.url) };
+        var proxied = embedPlayUrl(entry.ref);
+        return proxied !== entry.ref ? { iframe: proxied } : null;
+      }).catch(function(){
+        var proxied = embedPlayUrl(entry.ref);
+        return proxied !== entry.ref ? { iframe: proxied } : null;
+      });
     }
     if (entry.kind === 'tvapp' || entry.kind === 'footybite') {
       var isFb = entry.kind === 'footybite';
-      // footybite races on its VM-proxy playlist (fb-proxy
-      // mints server-side, ~4-5s, so its probe gets 10s;
-      // tvapp keeps its direct minter URL and 4s probe).
+      // footybite plays on its VM-proxy playlist (fb-proxy mints
+      // server-side; direct FB_API segments never load in-browser).
+      // tvapp plays TVAPP_API/stream?id= with StripLoader for its
+      // PNG-prefixed TS segments. Minter ?resolve=1 mirrors these
+      // ids as hls (tvapp strip:true) for probe/other consumers.
       var api = isFb ? (FB_PROXY_API + '/playlist?id=' + encodeURIComponent(entry.ref))
                      : (TVAPP_API + '/stream?id=' + encodeURIComponent(entry.ref));
-      var probeMs = isFb ? 10000 : 8000; // parity manual mint timeout
+      var probeMs = isFb ? 10000 : 8000;
       return Promise.race([
         fetchTimed(api, null, probeMs),
         new Promise(function(res, rej){ setTimeout(function(){ rej(new Error('mint-timeout')); }, probeMs); })
       ]).then(function(r){
         if (r.ok) { discardBody(r); return { url: api, strip: entry.kind === 'tvapp' }; }
+        if (r.status === 503 && entry.kind === 'tvapp') {
+          return r.json().catch(function(){ return {}; }).then(function(j){
+            return { soon: true, startsAt: j && j.startsAt, name: j && j.name };
+          });
+        }
         return null;
       }).catch(function(){ return null; });
     }
     if (RESOLVABLE_KINDS[entry.kind]) {
       return resolveSource(entry).then(function(r){
-        if (r && r.kind === 'hls') return { url: r.url, zico: r.zico || null };
+        if (r && r.kind === 'hls') return { url: r.url, strip: !!r.strip, zico: r.zico || null };
         if (r && r.kind === 'dash') return { dash: r.url, key: r.key || null };
         if (r && r.kind === 'iframe' && r.url) {
           if (entry.kind === 'pit' && !knownGoodEmbed(r.url)) return null; // pit embeds proven "Not allowed"
-          return { iframe: r.url };
+          return { iframe: embedPlayUrl(r.url) };
         }
-        if (entry.iframe && !(entry.kind === 'pit' && !knownGoodEmbed(entry.iframe))) return { iframe: entry.iframe };
+        if (entry.iframe && !(entry.kind === 'pit' && !knownGoodEmbed(entry.iframe))) return { iframe: embedPlayUrl(entry.iframe) };
         return null;
-      }).catch(function(){ return (entry.iframe && !(entry.kind === 'pit' && !knownGoodEmbed(entry.iframe))) ? { iframe: entry.iframe } : null; });
+      }).catch(function(){ return (entry.iframe && !(entry.kind === 'pit' && !knownGoodEmbed(entry.iframe))) ? { iframe: embedPlayUrl(entry.iframe) } : null; });
     }
-    return Promise.resolve(entry.iframe ? { iframe: entry.iframe } : null);
+    return Promise.resolve(entry.iframe ? { iframe: embedPlayUrl(entry.iframe) } : null);
   }
   // opts: {incumbent, rememberedIdx, exclude:{idx:1}}
   function startRace(list, opts){
@@ -2705,7 +2733,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     if (matchNotStarted()) return false;
     var entries = [];
     list.forEach(function(e, i){
-      if (opts.exclude && opts.exclude[i]) return;
+      if (opts.exclude && opts.exclude[entryKey(e)]) return;
       if (opts.incumbent && e.kind === opts.incumbent.kind && String(e.ref) === String(opts.incumbent.ref)) return;
       entries.push({ entry: e, idx: i, q: raceQuality(e), remembered: i === opts.rememberedIdx });
     });
@@ -2758,6 +2786,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     racersWanted.sort(function(a,b){return (a.tier-b.tier)||(b.q-a.q)||(a.idx-b.idx);}); // ranking: tier, quality, ranked order
     var overflow = byProven.filter(function(x){ return racersWanted.indexOf(x) < 0; });
     abortRace();
+    raceEntries = racersWanted.map(function(x){ return x.entry; });
     var gen = raceGen;
     raceActive = true;
     var t0 = Date.now();
@@ -2780,6 +2809,15 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     var statusAnchor = document.getElementById('status');
     if (statusAnchor && statusAnchor.parentNode) statusAnchor.parentNode.insertBefore(raceListEl, statusAnchor.nextSibling);
     function setRaceRow(idx, cls, text){ var m = raceRows[idx]; if (m) { m.className = 'race-st ' + cls; m.textContent = text; } }
+    raceRemap = function(newList){
+      racers.forEach(function(r){
+        var ni = findEntryIdx(newList, r.entry);
+        if (ni >= 0 && ni !== r.idx) {
+          if (raceRows[r.idx]) { raceRows[ni] = raceRows[r.idx]; delete raceRows[r.idx]; }
+          r.idx = ni;
+        }
+      });
+    };
     function removeRaceList(){ if (raceListEl.parentNode) raceListEl.parentNode.removeChild(raceListEl); }
     function destroyRacer(r){
       if(r.heartbeatHandler)window.removeEventListener('message',r.heartbeatHandler);
@@ -2799,19 +2837,21 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         // Deadline overflow round: an unloaded/deferred fallback
         // was never actually tried, so do not mark it dead --
         // it stays listed and can race/play after the overflow.
-        if (!(preserveFallback && x.type === 'embed' && !x.failed && !x.loaded && !knownGoodEmbed(x.embedUrl))) deadServers[x.idx] = 1;
+        if (!(preserveFallback && x.type === 'embed' && !x.failed && !x.loaded && !knownGoodEmbed(x.embedUrl))) markDead(x.entry);
       });
       abortRace();
       if (opts.incumbent) return;
       // Overflow servers (beyond cap) race next, in parallel.
-      var left = list.filter(function(e, i){ return !deadServers[i]; });
-      if (left.length > 1 && startRace(list, { exclude: deadServers, rememberedIdx: opts.rememberedIdx })) return;
-      if (left.length === 1) { var li = list.indexOf(left[0]); playSource(left[0], li, { fromRace: true }); return; }
+      var curList = (rankedSources && rankedSources.length) ? rankedSources : list;
+      var left = curList.filter(function(e){ return !isDead(e); });
+      if (left.length > 1 && startRace(curList, { exclude: deadServers, rememberedIdx: opts.rememberedIdx })) return;
+      if (left.length === 1) { var li = curList.indexOf(left[0]); playSource(left[0], li, { fromRace: true }); return; }
       if (!advanceOrMint()) showTerminal();
     }
     function directRetryCandidate(){
-      for (var i = 0; i < list.length; i++) {
-        if (deadServers[i] || !isDirectEntry(list[i])) continue;
+      var curList = (rankedSources && rankedSources.length) ? rankedSources : list;
+      for (var i = 0; i < curList.length; i++) {
+        if (isDead(curList[i]) || !isDirectEntry(curList[i])) continue;
         var r = racers.filter(function(x){ return x.idx === i; })[0];
         if (!r || r.failed) return i;
       }
@@ -2884,7 +2924,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         // before discarding it for an overflow race (force:
         // deadline expired, stuck natives are done waiting).
         var raced={}; racers.forEach(function(x){raced[x.idx]=1;});
-        var hasOverflow=list.some(function(e,i){return !raced[i]&&!deadServers[i];});
+        var hasOverflow=((rankedSources&&rankedSources.length)?rankedSources:list).some(function(e,i){return !raced[i]&&!isDead(e);});
         if (hasOverflow) finishNoWinner(true); else if (!promoteFallbackEmbed(true, true) && !promoteFallbackEmbed(false, true)) finishNoWinner(); // untried direct overflow before black embed fallback
       }, ms);
     }
@@ -2907,7 +2947,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       clearTimeout(deadline);
       setRaceRow(r.idx, 'race-ok', '✓'); removeRaceList();
       racers.forEach(function(x){ if (x !== r) destroyRacer(x); });
-      raceCleanup = null; raceActive = false; raceGen++;
+      raceCleanup = null; raceActive = false; raceGen++; raceRemap = null; raceEntries = [];
       autoDropped = true; // winner is final: no quality auto-drop swap
       currentIdx = r.idx; currentEntry = r.entry; startIdx = r.idx;
       var secs = ((Date.now() - t0) / 1000).toFixed(1);
@@ -2953,7 +2993,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
             var nowT = Date.now();
             if (r.hbProofAt && nowT - (r.hbLastAdvanceAt || 0) < 5000) { iframeTimer = setTimeout(trustedTick, 9000); return; }
             if (document.hidden || (r.heartbeatAt && nowT - r.heartbeatAt < 4000 && r.hbPaused && (r.hbLastCt || 0) > 0)) { iframeTimer = setTimeout(trustedTick, 9000); return; }
-            deadServers[r.idx] = 1;
+            markDead(r.entry);
             if ((rankedSources && rankedSources.length > 1) || hasNextServer()) {
               setStatus('Server ' + (r.idx + 1) + ' did not start — trying other servers…', 'err');
               handleFatal(); return;
@@ -2987,14 +3027,14 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
                  auto fail over to other servers instead of sitting
                  on a grey broken iframe (24 Dec Al-Nasr Server 2).
                  Earlier servers count too, not only a next index. */
-              deadServers[r.idx] = 1;
+              markDead(r.entry);
               if (canFailover) { handleFatal(); return; }
             }
             if (iframeHelpEl) {
               iframeHelpEl.innerHTML='';
               var bb=document.createElement('button');
               bb.textContent = interacted && canFailover ? 'Still black? Try next server →' : ('Still black? Retry Server '+(r.idx+1)+' →');
-              bb.onclick=function(){ clearIframeTimer(); if (interacted && canFailover) { deadServers[r.idx] = 1; handleFatal(); } else playSource(r.entry, r.idx, {manual:true}); };
+              bb.onclick=function(){ clearIframeTimer(); if (interacted && canFailover) { markDead(r.entry); handleFatal(); } else playSource(r.entry, r.idx, {manual:true}); };
               iframeHelpEl.appendChild(bb);
             }
           };
@@ -3012,7 +3052,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
             iframeTimer = null;
             if (myGen !== playGen || !iframeShown) return;
             if (lastHeartbeatPlaying && Date.now() - lastHeartbeatAdvanceAt < 10000) return;
-            deadServers[r.idx] = 1;
+            markDead(r.entry);
             setStatus('Server ' + (r.idx + 1) + ' did not start — trying other servers…', 'err');
             handleFatal();
           }, 6000);
@@ -3057,7 +3097,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       setTimeout(function(){
         if (provisional !== r || winner || gen !== raceGen) return;
         if (r.hbProofAt && Date.now() - (r.hbLastAdvanceAt || 0) < 5000) return;
-        provisional = null; r.provisional = false; r.failed = true; deadServers[r.idx] = 1;
+        provisional = null; r.provisional = false; r.failed = true; markDead(r.entry);
         destroyRacer(r); iframeShown = false;
         if (frameWrap) frameWrap.style.display = 'none';
         setStatus('Trying streaming servers…');
@@ -3170,7 +3210,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     }
     function spawnNative(r, ans){
       r.type = ans.dash ? 'dash' : 'native';
-      if (r.entry.iframe && !(r.entry.kind === 'pit' && !knownGoodEmbed(r.entry.iframe))) r.embedUrl = r.entry.iframe;
+      if (r.entry.iframe && !(r.entry.kind === 'pit' && !knownGoodEmbed(r.entry.iframe))) r.embedUrl = embedPlayUrl(r.entry.iframe);
       var v = document.createElement('video');
       v.muted = true; v.autoplay = true; v.playsInline = true; v.setAttribute('muted',''); v.setAttribute('autoplay',''); v.setAttribute('playsinline',''); v.addEventListener('canplay', function(){ if (r.promoted) return; v.muted = true; v.play().catch(function(){}); });
       v.style.cssText='position:absolute;width:320px;height:180px;opacity:0;pointer-events:none'; // display:none can stall decode/DASH in Chrome
@@ -3226,7 +3266,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
           var cfg = { maxBufferLength: 60, maxMaxBufferLength: 600, liveSyncDurationCount: 5,
                       manifestLoadingMaxRetry: 4, manifestLoadingRetryDelay: 500,
                       levelLoadingMaxRetry: 4, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 500 };
-          if (ans.strip && initStripLoader()) cfg.fLoader = StripLoader;
+          if ((ans.strip || /tvapp-api\/stream\?/.test(ans.url)) && initStripLoader()) cfg.fLoader = StripLoader;
           if (ans.zico) {
             var zc = ans.zico;
             cfg.xhrSetup = function(xhr, u){
@@ -3283,7 +3323,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       }).then(function(ans){
         r.resolving = false;
         if (gen !== raceGen || winner || r.failed) return;
-        if (!ans) { r.fail(); return; }
+        if (!ans || ans.soon) { r.fail(); return; }
         if (ans.iframe) {
           if (embedCount >= RACE_EMBED_MAX) { pendingEmbeds.push({ idx: r.idx, entry: r.entry, url: ans.iframe }); r.fail(); return; }
           spawnEmbed(r, ans.iframe);
@@ -3360,6 +3400,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // legacy single-source first load any more.
   function startPlayback(){
     if (rankedSources && rankedSources.length) {
+      rankedSources = ensurePicked(rankedSources); activeList = rankedSources;
       // Last-working server: a plain Watch open (start=0 — no
       // server pill was chosen) starts on the server this
       // viewer remembers working for this match, when it is in
@@ -3371,7 +3412,8 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         memIdx = rememberedServerIdx(rankedSources);
         if (startIdx === 0 && memIdx > 0) startIdx = memIdx;
       }
-      var idx = Math.min(startIdx, rankedSources.length - 1);
+      var pickedIdx = findEntryIdx(rankedSources, pickedEntry);
+      var idx = pickedIdx >= 0 ? pickedIdx : Math.min(startIdx, rankedSources.length - 1);
       if (!explicitPill && ftBlocksAuto(rankedSources)) { showFinishedManual(); return; }
       // Watch: EVERY server races in parallel (remembered server
       // only gets a preference bonus — it used to bypass the race
@@ -3397,12 +3439,13 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     setStatus('Finding the best stream…');
     fetchRankedSources().then(function(res){
       if (res && res.sources && res.sources.length) {
-        rankedSources = res.sources; prefetchResolve(rankedSources);
+        rankedSources = ensurePicked(res.sources); prefetchResolve(rankedSources);
         aggStartTs = res.startTs; aggStatus = res.status; if (res.sport) aggSport = res.sport;
         if (res.status === 'finished' || res.status === 'FT') ftConfirmed = true;
         syncSourcesUrl();
         if (!explicitPillFor(startIdx, isReload) && ftBlocksAuto(rankedSources)) { renderSourceButtons(); showFinishedManual(); return; }
-        var idx = Math.min(startIdx, rankedSources.length - 1);
+        var _pi = findEntryIdx(rankedSources, pickedEntry);
+        var idx = _pi >= 0 ? _pi : Math.min(startIdx, rankedSources.length - 1);
         if (!explicitPillFor(startIdx, isReload) && startRace(rankedSources, { rememberedIdx: rememberedServerIdx(rankedSources) })) return;
         if (explicitPillFor(startIdx, isReload)) { playSource(rankedSources[idx], idx, { manual: true }); return; } // only that server, same as stored-list pill open
         playSource(rankedSources[idx], idx);
@@ -3420,6 +3463,37 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // ?sources= link may be clicked-first or stale. The server the
   // user is watching is remapped by kind+ref, never dropped —
   // and if it is gone from the fresh list, the old list stays.
+  function ensurePicked(list){
+    if (!list || !pickedEntry || !SOURCE_KINDS[pickedEntry.kind]) return list;
+    if (findEntryIdx(list, pickedEntry) >= 0) return list;
+    // Tapped server pruned from the fresh list: keep it at its label
+    // position instead of substituting the shifted neighbour.
+    var normPicked = normaliseSource(pickedEntry);
+    if (!normPicked) return list;
+    var out = list.slice();
+    out.splice(Math.max(0, Math.min(startIdx, out.length)), 0, normPicked);
+    return out;
+  }
+  // Stable merge: existing servers keep their Server N position
+  // (metadata refreshed from fresh), new servers append, pruned
+  // servers drop — except the playing/picked entry, which keeps
+  // its position. A refresh must never remap buttons by re-sorting.
+  function mergeRankedSources(fresh){
+    if (!rankedSources || !rankedSources.length) return ensurePicked(fresh);
+    var freshByKey = {}, out = [];
+    fresh.forEach(function(e){ freshByKey[entryKey(e)] = e; });
+    rankedSources.forEach(function(e){
+      var f = freshByKey[entryKey(e)];
+      if (f) { out.push(f); delete freshByKey[entryKey(e)]; }
+      else if (sameEntry(e, currentEntry) || sameEntry(e, pickedEntry) || raceEntries.some(function(re){ return sameEntry(e, re); })) out.push(e);
+    });
+    fresh.forEach(function(e){ if (freshByKey[entryKey(e)]) out.push(e); });
+    if (out.length > 6) out = out.filter(function(e, i){
+      return i < 6 || sameEntry(e, currentEntry) || sameEntry(e, pickedEntry) ||
+        raceEntries.some(function(re){ return sameEntry(e, re); });
+    });
+    return ensurePicked(out); // minter cap parity with list buttons
+  }
   function refreshRankedSources(){
     if (!name) return;
     fetchRankedSources().then(function(res){
@@ -3428,42 +3502,27 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         return;
       }
       if (res.status === 'finished' || res.status === 'FT') ftConfirmed = true;
-      if (raceActive) {
-        // Fresh pruned list replaces stored/unpruned buttons even
-        // mid-race (24 Dec India wrong/blog/MPD servers stayed
-        // because refresh returned here). Playing entry kept in
-        // player; buttons/manual taps use fresh list only.
-        rankedSources = res.sources; activeList = res.sources;
-        renderSourceButtons(); syncSourcesUrl(); enforceFtGate(); return;
-      }
       aggStartTs = res.startTs; aggStatus = res.status; if (res.sport) aggSport = res.sport;
-      var fresh = res.sources;
-      // The entry currently playing. Prefer the stored playing
-      // entry over the index: the ranked list can re-order
-      // between fetches, so an index can point at the wrong
-      // server after a refresh.
       var cur = currentEntry;
       if (!cur) {
         if (rankedSources && currentIdx >= 0) cur = rankedSources[currentIdx];
         else if (activeList && currentIdx >= 0) cur = activeList[currentIdx];
       }
-      var same = rankedSources && rankedSources.length === fresh.length &&
-        rankedSources.every(function(e, i){ return e.kind === fresh[i].kind && String(e.ref) === String(fresh[i].ref); });
-      if (same) return;
-      if (cur) {
-        var ni = -1;
-        fresh.forEach(function(e, i){ if (ni < 0 && e.kind === cur.kind && String(e.ref) === String(cur.ref)) ni = i; });
-        // Playing server gone from fresh pruned list: buttons
-        // MUST still replace (24 Dec India kept stale 4). Player
-        // keeps playing; currentIdx -1 = not in fresh list.
-        rankedSources = fresh;
-        activeList = fresh;
-        currentIdx = ni;
-      } else {
-        rankedSources = fresh;
-      }
+      // Stable-order merge even mid-race: pruned servers drop and
+      // new ones append, but known servers keep Server N; racer,
+      // pending-embed, dead and current indices remap by kind+ref.
+      var merged = mergeRankedSources(res.sources);
+      rankedSources = merged; activeList = merged;
+      if (raceRemap) raceRemap(merged);
+      pendingEmbeds = pendingEmbeds.filter(function(pe){
+        pe.idx = findEntryIdx(merged, pe.entry);
+        return pe.idx >= 0;
+      });
+      currentIdx = findEntryIdx(merged, cur);
+      if (currentIdx >= 0) startIdx = currentIdx;
       renderSourceButtons();
       syncSourcesUrl();
+      if (raceActive) { enforceFtGate(); return; }
       // Deep-link incumbent (?tvapp=/?footybite=) started at once
       // and has not played yet: race the other natives hidden; a
       // winner swaps in only if the incumbent still hasn't played.

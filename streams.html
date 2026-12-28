@@ -511,6 +511,8 @@ document.addEventListener("click",function(e){
     // consume entry.key, but it was dropped here, so a handed-off
     // DASH source arrived keyless and could not decrypt.
     if (e.key && Array.isArray(e.key) && e.key.length === 2) out.key = [String(e.key[0]), String(e.key[1])];
+    if (typeof e.proof === "number") out.proof = e.proof;
+    if (typeof e.native === "boolean") out.native = e.native;
     return out;
   }
   // Rank of one source entry — mirrors the aggregator's order so
@@ -587,7 +589,7 @@ document.addEventListener("click",function(e){
       ranked.push({kind: "footybite", ref: String(g.fbId), quality: "720p"});
     ranked = dedupeSources(ranked);
     ranked.sort(function(a, b){ return sourceRank(a) - sourceRank(b); });
-    return ranked;
+    return stableSources(g && g.home, g && g.away, ranked);
   }
   function dedupeSources(list){
     // Duplicate kind+ref variants are unreachable as separate
@@ -602,9 +604,33 @@ document.addEventListener("click",function(e){
       if (!kept.iframe && e.iframe) kept.iframe = e.iframe;
       if (!kept.key && e.key) kept.key = e.key;
       if (!kept.quality && e.quality) kept.quality = cleanQuality(e.quality);
+      if (typeof e.proof === "number" && (typeof kept.proof !== "number" || e.proof < kept.proof)) kept.proof = e.proof;
+      if (e.native === true) kept.native = true;
     });
     return out;
   }
+  // Stable server identity/order (29 Dec Vegas: list Server 6-9 vs
+  // player 6, refresh shifted buttons). Identity is kind+ref, never
+  // index. First-seen order for a match is kept across probe
+  // refreshes: known servers keep their Server N, genuinely new
+  // servers append, gone servers drop out (their identity stays in
+  // the order cache so a subset merge cannot renumber the rest).
+  var stableOrderCache = {};
+  function entryKey(e){ return e ? String(e.kind) + "|" + String(e.ref) : ""; }
+  function stableSources(home, away, list){
+    list = dedupeSources(list || []);
+    if (!home || !away || !list.length) return list;
+    var mk = norm(cleanDisplayName(home)) + "|" + norm(cleanDisplayName(away));
+    var prev = stableOrderCache[mk] || [];
+    var byKey = {};
+    list.forEach(function(e){ byKey[entryKey(e)] = e; });
+    var order = prev.slice();
+    list.forEach(function(e){ if (order.indexOf(entryKey(e)) < 0) order.push(entryKey(e)); });
+    if (Object.keys(stableOrderCache).length > 600 && !stableOrderCache[mk]) stableOrderCache = {};
+    stableOrderCache[mk] = order;
+    return order.filter(function(k){ return byKey[k]; }).map(function(k){ return byKey[k]; }).slice(0, 6); // minter cap: list buttons == player buttons
+  }
+  function srvToken(e){ return e ? b64url(String(e.kind) + "\n" + String(e.ref)) : ""; }
   // Fixture identity ignoring home/away order: the same match
   // listed reversed ("B vs A") by another catalog is the same
   // card, not a second one.
@@ -816,6 +842,7 @@ document.addEventListener("click",function(e){
         if (g.sources && g.sources.length) {
           kept.sources = dedupeSources((kept.sources || []).concat(g.sources));
           kept.sources.sort(function(a, b){ return sourceRank(a) - sourceRank(b); });
+          kept.sources = stableSources(kept.home, kept.away, kept.sources);
         }
         // Start consensus: channel-feed rows carry wrong kickoffs
         // (Betis 14:00 vs real 20:00); a card with proven event
@@ -946,6 +973,7 @@ document.addEventListener("click",function(e){
     m.sources.forEach(function(e){ var s = normaliseAggSource(e); if (s) ranked.push(s); });
     ranked = dedupeSources(ranked);
     ranked.sort(function(a, b){ return sourceRank(a) - sourceRank(b); });
+    ranked = stableSources(m.home, m.away, ranked);
     if (!ranked.length || m.status === "finished" || m.status === "FT") return null;
     var nowSec = Math.floor(Date.now() / 1000);
     var startTs = (typeof m.startTs === "number" && m.startTs > 0) ? m.startTs : null;
@@ -1150,6 +1178,7 @@ document.addEventListener("click",function(e){
         });
         card.sources = dedupeSources((card.sources || []).concat(addSrc));
         card.sources.sort(function(a, b){ return sourceRank(a) - sourceRank(b); });
+        card.sources = stableSources(card.home, card.away, card.sources);
         if (status === "live" && card.status !== "live" &&
             !(card.startTs && card.startTs > Math.floor(Date.now() / 1000) + 900)) {
           card.status = "live"; card.streamAvailable = true; card.streamSoon = false;
@@ -1613,7 +1642,7 @@ document.addEventListener("click",function(e){
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261229a&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261229b&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -1626,7 +1655,12 @@ document.addEventListener("click",function(e){
   // as on the card (the list is never reordered).
   function extraSourceHref(g, idx){
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261229a&m=" + matchToken(g) + "&start=" + idx + q;
+    var e = g.sources && g.sources[idx];
+    // srv = opaque kind+ref identity of the tapped server. start is
+    // only the label hint: a refresh between render and tap (or in
+    // the player) must never remap the tap to a different source.
+    return "stream.html?v=20261229b&m=" + matchToken(g) + "&start=" + idx +
+      (e ? "&srv=" + srvToken(e) : "") + q;
   }
   function streamCardHtml(g){
     var href = streamHref(g);
@@ -2011,7 +2045,7 @@ document.addEventListener("click",function(e){
         g.cricket ? ((g.cricket.isBreak ? 1 : 0) + ":" + (g.cricket.overStr || "")) : "",
         g.status, isHalfTimeCard(g) ? 1 : 0, g.startTs || 0,
         g.streamAvailable, g.streamSoon, g.openAt,
-        (g.sources || []).map(function(s){ return s.kind + ":" + s.ref + ":" + (s.quality || ""); }).join(",")
+        (g.sources || []).map(function(s){ return s.kind + ":" + s.ref + ":" + (s.quality || "") + ":" + (typeof s.proof === "number" ? s.proof : "") + ":" + (s.native ? 1 : 0) + ":" + (s.iframe || ""); }).join(",")
       ].join("|"); }).join("\n")].join("\n");
     if (skey === lastStreamsKey) {
       updateHeroCounts(cards.length, liveTotal);
@@ -2537,13 +2571,13 @@ document.addEventListener("click",function(e){
       // Cache-bust every retry: a stale CDN edge snapshot
       // (291s) must not answer again. 15s timeout covers the
       // ~4.5-5.3s aggregator rebuild + ESPN cross-check.
-      var url = SOURCES_API + "?list=1&limit=120" + (n || probeBust ? "&_r=" + Date.now() : ""); // first page only (18 Dec freeze fix); rest merged in background below
+      var url = SOURCES_API + "?list=1&limit=120"; // no _r bust: _r split edge key, every retry rebuilt+bypass-store (29 Dec); same url = fresh60/SWR120 edge. First page only; rest merged below
       return fetchJson(url, 15000).then(function(j){
         if (!j || !Array.isArray(j.matches)) throw new Error("bad list");
         // Snapshot that did not advance and is >90s old is a
         // stale edge: treat as failure so retry cache-busts.
         var sa = Date.parse(j.snapshotAt || j.fetchedAt || "");
-        if (!isNaN(sa) && Date.now() - sa > 90000 && aggSnapshotAt && sa <= aggSnapshotAt) throw new Error("stale snapshot");
+        if (!isNaN(sa) && Date.now() - sa > 180000 && aggSnapshotAt && sa <= aggSnapshotAt) throw new Error("stale snapshot"); // >180s = past fresh60+SWR120; retry same url, no _r
         return j;
       }).catch(function(err){
         if (n >= 1) throw err;
@@ -2835,7 +2869,7 @@ document.addEventListener("click",function(e){
         // prefetched sources append after them, deduped by
         // kind+ref. Replacing+resorting here meant a tapped
         // "Server 2" could store a different source at index 1.
-        g.sources = dedupeSources((g.sources || []).concat(fresh));
+        g.sources = stableSources(g.home, g.away, dedupeSources((g.sources || []).concat(fresh)));
         // Prefetch never changes list status (authoritative
         // snapshot only) — it just hands the player sources.
         storeSources(g, true);
@@ -2858,7 +2892,34 @@ document.addEventListener("click",function(e){
     var card = a.closest ? a.closest(".game") : null;
     if (!card) return;
     var g = findCard(card.getAttribute("data-id"));
-    if (g) storeSources(g, true); // fresh TTL at tap time, however long the card sat there
+    if (g) {
+      // Refresh between render and tap may have rebuilt g.sources:
+      // re-insert the exact tapped kind+ref (from srv) at its label
+      // index so the stored list the player receives contains the
+      // server the button named, never a shifted neighbour.
+      try {
+        var u = new URL(a.href, location.href);
+        var srv = u.searchParams.get("srv") || "";
+        var start = parseInt(u.searchParams.get("start") || "0", 10);
+        if (srv && g.sources) {
+          var raw = srv.replace(/-/g, "+").replace(/_/g, "/");
+          while (raw.length % 4) raw += "=";
+          var dec = decodeURIComponent(escape(atob(raw)));
+          var cut = dec.indexOf("\n");
+          if (cut > 0) {
+            var kind = dec.slice(0, cut), ref = dec.slice(cut + 1);
+            var at = -1;
+            g.sources.forEach(function(e, i){ if (at < 0 && e.kind === kind && String(e.ref) === ref) at = i; });
+            if (at < 0) {
+              var ins = Math.max(0, Math.min(isNaN(start) ? g.sources.length : start, g.sources.length));
+              g.sources = g.sources.slice();
+              g.sources.splice(ins, 0, { kind: kind, ref: ref, quality: "" });
+            }
+          }
+        }
+      } catch (e) {}
+      storeSources(g, true); // fresh TTL at tap time, however long the card sat there
+    }
   });
   // In-site player: Watch / Server N / search Watch open
   // stream.html (exact same URL and params) in a modal over
