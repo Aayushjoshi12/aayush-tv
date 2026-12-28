@@ -535,6 +535,10 @@ document.addEventListener("click",function(e){
   // means the same source on both pages.
   function sourceRank(e){
     if (!e) return 30;
+    if (typeof e.proof === 'number') return e.proof * 100 + sourceRankKind(e);
+    return sourceRankKind(e);
+  }
+  function sourceRankKind(e){
     switch (e.kind) {
       case "tvapp": return 0;
       case "footybite": return 1;
@@ -544,11 +548,11 @@ document.addEventListener("click",function(e){
       case "taifood": return 4.5;
       case "ppv": return 5;
       case "reed": return 5.1;
-      case "hls": return 6;
-      case "dash": return 7;
+      case "hls": return 3.8;
+      case "dash": return 3.9;
       case "huri": return 8; // event embed (22 Dec 2026), below natives/ppv
       case "offside": return 8.1;
-      case "fx1": return 8.2;
+      case "fx1": return 3.6;
       case "dami": return 9; // channel-mapped embed, unverified — last event tier
       case "fx2": return 9.5;
       case "iframe": return isChannelSource(e) ? 20 : 8;

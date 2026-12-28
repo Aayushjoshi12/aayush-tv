@@ -313,6 +313,10 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // both pages and channel servers are the highest numbers.
   function sourceOrder(e){
     if (!e) return 30;
+    if (typeof e.proof === 'number') return e.proof * 100 + sourceOrderKind(e);
+    return sourceOrderKind(e);
+  }
+  function sourceOrderKind(e){
     switch (e.kind) {
       case 'tvapp': return 0;
       case 'footybite': return 1;
@@ -322,11 +326,11 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       case 'taifood': return 4.5;
       case 'ppv': return 5;
       case 'reed': return 5.1;
-      case 'hls': return 6;
-      case 'dash': return 7;
+      case 'hls': return 3.8;
+      case 'dash': return 3.9;
       case 'huri': return 8; // event embed (22 Dec 2026), below natives/ppv
       case 'offside': return 8.1;
-      case 'fx1': return 8.2;
+      case 'fx1': return 3.6;
       case 'dami': return 9; // channel-mapped embed, unverified — last event tier
       case 'fx2': return 9.5;
       case 'iframe':
@@ -340,7 +344,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   }
   function orderSources(list){
     return (list || []).map(function(e, i){ return { e: e, i: i }; })
-      .sort(function(a, b){ return (sourceOrder(a.e) - sourceOrder(b.e)) || (a.i - b.i); })
+      .sort(function(a, b){ var pa=(typeof a.e.proof==='number'?a.e.proof:9),pb=(typeof b.e.proof==='number'?b.e.proof:9); return (pa-pb)||(sourceOrder(a.e) - sourceOrder(b.e)) || (a.i - b.i); })
       .map(function(x){ return x.e; });
   }
   function dedupeSources(list){
@@ -2604,8 +2608,9 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   function raceTier(entry){
     if (sourceClass(entry) === 'channel') return 9;
     if (entry.kind === 'tvapp' || entry.kind === 'footybite' || entry.kind === 'sf') return 0;
-    if (entry.kind === 'pit' || entry.kind === 'taifood' || entry.kind === 'ppv' ||
-        entry.kind === 'bintv' ||
+    if (entry.kind === 'pit' || entry.kind === 'taifood' ||
+        entry.kind === 'bintv' || entry.kind === 'fx1' || entry.kind === 'sf' ||
+        entry.kind === 'cdnlivetv' || entry.kind === 'livetv' || entry.native ||
         entry.kind === 'hls' || entry.kind === 'dash') return 1;
     return 2; // direct-player embed (youtube/vimeo/twitch/dailymotion)
   }
@@ -2811,7 +2816,8 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     // fallback/overflow round). Called from every path that can
     // clear the last native/resolving racer.
     function maybePromoteProvisional(){
-      if (!provisional || winner || gen !== raceGen || hasNativePending()) return false;
+      if (winner || gen !== raceGen || hasNativePending()) return false;
+      if (!provisional) { var er=racers.filter(function(x){return x.embedReady&&!x.failed;})[0]; if(er){promote(er);return true;} return false; }
       var pv = provisional; provisional = null; pv.provisional = false;
       promote(pv);
       return true;
@@ -3016,7 +3022,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       // autoplay, no shield) while natives keep racing up to
       // the 15s patience deadline; a ready native swaps in,
       // otherwise provisional is finalized at deadline.
-      if(r.type==='embed'&&isTrustedProxyEmbed(r.embedUrl)&&hasNativePending()&&!provisional){showProvisional(r);return;}
+      if(r.type==='embed'&&hasNativePending()&&!provisional){ if(isTrustedProxyEmbed(r.embedUrl)) showProvisional(r); else { r.embedReady=true; } return; } // embed load/shell never beats pending direct proof
       if(provisional&&provisional!==r){var pv=provisional;provisional=null;pv.provisional=false;destroyRacer(pv);}
       promote(r);
     }
@@ -3168,8 +3174,8 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
           // Lean racer buffer (Movies): hidden racers must not
           // starve the winner; promoted winner is lifted to 60s.
           var cfg = { maxBufferLength: 6, maxMaxBufferLength: 12, liveSyncDurationCount: 2,
-                      manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500,
-                      levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, fragLoadingRetryDelay: 500 };
+                      manifestLoadingMaxRetry: 4, manifestLoadingRetryDelay: 500,
+                      levelLoadingMaxRetry: 4, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 500 };
           if (ans.strip && initStripLoader()) cfg.fLoader = StripLoader;
           if (ans.zico) {
             var zc = ans.zico;
@@ -3191,7 +3197,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
             var codecBad = data.details === 'bufferIncompatibleCodecsError' || data.details === 'bufferAddCodecError';
             if (!r.ready && /^(fragLoadError|fragLoadTimeOut|levelLoadError|levelLoadTimeOut|manifestLoadError|manifestLoadTimeOut)$/.test(data.details || '')) {
               r.loadErrs++;
-              if (r.loadErrs >= 2) { if (r.promoted) handleFatal(); else r.fail(); return; }
+              if (r.loadErrs >= 5 && Date.now() - t0 > 10000) { if (r.promoted) handleFatal(); else r.fail(); return; } // auto patience = manual: transient frag errors must not kill direct and hand win to black embed (PDC Darts)
             }
             if (!data.fatal && !codecBad) {
               if (r.promoted && window.Hls) {
