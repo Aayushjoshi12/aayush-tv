@@ -327,9 +327,11 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // mirrors this order, so Server N means the same source on
   // both pages and channel servers are the highest numbers.
   function sourceOrder(e){
-    if (!e) return 30;
-    if (typeof e.proof === 'number') return e.proof * 100 + sourceOrderKind(e);
-    return sourceOrderKind(e);
+    if (!e) return 999;
+    // Proof tier, then native/direct, then kind -- mirrors minter
+    // byRank + streams.html sourceRank. Proof-less counts tier 9.
+    var proof = typeof e.proof === 'number' ? e.proof : 9;
+    return proof * 100 + (e.native ? 0 : 40) + sourceOrderKind(e);
   }
   function sourceOrderKind(e){
     switch (e.kind) {
@@ -368,7 +370,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     list = list || [];
     var seen = {}, out = [];
     (list || []).forEach(function(e){
-      var k = /^https?:\/\//.test(String(e.ref||'')) ? 'embed:' + e.ref : e.kind + ':' + e.ref;
+      var k = /^https?:\/\//.test(String(e.ref||'')) ? 'embed:' + String(e.ref).split('#')[0] : e.kind + ':' + e.ref;
       var kept = seen[k];
       if (!kept) { seen[k] = e; out.push(e); return; }
       if (!kept.iframe && e.iframe) kept.iframe = e.iframe;
@@ -2295,7 +2297,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       if (!startTs) return;
       var sources = [];
       m.streams.forEach(function(st){
-        if (sources.length >= 2) return;
+        if (sources.length >= 4) return;
         var ref = String((st && st.url) || "").trim();
         var nm = String((st && st.name) || "");
         if (!/^https:\/\/[^\s/]+\/embed\/[^/]+\/[^/?#]+$/.test(ref) &&
@@ -2304,11 +2306,17 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
           // 12 Dec 2026): keep it as an embed server so the live
           // match still shows; dead-removal drops it if it fails.
           if (/^https:\/\//i.test(ref) && /iframe/i.test(String((st && st.type) || "")))
-            sources.push({ kind: "iframe", ref: ref, quality: "" });
+            sources.push({ kind: "iframe", ref: ref, quality: "",
+              proof: typeof st.proof === "number" ? st.proof : 3,
+              native: st.native === true });
           return;
         }
         sources.push({ kind: "bintv", ref: ref,
-          quality: /fhd/i.test(nm) ? "FHD" : /\bhd\b|\baq\b/i.test(nm) ? "HD" : "" });
+          quality: /fhd/i.test(nm) ? "FHD" : /\bhd\b|\baq\b/i.test(nm) ? "HD" : "",
+          proof: typeof st.proof === "number" ? st.proof
+            : (/\.(m3u8|mpd)($|\?)/i.test(ref) ? 1 : 3),
+          native: typeof st.native === "boolean" ? st.native
+            : /\.(m3u8|mpd)($|\?)/i.test(ref) });
       });
       if (!sources.length) return;
       out.push({ home: home, away: away, league: tourney || String(m.category || ""),
@@ -3490,6 +3498,23 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       else if (sameEntry(e, currentEntry) || sameEntry(e, pickedEntry) || raceEntries.some(function(re){ return sameEntry(e, re); })) out.push(e);
     });
     fresh.forEach(function(e){ if (freshByKey[entryKey(e)]) out.push(e); });
+    if (out.length > 6) {
+      // Fresh direct/proven server takes the worst proof>=3 slot
+      // (never current/picked/racer); other Server N unchanged.
+      for (var ni = 6; ni < out.length; ni++) {
+        var cand = out[ni];
+        if (!(typeof cand.proof === 'number' && cand.proof < 3)) continue;
+        var worst = -1;
+        for (var wi = 0; wi < 6; wi++) {
+          var we = out[wi];
+          if (sameEntry(we, currentEntry) || sameEntry(we, pickedEntry) ||
+              raceEntries.some(function(re){ return sameEntry(we, re); })) continue;
+          var wp = typeof we.proof === 'number' ? we.proof : 9;
+          if (wp >= 3 && (worst < 0 || wp >= (typeof out[worst].proof === 'number' ? out[worst].proof : 9))) worst = wi;
+        }
+        if (worst >= 0) { out[worst] = cand; out.splice(ni, 1); ni--; }
+      }
+    }
     if (out.length > 6) out = out.filter(function(e, i){
       return i < 6 || sameEntry(e, currentEntry) || sameEntry(e, pickedEntry) ||
         raceEntries.some(function(re){ return sameEntry(e, re); });

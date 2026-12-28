@@ -1699,7 +1699,7 @@ document.addEventListener("click",function(e){
   // player directly. No list entry = no Watch button at all.
   var aggListCache = null, aggListAt = 0, aggListPromise = null;
   function fetchAggList(){
-    if (aggListCache && Date.now() - aggListAt < 60000) return Promise.resolve(aggListCache);
+    if (aggListCache && Date.now() - aggListAt < 45000) return Promise.resolve(aggListCache);
     if (aggListPromise) return aggListPromise;
     aggListPromise = fetchJson(SOURCES_API + "?list=1&limit=600", 15000)
       .then(function(j){
@@ -1757,7 +1757,7 @@ document.addEventListener("click",function(e){
   // entry carrying only those has NO card and NO player there —
   // it must not earn a Watch here either (phantom Watch).
   var AGG_KINDS = { tvapp:1, footybite:1, sf:1, ppv:1, pit:1, fly:1,
-    bintv:1, livetv:1, cdnlivetv:1, zico:1, taifood:1, huri:1, dami:1, reed:1, offside:1, fx1:1, fx2:1, iframe:1, hls:1, dash:1 };
+    bintv:1, livetv:1, cdnlivetv:1, zico:1, taifood:1, huri:1, dami:1, reed:1, falcon:1, tap4:1, offside:1, fx1:1, fx2:1, iframe:1, hls:1, dash:1 };
   function aggPlayableSources(m){
     var out = [];
     ((m && m.sources) || []).forEach(function(e){
@@ -1766,20 +1766,25 @@ document.addEventListener("click",function(e){
       if (!ref) return;
       if (/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dembed\.st\/premiumtv\/|zicotvgo\.sbs\//i.test(ref)) return;
       var o = { kind: String(e.kind).toLowerCase(), ref: ref, quality: String(e.quality || "") };
+      if (typeof e.proof === "number") o.proof = e.proof;
+      if (typeof e.native === "boolean") o.native = e.native;
       if (typeof e.iframe === "string" && e.iframe &&
           !/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dembed\.st\/premiumtv\/|zicotvgo\.sbs\//i.test(e.iframe)) o.iframe = e.iframe;
       if (e.key && Array.isArray(e.key) && e.key.length === 2) o.key = [String(e.key[0]), String(e.key[1])];
       out.push(o);
     });
-    // Canonical order mirrors streams.html sourceRank so Server
-    // N is the same source on the card and in the player.
-    var rank = function(e){
+    // Canonical order mirrors streams.html sourceRank / stream.html
+    // sourceOrder (proof, native/direct, kind) so Server N is the
+    // same source on the card, Watch handoff and in the player.
+    var kindRank = function(e){
       switch (e.kind) {
         case "tvapp": return 0; case "footybite": return 1;
         case "sf": return 2; case "pit": return 3;
         case "bintv": return 4; case "taifood": return 4.5;
-        case "ppv": return 5; case "reed": return 5.1; case "hls": return 6; case "dash": return 7;
-        case "huri": return 8; case "offside": return 8.1; case "fx1": return 8.2;
+        case "ppv": return 5; case "reed": return 5.1;
+        case "falcon": return 5.15; case "tap4": return 5.25;
+        case "hls": return 3.8; case "dash": return 3.9;
+        case "huri": return 8; case "offside": return 8.1; case "fx1": return 3.6;
         case "dami": return 9; case "fx2": return 9.5;
         case "iframe": return /youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(e.ref) ? 8 : 20;
         case "livetv": return 21; case "cdnlivetv": return 22;
@@ -1787,9 +1792,25 @@ document.addEventListener("click",function(e){
         default: return 30;
       }
     };
-    return out.map(function(e, i){ return { e: e, i: i }; })
+    var rank = function(e){
+      var proof = typeof e.proof === "number" ? e.proof : 9;
+      return proof * 100 + (e.native ? 0 : 40) + kindRank(e);
+    };
+    var seen = {}, deduped = [];
+    out.forEach(function(e){
+      var k = /^https?:\/\//.test(e.ref) ? "embed:" + e.ref.split("#")[0]
+        : e.kind + ":" + e.ref;
+      var kept = seen[k];
+      if (!kept) { seen[k] = e; deduped.push(e); return; }
+      if (!kept.iframe && e.iframe) kept.iframe = e.iframe;
+      if (!kept.key && e.key) kept.key = e.key;
+      if (typeof e.proof === "number" &&
+          (typeof kept.proof !== "number" || e.proof < kept.proof)) kept.proof = e.proof;
+      if (e.native === true) kept.native = true;
+    });
+    return deduped.map(function(e, i){ return { e: e, i: i }; })
       .sort(function(a, b){ return (rank(a.e) - rank(b.e)) || (a.i - b.i); })
-      .map(function(x){ return x.e; });
+      .map(function(x){ return x.e; }).slice(0, 6);
   }
   function aggSportFamily(sp){
     var t = String(sp || "").toLowerCase();
