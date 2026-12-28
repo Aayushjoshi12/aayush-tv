@@ -1757,7 +1757,7 @@ document.addEventListener("click",function(e){
   // entry carrying only those has NO card and NO player there —
   // it must not earn a Watch here either (phantom Watch).
   var AGG_KINDS = { tvapp:1, footybite:1, sf:1, ppv:1, pit:1, fly:1,
-    bintv:1, livetv:1, cdnlivetv:1, zico:1, taifood:1, iframe:1, hls:1, dash:1 };
+    bintv:1, livetv:1, cdnlivetv:1, zico:1, taifood:1, huri:1, dami:1, reed:1, offside:1, fx1:1, fx2:1, iframe:1, hls:1, dash:1 };
   function aggPlayableSources(m){
     var out = [];
     ((m && m.sources) || []).forEach(function(e){
@@ -1778,7 +1778,9 @@ document.addEventListener("click",function(e){
         case "tvapp": return 0; case "footybite": return 1;
         case "sf": return 2; case "pit": return 3;
         case "bintv": return 4; case "taifood": return 4.5;
-        case "ppv": return 5; case "hls": return 6; case "dash": return 7;
+        case "ppv": return 5; case "reed": return 5.1; case "hls": return 6; case "dash": return 7;
+        case "huri": return 8; case "offside": return 8.1; case "fx1": return 8.2;
+        case "dami": return 9; case "fx2": return 9.5;
         case "iframe": return /youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(e.ref) ? 8 : 20;
         case "livetv": return 21; case "cdnlivetv": return 22;
         case "zico": return 23; case "fly": return 25;

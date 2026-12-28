@@ -477,8 +477,8 @@ document.addEventListener("click",function(e){
       if (onDelete) onDelete(k);
     });
   }
-  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1 };
-  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, iframe: 1, hls: 1, dash: 1 };
+  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, offside: 1, fx1: 1, fx2: 1 };
+  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, offside: 1, fx1: 1, fx2: 1, iframe: 1, hls: 1, dash: 1 };
   function normaliseAggSource(e){
     if (!e || typeof e !== "object") return null;
     var kind = String(e.kind || "").toLowerCase();
@@ -525,7 +525,7 @@ document.addEventListener("click",function(e){
       return !/youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(String(e.ref || ""));
     return !(e.kind === "tvapp" || e.kind === "footybite" || e.kind === "sf" ||
       e.kind === "pit" || e.kind === "taifood" || e.kind === "ppv" ||
-      e.kind === "bintv" || e.kind === "huri" || e.kind === "dami" ||
+      e.kind === "bintv" || e.kind === "huri" || e.kind === "dami" || e.kind === "reed" || e.kind === "offside" || e.kind === "fx1" ||
       e.kind === "hls" || e.kind === "dash");
   }
   // Canonical server order (6 Dec 2026, Tottenham replay):
@@ -543,10 +543,14 @@ document.addEventListener("click",function(e){
       case "bintv": return 4; // event-specific native (12 Dec 2026)
       case "taifood": return 4.5;
       case "ppv": return 5;
+      case "reed": return 5.1;
       case "hls": return 6;
       case "dash": return 7;
       case "huri": return 8; // event embed (22 Dec 2026), below natives/ppv
+      case "offside": return 8.1;
+      case "fx1": return 8.2;
       case "dami": return 9; // channel-mapped embed, unverified — last event tier
+      case "fx2": return 9.5;
       case "iframe": return isChannelSource(e) ? 20 : 8;
       case "livetv": return 21;
       case "cdnlivetv": return 22;
@@ -804,7 +808,7 @@ document.addEventListener("click",function(e){
       if (kept) {
         seenId[idk] = kept;
         var keptProven = (kept.sources || []).some(function(x){
-          return ["tvapp","footybite","sf","pit","bintv","taifood","ppv","hls","dash"].indexOf(x.kind) !== -1; });
+          return ["tvapp","footybite","sf","pit","bintv","taifood","ppv","reed","fx1","hls","dash"].indexOf(x.kind) !== -1; });
         if (g.sources && g.sources.length) {
           kept.sources = dedupeSources((kept.sources || []).concat(g.sources));
           kept.sources.sort(function(a, b){ return sourceRank(a) - sourceRank(b); });
@@ -813,7 +817,7 @@ document.addEventListener("click",function(e){
         // (Betis 14:00 vs real 20:00); a card with proven event
         // sources owns the start time over an iframe/channel card.
         var proven = function(c){ return (c.sources || []).some(function(x){
-          return ["tvapp","footybite","sf","pit","bintv","taifood","ppv","hls","dash"].indexOf(x.kind) !== -1; }); };
+          return ["tvapp","footybite","sf","pit","bintv","taifood","ppv","reed","fx1","hls","dash"].indexOf(x.kind) !== -1; }); };
         if (g.startTs && (!kept.startTs || (proven(g) && !keptProven)) &&
             !(kept.streamAvailable && !kept.streamSoon &&
               g.startTs > Math.floor(Date.now() / 1000) + 900)) kept.startTs = g.startTs;

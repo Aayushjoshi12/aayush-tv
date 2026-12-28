@@ -238,12 +238,12 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // dispatch applies. Entries: {kind, ref, quality} plus an
   // optional `iframe` fallback URL for entries whose direct form
   // is resolved at click time, and `key` for DASH ClearKey.
-  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, iframe: 1, hls: 1, dash: 1 };
+  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, offside: 1, fx1: 1, fx2: 1, iframe: 1, hls: 1, dash: 1 };
   // Kinds whose direct link is resolved at click time through the
   // aggregator's ?resolve=1 step (never stored, minted fresh like
   // the TVApp/Footybite minters do). On resolve failure the
   // entry's `iframe` fallback plays instead, if it has one.
-  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1 };
+  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, offside: 1, fx1: 1, fx2: 1 };
   // Fetch with a hard deadline that also bounds the BODY read:
   // the abort timer is deliberately NOT cleared when the headers
   // arrive, because callers read r.json() afterwards — clearing
@@ -321,10 +321,14 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       case 'bintv': return 4; // event-specific native (12 Dec 2026)
       case 'taifood': return 4.5;
       case 'ppv': return 5;
+      case 'reed': return 5.1;
       case 'hls': return 6;
       case 'dash': return 7;
       case 'huri': return 8; // event embed (22 Dec 2026), below natives/ppv
+      case 'offside': return 8.1;
+      case 'fx1': return 8.2;
       case 'dami': return 9; // channel-mapped embed, unverified — last event tier
+      case 'fx2': return 9.5;
       case 'iframe':
         return /youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(String(e.ref || '')) ? 8 : 20;
       case 'livetv': return 21;
@@ -477,7 +481,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     var k = String(entry.kind).toLowerCase();
     if (k === 'tvapp' || k === 'footybite' || k === 'sf' || k === 'pit' ||
         k === 'taifood' || k === 'ppv' || k === 'bintv' ||
-        k === 'huri' || k === 'dami' ||
+        k === 'huri' || k === 'dami' || k === 'reed' || k === 'offside' || k === 'fx1' ||
         k === 'hls' || k === 'dash') return 'event';
     if (k === 'iframe') {
       var ref = String(entry.ref || '');
