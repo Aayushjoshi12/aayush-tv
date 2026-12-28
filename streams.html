@@ -477,8 +477,8 @@ document.addEventListener("click",function(e){
       if (onDelete) onDelete(k);
     });
   }
-  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, offside: 1, fx1: 1, fx2: 1 };
-  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, offside: 1, fx1: 1, fx2: 1, iframe: 1, hls: 1, dash: 1 };
+  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, falcon: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1 };
+  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, falcon: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1, iframe: 1, hls: 1, dash: 1 };
   function normaliseAggSource(e){
     if (!e || typeof e !== "object") return null;
     var kind = String(e.kind || "").toLowerCase();
@@ -598,7 +598,7 @@ document.addEventListener("click",function(e){
     // variant carried.
     var seen = {}, out = [];
     (list || []).forEach(function(e){
-      var k = e.kind + ":" + e.ref;
+      var k = /^https?:\/\//.test(String(e.ref||"")) ? "embed:" + e.ref : e.kind + ":" + e.ref;
       var kept = seen[k];
       if (!kept) { seen[k] = e; out.push(e); return; }
       if (!kept.iframe && e.iframe) kept.iframe = e.iframe;
@@ -620,7 +620,7 @@ document.addEventListener("click",function(e){
   function stableSources(home, away, list){
     list = dedupeSources(list || []);
     if (!home || !away || !list.length) return list;
-    var mk = norm(cleanDisplayName(home)) + "|" + norm(cleanDisplayName(away));
+    var mk = [norm(cleanDisplayName(home)), norm(cleanDisplayName(away))].sort().join("|");
     var prev = stableOrderCache[mk] || [];
     var byKey = {};
     list.forEach(function(e){ byKey[entryKey(e)] = e; });
@@ -763,6 +763,13 @@ document.addEventListener("click",function(e){
     var strongStraight = teamNamesMatchWords(kHome, gHome) && teamNamesMatchWords(kAway, gAway);
     var strongSwap = teamNamesMatchWords(kHome, gAway) && teamNamesMatchWords(kAway, gHome);
     if (pairKey(k) === pairKey(g) || strongStraight || strongSwap) return true;
+    var sess = function(x){ var tx = (x.home+" "+x.away+" "+(x.league||"")+" "+(x.sport||"")).toLowerCase();
+      var fam = /darts/.test(tx)?"darts":/snooker/.test(tx)?"snooker":/wrestling|wwe/.test(tx)?"wrestling":"";
+      if (!fam) return "";
+      var core = norm(x.home||"").split(" ").filter(function(w){ return w && !/^(20\d\d|day|session|evening|morning|afternoon|round|live|the|championship|world|pdc|paddy|power)$/.test(w) && !/^\d+$/.test(w); }).sort().join(" ");
+      return fam+"|"+(core||fam); };
+    var skk = sess(k), sgg = sess(g);
+    if (skk && skk === sgg && (k.status==="live" || g.status==="live" || !k.startTs || !g.startTs || Math.abs(k.startTs-g.startTs) < 18*3600)) return true;
     if (!k.startTs || !g.startTs || Math.abs(k.startTs - g.startTs) > 3 * 3600) return false;
     var sk = sportFamily(k.sport), sg = sportFamily(g.sport);
     if (sk && sg && sk !== sg) return false;
@@ -2577,7 +2584,7 @@ document.addEventListener("click",function(e){
         // Snapshot that did not advance and is >90s old is a
         // stale edge: treat as failure so retry cache-busts.
         var sa = Date.parse(j.snapshotAt || j.fetchedAt || "");
-        if (!isNaN(sa) && Date.now() - sa > 180000 && aggSnapshotAt && sa <= aggSnapshotAt) throw new Error("stale snapshot"); // >180s = past fresh60+SWR120; retry same url, no _r
+        if (!isNaN(sa) && Date.now() - sa > 100000 && aggSnapshotAt && sa <= aggSnapshotAt) throw new Error("stale snapshot"); // >180s = past fresh60+SWR120; retry same url, no _r
         return j;
       }).catch(function(err){
         if (n >= 1) throw err;

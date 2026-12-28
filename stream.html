@@ -251,12 +251,12 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // dispatch applies. Entries: {kind, ref, quality} plus an
   // optional `iframe` fallback URL for entries whose direct form
   // is resolved at click time, and `key` for DASH ClearKey.
-  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, offside: 1, fx1: 1, fx2: 1, iframe: 1, hls: 1, dash: 1 };
+  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, falcon: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1, iframe: 1, hls: 1, dash: 1 };
   // Kinds whose direct link is resolved at click time through the
   // aggregator's ?resolve=1 step (never stored, minted fresh like
   // the TVApp/Footybite minters do). On resolve failure the
   // entry's `iframe` fallback plays instead, if it has one.
-  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, offside: 1, fx1: 1, fx2: 1 };
+  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, falcon: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1 };
   // Fetch with a hard deadline that also bounds the BODY read:
   // the abort timer is deliberately NOT cleared when the headers
   // arrive, because callers read r.json() afterwards — clearing
@@ -341,6 +341,8 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       case 'taifood': return 4.5;
       case 'ppv': return 5;
       case 'reed': return 5.1;
+      case 'falcon': return 5.15;
+      case 'tap4': return 5.25;
       case 'hls': return 3.8;
       case 'dash': return 3.9;
       case 'huri': return 8; // event embed (22 Dec 2026), below natives/ppv
@@ -362,11 +364,11 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       .sort(function(a, b){ var pa=(typeof a.e.proof==='number'?a.e.proof:9),pb=(typeof b.e.proof==='number'?b.e.proof:9); return (pa-pb)||(sourceOrder(a.e) - sourceOrder(b.e)) || (a.i - b.i); })
       .map(function(x){ return x.e; });
   }
-  function dedupeSources(list){
+  function dedupeSources(list, keepOrder){
     list = list || [];
     var seen = {}, out = [];
     (list || []).forEach(function(e){
-      var k = e.kind + ':' + e.ref;
+      var k = /^https?:\/\//.test(String(e.ref||'')) ? 'embed:' + e.ref : e.kind + ':' + e.ref;
       var kept = seen[k];
       if (!kept) { seen[k] = e; out.push(e); return; }
       if (!kept.iframe && e.iframe) kept.iframe = e.iframe;
@@ -375,7 +377,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       if (typeof e.proof === 'number' && (typeof kept.proof !== 'number' || e.proof < kept.proof)) kept.proof = e.proof;
       if (e.native === true) kept.native = true;
     });
-    return orderSources(out);
+    return keepOrder ? out : orderSources(out);
   }
   function entryKey(e){ return e ? String(e.kind) + '|' + String(e.ref) : ''; }
   function sameEntry(a, b){ return !!(a && b && a.kind === b.kind && String(a.ref) === String(b.ref)); }
@@ -399,7 +401,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       host === 'offside.st' || /\.offside\.st$/.test(host) || host === 'hls.st' ||
       host === 'frame.embedme.cfd' || host === 'streamer.st' ||
       /^[a-z0-9-]+\.ddns\.net$/.test(host) ||
-      host === 'matchora.pro' || host === 'matchora.st' ||
+      /(^|\.)matchora\.(pro|st)$/.test(host) ||
       (host === 'reedstreams.pk' && /^\/embed\//.test(path || ''));
   }
   function embedPlayUrl(url){
@@ -427,7 +429,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       if (!Array.isArray(arr) || !arr.length) return null;
       var list = [];
       arr.forEach(function(e){ var s = normaliseSource(e); if (s) list.push(s); });
-      return list.length ? dedupeSources(list) : null;
+      return list.length ? dedupeSources(list, true) : null;
     } catch (e) { return null; }
   }
   var rankedSources = parseSourcesParam();
@@ -469,7 +471,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       var list = [];
       j.sources.forEach(function(e){ var s = normaliseSource(e); if (s) list.push(s); });
       if (!list.length) return null;
-      return { sources: dedupeSources(list),
+      return { sources: dedupeSources(list, true),
         startTs: (typeof j.startTs === 'number' && j.startTs > 0) ? j.startTs : null,
         status: String(j.status || ''), sport: String(j.sport || ''),
         league: String(j.league || ''), sportName: String(j.sportName || '') };
@@ -544,7 +546,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     var k = String(entry.kind).toLowerCase();
     if (k === 'tvapp' || k === 'footybite' || k === 'sf' || k === 'pit' ||
         k === 'taifood' || k === 'ppv' || k === 'bintv' ||
-        k === 'huri' || k === 'dami' || k === 'reed' || k === 'offside' || k === 'fx1' ||
+        k === 'huri' || k === 'dami' || k === 'reed' || k === 'falcon' || k === 'tap4' || k === 'offside' || k === 'fx1' ||
         k === 'hls' || k === 'dash') return 'event';
     if (k === 'iframe') {
       var ref = String(entry.ref || '');
