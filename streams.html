@@ -464,7 +464,7 @@ document.addEventListener("click",function(e){
   // branding into Server labels: whitelist plain quality tags.
   function cleanQuality(q){
     var t = String(q || "").trim();
-    return /^(4K|FHD|HD|SD|\d{3,4}p)$/i.test(t) ? t : "";
+    return /^(4K|UHD|FHD|HD|SD|\d{3,4}p)$/i.test(t) ? t : "";
   }
   // Size guard for the in-memory maps below: drop oldest
   // entries (by the timestamp getter) once over the cap.
@@ -546,28 +546,29 @@ document.addEventListener("click",function(e){
   function sourceRankKind(e){
     switch (e.kind) {
       case "tvapp": return 0;
-      case "footybite": return 1;
-      case "sf": return 2;
-      case "pit": return 3;
-      case "bintv": return 4; // event-specific native (12 Dec 2026)
-      case "taifood": return 4.5;
-      case "ppv": return 5;
-      case "reed": return 5.1;
-      case "falcon": return 5.15;
-      case "tap4": return 5.25;
+      case "sf": return 1;
+      case "footybite": return 2;
+      case "bintv": return 3;
+      case "s4u": return 3.5;
+      case "fx1": return 3.6;
       case "hls": return 3.8;
       case "dash": return 3.9;
-      case "huri": return 8; // event embed (22 Dec 2026), below natives/ppv
-      case "offside": return 8.1;
-      case "fx1": return 3.6;
-      case "dami": return 9; // channel-mapped embed, unverified — last event tier
-      case "fx2": return 9.5;
-      case "iframe": return isChannelSource(e) ? 20 : 8;
-      case "livetv": return 21;
-      case "cdnlivetv": return 22;
-      case "zico": return 23;
-      case "fly": return 25;
-      default: return 30;
+      case "taifood": return 4.5;
+      case "cdnlivetv": return 5;
+      case "pit": return e.quality === "UHD" ? 6 : 7;
+      case "ppv": return 8;
+      case "reed": return 8.1;
+      case "falcon": return 8.15;
+      case "huri": return 8.2;
+      case "tap4": return 8.25;
+      case "offside": return 8.3;
+      case "livetv": return 9;
+      case "fly": return 9;
+      case "dami": return 9.5;
+      case "fx2": return 9.8;
+      case "zico": return 10;
+      case "iframe": return 10;
+      default: return 10;
     }
   }
   // Opaque match token for player links: base64url of

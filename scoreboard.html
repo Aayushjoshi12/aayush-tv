@@ -1765,7 +1765,7 @@ document.addEventListener("click",function(e){
       var ref = String(e.ref || "");
       if (!ref) return;
       if (/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dembed\.st\/premiumtv\/|zicotvgo\.sbs\//i.test(ref)) return;
-      var o = { kind: String(e.kind).toLowerCase(), ref: ref, quality: String(e.quality || "") };
+      var o = { kind: String(e.kind).toLowerCase(), ref: ref, quality: /^(4K|UHD|FHD|HD|SD|\d{3,4}p)$/i.test(String(e.quality || "").trim()) ? String(e.quality).trim() : "" };
       if (typeof e.proof === "number") o.proof = e.proof;
       if (typeof e.native === "boolean") o.native = e.native;
       if (typeof e.iframe === "string" && e.iframe &&
@@ -1778,18 +1778,30 @@ document.addEventListener("click",function(e){
     // same source on the card, Watch handoff and in the player.
     var kindRank = function(e){
       switch (e.kind) {
-        case "tvapp": return 0; case "footybite": return 1;
-        case "sf": return 2; case "pit": return 3;
-        case "bintv": return 4; case "taifood": return 4.5;
-        case "ppv": return 5; case "reed": return 5.1;
-        case "falcon": return 5.15; case "tap4": return 5.25;
-        case "hls": return 3.8; case "dash": return 3.9;
-        case "huri": return 8; case "offside": return 8.1; case "fx1": return 3.6;
-        case "dami": return 9; case "fx2": return 9.5;
-        case "iframe": return /youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(e.ref) ? 8 : 20;
-        case "livetv": return 21; case "cdnlivetv": return 22;
-        case "zico": return 23; case "fly": return 25;
-        default: return 30;
+        case "tvapp": return 0;
+        case "sf": return 1;
+        case "footybite": return 2;
+        case "bintv": return 3;
+        case "s4u": return 3.5;
+        case "fx1": return 3.6;
+        case "hls": return 3.8;
+        case "dash": return 3.9;
+        case "taifood": return 4.5;
+        case "cdnlivetv": return 5;
+        case "pit": return e.quality === "UHD" ? 6 : 7;
+        case "ppv": return 8;
+        case "reed": return 8.1;
+        case "falcon": return 8.15;
+        case "huri": return 8.2;
+        case "tap4": return 8.25;
+        case "offside": return 8.3;
+        case "livetv": return 9;
+        case "fly": return 9;
+        case "dami": return 9.5;
+        case "fx2": return 9.8;
+        case "zico": return 10;
+        case "iframe": return 10;
+        default: return 10;
       }
     };
     var rank = function(e){
