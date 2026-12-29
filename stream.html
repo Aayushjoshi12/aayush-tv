@@ -251,12 +251,12 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // dispatch applies. Entries: {kind, ref, quality} plus an
   // optional `iframe` fallback URL for entries whose direct form
   // is resolved at click time, and `key` for DASH ClearKey.
-  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1, iframe: 1, hls: 1, dash: 1 };
+  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, falcon: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1, iframe: 1, hls: 1, dash: 1 };
   // Kinds whose direct link is resolved at click time through the
   // aggregator's ?resolve=1 step (never stored, minted fresh like
   // the TVApp/Footybite minters do). On resolve failure the
   // entry's `iframe` fallback plays instead, if it has one.
-  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1 };
+  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, falcon: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1 };
   // Fetch with a hard deadline that also bounds the BODY read:
   // the abort timer is deliberately NOT cleared when the headers
   // arrive, because callers read r.json() afterwards — clearing

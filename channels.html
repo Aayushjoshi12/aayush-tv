@@ -1116,7 +1116,7 @@ function clearCachedPremium(id) {
 async function fetchPremium(id) {
   const entry = PREMIUM_CHANNELS.find(c => c.id === id);
   if (!entry) throw new Error("Unknown premium channel");
-  const res = await fetchT(`${RESOLVER_URL}?ch=${encodeURIComponent(entry.key)}&cb=${Date.now()}`, 12000);
+  const res = await fetchT(`${RESOLVER_URL}?ch=${encodeURIComponent(entry.key)}&cb=${Date.now()}`, 20000); // premium resolver measured 13.5s (30 Dec census); 12s cap failed first tap
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "Resolver failed");
   // Normalise: older responses carry only {url}; new ones carry the
