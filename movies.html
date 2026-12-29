@@ -1637,8 +1637,14 @@ async function resolveDownload(title, year, site, slug, knownSeries) {
     try {
       const d = await getJSON(MOVIE_RESOLVER + "?dq=" + encodeURIComponent(title));
       const items = (d && d.items) || [];
-      const want = String(title || "").toLowerCase();
-      const hit = items.find((it) => String(it.title || "").toLowerCase() === want) || items[0];
+      const want = String(title || "").toLowerCase().split(" — season")[0].trim();
+      // Exact title only: adopting the first search hit gave
+      // "Harry Potter" (2026 series) the 20th Anniversary
+      // special's slug/year, and its episode downloads then
+      // dead-ended on that special's page. No exact hit -> keep
+      // title-only lookup; the resolver finds episodes itself.
+      const hit = items.find((it) =>
+        String(it.title || "").toLowerCase().split(" — season")[0].trim() === want);
       if (hit) { year = hit.year || year; site = hit.site || site; slug = hit.slug || slug; }
     } catch {}
   }
