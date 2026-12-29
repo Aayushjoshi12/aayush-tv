@@ -444,6 +444,7 @@ document.addEventListener("click",function(e){
   var aggSnapshotAt = 0; // newest aggregator snapshot accepted (builtAt)
   var aggServedAt = 0;   // servedAt of the accepted snapshot
   var aggStaleFlag = false;
+  var aggEarlyRetryFor = 0; // snapshotAt already given an early re-probe
   // Normalise one aggregator source entry to {kind, ref, quality}
   // (plus an optional `iframe` fallback URL for entries whose
   // direct form is resolved at click time). The aggregator's kinds:
@@ -2653,6 +2654,17 @@ document.addEventListener("click",function(e){
       rebuildAggCards();
       streamProbed = true; streamProbeFailed = false; probeBust = false;
       renderStreams(); stampUpdated();
+      // SWR edge can serve a >90s snapshot on first load while
+      // revalidating behind it: footer said "stale — retrying"
+      // but nothing retried until the 45s poll (stale 146s).
+      // One early re-probe per stale snapshot picks up the
+      // revalidated copy; same URL, no cache-bust/CPU split.
+      var snapAgeMs = aggSnapshotAt ? Date.now() - aggSnapshotAt : 0;
+      if ((snapAgeMs > 90000 || aggStaleFlag) && aggEarlyRetryFor !== aggSnapshotAt) {
+        aggEarlyRetryFor = aggSnapshotAt;
+        streamProbeAt = Date.now() - 38000;
+        setTimeout(probeStreams, 8000);
+      }
     }).catch(function(){
       // Keep the previous snapshot whole; retry in 10s with
       // cache-bust (not the 45s poll).
