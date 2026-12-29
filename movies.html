@@ -4555,7 +4555,21 @@ async function fetchCinesrcManifest(tmdb, signal) {
   try {
     const r = await fetchT(CINESRC_MINTER + "/cinesrc?tmdb=" + tmdb + "&type=" + type + "&season=" + currentWatchSeason + "&episode=" + currentWatchEpisode + "&manifest=1", 10000, signal);
     const m = await r.text();
-    return m.startsWith("#EXTM3U") ? m : "";
+    if (!m.startsWith("#EXTM3U")) return "";
+    // Stale-cache guard (30 Dec 2026): minter cache-forever serves
+    // masters whose variant playlists 404 "not found/removed" —
+    // the dead master won the race then died in hls.js. Validate
+    // the first variant actually answers before trusting it;
+    // dead master -> "" -> existing embed fallback plays.
+    const variant = m.split("\n").map((l) => l.trim()).find((l) => /^https?:\/\//.test(l));
+    if (variant) {
+      try {
+        const vr = await fetchT(variant, 6000, signal);
+        const vt = await vr.text();
+        if (!vr.ok || !vt.startsWith("#EXTM3U")) return "";
+      } catch { return ""; }
+    }
+    return m;
   } catch { return ""; }
 }
 
