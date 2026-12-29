@@ -5910,21 +5910,33 @@ async function hollyResolve(title, year, isSeries, season, episode, signal) {
     if (title === currentTitle && isCamItem({ quality: d.quality })) { window._currentCamCopy = true; window._currentExactOnly = true; }
     if (d.kind === "hls" && d.hls) {
       let manifestText = "";
-      try {
-        const r = await fetchT(d.hls, 30000, signal); // manifest gen 15-23s measured
-        const t = await r.text();
-        if (t.startsWith("#EXTM3U")) manifestText = absolutizeManifest(t, d.hls);
-      } catch { /* dead manifest: fall through to next base */ }
-      if (manifestText) return { kind: "hls", hls: d.hls, embed: d.embed || "", manifestText };
+      // Picture proof, not just #EXTM3U (29 Dec): a warming
+      // session first answers a 1-segment playlist with ENDLIST
+      // (Dark Knight measured), which played black/ended at once
+      // and looked like an expired session. Require a real
+      // feature-length playlist; a truncated one is re-fetched
+      // once (fresh session generation), then treated as dead.
+      for (let attempt = 0; attempt < 2 && !manifestText; attempt++) {
+        try {
+          const r = await fetchT(d.hls, 30000, signal); // manifest gen 15-23s measured
+          const t = await r.text();
+          if (t.startsWith("#EXTM3U")) {
+            const segs = (t.match(/^https?:\/\//gm) || []).length;
+            const dur = [...t.matchAll(/#EXTINF:([\d.]+)/g)].reduce((a, m) => a + parseFloat(m[1]), 0);
+            if (segs >= 30 && dur >= 300) manifestText = absolutizeManifest(t, d.hls);
+          }
+        } catch { /* dead manifest: fall through to next base */ }
+      }
+      if (manifestText) return { kind: "hls", hls: d.hls, embed: d.embed || "", manifestText, at: Date.now() };
       // Dead manifest + dead catalogue embed (Harry Potter S1E1,
       // 29 Dec: manifest 502 nohost, play page 404) must not be
       // returned as the Server 8 copy: it blocked the working
       // fallback embed and Server 8 dead-ended. Verify first;
       // unverified -> no copy here, caller uses the fallback.
-      if (d.embed && await hollyEmbedOk(d.embed)) return { kind: "embed", embed: d.embed, hls: "" };
+      if (d.embed && await hollyEmbedOk(d.embed)) return { kind: "embed", embed: d.embed, hls: "", at: Date.now() };
       return null;
     }
-    if (d.embed && await hollyEmbedOk(d.embed)) return { kind: "embed", embed: d.embed, hls: "" };
+    if (d.embed && await hollyEmbedOk(d.embed)) return { kind: "embed", embed: d.embed, hls: "", at: Date.now() };
     return null;
   });
   // First working copy wins (not slowest base).
@@ -5947,10 +5959,15 @@ async function fetchHolly(signal) {
   const key = hollyKey(currentTitle, currentYear, currentIsSeries, currentWatchSeason, currentWatchEpisode);
   // Detail-panel prefetch (resolve + manifest already done while
   // the user read the panel) — Watch starts at the first segment.
-  if (watchHollyPrefetch && watchHollyPrefetch.key === key && Date.now() - watchHollyPrefetch.at < 240000) {
+  // Session TTL (29 Dec): prefetched manifest segment URLs and
+  // embed sessions expire in minutes; the old 4-min keep handed
+  // manual taps an expired session (black). Keep 90s only, and
+  // re-resolve fresh past that — manual still races the embed
+  // leg at 2.5s, so the refresh never makes the tap slower.
+  if (watchHollyPrefetch && watchHollyPrefetch.key === key && Date.now() - watchHollyPrefetch.at < 90000) {
     const got = await watchHollyPrefetch.promise.catch(() => null);
-    if (got) return got;
-    watchHollyPrefetch = null; // failed prefetch: resolve fresh below
+    if (got && !(got.at && Date.now() - got.at > 90000)) return got;
+    watchHollyPrefetch = null; // failed/stale prefetch: resolve fresh below
   }
   return hollyResolve(currentTitle, currentYear, currentIsSeries, currentWatchSeason, currentWatchEpisode, signal);
 }
@@ -5968,7 +5985,13 @@ function hollyEmbedUrl(u){
       (((t.hostname === "vidsrc.me" || t.hostname === "vidsrc.sh") && /^\/embed\/(movie|tv)\//.test(t.pathname)) ||
        (t.hostname === "goodstream.cc" && t.pathname.startsWith("/embed/")) ||
        (t.hostname === "holly-resolver.aayushjoshi592.workers.dev" && t.searchParams.get("play") === "1"));
-    if (ok) return "https://minter.balenshah.tech/api/stream?vswrap=" + encodeURIComponent(u);
+    if (ok) {
+      // Fresh session per tap (29 Dec): cache-bust the play/embed
+      // URL so a cached expired-session player page is never
+      // reused; the wrapper re-mints the inner session anyway.
+      t.searchParams.set("_", String(Date.now()));
+      return "https://minter.balenshah.tech/api/stream?vswrap=" + encodeURIComponent(t.href);
+    }
   } catch {}
   return u || "";
 }
@@ -6005,8 +6028,11 @@ async function hollyEmbedOk(url) {
   try {
     const r = await fetchT(url, 8000);
     const ct = (r.headers.get("content-type") || "").toLowerCase();
-    try { if (r.body) r.body.cancel(); } catch {}
-    return r.ok && ct.includes("text/html");
+    if (!r.ok || !ct.includes("text/html")) { try { if (r.body) r.body.cancel(); } catch {} return false; }
+    // A session-expired/error page is also text/html; only a
+    // page carrying the actual player script can win (29 Dec).
+    const body = await r.text().catch(() => "");
+    return /abyssplayer|id="player"|<video/i.test(body);
   } catch { return false; }
 }
 /* Exact-only hard deadline (24 Dec retest): Avengers manual/
@@ -6111,9 +6137,34 @@ async function renderHollyPlayer(wrap, manualPick) {
     video.addEventListener("canplay", picCheck);
     setTimeout(picCheck, 500); // loop must not depend on playing/canplay firing
     watchWatchdog = setTimeout(() => { onErr(); }, 8000); // race-clock parity (was 25s manual-only black stall)
-    let hollyFellBack = false;
+    let hollyFellBack = false, hollyRefreshed = false;
     const onErr = () => {
       if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
+      // Expired session (29 Dec): no picture yet + fatal/watchdog
+      // usually means the prefetched session died. Re-resolve a
+      // FRESH session once (capped 6s) and reload the native
+      // source before dropping to the embed; never refresh a
+      // video that already showed picture.
+      if (!hollyRefreshed && video.isConnected && video.style.opacity !== "1" && (video.currentTime || 0) < 2) {
+        hollyRefreshed = true;
+        watchHollyPrefetch = null;
+        Promise.race([
+          hollyResolve(currentTitle, currentYear, currentIsSeries, currentWatchSeason, currentWatchEpisode).catch(() => null),
+          new Promise((r) => setTimeout(() => r(null), 6000)),
+        ]).then((fresh) => {
+          if (myGen !== watchRenderGen || !video.isConnected) return;
+          if (fresh && fresh.kind === "hls" && fresh.manifestText && watchHls) {
+            got = fresh;
+            watchBlobUrl = hollyManifestBlobUrl(fresh);
+            try { watchHls.loadSource(watchBlobUrl || fresh.hls); watchHls.startLoad(); } catch {}
+            video.play().catch(() => {});
+            watchWatchdog = setTimeout(() => { onErr(); }, 8000);
+            return;
+          }
+          onErr();
+        });
+        return;
+      }
       // HLS host probe can miss some titles (Ultimate Avengers
       // 17 Dec: segments not on the usual CDN pattern, playlist
       // 502) — fall back to the Server 8 embed player once
