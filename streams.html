@@ -478,8 +478,8 @@ document.addEventListener("click",function(e){
       if (onDelete) onDelete(k);
     });
   }
-  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, falcon: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1 };
-  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, falcon: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1, iframe: 1, hls: 1, dash: 1 };
+  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1 };
+  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1, iframe: 1, hls: 1, dash: 1 };
   function normaliseAggSource(e){
     if (!e || typeof e !== "object") return null;
     var kind = String(e.kind || "").toLowerCase();
@@ -1681,7 +1681,7 @@ document.addEventListener("click",function(e){
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261229b&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20261229c&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -1698,7 +1698,7 @@ document.addEventListener("click",function(e){
     // srv = opaque kind+ref identity of the tapped server. start is
     // only the label hint: a refresh between render and tap (or in
     // the player) must never remap the tap to a different source.
-    return "stream.html?v=20261229b&m=" + matchToken(g) + "&start=" + idx +
+    return "stream.html?v=20261229c&m=" + matchToken(g) + "&start=" + idx +
       (e ? "&srv=" + srvToken(e) : "") + q;
   }
   function streamCardHtml(g){
@@ -2611,7 +2611,7 @@ document.addEventListener("click",function(e){
       // (291s) must not answer again. 15s timeout covers the
       // ~4.5-5.3s aggregator rebuild + ESPN cross-check.
       var url = SOURCES_API + "?list=1&limit=120"; // no _r bust: _r split edge key, every retry rebuilt+bypass-store (29 Dec); same url = fresh60/SWR120 edge. First page only; rest merged below
-      return fetchJson(url, 15000).then(function(j){
+      return fetchJson(url, 25000).then(function(j){
         if (!j || !Array.isArray(j.matches)) throw new Error("bad list");
         // Snapshot that did not advance and is >90s old is a
         // stale edge: treat as failure so retry cache-busts.
@@ -2642,7 +2642,7 @@ document.addEventListener("click",function(e){
       // Background: fetch remaining matches (offset page) and merge.
       if (j.total && j.total > j.matches.length) {
         aggListComplete = false;
-        fetchJson(SOURCES_API + "?list=1&limit=600&offset=120", 15000).then(function(rest){
+        fetchJson(SOURCES_API + "?list=1&limit=600&offset=120", 25000).then(function(rest){
           if (myProbe !== probeGen || !rest || !Array.isArray(rest.matches)) return;
           aggMatches = aggMatches.concat(rest.matches);
           aggListComplete = true;
