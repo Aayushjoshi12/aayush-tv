@@ -4706,7 +4706,7 @@ async function renderAstraPlayer(wrap, tmdb) {
   // fall back to the next source instead of buffering forever.
   // Cleared on first 'playing' and whenever the player is
   // re-rendered.
-  watchWatchdog = setTimeout(() => { watchFallback(); }, 8000); // race-clock parity (was 20s manual-only stall)
+  watchWatchdog = setTimeout(() => { watchFallback(); }, 20000); // 30 Dec: nexus proxy segments slow first byte, 8s killed working S2
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
@@ -4767,7 +4767,7 @@ async function renderDirectPlayer(wrap, tmdb) {
   // without a fatal error), fall back to the next source instead
   // of buffering forever. Cleared on first 'playing' and whenever
   // the player is re-rendered.
-  watchWatchdog = setTimeout(() => { watchFallback(); }, 8000); // race-clock parity (was 20s manual-only stall)
+  watchWatchdog = setTimeout(() => { watchFallback(); }, 20000); // 30 Dec: nexus proxy segments slow first byte, 8s killed working S2
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
@@ -5792,7 +5792,7 @@ async function renderNexusPlayer(wrap, tmdb) {
   // fall back to the next source instead of buffering forever.
   // Cleared on first 'playing' and whenever the player is
   // re-rendered.
-  watchWatchdog = setTimeout(() => { watchFallback(); }, 8000); // race-clock parity (was 20s manual-only stall)
+  watchWatchdog = setTimeout(() => { watchFallback(); }, 20000); // 30 Dec: nexus proxy segments slow first byte, 8s killed working S2
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
@@ -6322,7 +6322,7 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
   // fall back to the next source instead of buffering forever.
   // Cleared on first 'playing' and whenever the player is
   // re-rendered.
-  watchWatchdog = setTimeout(() => { watchFallback(); }, 8000); // race-clock parity (was 20s manual-only stall)
+  watchWatchdog = setTimeout(() => { watchFallback(); }, 20000); // 30 Dec: nexus proxy segments slow first byte, 8s killed working S2
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
@@ -6503,7 +6503,7 @@ async function renderNetMirrorPlayer(wrap) {
   // fall back to the next source instead of buffering forever.
   // Cleared on first 'playing' and whenever the player is
   // re-rendered.
-  watchWatchdog = setTimeout(() => { watchFallback(); }, 8000); // race-clock parity (was 20s manual-only stall)
+  watchWatchdog = setTimeout(() => { watchFallback(); }, 20000); // 30 Dec: nexus proxy segments slow first byte, 8s killed working S2
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
