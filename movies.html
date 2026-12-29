@@ -2227,7 +2227,7 @@ const WATCH_SOURCES = [
   // in the user's browser instead. Order kept ahead of NetMirror.
   { id: "aura", label: "Server 5", base: "https://vidfast.vc", suffix: "" }, // 30 Dec 2026: embedwave.cc origin dead, no mirrors; vidfast backend verified playing movie+TV in user Chrome (vidlink spinner, vidsrc.su black). EmbedWave fallback if it recovers: base https://embedwave.cc/embed suffix ?autoplay=true
   { id: "astra", label: "Server 6", astra: true, native: true },
-  { id: "filix", label: "Server 7", filix: true, base: "https://vidsrc.me/embed", suffix: "" }, // 23 Dec: old embed took 20-60s sequential fallback; this embed page loads ~2s, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
+  { id: "filix", label: "Server 7", filix: true, base: "https://nhdapi.com/player", suffix: "" }, // 23 Dec: old embed took 20-60s sequential fallback; this embed page loads ~2s, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
   { id: "holly", label: "Server 8", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
   // Server 8 (NetMirror) REMOVED 7 Dec 2026 at the user's
   // request: net52 is serving its throttle slate for every title,
