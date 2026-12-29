@@ -3901,14 +3901,13 @@ async function raceNativePlayers(wrap, tmdb) {
     f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
     f.allowFullscreen = true;
     f.title = "Watch " + currentTitle;
-    if(id==="holly")sandboxAdEmbed(f);
     hideRacer(f);
     wrap.appendChild(f);
     const racer = { id, iframe: f, video: null, hls: null, blobUrl: null };
     racers.push(racer);
     f.addEventListener("load", () => { if (alive() && !winner) embedWin(racer); }, { once: true });
     f.addEventListener("error", () => { if (alive()) fail(id); }, { once: true });
-    deferEmbed(() => { if (alive() && !winner) f.src = url; }); // no src = no hidden autoplay sound
+    deferEmbed(() => { if (alive() && !winner) f.src = id==="holly" ? hollyEmbedUrl(url) : url; });
   };
   WATCH_SOURCES.forEach((s) => {
     // Server 3 (25 Nov 2026) races native-only: its embed iframe
@@ -3928,7 +3927,7 @@ async function raceNativePlayers(wrap, tmdb) {
         // Embed leg joins at 8s from race start even while the
         // native manifest is still generating (19-24s fresh,
         // measured 23 Dec) — reveal stays skeleton-gated.
-        setTimeout(() => { const fb = hollyFallbackEmbedUrl(); if (alive() && !winner && fb) embedFallback(s.id, fb); }, 0); // parallel from t0
+        setTimeout(() => { const fb = hollyFallbackEmbedUrl(); if (alive() && !winner && fb) embedFallback(s.id, fb); }, 10000);
         const got = await fetchHolly(ctl.signal).catch(() => null);
         if (!alive() || winner) return;
         if (!got) { fail(s.id); return; }
@@ -3940,13 +3939,13 @@ async function raceNativePlayers(wrap, tmdb) {
           wrap.appendChild(video);
           const racer = { id: s.id, iframe: null, video, hls: null, blobUrl: null };
           racers.push(racer);
-          armNativeWin(racer, video, () => embedFallback(s.id, hollyFallbackEmbedUrl() || got.embed));
-          video.addEventListener("error", () => { if (alive() && !winner) embedFallback(s.id, hollyFallbackEmbedUrl() || got.embed); }, { once: true });
+          armNativeWin(racer, video, () => embedFallback(s.id, got.embed || hollyFallbackEmbedUrl()));
+          video.addEventListener("error", () => { if (alive() && !winner) embedFallback(s.id, got.embed || hollyFallbackEmbedUrl()); }, { once: true });
           // Cold playlist can take 13-20s (23 Dec): after 6s let
           // the embed leg race too instead of Server 8 sitting
           // silent until the race clock kills it. Native can
           // still win if it starts playing first.
-          setTimeout(() => { if (alive() && !winner) embedFallback(s.id, hollyFallbackEmbedUrl() || got.embed); }, 0); // embed reveal is skeleton-gated load+10s, so no black+unmuted; 20s left Server 8 silent (23 Dec speed)
+          setTimeout(() => { if (alive() && !winner) embedFallback(s.id, got.embed || hollyFallbackEmbedUrl()); }, 10000);
           await waitForHls(4000);
       if (window.Hls && Hls.isSupported()) {
             const hls = new Hls({ ...HOLLY_HLS_CONFIG, maxBufferLength: 12, maxMaxBufferLength: 20, maxBufferSize: 20 * 1000 * 1000 });
@@ -3956,13 +3955,13 @@ async function raceNativePlayers(wrap, tmdb) {
             racer.blobUrl = hollyManifestBlobUrl(got);
             hls.loadSource(racer.blobUrl || got.hls); hls.attachMedia(video);
             hls.on(Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); });
-            hls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal && alive() && !winner) embedFallback(s.id, hollyFallbackEmbedUrl() || got.embed); });
+            hls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal && alive() && !winner) embedFallback(s.id, got.embed || hollyFallbackEmbedUrl()); });
           } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
             video.src = got.hls; video.play().catch(() => {});
-          } else embedFallback(s.id, hollyFallbackEmbedUrl() || got.embed);
+          } else embedFallback(s.id, got.embed || hollyFallbackEmbedUrl());
           return;
         }
-        const url = hollyFallbackEmbedUrl() || got.embed;
+        const url = got.embed || hollyFallbackEmbedUrl();
         if (!url) { fail(s.id); return; }
         if (!(await hollyEmbedOk(url))) { if (alive() && !winner) fail(s.id); return; }
         if (!alive() || winner) return;
@@ -3971,14 +3970,13 @@ async function raceNativePlayers(wrap, tmdb) {
         f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
         f.allowFullscreen = true;
         f.title = "Watch " + currentTitle;
-        sandboxAdEmbed(f);
         hideRacer(f);
         wrap.appendChild(f);
         const racer = { id: s.id, iframe: f, video: null, hls: null, blobUrl: null };
         racers.push(racer);
         f.addEventListener("load", () => { if (alive() && !winner) embedWin(racer); }, { once: true });
         f.addEventListener("error", () => { if (alive()) fail(s.id); }, { once: true });
-        deferEmbed(() => { if (alive() && !winner) f.src = url; });
+        deferEmbed(() => { if (alive() && !winner) f.src = hollyEmbedUrl(url); });
       })();
       return;
     }
@@ -5906,7 +5904,7 @@ async function hollyResolve(title, year, isSeries, season, episode, signal) {
     if (d.kind === "hls" && d.hls) {
       let manifestText = "";
       try {
-        const r = await fetchT(d.hls, 12000, signal);
+        const r = await fetchT(d.hls, 30000, signal); // manifest gen 15-23s measured
         const t = await r.text();
         if (t.startsWith("#EXTM3U")) manifestText = absolutizeManifest(t, d.hls);
       } catch { /* dead manifest: fall through to next base */ }
@@ -5950,7 +5948,7 @@ async function fetchHollyEmbed() { const g = await fetchHolly(); return g ? (g.h
 // Interstellar/Dark Knight) — its segment host intermittently
 // 503s and its player never recovers. Replacement embed behind
 // the same Server 8 label, keyed by TMDB id; series use tv path.
-function sandboxAdEmbed(f){try{f.sandbox="allow-scripts allow-same-origin allow-presentation";f.referrerPolicy="no-referrer";}catch{}return f;}
+function hollyEmbedUrl(u){return u?"https://minter.balenshah.tech/api/stream?vswrap="+encodeURIComponent(u):"";}
 function hollyFallbackEmbedUrl() {
   if (!currentWatchTmdb || exactOnlyNow()) return ""; // CAM/exact-only: verified catalogue copy only, never an unverified embed
   return currentIsSeries
@@ -6084,7 +6082,7 @@ async function renderHollyPlayer(wrap, manualPick) {
       // 17 Dec: segments not on the usual CDN pattern, playlist
       // 502) — fall back to the Server 8 embed player once
       // instead of dead-ending, manual pick included.
-      const fbEmbed = hollyFallbackEmbedUrl() || got.embed;
+      const fbEmbed = got.embed || hollyFallbackEmbedUrl();
       if (!hollyFellBack && fbEmbed && video.isConnected) {
         hollyFellBack = true;
         hollyEmbedOk(fbEmbed).then((ok) => {
@@ -6101,8 +6099,7 @@ async function renderHollyPlayer(wrap, manualPick) {
           f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
           f.allowFullscreen = true;
           f.style.opacity = "0"; f.dataset.atvRevealEmbed = "1"; setPlayerStatus("Buffering picture…");
-          sandboxAdEmbed(f);
-          f.src = fbEmbed;
+          f.src = hollyEmbedUrl(fbEmbed);
           f.title = "Watch " + currentTitle;
           video.replaceWith(f);
         });
@@ -6134,7 +6131,7 @@ async function renderHollyPlayer(wrap, manualPick) {
     } else onErr();
     return;
   }
-  const embedUrl = hollyFallbackEmbedUrl() || got.embed;
+  const embedUrl = got.embed || hollyFallbackEmbedUrl();
   if (!(await hollyEmbedOk(embedUrl))) {
     if (myGen !== watchRenderGen) return;
     if (manualPick) wrap.appendChild(el("div", "watch-note", exactOnlyNow()
@@ -6148,8 +6145,7 @@ async function renderHollyPlayer(wrap, manualPick) {
   f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
   f.allowFullscreen = true;
   f.style.opacity = "0"; f.dataset.atvRevealEmbed = "1"; setPlayerStatus("Buffering picture…");
-  sandboxAdEmbed(f);
-  f.src = embedUrl;
+  f.src = hollyEmbedUrl(embedUrl);
   f.title = "Watch " + currentTitle;
   wrap.appendChild(f);
 }
@@ -6206,8 +6202,7 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
     const f = document.createElement("iframe");
     f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
     f.allowFullscreen = true;
-    sandboxAdEmbed(f);
-    f.src = watchSourceUrl("filix", tmdb);
+    f.src = hollyEmbedUrl(watchSourceUrl("filix", tmdb));
     f.title = "Watch " + currentTitle;
     wrap.appendChild(f);
     return;
