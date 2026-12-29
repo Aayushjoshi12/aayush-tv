@@ -700,6 +700,7 @@ html,body{overflow-x:clip!important;max-width:100%}#main{max-width:100%;overflow
 .player-act{display:inline-flex;align-items:center;gap:5px;padding:8px 11px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#e8eaf0;font-size:13px;font-weight:800;cursor:pointer;transition:background .15s,border-color .15s}
 .player-act:hover{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.32)}
 .player-act.on{background:linear-gradient(135deg,#ff3b3b,#ff5c5c);border-color:transparent;color:#fff}
+.player-tracks{display:flex;gap:6px;flex:0 0 auto;flex-wrap:wrap}.player-track{display:none;align-items:center;gap:5px;font-size:12.5px;font-weight:800;color:#c6cddc}.player-track.show{display:inline-flex}.player-track select{max-width:150px;padding:7px 9px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#e8eaf0;font-size:12.5px;font-weight:800;cursor:pointer}.player-hint{padding:7px 6px 0;font-size:12px;line-height:1.45;color:#9aa1b2;text-align:center}
 .player-close-x{position:absolute;top:12px;right:12px;z-index:20;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:rgba(8,8,14,.72);color:#fff;font-size:18px;font-weight:900;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(0,0,0,.5);transition:background .15s,transform .15s}
 .player-close-x:hover,.player-close-x:focus-visible{background:rgba(255,59,59,.9);transform:scale(1.06)}
 .player-close-hint{position:absolute;top:17px;right:64px;z-index:20;padding:7px 12px;border-radius:999px;background:rgba(8,8,14,.88);border:1px solid rgba(255,255,255,.22);color:#fff;font-size:12.5px;font-weight:800;pointer-events:none;opacity:0;transition:opacity .25s ease;white-space:nowrap}
@@ -722,7 +723,8 @@ html,body{overflow-x:clip!important;max-width:100%}#main{max-width:100%;overflow
  .player-stage{border-radius:14px 14px 0 0;box-shadow:none}
  .player-bar{border-radius:0 0 14px 14px;padding:8px;gap:6px;flex-wrap:wrap}
  .player-bar .watch-srcs{order:1;flex:1 1 100%}
- .player-actions{order:2;margin-left:auto}
+ .player-tracks{order:2}
+ .player-actions{order:3;margin-left:auto}
  .player-bar .wsrc{padding:7px 11px;font-size:12.5px}
  .player-act{padding:7px 10px;font-size:12.5px}
  .player-act .pa-label{display:none}
@@ -2332,7 +2334,7 @@ function prefetchWatch() {
       at: Date.now(), // every native prefetch expires after 90s (see nativePrefetchFresh)
       skyflix: (async () => {
         try {
-          const r = await fetch(NEXUS_RESOLVER + "/nexus?tmdb=" + tmdb + "&type=" + type + "&se=" + season + "&ep=" + episode);
+          const r = await fetchT(NEXUS_RESOLVER + "/nexus?tmdb=" + tmdb + "&type=" + type + "&se=" + season + "&ep=" + episode, 9000);
           return await r.text();
         } catch { return ""; }
       })(),
@@ -2946,6 +2948,7 @@ function renderWatchEpisodePicker(wrap) {
         currentWatchSeason = sn;
         currentWatchEpisode = 1;
         watchTriedSources = new Set();
+        currentWatchSource = "direct"; // episode change re-races all servers FCFS like a fresh Play (was: single previous server, sequential)
         renderWatchPlayer();
       });
       pills.appendChild(b);
@@ -2989,6 +2992,7 @@ function renderWatchEpisodePicker(wrap) {
       if (e.episode === currentWatchEpisode) return;
       currentWatchEpisode = e.episode;
       watchTriedSources = new Set();
+      currentWatchSource = "direct"; // episode change re-races all servers FCFS like a fresh Play
       renderWatchPlayer();
     });
     list.appendChild(row);
@@ -3249,6 +3253,15 @@ function buildPlayerShell(wrap) {
   const srcs = el("div", "watch-srcs");
   renderServerPills(srcs);
   bar.appendChild(srcs);
+  const tracks = el("div", "player-tracks");
+  [["player-lang", "Language"], ["player-sub", "Subtitle"]].forEach(([cls, label]) => {
+    const lab = el("label", "player-track", label + " ");
+    const sel = document.createElement("select");
+    sel.className = cls; sel.setAttribute("aria-label", label);
+    sel.addEventListener("change", () => onTrackPick(sel));
+    lab.appendChild(sel); tracks.appendChild(lab);
+  });
+  bar.appendChild(tracks);
   const actions = el("div", "player-actions");
   [["fs", "⛶", "Fullscreen"], ["theater", "🎬", "Theater"], ["mini", "📌", "Mini"]].forEach(([act, icon, label]) => {
     const b = el("button", "player-act");
@@ -3265,6 +3278,7 @@ function buildPlayerShell(wrap) {
   });
   bar.appendChild(actions);
   shell.appendChild(bar);
+  shell.appendChild(el("div", "player-hint", "If u want multiple language,subtitle or seeing ads in any server try other server too"));
   // Skeleton hides only when a VISIBLE player is actually playing /
   // loaded — hidden race candidates never clear it early.
   const maybePlaying = () => requestAnimationFrame(() => {
@@ -3282,11 +3296,13 @@ function buildPlayerShell(wrap) {
       else { v.muted = true; setTimeout(maybePlaying, 200); }
     }
     else if (f) {
-      // Embed black-winner fix (23 Dec): iframe 'load' is only the
-      // player page, its video buffers black/spinner for seconds
-      // after (Dark Knight Server 5: sound + black ~10s). Keep the
-      // skeleton over it until picture is likely: load + 6s buffer.
-      if (!f._atvRevealAt) f._atvRevealAt = Date.now() + 10000;
+      // Manual/auto parity: the auto race reveals a loaded embed
+      // at load + 400ms (24 Dec FCFS fix); this shell gate is the
+      // manual path (Servers 4/5, 3/7/8 embed fallbacks) and kept
+      // the old load + 10s skeleton hold, so a manual tap sat on
+      // the spinner ~10s after the embed had loaded and was
+      // already playing underneath. Same 400ms picture buffer.
+      if (!f._atvRevealAt) f._atvRevealAt = Date.now() + 400;
       if (Date.now() >= f._atvRevealAt) { f.style.opacity = "1"; playerPlaying(); }
       else setTimeout(maybePlaying, 250);
     }
@@ -3334,6 +3350,7 @@ function renderWatchPlayer() {
   if (!shell) { wrap.innerHTML = ""; shell = buildPlayerShell(wrap); }
   const media = shell.querySelector(".player-media");
   media.innerHTML = "";
+  if (window.resetTrackUI) resetTrackUI();
   const oldEps = wrap.querySelector(".ep-panel");
   if (oldEps) oldEps.remove();
   const stage = shell.querySelector(".player-stage");
@@ -3884,6 +3901,7 @@ async function raceNativePlayers(wrap, tmdb) {
     f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
     f.allowFullscreen = true;
     f.title = "Watch " + currentTitle;
+    if(id==="holly")sandboxAdEmbed(f);
     hideRacer(f);
     wrap.appendChild(f);
     const racer = { id, iframe: f, video: null, hls: null, blobUrl: null };
@@ -3953,6 +3971,7 @@ async function raceNativePlayers(wrap, tmdb) {
         f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
         f.allowFullscreen = true;
         f.title = "Watch " + currentTitle;
+        sandboxAdEmbed(f);
         hideRacer(f);
         wrap.appendChild(f);
         const racer = { id: s.id, iframe: f, video: null, hls: null, blobUrl: null };
@@ -4356,7 +4375,16 @@ async function getWatchImdbId() {
   } catch { return ""; }
 }
 
+let trackUiVideo=null,trackUiHls=null,trackUiSig="";
+function trackLabel(t,i,fb){return String((t&&(t.name||t.label||t.lang||t.language))||(fb+" "+(i+1))).trim();}
+function resetTrackUI(){trackUiVideo=null;trackUiHls=null;trackUiSig="";document.querySelectorAll(".player-track").forEach(n=>n.classList.remove("show"));}
+window.resetTrackUI=resetTrackUI;
+function refreshTrackUI(video){if(video)trackUiVideo=video;const v=trackUiVideo,wrap=$("watch-wrap");if(!v||!wrap||!v.isConnected)return;const langSel=wrap.querySelector(".player-lang"),subSel=wrap.querySelector(".player-sub");if(!langSel||!subSel)return;const hls=(typeof watchHls!=="undefined"&&watchHls&&watchHls.media===v)?watchHls:null;const audios=hls&&hls.audioTracks&&hls.audioTracks.length>1?hls.audioTracks.map((t,i)=>({v:"h:"+(t.id!=null?t.id:i),label:trackLabel(t,i,"Language")})):v.audioTracks&&v.audioTracks.length>1?[...v.audioTracks].map((t,i)=>({v:"n:"+i,label:trackLabel(t,i,"Language")})):[];const curAudio=!audios.length?"":hls?"h:"+hls.audioTrack:"n:"+[...v.audioTracks].findIndex(t=>t.enabled);const subs=hls&&hls.subtitleTracks&&hls.subtitleTracks.length?[{v:"off",label:"Off"},...hls.subtitleTracks.map((t,i)=>({v:"h:"+i,label:trackLabel(t,i,"Subtitle")} ))]:[{v:"off",label:"Off"},...[...v.textTracks].map((t,i)=>({t,i})).filter(({t})=>t.kind==="subtitles"||t.kind==="captions").map(({t,i})=>({v:"t:"+i,label:trackLabel(t,i,"Subtitle")} ))];const curSub=hls&&hls.subtitleTracks&&hls.subtitleTracks.length?(hls.subtitleTrack>=0?"h:"+hls.subtitleTrack:"off"):(()=>{const i=[...v.textTracks].findIndex(t=>t.mode==="showing");return i>=0?"t:"+i:"off";})();const sig=JSON.stringify([audios,curAudio,subs,curSub]);if(sig===trackUiSig)return;trackUiSig=sig;const fill=(sel,opts,cur,min)=>{sel.innerHTML="";opts.forEach(o=>{const op=document.createElement("option");op.value=o.v;op.textContent=o.label;sel.appendChild(op);});sel.value=opts.some(o=>o.v===cur)?cur:((opts[0]&&opts[0].v)||"");sel.parentElement.classList.toggle("show",opts.length>min);};fill(langSel,audios,curAudio,0);fill(subSel,subs,curSub,1);}
+function ensureTrackUI(video){if(!video)return;refreshTrackUI(video);if(video._atvTrackPoll)return;video._atvTrackPoll=setInterval(()=>{if(!video.isConnected){clearInterval(video._atvTrackPoll);video._atvTrackPoll=null;return;}const hls=(typeof watchHls!=="undefined"&&watchHls&&watchHls.media===video)?watchHls:null;if(hls&&hls!==trackUiHls){trackUiHls=hls;try{["AUDIO_TRACKS_UPDATED","SUBTITLE_TRACKS_UPDATED","AUDIO_TRACK_SWITCHED","SUBTITLE_TRACK_SWITCH"].forEach(k=>{if(window.Hls&&Hls.Events[k])hls.on(Hls.Events[k],()=>refreshTrackUI(video));});}catch{}}refreshTrackUI(video);},700);}
+function onTrackPick(sel){const v=trackUiVideo;if(!v)return;const hls=(typeof watchHls!=="undefined"&&watchHls&&watchHls.media===v)?watchHls:null;const[kind,raw]=String(sel.value).split(":");const n=+raw;if(sel.classList.contains("player-lang")){if(kind==="h"&&hls){try{hls.nextAudioTrack=n;}catch{try{hls.audioTrack=n;}catch{}}}else if(v.audioTracks)[...v.audioTracks].forEach((t,i)=>{t.enabled=i===n;});}else if(sel.value==="off"){if(hls&&hls.subtitleTracks&&hls.subtitleTracks.length)hls.subtitleTrack=-1;[...v.textTracks].forEach(t=>{if(t.kind==="subtitles"||t.kind==="captions")t.mode="disabled";});}else if(kind==="h"&&hls){try{hls.subtitleDisplay=true;}catch{}hls.subtitleTrack=n;}else{[...v.textTracks].forEach((t,i)=>{if(t.kind==="subtitles"||t.kind==="captions")t.mode=i===n?"showing":"disabled";});}trackUiSig="";setTimeout(()=>refreshTrackUI(v),50);}
+
 async function loadWatchSubtitles(video) {
+  ensureTrackUI(video);
   if (!video || video.querySelectorAll("track").length) return; // NetMirror already added its own
   const key = watchEpKey();
   const isSeries = currentIsSeries;
@@ -4399,6 +4427,7 @@ async function loadWatchSubtitles(video) {
     tr.src = MOVIE_RESOLVER + "?sub=" + encodeURIComponent(t.url);
     video.appendChild(tr);
   });
+  refreshTrackUI(video);
 }
 
 function attachSkipButtons(video) {
@@ -4573,6 +4602,23 @@ function absolutizeManifest(text, base) {
 }
 // First promise that yields a playable answer (#EXTM3U or mp4 JSON);
 // resolves "" only when every leg has failed.
+/* Manual/auto resolve parity: the auto race caps every native
+   resolve at 6s (raceNativePlayers) then falls to that server's
+   embed / the next server. Manual renderers awaited prefetches
+   and fresh retries sequentially with no cap (Server 3 up to
+   10s prefetch + 10s fresh, Server 7 two full rounds, Server 2
+   an unbounded list fetch), so the same server could take
+   12-24s by hand and ~2s in auto. Cap the whole manual resolve
+   phase at the same 6s; the fallback after it is unchanged. */
+const MANUAL_RESOLVE_CAP_MS = 6000;
+function capResolve(promise, fallback, ms) {
+  const wait = ms === undefined ? MANUAL_RESOLVE_CAP_MS : ms;
+  if (wait <= 0) return Promise.resolve(fallback);
+  return Promise.race([
+    Promise.resolve(promise).catch(() => fallback),
+    new Promise((r) => setTimeout(() => r(fallback), wait)),
+  ]);
+}
 function firstPlayableText(promises) {
   return new Promise((resolve) => {
     let left = promises.length, done = false;
@@ -4591,22 +4637,25 @@ function firstPlayableText(promises) {
 async function fetchAstraManifest(tmdb, signal) {
   const sources = await fetchAstraSourcesCached(tmdb, signal);
   if (!sources || !sources.length) return "";
-  // Try candidates in pick order until one manifest actually
-  // loads — the single best pick 403s on some titles while the
-  // next copy plays (23 Dec timing: Interstellar/Shawshank).
-  const tried = new Set();
-  for (let i = 0; i < Math.min(4, sources.length); i++) {
-    const rest = sources.filter((x) => x && x.url && !tried.has(x.url));
-    const best = pickAstraSource(rest, tmdb);
-    if (!best) break;
-    tried.add(best.url);
-    try {
-      const r = await fetchT(best.url, 6000, signal);
-      const text = await r.text();
-      if (text.startsWith("#EXTM3U")) return text;
-    } catch { /* next copy */ }
+  // Candidates race in parallel, earliest manifest wins (was
+  // sequential in pick order: a 403/hanging best pick cost up to
+  // 4 x 6s before a playable copy — 23 Dec Interstellar/
+  // Shawshank — while Server 7's alternate leg already raced
+  // its candidates). Same top-4 pool, FCFS like the race.
+  const pool = sources.slice(), cands = [];
+  while (pool.length && cands.length < 4) {
+    const pick = pickAstraSource(pool, tmdb);
+    if (!pick) break;
+    cands.push(pick);
+    pool.splice(pool.findIndex((x) => x.url === pick.url), 1);
   }
-  return "";
+  return firstPlayableText(cands.map(async (c) => {
+    try {
+      const r = await fetchT(c.url, 6000, signal);
+      const text = await r.text();
+      return text.startsWith("#EXTM3U") ? text : "";
+    } catch { return ""; }
+  }));
 }
 async function renderAstraPlayer(wrap, tmdb) {
   const myGen = watchRenderGen;
@@ -4615,9 +4664,10 @@ async function renderAstraPlayer(wrap, tmdb) {
   // A manual tap reuses the detail-panel prefetch while it is
   // fresh (under 90s); a stale/empty one is retried fresh.
   let text = "";
-  if (nativePrefetchFresh(tmdb)) text = (await watchNativePrefetch.nova) || "";
+  const resolveDeadline = Date.now() + MANUAL_RESOLVE_CAP_MS;
+  if (nativePrefetchFresh(tmdb)) text = (await capResolve(watchNativePrefetch.nova, "", resolveDeadline - Date.now())) || "";
   if (myGen !== watchRenderGen) return; // a newer render took over: never append
-  if (!text.startsWith("#EXTM3U")) text = await fetchAstraManifest(tmdb);
+  if (!text.startsWith("#EXTM3U")) text = await capResolve(fetchAstraManifest(tmdb), "", resolveDeadline - Date.now());
   if (myGen !== watchRenderGen) return; // a newer render took over: never append
   if (!text.startsWith("#EXTM3U")) { watchFallback(); return; }
   if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
@@ -4637,7 +4687,7 @@ async function renderAstraPlayer(wrap, tmdb) {
   // fall back to the next source instead of buffering forever.
   // Cleared on first 'playing' and whenever the player is
   // re-rendered.
-  watchWatchdog = setTimeout(() => { watchFallback(); }, 20000);
+  watchWatchdog = setTimeout(() => { watchFallback(); }, 8000); // race-clock parity (was 20s manual-only stall)
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
@@ -4677,7 +4727,7 @@ async function renderDirectPlayer(wrap, tmdb) {
   // started at Watch open already resolved it; reuse that answer
   // instead of fetching twice.
   const probes = watchProbes && watchProbes.key === watchProbeKey(tmdb) ? watchProbes : null;
-  const text = probes ? await probes.direct : await directWatchText(tmdb);
+  const text = await capResolve(probes ? probes.direct : directWatchText(tmdb), "");
   if (myGen !== watchRenderGen) return; // a newer render took over: never append
   if (!text.startsWith("#EXTM3U")) { watchFallback(); return; }
   if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
@@ -4698,7 +4748,7 @@ async function renderDirectPlayer(wrap, tmdb) {
   // without a fatal error), fall back to the next source instead
   // of buffering forever. Cleared on first 'playing' and whenever
   // the player is re-rendered.
-  watchWatchdog = setTimeout(() => { watchFallback(); }, 20000);
+  watchWatchdog = setTimeout(() => { watchFallback(); }, 8000); // race-clock parity (was 20s manual-only stall)
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
@@ -5532,7 +5582,7 @@ async function nxLoadSource(entry, video, seekTo, wasPaused, done) {
         // clear the swap revert timer so a slow plain load is not
         // reverted while it is still loading (a plain failure
         // still reverts via the done callback below).
-        if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = setTimeout(() => { watchFallback(); }, 20000); }
+        if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = setTimeout(() => { watchFallback(); }, 8000); } // race-clock parity (was 20s)
         if (nxSwapTimer) { clearTimeout(nxSwapTimer); nxSwapTimer = null; }
         nxPlayMp4Plain(video, entry, seekTo, wasPaused, finish);
       },
@@ -5671,8 +5721,9 @@ async function renderNexusPlayer(wrap, tmdb) {
   // is retried with the normal list fetch.
   let sources = [];
   let usedPrefetch = false;
+  const resolveDeadline = Date.now() + MANUAL_RESOLVE_CAP_MS;
   if (nativePrefetchFresh(tmdb)) {
-    const pre = (await watchNativePrefetch.skyflix) || "";
+    const pre = (await capResolve(watchNativePrefetch.skyflix, "", resolveDeadline - Date.now())) || "";
     if (pre.startsWith("#EXTM3U")) {
       sources = [{ quality: nxManifestTop(pre), kind: "m3u8", provider: "", label: "", manifest: pre }];
       usedPrefetch = true;
@@ -5689,7 +5740,9 @@ async function renderNexusPlayer(wrap, tmdb) {
   if (!sources.length) {
     let text = "";
     try {
-      const r = await fetch(url);
+      // Was an unbounded fetch(): a hanging list resolve hung the
+      // manual tap forever; auto caps this leg at 6s.
+      const r = await fetchT(url, Math.max(1, resolveDeadline - Date.now()));
       text = await r.text();
     } catch { text = ""; }
     if (text.startsWith("#EXTM3U")) {
@@ -5720,7 +5773,7 @@ async function renderNexusPlayer(wrap, tmdb) {
   // fall back to the next source instead of buffering forever.
   // Cleared on first 'playing' and whenever the player is
   // re-rendered.
-  watchWatchdog = setTimeout(() => { watchFallback(); }, 20000);
+  watchWatchdog = setTimeout(() => { watchFallback(); }, 8000); // race-clock parity (was 20s manual-only stall)
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
@@ -5897,6 +5950,7 @@ async function fetchHollyEmbed() { const g = await fetchHolly(); return g ? (g.h
 // Interstellar/Dark Knight) — its segment host intermittently
 // 503s and its player never recovers. Replacement embed behind
 // the same Server 8 label, keyed by TMDB id; series use tv path.
+function sandboxAdEmbed(f){try{f.sandbox="allow-scripts allow-same-origin allow-presentation";f.referrerPolicy="no-referrer";}catch{}return f;}
 function hollyFallbackEmbedUrl() {
   if (!currentWatchTmdb || exactOnlyNow()) return ""; // CAM/exact-only: verified catalogue copy only, never an unverified embed
   return currentIsSeries
@@ -5966,20 +6020,23 @@ async function renderHollyPlayer(wrap, manualPick) {
     if (v && v.style.opacity === "1") return; // verified picture
     exactDeadlineNote(wrap, wrap.querySelector("iframe,video"));
   }, 15000);
-  // Manual Server 8 speed (23 Dec): manifest generation measured
-  // 19-24s on fresh titles. If the prefetched native copy is not
-  // ready within 7s of the tap, show the fast fallback embed
-  // instead of a spinner for 20s+ (native prefetch keeps running;
-  // a later tap gets it instantly). Exact-only titles never swap.
+  // Manual Server 8 parity: auto races the fallback embed from
+  // t0 and it can win at load + 400ms, while manual waited a
+  // fixed 7s for the native copy before even starting the embed
+  // (manifest generation 19-24s on fresh titles, 23 Dec). Give
+  // the prefetched native copy 2.5s from the tap — by then a
+  // detail-panel prefetch has normally landed — then show the
+  // fast fallback embed (native prefetch keeps running; a later
+  // tap gets it instantly). Exact-only titles never swap.
   let got = await Promise.race([
     fetchHolly().catch(() => null),
-    new Promise((r) => setTimeout(() => r("__slow__"), 7000)),
+    new Promise((r) => setTimeout(() => r("__slow__"), 2500)),
   ]);
   if (myGen !== watchRenderGen) return;
   if (got === "__slow__") {
     const fb = hollyFallbackEmbedUrl();
     if (fb && !exactOnlyNow()) got = { kind: "embed", embed: fb, hls: "" };
-    else got = await Promise.race([fetchHolly().catch(() => null), new Promise((r) => setTimeout(() => r(null), 8000))]); // exact-only: 7+8=15s hard cap
+    else got = await Promise.race([fetchHolly().catch(() => null), new Promise((r) => setTimeout(() => r(null), 8000))]); // exact-only: inside the 15s hard cap
     if (myGen !== watchRenderGen) return;
   }
   if (loading.parentNode) loading.parentNode.removeChild(loading);
@@ -6019,7 +6076,7 @@ async function renderHollyPlayer(wrap, manualPick) {
     video.addEventListener("playing", picCheck);
     video.addEventListener("canplay", picCheck);
     setTimeout(picCheck, 500); // loop must not depend on playing/canplay firing
-    watchWatchdog = setTimeout(() => { onErr(); }, 25000);
+    watchWatchdog = setTimeout(() => { onErr(); }, 8000); // race-clock parity (was 25s manual-only black stall)
     let hollyFellBack = false;
     const onErr = () => {
       if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
@@ -6044,6 +6101,7 @@ async function renderHollyPlayer(wrap, manualPick) {
           f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
           f.allowFullscreen = true;
           f.style.opacity = "0"; f.dataset.atvRevealEmbed = "1"; setPlayerStatus("Buffering picture…");
+          sandboxAdEmbed(f);
           f.src = fbEmbed;
           f.title = "Watch " + currentTitle;
           video.replaceWith(f);
@@ -6090,6 +6148,7 @@ async function renderHollyPlayer(wrap, manualPick) {
   f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
   f.allowFullscreen = true;
   f.style.opacity = "0"; f.dataset.atvRevealEmbed = "1"; setPlayerStatus("Buffering picture…");
+  sandboxAdEmbed(f);
   f.src = embedUrl;
   f.title = "Watch " + currentTitle;
   wrap.appendChild(f);
@@ -6125,11 +6184,14 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
   // noSource took 3-4s, then the old embed 20-60s. First playable
   // native copy wins; embed is last resort only.
   const freshPf = nativePrefetchFresh(tmdb);
-  text = await firstPlayableText([
+  const resolveDeadline = Date.now() + MANUAL_RESOLVE_CAP_MS;
+  text = await capResolve(firstPlayableText([
     freshPf && watchNativePrefetch.filix ? watchNativePrefetch.filix : fetchFilix(),
     freshPf && watchNativePrefetch.filixAlt ? watchNativePrefetch.filixAlt : fetchAstraAltManifest(tmdb),
-  ]);
-  if (!text) text = await firstPlayableText([fetchFilix(), fetchAstraAltManifest(tmdb)]);
+  ]), "", resolveDeadline - Date.now());
+  // Second fresh round only inside the same cap (was a second
+  // full ~8s round after the first, then the embed).
+  if (!text && resolveDeadline - Date.now() > 0) text = await capResolve(firstPlayableText([fetchFilix(), fetchAstraAltManifest(tmdb)]), "", resolveDeadline - Date.now());
   let mp4Url = "";
   if (!text.startsWith("#EXTM3U")) {
     try {
@@ -6144,6 +6206,7 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
     const f = document.createElement("iframe");
     f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
     f.allowFullscreen = true;
+    sandboxAdEmbed(f);
     f.src = watchSourceUrl("filix", tmdb);
     f.title = "Watch " + currentTitle;
     wrap.appendChild(f);
@@ -6163,7 +6226,7 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
   // fall back to the next source instead of buffering forever.
   // Cleared on first 'playing' and whenever the player is
   // re-rendered.
-  watchWatchdog = setTimeout(() => { watchFallback(); }, 20000);
+  watchWatchdog = setTimeout(() => { watchFallback(); }, 8000); // race-clock parity (was 20s manual-only stall)
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
@@ -6214,11 +6277,12 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
   const loading = el("div", "watch-loading-note"); setPlayerStatus("Opening Server 3…");
   wrap.appendChild(loading);
   let text = "";
+  const resolveDeadline = Date.now() + MANUAL_RESOLVE_CAP_MS;
   if (nativePrefetchFresh(tmdb)) {
-    text = (await watchNativePrefetch.cinesrc) || ""; // prefetched with the detail panel, under 90s old
+    text = (await capResolve(watchNativePrefetch.cinesrc, "", resolveDeadline - Date.now())) || ""; // prefetched with the detail panel, under 90s old
   }
-  // Retry: a stale/failed/empty prefetch must not fall back to the embed — fetch fresh.
-  if (!text.startsWith("#EXTM3U")) text = await fetchCinesrcManifest(tmdb);
+  // Retry inside the same cap, then the embed (was 10s + 10s).
+  if (!text.startsWith("#EXTM3U") && resolveDeadline - Date.now() > 0) text = await capResolve(fetchCinesrcManifest(tmdb), "", resolveDeadline - Date.now());
   if (myGen !== watchRenderGen) return; // a newer render took over: never append
   if (!text.startsWith("#EXTM3U")) {
     if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
@@ -6254,7 +6318,7 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
   // 404 from some IPs — verified 1 Dec 2026, same URL flipping
   // 404/200 within seconds — and the player below retries through
   // that; the embed proves the content plays once a fetch lands.)
-  watchWatchdog = setTimeout(() => { watchFallback(); }, 30000);
+  watchWatchdog = setTimeout(() => { watchFallback(); }, 8000); // race-clock parity (was 30s manual-only stall)
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
@@ -6343,7 +6407,7 @@ async function renderNetMirrorPlayer(wrap) {
   // fall back to the next source instead of buffering forever.
   // Cleared on first 'playing' and whenever the player is
   // re-rendered.
-  watchWatchdog = setTimeout(() => { watchFallback(); }, 20000);
+  watchWatchdog = setTimeout(() => { watchFallback(); }, 8000); // race-clock parity (was 20s manual-only stall)
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
