@@ -7115,7 +7115,7 @@ function renderHeroSlide(i, animate) {
     apply();
   }
 }
-function heroNext() { if(document.hidden) return; var h=document.getElementById('hero'); if(h){var r=h.getBoundingClientRect(); if(r.bottom<0||r.top>innerHeight) return;} renderHeroSlide(heroIndex + 1, true); }
+function heroNext() { if(document.hidden||document.body.classList.contains('nfx-lock')) return; /* pause hero while detail modal open (lag fix) */ var h=document.getElementById('hero'); if(h){var r=h.getBoundingClientRect(); if(r.bottom<0||r.top>innerHeight) return;} renderHeroSlide(heroIndex + 1, true); }
 function heroGo(i) { renderHeroSlide(i, true); resetHeroTimer(); }
 function startHeroTimer() {
   stopHeroTimer();
@@ -7712,9 +7712,9 @@ loadBrowse();
 body.nfx-lock{overflow:hidden!important}
 html:has(>body.nfx-lock){overflow:hidden!important}
 html body #detail-wrap.open{position:fixed!important;inset:0;z-index:400;display:flex!important;align-items:flex-start;justify-content:center;
- padding:22px!important;max-width:none!important;margin:0!important;background:rgba(3,3,8,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+ padding:22px!important;max-width:none!important;margin:0!important;background:rgba(3,3,8,.86)}/* lag fix 29 Dec: full-viewport backdrop blur repaints grid every scroll frame; dark overlay looks same, no blur cost */
 #detail-panel:focus{outline:none}
-#detail-panel{width:min(980px,100%);max-height:calc(100dvh - 44px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+#detail-panel{width:min(980px,100%);max-height:calc(100dvh - 44px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;will-change:scroll-position;contain:layout paint;
  animation:nfxIn .28s cubic-bezier(.2,.9,.3,1) both}
 @keyframes nfxIn{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
 #detail-panel .d-actions #watch-btn{order:-1;background:#fff!important;color:#111!important;box-shadow:0 14px 34px rgba(0,0,0,.45)}
