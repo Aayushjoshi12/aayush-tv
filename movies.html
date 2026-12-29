@@ -3904,8 +3904,8 @@ async function raceNativePlayers(wrap, tmdb) {
   const embedFallbackFrame = (id, url) => {
     if (!alive() || winner) return;
     const f = document.createElement("iframe");
-    f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
-    f.allowFullscreen = true;
+    if (id === "holly") hollyShieldFrame(f); // every control click shielded, incl. subtitle/audio/settings
+    else { f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture"; f.allowFullscreen = true; }
     f.title = "Watch " + currentTitle;
     hideRacer(f);
     wrap.appendChild(f);
@@ -3933,7 +3933,7 @@ async function raceNativePlayers(wrap, tmdb) {
         // Embed leg joins at 8s from race start even while the
         // native manifest is still generating (19-24s fresh,
         // measured 23 Dec) — reveal stays skeleton-gated.
-        setTimeout(() => { const fb = hollyFallbackEmbedUrl(); if (alive() && !winner && fb) embedFallback(s.id, fb); }, 2500); // manual parity: native gets 2.5s, then embed leg races (was 10s silent)
+        setTimeout(() => { const fb = hollyEarlyEmbedUrl() || hollyFallbackEmbedUrl(); if (alive() && !winner && fb) embedFallback(s.id, fb); }, 2500); // manual parity: native gets 2.5s, then embed leg races (was 10s silent); catalogue embed first (30 Dec)
         const got = await fetchHolly(ctl.signal).catch(() => null);
         if (!alive() || winner) return;
         // No catalogue copy: the fallback embed leg (started at
@@ -3941,7 +3941,7 @@ async function raceNativePlayers(wrap, tmdb) {
         if (!got) { if (!fallbackStarted.has(s.id)) { const fb = hollyFallbackEmbedUrl(); if (fb) embedFallback(s.id, fb); else fail(s.id); } return; }
         if (got.kind === "hls" && got.hls) {
           const video = document.createElement("video");
-          video.controls = true; video.playsInline = true; video.preload = "metadata";
+          video.controls = true; video.playsInline = true; video.preload = "auto";
           video.muted = true; video.crossOrigin = "anonymous"; video.title = "Watch " + currentTitle; // CORS mode: canvas pixel check must not taint
           hideRacer(video);
           wrap.appendChild(video);
@@ -3974,8 +3974,7 @@ async function raceNativePlayers(wrap, tmdb) {
         if (!alive() || winner) return;
         nativePending.delete(s.id); maybeEmbedWinNow();
         const f = document.createElement("iframe");
-        f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
-        f.allowFullscreen = true;
+        hollyShieldFrame(f);
         f.title = "Watch " + currentTitle;
         hideRacer(f);
         wrap.appendChild(f);
@@ -5922,6 +5921,11 @@ async function hollyResolve(title, year, isSeries, season, episode, signal) {
     const gotTitle = d.title ? String(d.title).replace(/\s*\(\d{4}\)\s*$/, "").replace(/\s+Season\s+\d+\s*$/i, "") : "";
     if (!titleMatches(gotTitle, title)) return null;
     if (title === currentTitle && isCamItem({ quality: d.quality })) { window._currentCamCopy = true; window._currentExactOnly = true; }
+    // Stash the catalogue embed NOW, before the slow manifest
+    // fetch below (30 Dec): the 2.5s embed leg uses it while the
+    // native copy is still generating, instead of ~20s buffering.
+    if (d.embed && hollyWrappable(d.embed))
+      hollyEarlyEmbed = { key: hollyKey(title, year, isSeries, season, episode), embed: d.embed, at: Date.now() };
     if (d.kind === "hls" && d.hls) {
       let manifestText = "";
       // Picture proof, not just #EXTM3U (29 Dec): a warming
@@ -5991,35 +5995,73 @@ async function fetchHollyEmbed() { const g = await fetchHolly(); return g ? (g.h
 // Interstellar/Dark Knight) — its segment host intermittently
 // 503s and its player never recovers. Replacement embed behind
 // the same Server 8 label, keyed by TMDB id; series use tv path.
-function hollyEmbedUrl(u){
-  // Only wrap shapes the minter allowlists; anything else plays
-  // direct instead of dead-ending on the wrapper's 400 page.
+function hollyWrappable(u) {
   try { const t = new URL(u);
-    const ok = t.protocol === "https:" && !t.port &&
-      (((t.hostname === "vidsrc.me" || t.hostname === "vidsrc.sh") && /^\/embed\/(movie|tv)\//.test(t.pathname)) ||
-       (t.hostname === "goodstream.cc" && t.pathname.startsWith("/embed/")) ||
+    return t.protocol === "https:" && !t.username && !t.password && !t.port &&
+      (((t.hostname === "vidsrc.me" || t.hostname === "vidsrc.sh") && /^\/embed\/(movie|tv)\/\d+(\/\d+\/\d+)?$/.test(t.pathname)) ||
+       (t.hostname === "goodstream.cc" && /^\/embed\/[A-Za-z0-9_-]+$/.test(t.pathname)) ||
        (t.hostname === "holly-resolver.aayushjoshi592.workers.dev" && t.searchParams.get("play") === "1"));
-    if (ok) {
-      // Fresh session per tap (29 Dec): cache-bust the play/embed
-      // URL so a cached expired-session player page is never
-      // reused; the wrapper re-mints the inner session anyway.
-      t.searchParams.set("_", String(Date.now()));
-      return "https://minter.balenshah.tech/api/stream?vswrap=" + encodeURIComponent(t.href);
-    }
-  } catch {}
-  return u || "";
+  } catch { return false; }
+}
+function hollyEmbedUrl(u){
+  // Only wrap shapes the minter allowlists. Anything else is
+  // NEVER played direct (30 Dec: a direct/unsandboxed embed is
+  // exactly how a subtitle click opened an AliExpress popunder);
+  // returning "" makes the caller use the next Server 8 embed.
+  if (!hollyWrappable(u)) return "";
+  const t = new URL(u);
+  // Fresh session per tap (29 Dec): cache-bust the play/embed
+  // URL so a cached expired-session player page is never
+  // reused; the wrapper re-mints the inner session anyway.
+  t.searchParams.set("_", String(Date.now()));
+  return "https://minter.balenshah.tech/api/stream?vswrap=" + encodeURIComponent(t.href);
+}
+// Shield EVERY player control click (30 Dec): sandbox the outer
+// wrapper iframe too, not only the inner player inside it.
+// Sandbox flags inherit into nested frames, so with no
+// allow-popups / allow-top-navigation the browser itself blocks
+// popup/popunder/top-nav ads on play, seek, subtitle, audio,
+// settings and fullscreen clicks alike — while the click still
+// reaches the control (a transparent click-eating overlay cannot
+// do that: it swallows the subtitle click itself, and the
+// popunder counter inside the player still fires on the next
+// real click). allow-scripts+same-origin keeps the wrapper's
+// fresh-session reload working; allow-presentation + the
+// fullscreen allow keep the fullscreen button working.
+function hollyShieldFrame(f) {
+  f.sandbox = "allow-scripts allow-same-origin allow-presentation";
+  f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
+  f.allowFullscreen = true;
+  f.referrerPolicy = "no-referrer-when-downgrade";
+  return f;
+}
+// Earliest catalogue embed seen while the native manifest is
+// still generating (30 Dec speed): hollyResolve stashes it the
+// moment any base answers, so the 2.5s manual/race embed leg can
+// show the catalogue copy instead of waiting out a 15-23s
+// manifest generation or settling for the id-based fallback.
+let hollyEarlyEmbed = null; // {key, embed, at}
+function hollyEarlyEmbedUrl() {
+  const key = hollyKey(currentTitle, currentYear, currentIsSeries, currentWatchSeason, currentWatchEpisode);
+  if (hollyEarlyEmbed && hollyEarlyEmbed.key === key && Date.now() - hollyEarlyEmbed.at < 90000 && hollyWrappable(hollyEarlyEmbed.embed))
+    return hollyEarlyEmbed.embed;
+  return "";
 }
 // First verified Server 8 embed from the candidate list
 // (catalogue embed, then the id-based fallback). A dead
 // catalogue embed must fall through, never dead-end the server.
 async function hollyPickEmbed(cands) {
-  const seen = new Set();
+  // Parallel checks, priority order kept (30 Dec speed): the old
+  // sequential check could burn the full 8s embed-ok timeout on a
+  // dead catalogue page before even trying the fallback.
+  const seen = new Set(), list = [];
   for (const u of cands || []) {
-    if (!u || seen.has(u)) continue;
-    seen.add(u);
-    if (await hollyEmbedOk(u)) return u;
+    if (!u || seen.has(u) || !hollyWrappable(u)) continue; // never an unwrappable/direct embed
+    seen.add(u); list.push(u);
   }
-  return "";
+  const oks = await Promise.all(list.map((u) => hollyEmbedOk(u).catch(() => false)));
+  const i = oks.indexOf(true);
+  return i >= 0 ? list[i] : "";
 }
 function hollyFallbackEmbedUrl() {
   if (!currentWatchTmdb || exactOnlyNow()) return ""; // CAM/exact-only: verified catalogue copy only, never an unverified embed
@@ -6031,7 +6073,7 @@ function hollyFallbackEmbedUrl() {
 // (verified 23 Dec: segments 3/4/5/8/20 503 then 206 on retry).
 // One retry (old config) = black player, then the broken embed.
 // Retry fragments hard with backoff; a retry almost always lands.
-const HOLLY_HLS_CONFIG = { manifestLoadingMaxRetry: 4, manifestLoadingRetryDelay: 400, levelLoadingMaxRetry: 4, levelLoadingRetryDelay: 400, fragLoadingMaxRetry: 8, fragLoadingRetryDelay: 400, fragLoadingMaxRetryTimeout: 60000, maxBufferLength: 30, maxMaxBufferLength: 60 };
+const HOLLY_HLS_CONFIG = { manifestLoadingMaxRetry: 4, manifestLoadingRetryDelay: 400, levelLoadingMaxRetry: 4, levelLoadingRetryDelay: 400, fragLoadingMaxRetry: 8, fragLoadingRetryDelay: 400, fragLoadingMaxRetryTimeout: 60000, maxBufferLength: 30, maxMaxBufferLength: 60, startLevel: -1, capLevelToPlayerSize: true, abrEwmaDefaultEstimate: 800000 }; // ABR start (30 Dec): first picture at a light level, ramp up — forcing the top level first was the ~20s buffering
 // Is the catalogue embed URL really a player page? Our worker
 // answers 502 text/plain when its upstream blocks it; an iframe
 // load event cannot tell that from a player. CORS is *, so check.
@@ -6040,7 +6082,7 @@ async function hollyEmbedOk(url) {
      iframe; only our own worker play page (502 text) is checked. */
   if (!/workers\.dev\/\?play=|api\/resolve-movie\?play=/.test(url || "")) return true;
   try {
-    const r = await fetchT(url, 8000);
+    const r = await fetchT(url, 3500); // 30 Dec: was 8s sequential stall before the fallback embed
     const ct = (r.headers.get("content-type") || "").toLowerCase();
     if (!r.ok || !ct.includes("text/html")) { try { if (r.body) r.body.cancel(); } catch {} return false; }
     // A session-expired/error page is also text/html; only a
@@ -6107,8 +6149,8 @@ async function renderHollyPlayer(wrap, manualPick) {
   ]);
   if (myGen !== watchRenderGen) return;
   if (got === "__slow__") {
-    const fb = hollyFallbackEmbedUrl();
-    if (fb && !exactOnlyNow()) got = { kind: "embed", embed: fb, hls: "" };
+    const fb = hollyEarlyEmbedUrl() || hollyFallbackEmbedUrl();
+    if (fb && (!exactOnlyNow() || fb === hollyEarlyEmbedUrl())) got = { kind: "embed", embed: fb, hls: "" };
     else got = await Promise.race([fetchHolly().catch(() => null), new Promise((r) => setTimeout(() => r(null), 8000))]); // exact-only: inside the 15s hard cap
     if (myGen !== watchRenderGen) return;
   }
@@ -6123,7 +6165,7 @@ async function renderHollyPlayer(wrap, manualPick) {
   }
   if (got.kind === "hls" && got.hls) {
     const video = document.createElement("video");
-    video.controls = true; video.playsInline = true; video.preload = "metadata";
+    video.controls = true; video.playsInline = true; video.preload = "auto";
     video.muted = true; video.crossOrigin = "anonymous"; video.title = "Watch " + currentTitle; // CORS mode: canvas pixel check must not taint
     video.style.opacity = "0"; video.dataset.atvManual = "1"; // skeleton stays until picture, not sound
     wrap.appendChild(video);
@@ -6197,8 +6239,7 @@ async function renderHollyPlayer(wrap, manualPick) {
           }
           if (watchHls) { try { watchHls.destroy(); } catch {} watchHls = null; }
           const f = document.createElement("iframe");
-          f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
-          f.allowFullscreen = true;
+          hollyShieldFrame(f);
           f.style.opacity = "0"; f.dataset.atvRevealEmbed = "1"; setPlayerStatus("Buffering picture…");
           f.src = hollyEmbedUrl(fbEmbed);
           f.title = "Watch " + currentTitle;
@@ -6215,7 +6256,7 @@ async function renderHollyPlayer(wrap, manualPick) {
       watchHls = new Hls({ ...HOLLY_HLS_CONFIG }); // manual tap gets the same 503-retry config as the race (was retry:1 = black)
       watchBlobUrl = hollyManifestBlobUrl(got); // prefetched manifest: no slow re-fetch
       watchHls.loadSource(watchBlobUrl || got.hls); watchHls.attachMedia(video);
-      watchHls.on(Hls.Events.MANIFEST_PARSED, () => { if (watchHls.levels && watchHls.levels.length > 1) watchHls.nextLevel = watchHls.levels.length - 1; video.play().catch(() => {}); });
+      watchHls.on(Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); }); // ABR start like the race (30 Dec): forcing top level first = ~20s buffering, manual was slower than auto
       watchHls.on(Hls.Events.ERROR, (_, data) => {
         if (!data.fatal) return;
         // Recover in place first: network 503s clear on retry,
@@ -6243,8 +6284,7 @@ async function renderHollyPlayer(wrap, manualPick) {
   }
   if (myGen !== watchRenderGen) return;
   const f = document.createElement("iframe");
-  f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
-  f.allowFullscreen = true;
+  hollyShieldFrame(f);
   f.style.opacity = "0"; f.dataset.atvRevealEmbed = "1"; setPlayerStatus("Buffering picture…");
   f.src = hollyEmbedUrl(embedUrl);
   f.title = "Watch " + currentTitle;
@@ -6301,8 +6341,7 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
     if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
     if (watchEmbedAlive["filix"] === false && !manualPick) { watchFallback(); return; }
     const f = document.createElement("iframe");
-    f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
-    f.allowFullscreen = true;
+    hollyShieldFrame(f);
     f.src = hollyEmbedUrl(watchSourceUrl("filix", tmdb));
     f.title = "Watch " + currentTitle;
     wrap.appendChild(f);
