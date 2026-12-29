@@ -3886,10 +3886,10 @@ async function raceNativePlayers(wrap, tmdb) {
       // load and used to win showing that text (Doomsday, 19 Dec:
       // HLS 502 nohost + play 502). Check it is really a player
       // page before it can win; otherwise fail honestly.
-      hollyEmbedOk(url).then((ok) => {
+      hollyPickEmbed([url, hollyFallbackEmbedUrl()]).then((pick) => {
         if (!alive() || winner) return;
-        if (!ok) { fail(id); return; }
-        embedFallbackFrame(id, url);
+        if (!pick) { fail(id); return; }
+        embedFallbackFrame(id, pick);
       });
       return;
     }
@@ -3927,10 +3927,12 @@ async function raceNativePlayers(wrap, tmdb) {
         // Embed leg joins at 8s from race start even while the
         // native manifest is still generating (19-24s fresh,
         // measured 23 Dec) — reveal stays skeleton-gated.
-        setTimeout(() => { const fb = hollyFallbackEmbedUrl(); if (alive() && !winner && fb) embedFallback(s.id, fb); }, 10000);
+        setTimeout(() => { const fb = hollyFallbackEmbedUrl(); if (alive() && !winner && fb) embedFallback(s.id, fb); }, 2500); // manual parity: native gets 2.5s, then embed leg races (was 10s silent)
         const got = await fetchHolly(ctl.signal).catch(() => null);
         if (!alive() || winner) return;
-        if (!got) { fail(s.id); return; }
+        // No catalogue copy: the fallback embed leg (started at
+        // 2.5s) is Server 8 now — fail() would destroy its racer.
+        if (!got) { if (!fallbackStarted.has(s.id)) { const fb = hollyFallbackEmbedUrl(); if (fb) embedFallback(s.id, fb); else fail(s.id); } return; }
         if (got.kind === "hls" && got.hls) {
           const video = document.createElement("video");
           video.controls = true; video.playsInline = true; video.preload = "metadata";
@@ -3945,7 +3947,7 @@ async function raceNativePlayers(wrap, tmdb) {
           // the embed leg race too instead of Server 8 sitting
           // silent until the race clock kills it. Native can
           // still win if it starts playing first.
-          setTimeout(() => { if (alive() && !winner) embedFallback(s.id, got.embed || hollyFallbackEmbedUrl()); }, 10000);
+          setTimeout(() => { if (alive() && !winner) embedFallback(s.id, got.embed || hollyFallbackEmbedUrl()); }, 2500); // manual parity: native gets 2.5s, then embed leg races (was 10s silent)
           await waitForHls(4000);
       if (window.Hls && Hls.isSupported()) {
             const hls = new Hls({ ...HOLLY_HLS_CONFIG, maxBufferLength: 12, maxMaxBufferLength: 20, maxBufferSize: 20 * 1000 * 1000 });
@@ -3961,9 +3963,8 @@ async function raceNativePlayers(wrap, tmdb) {
           } else embedFallback(s.id, got.embed || hollyFallbackEmbedUrl());
           return;
         }
-        const url = got.embed || hollyFallbackEmbedUrl();
-        if (!url) { fail(s.id); return; }
-        if (!(await hollyEmbedOk(url))) { if (alive() && !winner) fail(s.id); return; }
+        const url = await hollyPickEmbed([got.embed, hollyFallbackEmbedUrl()]);
+        if (!url) { if (alive() && !winner) fail(s.id); return; }
         if (!alive() || winner) return;
         nativePending.delete(s.id); maybeEmbedWinNow();
         const f = document.createElement("iframe");
@@ -5909,10 +5910,15 @@ async function hollyResolve(title, year, isSeries, season, episode, signal) {
         if (t.startsWith("#EXTM3U")) manifestText = absolutizeManifest(t, d.hls);
       } catch { /* dead manifest: fall through to next base */ }
       if (manifestText) return { kind: "hls", hls: d.hls, embed: d.embed || "", manifestText };
-      if (d.embed) return { kind: "embed", embed: d.embed, hls: "" };
+      // Dead manifest + dead catalogue embed (Harry Potter S1E1,
+      // 29 Dec: manifest 502 nohost, play page 404) must not be
+      // returned as the Server 8 copy: it blocked the working
+      // fallback embed and Server 8 dead-ended. Verify first;
+      // unverified -> no copy here, caller uses the fallback.
+      if (d.embed && await hollyEmbedOk(d.embed)) return { kind: "embed", embed: d.embed, hls: "" };
       return null;
     }
-    if (d.embed) return { kind: "embed", embed: d.embed, hls: "" };
+    if (d.embed && await hollyEmbedOk(d.embed)) return { kind: "embed", embed: d.embed, hls: "" };
     return null;
   });
   // First working copy wins (not slowest base).
@@ -5948,7 +5954,30 @@ async function fetchHollyEmbed() { const g = await fetchHolly(); return g ? (g.h
 // Interstellar/Dark Knight) — its segment host intermittently
 // 503s and its player never recovers. Replacement embed behind
 // the same Server 8 label, keyed by TMDB id; series use tv path.
-function hollyEmbedUrl(u){return u?"https://minter.balenshah.tech/api/stream?vswrap="+encodeURIComponent(u):"";}
+function hollyEmbedUrl(u){
+  // Only wrap shapes the minter allowlists; anything else plays
+  // direct instead of dead-ending on the wrapper's 400 page.
+  try { const t = new URL(u);
+    const ok = t.protocol === "https:" && !t.port &&
+      (((t.hostname === "vidsrc.me" || t.hostname === "vidsrc.sh") && /^\/embed\/(movie|tv)\//.test(t.pathname)) ||
+       (t.hostname === "goodstream.cc" && t.pathname.startsWith("/embed/")) ||
+       (t.hostname === "holly-resolver.aayushjoshi592.workers.dev" && t.searchParams.get("play") === "1"));
+    if (ok) return "https://minter.balenshah.tech/api/stream?vswrap=" + encodeURIComponent(u);
+  } catch {}
+  return u || "";
+}
+// First verified Server 8 embed from the candidate list
+// (catalogue embed, then the id-based fallback). A dead
+// catalogue embed must fall through, never dead-end the server.
+async function hollyPickEmbed(cands) {
+  const seen = new Set();
+  for (const u of cands || []) {
+    if (!u || seen.has(u)) continue;
+    seen.add(u);
+    if (await hollyEmbedOk(u)) return u;
+  }
+  return "";
+}
 function hollyFallbackEmbedUrl() {
   if (!currentWatchTmdb || exactOnlyNow()) return ""; // CAM/exact-only: verified catalogue copy only, never an unverified embed
   return currentIsSeries
@@ -6038,6 +6067,7 @@ async function renderHollyPlayer(wrap, manualPick) {
     if (myGen !== watchRenderGen) return;
   }
   if (loading.parentNode) loading.parentNode.removeChild(loading);
+  if (!got && !exactOnlyNow() && hollyFallbackEmbedUrl()) got = { kind: "embed", embed: hollyFallbackEmbedUrl(), hls: "" }; // catalogue has no copy: Server 8 fallback embed, not a dead end
   if (!got) {
     if (manualPick) wrap.appendChild(el("div", "watch-note", exactOnlyNow()
       ? "No verified copy of this title could play right now — the other servers are unavailable for it rather than play a different film."
@@ -6082,12 +6112,12 @@ async function renderHollyPlayer(wrap, manualPick) {
       // 17 Dec: segments not on the usual CDN pattern, playlist
       // 502) — fall back to the Server 8 embed player once
       // instead of dead-ending, manual pick included.
-      const fbEmbed = got.embed || hollyFallbackEmbedUrl();
-      if (!hollyFellBack && fbEmbed && video.isConnected) {
+      const fbCands = [got.embed, hollyFallbackEmbedUrl()];
+      if (!hollyFellBack && fbCands.some(Boolean) && video.isConnected) {
         hollyFellBack = true;
-        hollyEmbedOk(fbEmbed).then((ok) => {
+        hollyPickEmbed(fbCands).then((fbEmbed) => {
           if (myGen !== watchRenderGen || !video.isConnected) return;
-          if (!ok) {
+          if (!fbEmbed) {
             if (manualPick) wrap.appendChild(el("div", "watch-note", exactOnlyNow()
               ? "No verified copy of this title could play right now — the other servers are unavailable for it rather than play a different film."
               : raceLabel("holly") + " could not start — tap another server below."));
@@ -6131,8 +6161,8 @@ async function renderHollyPlayer(wrap, manualPick) {
     } else onErr();
     return;
   }
-  const embedUrl = got.embed || hollyFallbackEmbedUrl();
-  if (!(await hollyEmbedOk(embedUrl))) {
+  const embedUrl = await hollyPickEmbed([got.embed, hollyFallbackEmbedUrl()]);
+  if (!embedUrl) {
     if (myGen !== watchRenderGen) return;
     if (manualPick) wrap.appendChild(el("div", "watch-note", exactOnlyNow()
       ? "No verified copy of this title could play right now — the other servers are unavailable for it rather than play a different film."
