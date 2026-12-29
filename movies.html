@@ -7753,6 +7753,13 @@ html body #detail-wrap.open{box-sizing:border-box;padding:max(12px,env(safe-area
  #detail-panel #watch-wrap iframe,#detail-panel #watch-wrap video,#detail-panel .clean-wrap{
   width:min(100%,calc((100dvh - 260px)*16/9))!important;max-height:calc(100dvh - 260px)}
 }
+/* Netflix technique (29 Dec, user request): same look, cheap
+   technique — card hover animates transform/opacity only (no
+   animated shadow/glow/border repaint), off-screen cards skip
+   rendering via content-visibility. */
+.card,.ep-card,.showcard{transition:transform .35s cubic-bezier(.22,1,.36,1),opacity .2s ease!important;content-visibility:auto;contain-intrinsic-size:auto 300px}
+.card .poster{transition:transform .18s ease!important}
+.card:hover .poster{box-shadow:0 18px 38px rgba(0,0,0,.6)!important}
 /* Dialog title always visible (19 Dec): never clipped by the
    sticky close button or a scrolled-mid-panel reopen. */
 #detail-panel .d-top>div:last-child{padding-right:52px}
