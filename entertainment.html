@@ -2626,8 +2626,10 @@ document.addEventListener("click",function(e){
       try {
         var known = JSON.parse(localStorage.getItem("serialsKnownShowsV1") || "[]");
         var seen = {}; known.forEach(function(r){ seen[r.slug] = 1; });
+        var catalogSlugs = {};
+        CATALOG.channels.forEach(function(c){ (c.shows||[]).forEach(function(x){ catalogSlugs[x]=1; }); });
         d.shows.forEach(function(sh){
-          if (!seen[sh.slug]) known.push({ slug: sh.slug, name: sh.name, channel: "Other" });
+          if (!seen[sh.slug] && !catalogSlugs[sh.slug]) known.push({ slug: sh.slug, name: sh.name, channel: "Other" });
         });
         localStorage.setItem("serialsKnownShowsV1", JSON.stringify(known.slice(0, 400)));
         renderShowBrowse();
