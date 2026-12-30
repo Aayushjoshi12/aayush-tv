@@ -2230,7 +2230,7 @@ const WATCH_SOURCES = [
   // (allow-scripts + allow-same-origin, NO allow-popups /
   // allow-top-navigation) to strip popunder/ads while picture plays.
   { id: "aura", label: "Server 5", base: "https://embedwave.cc/embed", suffix: "?autoplay=true" },
-  { id: "astra", label: "Server 6", astra: true, native: true, base: "https://vidlink.pro", suffix: "?autoplay=true" }, // 30 Dec: Astra upstream Cloudflare-1027 rate-limited, sources[] on every title -> Server 6 never opened, fell to 7. Distinct clean embed (VidLink, /movie|tv/{tmdb}[/s/e], page ~1.1-1.3s, no frame block) now races in parallel behind same label; Astra native still wins when it answers
+  { id: "astra", label: "Server 6", astra: true, native: true, base: "https://bingeapi.st/embed", suffix: "?autoplay=1&sub_lang=en" }, // 30 Dec: Astra rate-limited + VidLink embed had NO copy of Harry Potter S01E1 ("We Couldn't Find This Content") -> distinct clean fallback BingeAPI (own 14 servers, claims no ads, /embed/movie|tv/{tmdb}[/s/e], page ~0.9s, correct Harry Potter S1E1 + Dark Knight titles, no sandbox/popunder markers in page; docs: do NOT sandbox). Races in parallel behind same label; Astra native still wins when it answers
   { id: "filix", label: "Server 7", filix: true, base: "https://nhdapi.com/player", suffix: "" }, // 23 Dec: old embed took 20-60s sequential fallback; this embed page loads ~2s, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
   { id: "holly", label: "Server 8", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
   // Server 9 (30 Dec 2026): was the CineSrc embed, but Server 3
@@ -2335,7 +2335,7 @@ function prefetchWatch() {
   loadPlayerLibs(); // hls.js/mp4box warm while the user reads the panel
   // Manual-fast: warm embed origins so a manual Server 4/5/9 tap
   // skips DNS/TLS. No iframe loads here, so no ads/popunders.
-  ["https://embedwave.cc","https://cinesrc.st","https://nhdapi.com","https://vidlink.pro","https://minter.balenshah.tech","https://player.vidfast.vc","https://vidzen.fun"].forEach((o) => {
+  ["https://embedwave.cc","https://cinesrc.st","https://nhdapi.com","https://bingeapi.st","https://minter.balenshah.tech","https://player.vidfast.vc","https://vidzen.fun"].forEach((o) => {
     if (document.querySelector('link[rel="preconnect"][href="' + o + '"]')) return;
     const l = document.createElement("link"); l.rel = "preconnect"; l.href = o; document.head.appendChild(l);
   });
@@ -4054,7 +4054,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // Server 6/7 embeds sandboxed (30 Dec): no popups/top-nav.
     // allow-same-origin keeps their origin (nhdapi refuses only
     // origin-withheld frames), so the players still run.
-    if (id === "filix") f.sandbox = "allow-scripts allow-same-origin"; // S6 VidLink: no sandbox (disables), shieldwrap below
+    if (id === "filix") f.sandbox = "allow-scripts allow-same-origin"; // S6 BingeAPI: no sandbox (docs: blocks player scripts), direct + overlay shield on manual
     f.title = "Watch " + currentTitle;
     hideRacer(f);
     wrap.appendChild(f);
@@ -4062,7 +4062,7 @@ async function raceNativePlayers(wrap, tmdb) {
     racers.push(racer);
     f.addEventListener("load", () => { if (alive() && !winner) embedWin(racer); }, { once: true });
     f.addEventListener("error", () => { if (alive()) fail(id); }, { once: true });
-    deferEmbed(() => { if (alive() && !winner) f.src = id==="holly" ? hollyEmbedUrl(url) : id==="astra" ? shieldFrameUrl(url) : url; });
+    deferEmbed(() => { if (alive() && !winner) f.src = id==="holly" ? hollyEmbedUrl(url) : url; }); // S6 direct: shieldwrap allowlist was VidLink-only, added 1.8-4.8s
   };
   WATCH_SOURCES.forEach((s) => {
     // Server 3 (25 Nov 2026) races native-only: its embed iframe
@@ -4849,7 +4849,7 @@ async function renderAstraPlayer(wrap, tmdb) {
   const f6 = document.createElement("iframe");
   f6.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
   f6.allowFullscreen = true;
-  // NO sandbox: VidLink disables playback sandboxed; shieldwrap absorbs popunder clicks
+  // NO sandbox: BingeAPI docs say sandbox blocks its player scripts; overlay shield below absorbs popunder clicks
   f6.title = "Watch " + currentTitle;
   f6.style.opacity = "0"; f6.style.pointerEvents = "none";
   let f6Loaded = false;
