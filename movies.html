@@ -2335,7 +2335,7 @@ function prefetchWatch() {
   loadPlayerLibs(); // hls.js/mp4box warm while the user reads the panel
   // Manual-fast: warm embed origins so a manual Server 4/5/9 tap
   // skips DNS/TLS. No iframe loads here, so no ads/popunders.
-  ["https://embedwave.cc","https://cinesrc.st","https://nhdapi.com","https://vidlink.pro","https://primesrc.me"].forEach((o) => {
+  ["https://embedwave.cc","https://cinesrc.st","https://nhdapi.com","https://vidlink.pro","https://minter.balenshah.tech","https://player.vidfast.vc","https://primesrc.me"].forEach((o) => {
     if (document.querySelector('link[rel="preconnect"][href="' + o + '"]')) return;
     const l = document.createElement("link"); l.rel = "preconnect"; l.href = o; document.head.appendChild(l);
   });
@@ -4101,7 +4101,7 @@ async function raceNativePlayers(wrap, tmdb) {
           // silent until the race clock kills it. Native can
           // still win if it starts playing first.
           setTimeout(() => { if (alive() && !winner) embedFallback(s.id, got.embed || hollyFallbackEmbedUrl()); }, 2500); // manual parity: native gets 2.5s, then embed leg races (was 10s silent)
-          await waitForHls(4000);
+          await waitForHls(1500); // manual parity: hls.js warmed at detail open, no 4s sequential wait
       if (window.Hls && Hls.isSupported()) {
             const hls = new Hls({ ...HOLLY_HLS_CONFIG, maxBufferLength: 12, maxMaxBufferLength: 20, maxBufferSize: 20 * 1000 * 1000 });
             racer.hls = hls;
@@ -4441,7 +4441,7 @@ async function raceNativePlayers(wrap, tmdb) {
         new Blob([ans.text], { type: "application/vnd.apple.mpegurl" })
       );
       racer.manifestText = ans.text;
-      await waitForHls(4000);
+      await waitForHls(1500); // manual parity: hls.js warmed at detail open, no 4s sequential wait
       if (window.Hls && Hls.isSupported()) {
         // Hidden racers buffer only a little: six of them at 60s
         // starved the winner. The winner's cap is lifted in win().
@@ -4890,7 +4890,7 @@ async function renderAstraPlayer(wrap, tmdb) {
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
-  await waitForHls(4000);
+  await waitForHls(1500); // manual parity: hls.js warmed at detail open, no 4s sequential wait
       if (window.Hls && Hls.isSupported()) {
     watchHls = new Hls(HOLLY_HLS_CONFIG);
     watchHls.loadSource(watchBlobUrl);
@@ -4926,7 +4926,7 @@ async function renderDirectPlayer(wrap, tmdb) {
   // started at Watch open already resolved it; reuse that answer
   // instead of fetching twice.
   const probes = watchProbes && watchProbes.key === watchProbeKey(tmdb) ? watchProbes : null;
-  const text = await capResolve(probes ? probes.direct : directWatchText(tmdb), "");
+  const text = await racePrefetchFresh(probes ? probes.direct : null, () => directWatchText(tmdb), Date.now() + MANUAL_RESOLVE_CAP_MS);
   if (myGen !== watchRenderGen) return; // a newer render took over: never append
   if (!text.startsWith("#EXTM3U")) { watchFallback(); return; }
   if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
@@ -4951,7 +4951,7 @@ async function renderDirectPlayer(wrap, tmdb) {
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
-  await waitForHls(4000);
+  await waitForHls(1500); // manual parity: hls.js warmed at detail open, no 4s sequential wait
       if (window.Hls && Hls.isSupported()) {
     watchHls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 60 });
     watchHls.loadSource(watchBlobUrl);
@@ -5794,7 +5794,7 @@ async function nxLoadSource(entry, video, seekTo, wasPaused, done) {
   watchBlobUrl = URL.createObjectURL(
     new Blob([entry.manifest], { type: "application/vnd.apple.mpegurl" })
   );
-  await waitForHls(4000);
+  await waitForHls(1500); // manual parity: hls.js warmed at detail open, no 4s sequential wait
       if (window.Hls && Hls.isSupported()) {
     watchHls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 60 });
     watchHls.loadSource(watchBlobUrl);
@@ -5931,7 +5931,8 @@ async function renderNexusPlayer(wrap, tmdb) {
     } else {
       try {
         const d = JSON.parse(pre);
-        if (d && d.kind === "mp4" && d.url) {
+        if (d && Array.isArray(d.sources) && d.sources.length) { sources = d.sources; usedPrefetch = true; }
+        else if (d && d.kind === "mp4" && d.url) {
           sources = [{ quality: nxLabelQuality(d.label || ""), kind: "mp4", provider: d.provider || "", label: d.label || "", url: d.url }];
           usedPrefetch = true;
         }
@@ -6204,13 +6205,18 @@ function hollyEmbedUrl(u){
 // (catalogue embed, then the id-based fallback). A dead
 // catalogue embed must fall through, never dead-end the server.
 async function hollyPickEmbed(cands) {
-  const seen = new Set();
-  for (const u of cands || []) {
-    if (!u || seen.has(u)) continue;
-    seen.add(u);
-    if (await hollyEmbedOk(u)) return u;
-  }
-  return "";
+  const seen = new Set(), uniq = [];
+  for (const u of cands || []) { if (u && !seen.has(u)) { seen.add(u); uniq.push(u); } }
+  if (!uniq.length) return "";
+  // Manual parity: checks run in parallel with a 1.5s cap and
+  // the first candidate in order that verifies wins — the old
+  // sequential loop could sit 8s on a dead catalogue embed
+  // before even trying the fallback (auto never waits this).
+  const oks = await Promise.all(uniq.map((u) =>
+    Promise.race([hollyEmbedOk(u).catch(() => false),
+      new Promise((r) => setTimeout(() => r(false), 1500))])));
+  const i = oks.indexOf(true);
+  return i >= 0 ? uniq[i] : "";
 }
 function hollyFallbackEmbedUrl() {
   if (!currentWatchTmdb || exactOnlyNow()) return ""; // CAM/exact-only: verified catalogue copy only, never an unverified embed
@@ -6231,7 +6237,7 @@ async function hollyEmbedOk(url) {
      iframe; only our own worker play page (502 text) is checked. */
   if (!/workers\.dev\/\?play=|api\/resolve-movie\?play=/.test(url || "")) return true;
   try {
-    const r = await fetchT(url, 8000);
+    const r = await fetchT(url, 2500);
     const ct = (r.headers.get("content-type") || "").toLowerCase();
     if (!r.ok || !ct.includes("text/html")) { try { if (r.body) r.body.cancel(); } catch {} return false; }
     // A session-expired/error page is also text/html; only a
@@ -6401,7 +6407,7 @@ async function renderHollyPlayer(wrap, manualPick) {
         ? "No verified copy of this title could play right now — the other servers are unavailable for it rather than play a different film."
         : raceLabel("holly") + " could not start — tap another server below.")); } else watchFallback();
     };
-    await waitForHls(4000);
+    await waitForHls(1500); // manual parity: hls.js warmed at detail open, no 4s sequential wait
       if (window.Hls && Hls.isSupported()) {
       watchHls = new Hls({ ...HOLLY_HLS_CONFIG }); // manual tap gets the same 503-retry config as the race (was retry:1 = black)
       watchBlobUrl = hollyManifestBlobUrl(got); // prefetched manifest: no slow re-fetch
@@ -6549,7 +6555,7 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
   watchBlobUrl = URL.createObjectURL(
     new Blob([text], { type: "application/vnd.apple.mpegurl" })
   );
-  await waitForHls(4000);
+  await waitForHls(1500); // manual parity: hls.js warmed at detail open, no 4s sequential wait
       if (window.Hls && Hls.isSupported()) {
     watchHls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 60 });
     watchHls.loadSource(watchBlobUrl);
@@ -6631,7 +6637,7 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
   watchBlobUrl = URL.createObjectURL(
     new Blob([text], { type: "application/vnd.apple.mpegurl" })
   );
-  await waitForHls(4000);
+  await waitForHls(1500); // manual parity: hls.js warmed at detail open, no 4s sequential wait
       if (window.Hls && Hls.isSupported()) {
     // Patient retries (1 Dec 2026): the nebula segments and init
     // intermittently 404 (same URL 404 then 200 within seconds),
@@ -6741,7 +6747,7 @@ async function renderNetMirrorPlayer(wrap) {
     watchBlobUrl = URL.createObjectURL(
       new Blob([text], { type: "application/vnd.apple.mpegurl" })
     );
-    await waitForHls(4000);
+    await waitForHls(1500); // manual parity: hls.js warmed at detail open, no 4s sequential wait
       if (window.Hls && Hls.isSupported()) {
       watchHls = new Hls({ manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 60 });
       watchHls.loadSource(watchBlobUrl);
