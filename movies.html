@@ -2225,7 +2225,16 @@ const WATCH_SOURCES = [
   // lacks may still play. Only Nexus answered from this server
   // during the Skyflix check; the other three are verified live
   // in the user's browser instead. Order kept ahead of NetMirror.
-  { id: "aura", label: "Server 5", base: "https://vidfast.vc", suffix: "" }, // 30 Dec 2026: embedwave.cc origin dead, no mirrors; vidfast backend verified playing movie+TV in user Chrome (vidlink spinner, vidsrc.su black). EmbedWave fallback if it recovers: base https://embedwave.cc/embed suffix ?autoplay=true
+  // Server 5 (30 Dec 2026): previous source replaced — its
+  // Play/picture clicks fired popunders and playback stayed
+  // paused. Now the CineSrc embed direct (same clean backend
+  // Server 3 resolves natively; here the embed delivery, so it
+  // still plays when the native manifest leg fails). Sandboxed
+  // below (allow-scripts + allow-same-origin, NO allow-popups /
+  // allow-top-navigation) so its Play popup tabs are blocked
+  // while the player itself works — the exact pattern Server 3's
+  // embed fallback already uses. TV takes ?s=&e= (tvQuery).
+  { id: "aura", label: "Server 5", base: "https://cinesrc.st/embed", tvQuery: true, tvSuffix: "&autoplay=true&autonext=true", movieSuffix: "?autoplay=true" },
   { id: "astra", label: "Server 6", astra: true, native: true },
   { id: "filix", label: "Server 7", filix: true, base: "https://nhdapi.com/player", suffix: "" }, // 23 Dec: old embed took 20-60s sequential fallback; this embed page loads ~2s, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
   { id: "holly", label: "Server 8", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
@@ -3453,11 +3462,12 @@ function renderWatchPlayer() {
   } else {
     const f = document.createElement("iframe");
     const directUrl = watchSourceUrl(currentWatchSource, tmdb);
-    let auraWrap = null;
-    if (currentWatchSource === "aura") { auraWrap = el("div", "clean-wrap"); auraWrap.appendChild(f); }
     // Server 4 loads through the wrapper host (see vidriftFrameUrl):
     // direct embeds are gated on the balenshah.tech parent.
     f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture"; f.allowFullscreen = true; /* before src: allow after load does not grant fullscreen */
+    // Server 5 (CineSrc embed): sandbox BEFORE src blocks its
+    // Play popup tabs / top navigation, player keeps working.
+    if (currentWatchSource === "aura") f.sandbox = "allow-scripts allow-same-origin";
     f.src = currentWatchSource === "vidrift" ? vidriftFrameUrl(directUrl) : directUrl;
     // Server 4 (VidRift) is NOT sandboxed (6 Dec 2026): VidRift
     // now refuses sandboxed frames outright ("Remove sandboxing
@@ -3469,8 +3479,7 @@ function renderWatchPlayer() {
     // had been restored 3 Dec 2026 to block its popup ad tabs;
     // that trade is no longer available.
     f.title = "Watch " + currentTitle;
-    media.appendChild(auraWrap || f);
-    if (currentWatchSource === "aura") cleanEmbed(f);
+    media.appendChild(f);
   }
   if (watchFallbackNote) media.appendChild(el("div", "watch-note", watchFallbackNote));
   wrap.classList.add("show");
@@ -3993,24 +4002,17 @@ async function raceNativePlayers(wrap, tmdb) {
     embedRaceIds.push(s.id);
     const f = document.createElement("iframe");
     const directUrl = watchSourceUrl(s.id, tmdb);
-    // Server 5 clean-embed wrapper goes in BEFORE src loads:
-    // moving a loaded iframe reloads it (18 Dec Griffin broken
-    // icon after the win-time move). Hidden until it wins.
-    let auraWrap = null;
-    if (s.id === "aura") {
-      auraWrap = el("div", "clean-wrap");
-      hideRacer(auraWrap);
-      auraWrap.appendChild(f);
-      wrap.appendChild(auraWrap);
-    }
     // Server 4 loads through the wrapper host (see vidriftFrameUrl).
     f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture"; f.allowFullscreen = true; /* before src: allow after load does not grant fullscreen */
+    // Server 5 (CineSrc embed): sandbox before src (see manual
+    // path) — no popup tabs, no top navigation, player works.
+    if (s.id === "aura") f.sandbox = "allow-scripts allow-same-origin";
     const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : directUrl;
     // Server 4 (VidRift) is NOT sandboxed — see the single-player
     // path: VidRift refuses sandboxed frames (6 Dec 2026); its
     // popup protection lives in the vr-wrap wrapper now.
     f.title = "Watch " + currentTitle;
-    if (!auraWrap) { hideRacer(f); wrap.appendChild(f); } // hidden until it wins
+    hideRacer(f); wrap.appendChild(f); // hidden until it wins
     deferEmbed(() => { if (alive() && !winner) f.src = embedUrl; }); // load only after native grace: no hidden sound
     const racer = { id: s.id, iframe: f, video: null, hls: null, blobUrl: null };
     racers.push(racer);
@@ -4115,11 +4117,6 @@ async function raceNativePlayers(wrap, tmdb) {
       setTimeout(() => {
         if (!alive() || currentWatchSource !== racer.id || !racer.iframe.isConnected) return;
         showRacer(racer.iframe);
-        if (racer.id === "aura") {
-          const cw = racer.iframe.parentNode;
-          if (cw && cw.classList && cw.classList.contains("clean-wrap")) showRacer(cw);
-          cleanEmbed(racer.iframe);
-        }
         playerPlaying();
       }, revealDelay);
       // The winner stays exactly where it loaded: moving an iframe
