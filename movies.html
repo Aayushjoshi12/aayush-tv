@@ -5939,8 +5939,12 @@ async function hollyResolve(title, year, isSeries, season, episode, signal) {
               (isSeries ? "&season=" + (season || 1) + "&episode=" + (episode || 1)
                         : "&year=" + encodeURIComponent(year || ""))
             : d.hls;
-          const r = await fetchT(manUrl, 45000, signal); // manifest gen 15-23s measured
-          const t = await r.text();
+          let r = await fetchT(manUrl, 45000, signal); // manifest gen 15-23s measured
+          let t = await r.text();
+          if (!t.startsWith("#EXTM3U") && manUrl !== d.hls) {
+            r = await fetchT(d.hls, 45000, signal);
+            t = await r.text();
+          }
           if (t.startsWith("#EXTM3U")) {
             const segs = (t.match(/^https?:\/\//gm) || []).length;
             const dur = [...t.matchAll(/#EXTINF:([\d.]+)/g)].reduce((a, m) => a + parseFloat(m[1]), 0);
