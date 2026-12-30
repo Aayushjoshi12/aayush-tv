@@ -1902,7 +1902,20 @@ document.addEventListener("click",function(e){
       })
       .then(function(res){
         if (showState !== st) return; // a newer show replaced this one while loading
-        if (!res.ok || !res.d.episodes) throw new Error((res.d && res.d.error) || "no episodes found");
+        if (!res.ok || !res.d.episodes) {
+          // 30 Dec: show-detail 502 for catalog-only shows (e.g.
+          // Anupama Sarvagunaa Sampanne) while Latest episodes play.
+          // Fall back to feed episodes for this show instead of error.
+          var slugTail0 = st.slug.split("/").pop();
+          var norm0 = function (n) { return String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); };
+          var feedEps = EPISODES.filter(function (e) {
+            return heroShowSlug(e) === slugTail0 || norm0(e.show) === norm0(st.name);
+          }).map(function (e) {
+            return { url: e.link, guid: e.guid, episode: e.episode, poster: e.poster, date: e.date, title: e.show };
+          });
+          if (!feedEps.length) throw new Error((res.d && res.d.error) || "no episodes found");
+          res = { ok: true, d: { episodes: feedEps, hasMore: false } };
+        }
         var eps = res.d.episodes;
         if (st.page === 1) {
           // Consistency: merge Latest-feed episodes for this show
