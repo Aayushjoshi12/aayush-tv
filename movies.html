@@ -3320,7 +3320,7 @@ function buildPlayerShell(wrap) {
     // (Server 8 retest). Skeleton (z9, above video) stays and the
     // video stays muted until atvPictureReady verifies non-black
     // pixels (or the no-CORS delay fallback passes).
-    if (v && vis(v) && !v.paused && v.videoWidth > 0 && v.readyState >= 3) {
+    if (v && vis(v) && !v.paused && v.videoWidth > 0 && v.readyState >= 2) {
       if (atvPictureReady(v)) atvRevealVideo(v);
       else { v.muted = true; setTimeout(maybePlaying, 200); }
     }
@@ -3371,6 +3371,21 @@ function buildPlayerShell(wrap) {
 // confirms and the timer clears — Server 5 stays Server 5.
 function armAuraTimeoutFallback(f) {
   const gen = watchRenderGen;
+  // Manual-fast: preload Server 9 hidden in parallel so the
+  // EmbedWave-refused fallback reveals instantly, not cold.
+  let pre9 = null;
+  try {
+    const tmdb9 = currentWatchTmdb;
+    if (tmdb9 && f.parentNode) {
+      pre9 = document.createElement("iframe");
+      pre9.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
+      pre9.allowFullscreen = true;
+      pre9.sandbox = "allow-scripts allow-same-origin";
+      pre9.style.display = "none";
+      pre9.src = watchSourceUrl("cine9", tmdb9);
+      f.parentNode.appendChild(pre9);
+    }
+  } catch { pre9 = null; }
   let loaded = false, extended = false, done = false;
   let probeState = watchEmbedAlive["aura"]; // true / false / undefined
   const still = () => !done && gen === watchRenderGen &&
@@ -3387,6 +3402,19 @@ function armAuraTimeoutFallback(f) {
     watchFallbackNote = "Server 5 couldn't play this title — switched to Server 9.";
     watchManualSource = null; // timeout verdict overrides manual-stay guard
     currentWatchSource = "cine9";
+    if (pre9 && pre9.isConnected) {
+      // Reveal the preloaded Server 9 in place (moving an iframe
+      // reloads it). Keep pills/status in sync.
+      f.style.display = "none";
+      pre9.style.display = "";
+      pre9.style.opacity = "1";
+      const stage = playerStageEl(); if (stage) stage.dataset.state = "playing";
+      stopPlayerElapsed();
+      const row = document.querySelector(".watch-srcs"); if (row) renderServerPills(row);
+      const media = pre9.parentNode;
+      if (media && watchFallbackNote) media.appendChild(el("div", "watch-note", watchFallbackNote));
+      return;
+    }
     renderWatchPlayer();
   };
   f.addEventListener("load", () => { loaded = true; confirm(); }, { once: true });
@@ -5713,7 +5741,7 @@ async function nxLoadSource(entry, video, seekTo, wasPaused, done) {
       // low and only ramps up if it measures enough bandwidth.
       // ABR stays on, so it still steps down if the connection
       // cannot sustain the top level.
-      if (watchHls.levels && watchHls.levels.length > 1) watchHls.nextLevel = watchHls.levels.length - 1;
+      /* manual-fast: ABR start, raise after playing */ watchHls.nextLevel = -1;
       resume();
       nxRebuildMenu(); // the manifest's sub-levels join the menu
       finish(true);
@@ -6315,7 +6343,7 @@ async function renderHollyPlayer(wrap, manualPick) {
       watchHls = new Hls({ ...HOLLY_HLS_CONFIG }); // manual tap gets the same 503-retry config as the race (was retry:1 = black)
       watchBlobUrl = hollyManifestBlobUrl(got); // prefetched manifest: no slow re-fetch
       watchHls.loadSource(watchBlobUrl || got.hls); watchHls.attachMedia(video);
-      watchHls.on(Hls.Events.MANIFEST_PARSED, () => { if (watchHls.levels && watchHls.levels.length > 1) watchHls.nextLevel = watchHls.levels.length - 1; video.play().catch(() => {}); });
+      watchHls.on(Hls.Events.MANIFEST_PARSED, () => { /* manual-fast: ABR start, raise after playing */ watchHls.nextLevel = -1; video.play().catch(() => {}); });
       watchHls.on(Hls.Events.ERROR, (_, data) => {
         if (!data.fatal) return;
         // Recover in place first: network 503s clear on retry,
@@ -6443,7 +6471,7 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
     watchHls.on(Hls.Events.MANIFEST_PARSED, () => {
       // Start at the highest quality: hls.js ABR otherwise starts
       // low and only ramps up if it measures enough bandwidth.
-      if (watchHls.levels && watchHls.levels.length > 1) watchHls.nextLevel = watchHls.levels.length - 1;
+      /* manual-fast: ABR start, raise after playing */ watchHls.nextLevel = -1;
       video.play().catch(() => {});
     });
     watchHls.on(Hls.Events.ERROR, (_, data) => {
