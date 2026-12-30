@@ -2711,15 +2711,21 @@ async function watchTitle() {
 // always loads, so it cannot tell whether the title exists).
 const VIDRIFT_WRAP = "https://minter.balenshah.tech/api/stream?vrwrap="; // rotated 6 Dec 2026: vr-wrap host flagged, fresh parent host
 function vidriftFrameUrl(direct) { return VIDRIFT_WRAP + encodeURIComponent(direct); }
+// S6 VidLink / S9 PrimeSrc refuse sandboxed frames ("disable
+// sandbox"), so they load UNSANDBOXED through the minter shield
+// wrapper (absorb-1 + blur re-arm) instead of a sandbox attr.
+function shieldFrameUrl(direct) { return "https://minter.balenshah.tech/api/stream?shieldwrap=" + encodeURIComponent(direct); }
 
 function watchSourceUrl(sourceId, tmdb) {
   const s = WATCH_SOURCES.find((x) => x.id === sourceId) || WATCH_SOURCES[0];
   if (s.prime) {
     // PrimeSrc (Server 9): /embed/movie?tmdb={id},
     // /embed/tv?tmdb={id}&season={s}&episode={e}.
+    const primeQ = "&blacklistServers=Filemoon&fallback=false&serverOrder=" +
+      encodeURIComponent("PrimeVid A,PrimeVid B,Vidmoly,Voe,Streamwish,Vidara,Vinovo,Streamplay");
     return currentIsSeries
-      ? s.base + "/tv?tmdb=" + tmdb + "&season=" + currentWatchSeason + "&episode=" + currentWatchEpisode
-      : s.base + "/movie?tmdb=" + tmdb;
+      ? s.base + "/tv?tmdb=" + tmdb + "&season=" + currentWatchSeason + "&episode=" + currentWatchEpisode + primeQ
+      : s.base + "/movie?tmdb=" + tmdb + primeQ;
   }
   if (currentIsSeries && s.tvQuery) {
     // CineSrc-style TV URL: season/episode are query params, not
@@ -2858,9 +2864,14 @@ function startWatchProbes(tmdb) {
       // allowlist (400), and its shell answers 200 for any id,
       // so probe the shell directly from this browser: resolves
       // = host up, rejects/timeout = host down, skip it.
+      const apiUrl = "https://primesrc.me/api/v1/s?type=" + (currentIsSeries ? "tv" : "movie") +
+        "&tmdb=" + tmdb + (currentIsSeries ? "&season=" + currentWatchSeason + "&episode=" + currentWatchEpisode : "");
       embeds[s.id] = Promise.race([
-        fetch(url, { mode: "no-cors" }).then(() => true).catch(() => false),
-        new Promise((r) => setTimeout(() => r(false), 4000)),
+        getJSON(MOVIE_RESOLVER + "?embedcheck=" + encodeURIComponent(apiUrl))
+          .then((d) => d && d.status === 200 ? true : (d && (d.status === 400 || d.status === 404) ? false :
+            fetch(url, { mode: "no-cors" }).then(() => true).catch(() => false)))
+          .catch(() => fetch(url, { mode: "no-cors" }).then(() => true).catch(() => false)),
+        new Promise((r) => setTimeout(() => r(false), 6000)),
       ]);
       embeds[s.id].then((v) => { watchEmbedAlive[s.id] = v; });
       return;
@@ -3413,9 +3424,8 @@ function armAuraTimeoutFallback(f) {
       pre9 = document.createElement("iframe");
       pre9.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
       pre9.allowFullscreen = true;
-      pre9.sandbox = "allow-scripts allow-same-origin";
       pre9.style.display = "none";
-      pre9.src = watchSourceUrl("cine9", tmdb9);
+      pre9.src = shieldFrameUrl(watchSourceUrl("cine9", tmdb9));
       f.parentNode.appendChild(pre9);
     }
   } catch { pre9 = null; }
@@ -3472,6 +3482,18 @@ function armAuraTimeoutFallback(f) {
   };
   clear();
   watchAuraTimer = setTimeout(check, 3000); // fast verdict: dead Server 5 -> preloaded Server 9 in <=4.5s, never a long wait
+}
+function armPrimeFallback(f) {
+  const gen = watchRenderGen;
+  const go = () => {
+    if (gen !== watchRenderGen || currentWatchSource !== "cine9" || !f.isConnected) return;
+    watchEmbedAlive["cine9"] = false; watchTriedSources.add("cine9");
+    watchFallbackNote = "Server 9 couldn't play this title — switched to Server 3.";
+    watchManualSource = null; currentWatchSource = "cinesrc"; renderWatchPlayer();
+  };
+  const probe = watchProbes && watchProbes.embeds && watchProbes.embeds["cine9"];
+  if (probe && typeof probe.then === "function") probe.then((v) => { if (v === false) go(); }).catch(() => {});
+  else if (watchEmbedAlive["cine9"] === false) setTimeout(go, 300);
 }
 function renderWatchPlayer() {
   const wrap = $("watch-wrap");
@@ -3598,8 +3620,9 @@ function renderWatchPlayer() {
     f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture"; f.allowFullscreen = true; /* before src: allow after load does not grant fullscreen */
     // Server 5/9 embeds: sandbox BEFORE src blocks
     // Play popup tabs / top navigation, player keeps working.
-    if (currentWatchSource === "aura" || currentWatchSource === "cine9") f.sandbox = "allow-scripts allow-same-origin";
-    f.src = currentWatchSource === "vidrift" ? vidriftFrameUrl(directUrl) : directUrl;
+    if (currentWatchSource === "aura") f.sandbox = "allow-scripts allow-same-origin";
+    f.src = currentWatchSource === "vidrift" ? vidriftFrameUrl(directUrl)
+      : currentWatchSource === "cine9" ? shieldFrameUrl(directUrl) : directUrl;
     // Server 4 (VidRift) is NOT sandboxed (6 Dec 2026): VidRift
     // now refuses sandboxed frames outright ("Remove sandboxing
     // to enable playback") — the same refusal taifood began
@@ -3614,6 +3637,7 @@ function renderWatchPlayer() {
     // Server 5 only: refused/hung EmbedWave must fall back to
     // Server 9 instead of sitting on Chrome's error page.
     if (currentWatchSource === "aura") armAuraTimeoutFallback(f);
+    if (currentWatchSource === "cine9") armPrimeFallback(f);
   }
   if (watchFallbackNote) media.appendChild(el("div", "watch-note", watchFallbackNote));
   wrap.classList.add("show");
@@ -4052,7 +4076,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // Server 6/7 embeds sandboxed (30 Dec): no popups/top-nav.
     // allow-same-origin keeps their origin (nhdapi refuses only
     // origin-withheld frames), so the players still run.
-    if (id === "astra" || id === "filix") f.sandbox = "allow-scripts allow-same-origin";
+    if (id === "filix") f.sandbox = "allow-scripts allow-same-origin"; // S6 VidLink: no sandbox (disables), shieldwrap below
     f.title = "Watch " + currentTitle;
     hideRacer(f);
     wrap.appendChild(f);
@@ -4060,7 +4084,7 @@ async function raceNativePlayers(wrap, tmdb) {
     racers.push(racer);
     f.addEventListener("load", () => { if (alive() && !winner) embedWin(racer); }, { once: true });
     f.addEventListener("error", () => { if (alive()) fail(id); }, { once: true });
-    deferEmbed(() => { if (alive() && !winner) f.src = id==="holly" ? hollyEmbedUrl(url) : url; });
+    deferEmbed(() => { if (alive() && !winner) f.src = id==="holly" ? hollyEmbedUrl(url) : id==="astra" ? shieldFrameUrl(url) : url; });
   };
   WATCH_SOURCES.forEach((s) => {
     // Server 3 (25 Nov 2026) races native-only: its embed iframe
@@ -4144,8 +4168,9 @@ async function raceNativePlayers(wrap, tmdb) {
     f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture"; f.allowFullscreen = true; /* before src: allow after load does not grant fullscreen */
     // Server 5/9 embeds: sandbox before src (see manual
     // path) — no popup tabs, no top navigation, player works.
-    if (s.id === "aura" || s.id === "cine9") f.sandbox = "allow-scripts allow-same-origin";
-    const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : directUrl;
+    if (s.id === "aura") f.sandbox = "allow-scripts allow-same-origin";
+    const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl)
+      : s.id === "cine9" ? shieldFrameUrl(directUrl) : directUrl;
     // Server 4 (VidRift) is NOT sandboxed — see the single-player
     // path: VidRift refuses sandboxed frames (6 Dec 2026); its
     // popup protection lives in the vr-wrap wrapper now.
@@ -4846,12 +4871,12 @@ async function renderAstraPlayer(wrap, tmdb) {
   const f6 = document.createElement("iframe");
   f6.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
   f6.allowFullscreen = true;
-  f6.sandbox = "allow-scripts allow-same-origin"; // no popunder/top-nav
+  // NO sandbox: VidLink disables playback sandboxed; shieldwrap absorbs popunder clicks
   f6.title = "Watch " + currentTitle;
   f6.style.opacity = "0"; f6.style.pointerEvents = "none";
   let f6Loaded = false;
   f6.addEventListener("load", () => { f6Loaded = true; }, { once: true });
-  f6.src = watchSourceUrl("astra", tmdb);
+  f6.src = shieldFrameUrl(watchSourceUrl("astra", tmdb));
   wrap.appendChild(f6);
   const reveal6 = () => {
     if (myGen !== watchRenderGen || !f6.isConnected) return;
