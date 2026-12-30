@@ -2620,6 +2620,19 @@ document.addEventListener("click",function(e){
   // their own without any file update or scheduled job. Skipped while
   // the player is open, so it never interrupts playback.
   function refreshLatest(){
+    // Wider catalog (30 Dec): union shows from all serial hosts.
+    fetch(RESOLVER + "?catalog=1").then(function(r){return r.ok?r.json():null;}).then(function(d){
+      if (!d || !d.shows) return;
+      try {
+        var known = JSON.parse(localStorage.getItem("serialsKnownShowsV1") || "[]");
+        var seen = {}; known.forEach(function(r){ seen[r.slug] = 1; });
+        d.shows.forEach(function(sh){
+          if (!seen[sh.slug]) known.push({ slug: sh.slug, name: sh.name, channel: "Other" });
+        });
+        localStorage.setItem("serialsKnownShowsV1", JSON.stringify(known.slice(0, 400)));
+        renderShowBrowse();
+      } catch (e) {}
+    }).catch(function(){});
     fetch(RESOLVER + "?latest=1")
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(data){
