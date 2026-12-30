@@ -2230,7 +2230,7 @@ const WATCH_SOURCES = [
   // (allow-scripts + allow-same-origin, NO allow-popups /
   // allow-top-navigation) to strip popunder/ads while picture plays.
   { id: "aura", label: "Server 5", base: "https://embedwave.cc/embed", suffix: "?autoplay=true" },
-  { id: "astra", label: "Server 6", astra: true, native: true },
+  { id: "astra", label: "Server 6", astra: true, native: true, base: "https://vidlink.pro", suffix: "?autoplay=true" }, // 30 Dec: Astra upstream Cloudflare-1027 rate-limited, sources[] on every title -> Server 6 never opened, fell to 7. Distinct clean embed (VidLink, /movie|tv/{tmdb}[/s/e], page ~1.1-1.3s, no frame block) now races in parallel behind same label; Astra native still wins when it answers
   { id: "filix", label: "Server 7", filix: true, base: "https://nhdapi.com/player", suffix: "" }, // 23 Dec: old embed took 20-60s sequential fallback; this embed page loads ~2s, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
   { id: "holly", label: "Server 8", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
   // Server 9 (30 Dec 2026): CineSrc embed kept as new server
@@ -2330,7 +2330,7 @@ function prefetchWatch() {
   loadPlayerLibs(); // hls.js/mp4box warm while the user reads the panel
   // Manual-fast: warm embed origins so a manual Server 4/5/9 tap
   // skips DNS/TLS. No iframe loads here, so no ads/popunders.
-  ["https://embedwave.cc","https://cinesrc.st","https://nhdapi.com"].forEach((o) => {
+  ["https://embedwave.cc","https://cinesrc.st","https://nhdapi.com","https://vidlink.pro"].forEach((o) => {
     if (document.querySelector('link[rel="preconnect"][href="' + o + '"]')) return;
     const l = document.createElement("link"); l.rel = "preconnect"; l.href = o; document.head.appendChild(l);
   });
@@ -2832,7 +2832,7 @@ function startWatchProbes(tmdb) {
   watchEmbedAlive = {};
   WATCH_SOURCES.forEach((s) => {
     if (!s.base) return;
-    if (s.id === "cinesrc" || s.id === "filix") return; // native racers: embed is fallback only, probe wasted
+    if (s.id === "cinesrc" || s.id === "filix" || s.id === "astra") return; // native racers: embed is fallback only, probe wasted
     // Known-dead host (24 Nov 2026): no probe at all — its row
     // is ✕ at once instead of hanging on a timeout.
     if (s.dead) {
@@ -4016,6 +4016,10 @@ async function raceNativePlayers(wrap, tmdb) {
     const f = document.createElement("iframe");
     f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
     f.allowFullscreen = true;
+    // Server 6/7 embeds sandboxed (30 Dec): no popups/top-nav.
+    // allow-same-origin keeps their origin (nhdapi refuses only
+    // origin-withheld frames), so the players still run.
+    if (id === "astra" || id === "filix") f.sandbox = "allow-scripts allow-same-origin";
     f.title = "Watch " + currentTitle;
     hideRacer(f);
     wrap.appendChild(f);
@@ -4098,7 +4102,7 @@ async function raceNativePlayers(wrap, tmdb) {
       return;
     }
     if (!exactServerAllowed(s.id)) return; // CAM/unreleased: unverified embed never joins the race
-    if (!s.base || s.dead || s.id === "cinesrc" || s.id === "filix" || watchEmbedAlive[s.id] === false) return; // known-dead host never joins, probe or no probe
+    if (!s.base || s.dead || s.id === "cinesrc" || s.id === "filix" || s.id === "astra" || watchEmbedAlive[s.id] === false) return; // known-dead host never joins, probe or no probe
     if (!tmdb) { embedRaceIds.push(s.id); setTimeout(() => fail(s.id), 0); return; } // checked, but id-based embed has no id to check with
     embedRaceIds.push(s.id);
     const f = document.createElement("iframe");
@@ -4799,13 +4803,39 @@ async function renderAstraPlayer(wrap, tmdb) {
   const myGen = watchRenderGen;
   const loading = el("div", "watch-loading-note"); setPlayerStatus("Opening Server 6…");
   wrap.appendChild(loading);
-  // A manual tap reuses the detail-panel prefetch while it is
-  // fresh (under 90s); a stale/empty one is retried fresh.
+  // Server 6 fix (30 Dec): Astra upstream is rate-limited
+  // (sources[] every title, 1.7-3.2s), so manual Server 6 sat
+  // out the 4s cap then fell back to Server 7 — it never
+  // opened. Start the distinct sandboxed embed hidden in
+  // PARALLEL at t0; Astra native wins only if playable text
+  // lands inside 1.8s (detail prefetch hit), otherwise the
+  // already-loading embed is revealed — Server 6 opens itself.
+  const f6 = document.createElement("iframe");
+  f6.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
+  f6.allowFullscreen = true;
+  f6.sandbox = "allow-scripts allow-same-origin"; // no popunder/top-nav
+  f6.title = "Watch " + currentTitle;
+  f6.style.opacity = "0"; f6.style.pointerEvents = "none";
+  let f6Loaded = false;
+  f6.addEventListener("load", () => { f6Loaded = true; }, { once: true });
+  f6.src = watchSourceUrl("astra", tmdb);
+  wrap.appendChild(f6);
+  const reveal6 = () => {
+    if (myGen !== watchRenderGen || !f6.isConnected) return;
+    if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
+    f6.style.opacity = "1"; f6.style.pointerEvents = "";
+    f6.dataset.atvRevealEmbed = "1"; setPlayerStatus("Buffering picture…");
+    playerPlaying();
+    // Dead embed (never even loads) must not dead-end Server 6.
+    setTimeout(() => {
+      if (myGen === watchRenderGen && currentWatchSource === "astra" && f6.isConnected && !f6Loaded) watchFallback();
+    }, 12000);
+  };
   let text = "";
-  const resolveDeadline = Date.now() + MANUAL_RESOLVE_CAP_MS;
-  text = await racePrefetchFresh(nativePrefetchFresh(tmdb) ? watchNativePrefetch.nova : null, () => fetchAstraManifest(tmdb), resolveDeadline);
-  if (myGen !== watchRenderGen) return; // a newer render took over: never append
-  if (!text.startsWith("#EXTM3U")) { watchFallback(); return; }
+  text = await racePrefetchFresh(nativePrefetchFresh(tmdb) ? watchNativePrefetch.nova : null, () => fetchAstraManifest(tmdb), Date.now() + 1800);
+  if (myGen !== watchRenderGen) { if (f6.parentNode) f6.parentNode.removeChild(f6); return; }
+  if (!text.startsWith("#EXTM3U")) { reveal6(); return; }
+  if (f6.parentNode) f6.parentNode.removeChild(f6); // native won: embed never shown
   if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
   const video = document.createElement("video");
   video.controls = true;
@@ -6409,11 +6439,36 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
   // noSource took 3-4s, then the old embed 20-60s. First playable
   // native copy wins; embed is last resort only.
   const freshPf = nativePrefetchFresh(tmdb);
-  const resolveDeadline = Date.now() + MANUAL_RESOLVE_CAP_MS;
+  // Server 7 speed (30 Dec): manual tap waited the full 4s
+  // native cap (resolver noSource 4-5.3s measured, alternate
+  // leg is the dead Astra list) and only THEN started the
+  // embed, whose own resolve takes ~13s — picture at ~17s.
+  // Start the sandboxed embed hidden in PARALLEL at t0 and
+  // give native 1.5s (a detail-prefetch hit lands at once);
+  // otherwise reveal the already-resolving embed. Embed
+  // resolve now overlaps the native wait instead of following it.
+  const f7 = document.createElement("iframe");
+  f7.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
+  f7.allowFullscreen = true;
+  // Sandboxed (was unsandboxed = popunder risk): no popups/
+  // top-nav; allow-same-origin keeps nhdapi's origin, which
+  // it requires (it refuses only origin-withheld frames).
+  f7.sandbox = "allow-scripts allow-same-origin";
+  f7.title = "Watch " + currentTitle;
+  f7.style.opacity = "0"; f7.style.pointerEvents = "none";
+  f7.src = watchSourceUrl("filix", tmdb);
+  wrap.appendChild(f7);
+  const reveal7 = () => {
+    if (myGen !== watchRenderGen || !f7.isConnected) return;
+    if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
+    f7.style.opacity = "1"; f7.style.pointerEvents = "";
+    f7.dataset.atvRevealEmbed = "1"; setPlayerStatus("Buffering picture…");
+    playerPlaying();
+  };
   text = await capResolve(firstPlayableText([
     freshPf && watchNativePrefetch.filix ? watchNativePrefetch.filix : fetchFilix(),
     freshPf && watchNativePrefetch.filixAlt ? watchNativePrefetch.filixAlt : fetchAstraAltManifest(tmdb),
-  ]), "", resolveDeadline - Date.now());
+  ]), "", 1500);
   // Second fresh round only inside the same cap (was a second
   // full ~8s round after the first, then the embed).
   // Manual-fast: no second sequential round — embed/next sooner.
@@ -6424,18 +6479,16 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
       if (d && d.kind === "mp4" && d.url) mp4Url = d.url;
     } catch { /* not JSON: fall through to the embed below */ }
   }
-  if (myGen !== watchRenderGen) return; // a newer render took over: never append
+  if (myGen !== watchRenderGen) { if (f7.parentNode) f7.parentNode.removeChild(f7); return; }
   if (!text.startsWith("#EXTM3U") && !mp4Url) {
-    if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
-    if (watchEmbedAlive["filix"] === false && !manualPick) { watchFallback(); return; }
-    const f = document.createElement("iframe");
-    f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
-    f.allowFullscreen = true;
-    f.src = hollyEmbedUrl(watchSourceUrl("filix", tmdb));
-    f.title = "Watch " + currentTitle;
-    wrap.appendChild(f);
+    if (watchEmbedAlive["filix"] === false && !manualPick) {
+      if (f7.parentNode) f7.parentNode.removeChild(f7);
+      watchFallback(); return;
+    }
+    reveal7(); // embed already loading since t0: no restart
     return;
   }
+  if (f7.parentNode) f7.parentNode.removeChild(f7); // native won
   if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
   const video = document.createElement("video");
   video.controls = true;
