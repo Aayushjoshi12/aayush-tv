@@ -2230,7 +2230,7 @@ const WATCH_SOURCES = [
   // (allow-scripts + allow-same-origin, NO allow-popups /
   // allow-top-navigation) to strip popunder/ads while picture plays.
   { id: "aura", label: "Server 5", base: "https://embedwave.cc/embed", suffix: "?autoplay=true" },
-  { id: "astra", label: "Server 6", astra: true, native: true, base: "https://player.cinezo.live/embed", suffix: "" }, // 30 Dec: Astra rate-limited + VidLink embed had NO copy of Harry Potter S01E1 ("We Couldn't Find This Content") -> BingeAPI black in Chrome both titles -> Cinezo distinct player /embed/movie|tv/{tmdb}[/s/e], stream-API proof exact Harry Potter S01E1+Dark Knight HLS, frameable, bundle no popunder/sandbox markers, sandboxed no-popups. VidCore replaced: time advanced but picture black both titles (opacity-0 first-frame gate/codec). Races in parallel behind same label; Astra native still wins when it answers
+  { id: "astra", label: "Server 6", astra: true, native: true, base: "https://player.cinezo.live/embed", suffix: "" }, // 30 Dec: Astra rate-limited + VidLink embed had NO copy of Harry Potter S01E1 ("We Couldn't Find This Content") -> BingeAPI black in Chrome both titles -> Cinezo distinct player /embed/movie|tv/{tmdb}[/s/e], stream-API proof exact Harry Potter S01E1+Dark Knight HLS, frameable, bundle no popunder/sandbox markers, UNSANDBOXED via shieldwrap (Chrome "Please Disable Sandbox"). VidCore replaced: time advanced but picture black both titles (opacity-0 first-frame gate/codec). Races in parallel behind same label; Astra native still wins when it answers
   { id: "filix", label: "Server 7", filix: true, base: "https://nhdapi.com/player", suffix: "" }, // 23 Dec: old embed took 20-60s sequential fallback; this embed page loads ~2s, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
   { id: "holly", label: "Server 8", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
   // Server 9 (30 Dec 2026): was the CineSrc embed, but Server 3
@@ -2711,7 +2711,7 @@ async function watchTitle() {
 // always loads, so it cannot tell whether the title exists).
 const VIDRIFT_WRAP = "https://minter.balenshah.tech/api/stream?vrwrap="; // rotated 6 Dec 2026: vr-wrap host flagged, fresh parent host
 function vidriftFrameUrl(direct) { return VIDRIFT_WRAP + encodeURIComponent(direct); }
-// S6 VidLink / S9 PrimeSrc refuse sandboxed frames ("disable
+// S6 Cinezo / S9 PrimeSrc refuse sandboxed frames ("disable
 // sandbox"), so they load UNSANDBOXED through the minter shield
 // wrapper (absorb-1 + blur re-arm) instead of a sandbox attr.
 function shieldFrameUrl(direct) { return "https://minter.balenshah.tech/api/stream?shieldwrap=" + encodeURIComponent(direct); }
@@ -4051,10 +4051,11 @@ async function raceNativePlayers(wrap, tmdb) {
     const f = document.createElement("iframe");
     f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
     f.allowFullscreen = true;
-    // Server 6/7 embeds sandboxed (30 Dec): no popups/top-nav.
-    // allow-same-origin keeps their origin (nhdapi refuses only
-    // origin-withheld frames), so the players still run.
-    if (id === "filix" || id === "astra") f.sandbox = "allow-scripts allow-same-origin"; // S6 Cinezo sandboxed no-popups
+    // Server 7 embed sandboxed: no popups/top-nav. Server 6
+    // Cinezo refuses sandboxed frames ("Please Disable Sandbox"
+    // in Chrome, both titles), so it loads UNSANDBOXED through
+    // shieldwrap (absorb-1 + blur re-arm) instead.
+    if (id === "filix") f.sandbox = "allow-scripts allow-same-origin";
     f.title = "Watch " + currentTitle;
     hideRacer(f);
     wrap.appendChild(f);
@@ -4062,7 +4063,7 @@ async function raceNativePlayers(wrap, tmdb) {
     racers.push(racer);
     f.addEventListener("load", () => { if (alive() && !winner) embedWin(racer); }, { once: true });
     f.addEventListener("error", () => { if (alive()) fail(id); }, { once: true });
-    deferEmbed(() => { if (alive() && !winner) f.src = id==="holly" ? hollyEmbedUrl(url) : url; }); // S6 direct: shieldwrap allowlist was VidLink-only, added 1.8-4.8s
+    deferEmbed(() => { if (alive() && !winner) f.src = id==="holly" ? hollyEmbedUrl(url) : (id==="astra" ? shieldFrameUrl(url) : url); }); // S6 shieldwrap unsandboxed
   };
   WATCH_SOURCES.forEach((s) => {
     // Server 3 (25 Nov 2026) races native-only: its embed iframe
@@ -4842,26 +4843,27 @@ async function renderAstraPlayer(wrap, tmdb) {
   // Server 6 fix (30 Dec): Astra upstream is rate-limited
   // (sources[] every title, 1.7-3.2s), so manual Server 6 sat
   // out the 4s cap then fell back to Server 7 — it never
-  // opened. Start the distinct sandboxed embed hidden in
+  // opened. Start the distinct shieldwrap embed visible in
   // PARALLEL at t0; Astra native wins only if playable text
   // lands inside 1.8s (detail prefetch hit), otherwise the
   // already-loading embed is revealed — Server 6 opens itself.
   const f6 = document.createElement("iframe");
   f6.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
   f6.allowFullscreen = true;
-  f6.sandbox = "allow-scripts allow-same-origin"; // no allow-popups/top-nav: popunder blocked, player scripts runs
+  // NO sandbox: Cinezo shows "Please Disable Sandbox" sandboxed;
+  // shieldwrap inner frame is unsandboxed, shield absorbs popunder click.
   f6.title = "Watch " + currentTitle;
   f6.style.opacity = "1"; f6.style.pointerEvents = "none"; // visible from t0: first-frame reveal gates (rVFC) never fire opacity-0 = black-but-advancing (VidCore); clicks held until reveal
   let f6Loaded = false;
   f6.addEventListener("load", () => { f6Loaded = true; }, { once: true });
-  f6.src = watchSourceUrl("astra", tmdb); // direct: shieldwrap added 1.8-4.8s for 999B; overlay below absorbs popunder click
+  f6.src = shieldFrameUrl(watchSourceUrl("astra", tmdb)); // unsandboxed shieldwrap: visible picture, absorb-1 popunder shield
   wrap.appendChild(f6);
   const shield6 = document.createElement("div");
   shield6.style.cssText = "position:absolute;inset:0;z-index:5;background:transparent;display:none";
   wrap.style.position = wrap.style.position || "relative";
   wrap.appendChild(shield6);
   let shield6Arms = 0;
-  const armShield6 = () => {}; // sandboxed: no popups, first click reaches player
+  const armShield6 = () => {}; // shieldwrap absorb-1 inside; no parent overlay over CC
   shield6.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); shield6Arms++; shield6.style.display = "none"; }, true);
   window.addEventListener("blur", () => setTimeout(armShield6, 800));
   const reveal6 = () => {
