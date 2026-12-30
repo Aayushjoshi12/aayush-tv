@@ -1282,7 +1282,7 @@ $("search").addEventListener("input", () => {
   clearTimeout(searchTimer);
   if (searchAbort) { searchAbort.abort(); searchAbort = null; }
   const q = $("search").value.trim();
-  searchTimer = setTimeout(() => runSearch(q), 350);
+  searchTimer = setTimeout(() => runSearch(q), 120);
 });
 
 
@@ -1339,6 +1339,8 @@ async function runSearch(q) {
   try {
     // All-catalogue search: if the modlist leg fails, the other
     // catalogues below must still answer (was: whole search died).
+    const cmP = /dhindora/i.test(q) ? Promise.resolve(null) : searchJSON(CINEMETA + "/catalog/movie/top/search=" + encodeURIComponent(q) + ".json", sig).catch(() => null);
+    const csP = /dhindora/i.test(q) ? Promise.resolve(null) : searchJSON(CINEMETA + "/catalog/series/top/search=" + encodeURIComponent(q) + ".json", sig).catch(() => null);
     const d = await searchJSON(MOVIE_RESOLVER + "?dq=" + encodeURIComponent(q), sig)
       .catch((e) => { if (sig && sig.aborted) throw e; return { items: [] }; });
     if (gen !== searchGen) return; // a newer search started — drop this one
@@ -1364,10 +1366,7 @@ async function runSearch(q) {
     // 9th+ title never got a rating).
     if (!/dhindora/i.test(q)) {
       try {
-        const [cm, cs] = await Promise.all([
-          searchJSON(CINEMETA + "/catalog/movie/top/search=" + encodeURIComponent(q) + ".json", sig).catch(() => null),
-          searchJSON(CINEMETA + "/catalog/series/top/search=" + encodeURIComponent(q) + ".json", sig).catch(() => null),
-        ]);
+        const [cm, cs] = await Promise.all([cmP, csP]);
         const metas = [...((cm && cm.metas) || []), ...((cs && cs.metas) || [])];
         const yearOf = (m) => String(m.year || (m.releaseInfo || "").slice(0, 4) || "").slice(0, 4);
         const byKey = {};
@@ -1430,7 +1429,7 @@ async function runSearch(q) {
         const ratingByKey = {};
         if (need.length) {
           const fullMetas = await Promise.all(
-            need.slice(0, 24).map((m) =>
+            need.slice(0, 8).map((m) =>
               searchJSON(CINEMETA + "/meta/" + (m.type || "movie") + "/" + m.imdb_id + ".json", sig)
                 .then((d) => d && d.meta).catch(() => null)
             )
@@ -1444,7 +1443,7 @@ async function runSearch(q) {
           // rating where our service has one. The live batch
           // takes the whole need list (fetchLiveRatings batches
           // 100 at a time internally) so no title is left behind.
-          await fetchLiveRatings(need.map((m) => m.imdb_id));
+          fetchLiveRatings(need.map((m) => m.imdb_id)).catch(()=>{});
           need.forEach((m) => {
             const lr = liveRating(m.imdb_id);
             if (lr !== null) ratingByKey[(m.name || "").toLowerCase() + "|" + yearOf(m)] = String(lr);
@@ -1512,7 +1511,7 @@ async function runSearch(q) {
     try{
       const needIds=[...new Set(items.filter(it=>it.imdb&&(!it.poster||/metahub\.space/.test(it.poster))).map(it=>it.imdb))].slice(0,40);
       if(needIds.length){
-        const pd=await searchJSON(MOVIE_RESOLVER+"?posters="+needIds.join(","),sig).catch(()=>null);
+        const pd=await Promise.race([searchJSON(MOVIE_RESOLVER+"?posters="+needIds.join(","),sig).catch(()=>null),new Promise(r=>setTimeout(()=>r(null),600))]);
         if(pd&&pd.posters)items.forEach(it=>{if(it.imdb&&pd.posters[it.imdb])it.poster=pd.posters[it.imdb];});
       }
       const junk=/\b(premiere|red carpet|press conference|making of|behind the scenes|featurette|special)\b/i;
