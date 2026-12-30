@@ -2882,7 +2882,7 @@ function startWatchProbes(tmdb) {
         // marking Server 5 alive forever with no fallback.
         // Call it dead; the fast Server 9 fallback takes over.
         // 403 stays unknown (datacentre block, browser may pass).
-        if (s.id === "aura" && d && (d.status === 0 || d.status >= 500)) throw new Error("unknown status");
+        if (s.id === "aura" && d && (d.status === 0 || d.status >= 500)) return false;
         throw new Error("unknown status");
       })
       .catch(() => fetch(url, { mode: "no-cors" }).then(() => true).catch(() => false));
@@ -3408,39 +3408,66 @@ function auraBackends(tmdb) {
 }
 function renderAuraPlayer(media, tmdb) {
   const gen = watchRenderGen;
-  let done = false, embedwaveAlive = false;
-  getJSON(MOVIE_RESOLVER + "?embedcheck=" + encodeURIComponent(watchSourceUrl("aura", tmdb)))
-    .then((d) => { embedwaveAlive = !!(d && d.status === 200); }).catch(() => {});
+  let done = false;
+  // Preload Server 9 in parallel: if no S5 backend proves itself
+  // fast, reveal it in place immediately (no cold fallback wait).
+  const pre9 = document.createElement("iframe");
+  pre9.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
+  pre9.allowFullscreen = true; pre9.sandbox = "allow-scripts allow-same-origin";
+  pre9.style.opacity = "0"; pre9.style.pointerEvents = "none";
+  media.appendChild(pre9); pre9.src = watchSourceUrl("cine9", tmdb);
+  const win = (f, frames) => {
+    if (done || gen !== watchRenderGen || currentWatchSource !== "aura" || !f.isConnected) return;
+    done = true;
+    frames.forEach((x) => { if (x !== f) { x.src = "about:blank"; x.remove(); } });
+    pre9.src = "about:blank"; pre9.remove();
+    f.style.opacity = "1"; f.style.pointerEvents = "";
+    const stage = playerStageEl(); if (stage) stage.dataset.state = "playing";
+    stopPlayerElapsed();
+    if (typeof setWatchServerStatus === "function") setWatchServerStatus("aura", 1);
+    if (typeof setPlayerDot === "function") setPlayerDot("aura", "ok");
+  };
   const frames = auraBackends(tmdb).map((b) => {
     const f = document.createElement("iframe");
     f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
     f.allowFullscreen = true;
     f.sandbox = "allow-scripts allow-same-origin"; // no popups/top-nav: no ads
     f.title = "Watch " + currentTitle;
-    f.style.display = "none";
+    f.style.opacity = "0"; f.style.pointerEvents = "none"; // NOT display:none: picture/autoplay must start
     media.appendChild(f);
-    f.addEventListener("load", () => {
-      if (done || gen !== watchRenderGen || currentWatchSource !== "aura" || !f.isConnected) return;
-      if (b.probeGate && !embedwaveAlive) return; // dead-host error page
-      done = true;
-      frames.forEach((x) => { if (x !== f) { x.src = "about:blank"; x.remove(); } });
-      f.style.display = "";
-      const stage = playerStageEl(); if (stage) stage.dataset.state = "playing";
-      stopPlayerElapsed();
-      if (typeof setWatchServerStatus === "function") setWatchServerStatus("aura", 1);
-      if (typeof setPlayerDot === "function") setPlayerDot("aura", "ok");
-    }, { once: true });
+    let loaded = false, probeOk = null;
+    const maybeWin = () => { if (loaded && probeOk === true) win(f, frames); };
+    if (b.name === "embedwave" || b.name === "cinesrc") {
+      // Probe-gated: error/404 pages also fire load, so load alone
+      // never wins; only embedcheck 200 + load = picture backend.
+      getJSON(MOVIE_RESOLVER + "?embedcheck=" + encodeURIComponent(b.url))
+        .then((d) => { probeOk = !!(d && d.status === 200); maybeWin(); })
+        .catch(() => { probeOk = false; });
+    } else {
+      // Videasy/nxsha: embedcheck allowlist rejects them, so no
+      // probe exists; load + short settle is the win signal.
+      probeOk = true;
+    }
+    f.addEventListener("load", () => { loaded = true; setTimeout(maybeWin, b.name === "videasy" || b.name === "nxsha" ? 800 : 0); }, { once: true });
     f.src = b.url;
     return f;
   });
-  // None loaded in 8s: honest fallback to Server 9.
+  // No backend proved itself in 4s: immediate Server 9 (preloaded).
   setTimeout(() => {
     if (done || gen !== watchRenderGen || currentWatchSource !== "aura") return;
     done = true;
+    frames.forEach((x) => { x.src = "about:blank"; x.remove(); });
     watchEmbedAlive["aura"] = false; watchTriedSources.add("aura");
     watchFallbackNote = "Server 5 couldn't play this title — switched to Server 9.";
-    watchManualSource = null; currentWatchSource = "cine9"; renderWatchPlayer();
-  }, 8000);
+    watchManualSource = null; currentWatchSource = "cine9";
+    if (pre9.isConnected) {
+      pre9.style.opacity = "1"; pre9.style.pointerEvents = "";
+      const stage = playerStageEl(); if (stage) stage.dataset.state = "playing";
+      stopPlayerElapsed();
+      const row = document.querySelector(".watch-srcs"); if (row) renderServerPills(row);
+      media.appendChild(el("div", "watch-note", watchFallbackNote));
+    } else renderWatchPlayer();
+  }, 4000);
 }
 function armAuraTimeoutFallback(f) {
   const gen = watchRenderGen;
@@ -4205,7 +4232,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // Server 5/9 embeds: sandbox before src (see manual
     // path) — no popup tabs, no top navigation, player works.
     if (s.id === "aura" || s.id === "cine9" || s.id === "cinesrc" || s.id === "filix" || s.id === "astra") f.sandbox = "allow-scripts allow-same-origin"; // no popups/top-nav
-    const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : s.id === "astra" ? shieldFrameUrl(directUrl) : s.id === "aura" ? auraBackends(tmdb)[1].url : directUrl; // S5 race = Videasy backend direct; S6 nxsha nxwrap
+    const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : s.id === "astra" ? shieldFrameUrl(directUrl) : s.id === "aura" ? auraBackends(tmdb)[2].url : directUrl; // S5 race = CineSrc backend (the probed one; embedcheck rejects Videasy); S6 nxsha nxwrap
     // Server 4 (VidRift) is NOT sandboxed — see the single-player
     // path: VidRift refuses sandboxed frames (6 Dec 2026); its
     // popup protection lives in the vr-wrap wrapper now.
@@ -4237,7 +4264,7 @@ async function raceNativePlayers(wrap, tmdb) {
         const probeWait = 0; // no probe wait; aura unknown=fail fast, others win on load
         Promise.race([probe,new Promise(r=>setTimeout(()=>r(s.id === "aura" ? "unknown" : true),probeWait))]).then((v) => {
           if (!alive() || winner) return;
-          if (v === false) { fail(s.id); return; } // aura probe = backend alive now
+          if (v === false || (s.id === "aura" && v !== true)) { fail(s.id); return; } // S5 wins only on probe-alive backend, never error-page load
           embedWin(racer);
         });
       } else if (watchEmbedAlive[s.id] === false) {
