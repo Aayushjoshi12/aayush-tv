@@ -2229,7 +2229,7 @@ const WATCH_SOURCES = [
   // (allow-scripts + allow-same-origin, NO allow-popups /
   // allow-top-navigation) to strip popunder/ads while picture plays.
   { id: "aura", label: "Server 5", base: "https://embedwave.cc/embed", suffix: "?autoplay=true" },
-  { id: "astra", label: "Server 6", astra: true, native: true, base: "https://nxsha.space/embed", suffix: "?autoplay=true" }, // 30 Dec: Astra rate-limited + VidLink embed had NO copy of Harry Potter S01E1 ("We Couldn't Find This Content") -> BingeAPI black in Chrome both titles -> Cinezo distinct player /embed/movie|tv/{tmdb}[/s/e], stream-API proof exact Harry Potter S01E1+Dark Knight HLS, frameable, bundle no popunder/sandbox markers, UNSANDBOXED via shieldwrap (Chrome "Please Disable Sandbox"). VidCore replaced: time advanced but picture black both titles (opacity-0 first-frame gate/codec). Races in parallel behind same label; Astra native still wins when it answers
+  { id: "astra", label: "Server 6", astra: true, native: true, base: "https://nontongo.win/embed", suffix: "" }, // 30 Dec late: nxsha embed = Server 2 duplicate + nxwrap black in Chrome; Nontongo distinct, exact Harry S1E1 + Dark Knight, frame-ancestors *, sandboxed no-popups blocks its popunder, // 30 Dec: Astra rate-limited + VidLink embed had NO copy of Harry Potter S01E1 ("We Couldn't Find This Content") -> BingeAPI black in Chrome both titles -> Cinezo distinct player /embed/movie|tv/{tmdb}[/s/e], stream-API proof exact Harry Potter S01E1+Dark Knight HLS, frameable, bundle no popunder/sandbox markers, UNSANDBOXED via shieldwrap (Chrome "Please Disable Sandbox"). VidCore replaced: time advanced but picture black both titles (opacity-0 first-frame gate/codec). Races in parallel behind same label; Astra native still wins when it answers
   { id: "filix", label: "Server 7", filix: true, base: "https://nhdapi.com/player", suffix: "" }, // 23 Dec: old embed took 20-60s sequential fallback; this embed page loads ~2s, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
   { id: "holly", label: "Server 8", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
   // Server 9 (30 Dec 2026): was the CineSrc embed, but Server 3
@@ -2334,7 +2334,7 @@ function prefetchWatch() {
   loadPlayerLibs(); // hls.js/mp4box warm while the user reads the panel
   // Manual-fast: warm embed origins so a manual Server 4/5/9 tap
   // skips DNS/TLS. No iframe loads here, so no ads/popunders.
-  ["https://embedwave.cc","https://player.videasy.org","https://cinesrc.st","https://nhdapi.com","https://nxsha.space","https://minter.balenshah.tech","https://player.vidfast.vc","https://vidzen.fun"].forEach((o) => {
+  ["https://embedwave.cc","https://player.videasy.org","https://cinesrc.st","https://nhdapi.com","https://nxsha.space","https://nontongo.win","https://minter.balenshah.tech","https://player.vidfast.vc","https://vidzen.fun"].forEach((o) => {
     if (document.querySelector('link[rel="preconnect"][href="' + o + '"]')) return;
     const l = document.createElement("link"); l.rel = "preconnect"; l.href = o; document.head.appendChild(l);
   });
@@ -3348,10 +3348,12 @@ function buildPlayerShell(wrap) {
       // the old load + 10s skeleton hold, so a manual tap sat on
       // the spinner ~10s after the embed had loaded and was
       // already playing underneath. Same 400ms picture buffer.
+      if (!f._atvSeenAt) f._atvSeenAt = Date.now();
       if (!f._atvRevealAt) f._atvRevealAt = Date.now() + 150;
       if (Date.now() >= f._atvRevealAt) { f.style.opacity = "1"; playerPlaying(); }
       else setTimeout(maybePlaying, 250);
     }
+    else if (v && vis(v) && v.readyState >= 2) { playerPlaying(); } // paused-but-ready: show controls, never black skeleton
     else if (v && vis(v) && !v.paused) setTimeout(maybePlaying, 200);
   });
   new MutationObserver(() => {
@@ -3359,6 +3361,11 @@ function buildPlayerShell(wrap) {
     const note = media.querySelector(".watch-note");
     if (note && /could not|has no copy|No verified|No server/.test(note.textContent)) playerError();
   }).observe(media, { childList: true });
+  // Poll while loading too (30 Dec late): iframe load / video
+  // playing events do not always reach this gate (capture path,
+  // autoplay rejected = paused with frames ready), and with no
+  // event the skeleton sat black forever after a server switch.
+  setInterval(() => { if (stage.dataset.state === "loading" && media.isConnected) maybePlaying(); }, 350);
   media.addEventListener("playing", maybePlaying, true);
   media.addEventListener("canplay", maybePlaying, true);
   media.addEventListener("timeupdate", maybePlaying, true);
@@ -3500,7 +3507,15 @@ function renderWatchPlayer() {
   let shell = wrap.querySelector(".player-shell");
   if (!shell) { wrap.innerHTML = ""; shell = buildPlayerShell(wrap); }
   const media = shell.querySelector(".player-media");
+  // Cleanup (30 Dec late, S6->S4/S3 black): explicitly tear down
+  // every old player before replacing it. innerHTML alone left
+  // detached iframes/videos able to fire load/error/playing into
+  // the shell gate and stale HLS handlers able to watchFallback()
+  // away from the newly tapped server.
+  media.querySelectorAll("iframe").forEach((f) => { try { f.src = "about:blank"; } catch {} f.remove(); });
+  media.querySelectorAll("video").forEach((v) => { try { v.pause(); v.removeAttribute("src"); v.load(); } catch {} v.remove(); });
   media.innerHTML = "";
+  media.style.opacity = "";
   if (window.resetTrackUI) resetTrackUI();
   const oldEps = wrap.querySelector(".ep-panel");
   if (oldEps) oldEps.remove();
@@ -4070,7 +4085,7 @@ async function raceNativePlayers(wrap, tmdb) {
     racers.push(racer);
     f.addEventListener("load", () => { if (alive() && !winner) embedWin(racer); }, { once: true });
     f.addEventListener("error", () => { if (alive()) fail(id); }, { once: true });
-    deferEmbed(() => { if (alive() && !winner) f.src = id==="holly" ? hollyEmbedUrl(url) : (id==="astra" ? shieldFrameUrl(url) : url); }); // S6 nxsha nxwrap sandboxed
+    deferEmbed(() => { if (alive() && !winner) f.src = id==="holly" ? hollyEmbedUrl(url) : url; }); // S6 Nontongo direct sandboxed
   };
   WATCH_SOURCES.forEach((s) => {
     // Server 3 (25 Nov 2026) races native-only: its embed iframe
@@ -4155,7 +4170,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // Server 5/9 embeds: sandbox before src (see manual
     // path) — no popup tabs, no top navigation, player works.
     if (s.id === "aura" || s.id === "cine9" || s.id === "cinesrc" || s.id === "filix" || s.id === "astra") f.sandbox = "allow-scripts allow-same-origin"; // no popups/top-nav
-    const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : s.id === "astra" ? shieldFrameUrl(directUrl) : s.id === "aura" ? auraBackends(tmdb)[2].url : directUrl; // S5 race = CineSrc backend (the probed one; embedcheck rejects Videasy); S6 nxsha nxwrap
+    const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : s.id === "aura" ? auraBackends(tmdb)[2].url : directUrl; // S5 race = CineSrc backend; S6 Nontongo direct
     // Server 4 (VidRift) is NOT sandboxed — see the single-player
     // path: VidRift refuses sandboxed frames (6 Dec 2026); its
     // popup protection lives in the vr-wrap wrapper now.
@@ -4860,8 +4875,8 @@ async function renderAstraPlayer(wrap, tmdb) {
   f6.title = "Watch " + currentTitle;
   f6.style.opacity = "1"; f6.style.pointerEvents = "none"; // visible from t0: first-frame reveal gates (rVFC) never fire opacity-0 = black-but-advancing (VidCore); clicks held until reveal
   let f6Loaded = false;
-  f6.addEventListener("load", () => { f6Loaded = true; }, { once: true });
-  f6.src = shieldFrameUrl(watchSourceUrl("astra", tmdb)); // nxsha nxwrap (preroll off, API proxied), sandboxed above: no popunder/top-nav
+  f6.addEventListener("load", () => { f6Loaded = true; if (myGen === watchRenderGen && currentWatchSource === "astra" && f6.isConnected) { f6.style.pointerEvents = ""; playerPlaying(); } }, { once: true });
+  f6.src = watchSourceUrl("astra", tmdb); // Nontongo direct sandboxed: no popunder/top-nav
   wrap.appendChild(f6);
   const shield6 = document.createElement("div");
   shield6.style.cssText = "position:absolute;inset:0;z-index:5;background:transparent;display:none";
@@ -4922,14 +4937,14 @@ async function renderAstraPlayer(wrap, tmdb) {
     watchHls.attachMedia(video);
     watchHls.on(Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); });
     watchHls.on(Hls.Events.ERROR, (_, data) => {
-      if (!data.fatal) return;
+      if (!data.fatal || myGen !== watchRenderGen || !video.isConnected) return; // stale S6 error must not kill tapped S3/S4
       watchFallback();
     });
   } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
     video.src = watchBlobUrl;
-    video.addEventListener("error", () => { if (video.isConnected) watchFallback(); }, { once: true });
+    video.addEventListener("error", () => { if (video.isConnected && myGen === watchRenderGen) watchFallback(); }, { once: true });
     video.play().catch(() => {});
-  } else {
+  } else if (myGen === watchRenderGen) {
     watchFallback();
   }
 }
@@ -4983,12 +4998,12 @@ async function renderDirectPlayer(wrap, tmdb) {
     watchHls.attachMedia(video);
     watchHls.on(Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); });
     watchHls.on(Hls.Events.ERROR, (_, data) => {
-      if (!data.fatal) return;
+      if (!data.fatal || myGen !== watchRenderGen || !video.isConnected) return;
       watchFallback();
     });
   } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
     video.src = watchBlobUrl;
-    video.addEventListener("error", () => { if (video.isConnected) watchFallback(); }, { once: true });
+    video.addEventListener("error", () => { if (video.isConnected && myGen === watchRenderGen) watchFallback(); }, { once: true });
     video.play().catch(() => {});
   } else {
     watchFallback();
@@ -6655,7 +6670,7 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
   // 404 from some IPs — verified 1 Dec 2026, same URL flipping
   // 404/200 within seconds — and the player below retries through
   // that; the embed proves the content plays once a fetch lands.)
-  watchWatchdog = setTimeout(() => { watchFallback(); }, 8000); // race-clock parity (was 30s manual-only stall)
+  watchWatchdog = setTimeout(() => { if (myGen === watchRenderGen && video.isConnected) watchFallback(); }, 8000); // race-clock parity; gen-guarded switch cleanup
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
