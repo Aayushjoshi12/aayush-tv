@@ -667,7 +667,7 @@ html,body{overflow-x:clip!important;max-width:100%}#main{max-width:100%;overflow
 #watch-wrap.show{display:flex!important;flex-direction:column}
 .player-shell{width:min(100%,calc((100dvh - 210px)*16/9));margin-inline:auto}
 .player-stage{position:relative;aspect-ratio:16/9;background:#000;border-radius:18px 18px 0 0;overflow:hidden;border:1px solid rgba(255,255,255,.1);border-bottom:0;box-shadow:0 24px 60px rgba(0,0,0,.55)}
-.player-media{position:absolute;inset:0}
+.player-media{position:absolute!important;inset:0!important}
 .player-media video,.player-media iframe{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-height:none!important;aspect-ratio:auto!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#000}
 .player-media .clean-wrap{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-height:none!important;aspect-ratio:auto!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}
 .player-media .watch-player{position:absolute;inset:0}
@@ -3515,7 +3515,7 @@ function renderWatchPlayer() {
   media.querySelectorAll("iframe").forEach((f) => { try { f.src = "about:blank"; } catch {} f.remove(); });
   media.querySelectorAll("video").forEach((v) => { try { v.pause(); v.removeAttribute("src"); v.load(); } catch {} v.remove(); });
   media.innerHTML = "";
-  media.style.opacity = "";
+  media.style.opacity = ""; media.style.position = ""; // S6 poisoned media position:relative -> zero-height black S6/S4/S3
   if (window.resetTrackUI) resetTrackUI();
   const oldEps = wrap.querySelector(".ep-panel");
   if (oldEps) oldEps.remove();
@@ -4880,7 +4880,7 @@ async function renderAstraPlayer(wrap, tmdb) {
   wrap.appendChild(f6);
   const shield6 = document.createElement("div");
   shield6.style.cssText = "position:absolute;inset:0;z-index:5;background:transparent;display:none";
-  wrap.style.position = wrap.style.position || "relative";
+  // media is already absolute inset-0; setting relative collapsed it to 0 height (black advancing)
   wrap.appendChild(shield6);
   let shield6Arms = 0;
   const armShield6 = () => {}; // shieldwrap absorb-1 inside; no parent overlay over CC
