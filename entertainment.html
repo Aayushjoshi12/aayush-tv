@@ -2621,7 +2621,7 @@ document.addEventListener("click",function(e){
   // the player is open, so it never interrupts playback.
   function refreshLatest(){
     // Wider catalog (30 Dec): union shows from all serial hosts.
-    fetch(RESOLVER + "?catalog=1").then(function(r){return r.ok?r.json():null;}).then(function(d){
+    fetch(RESOLVER + "?showcatalog=1").then(function(r){return r.ok?r.json():null;}).then(function(d){
       if (!d || !d.shows) return;
       try {
         var known = JSON.parse(localStorage.getItem("serialsKnownShowsV1") || "[]");
