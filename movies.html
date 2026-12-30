@@ -561,8 +561,6 @@ main { padding:14px 26px 48px !important; }
 .fs-btn{transition:opacity .35s ease}
 .clean-wrap.fs-idle .fs-btn{opacity:0!important;pointer-events:none!important}
 .clean-wrap.fs-idle{cursor:none}
-.clean-wrap iframe.clean-embed.vf-full{top:0;height:100% !important}
-.clean-wrap:fullscreen iframe.clean-embed.vf-full,#detail-panel #watch-wrap .clean-wrap:fullscreen iframe.clean-embed.vf-full,.clean-wrap:-webkit-full-screen iframe.clean-embed.vf-full,#detail-panel #watch-wrap .clean-wrap:-webkit-full-screen iframe.clean-embed.vf-full{top:0!important;height:100%!important}
 .fs-reveal{position:absolute;right:0;bottom:0;width:170px;height:64px;z-index:4;display:none;pointer-events:auto}
 .clean-wrap.fs-idle .fs-reveal{display:block}
 /* Fullscreen must fill the screen (19 Dec): dialog/upgrade caps
@@ -2227,7 +2225,7 @@ const WATCH_SOURCES = [
   // lacks may still play. Only Nexus answered from this server
   // during the Skyflix check; the other three are verified live
   // in the user's browser instead. Order kept ahead of NetMirror.
-  { id: "aura", label: "Server 5", base: "https://player.vidfast.vc", suffix: "?autoPlay=true&sub=en" }, // 30 Dec 2026: embedwave.cc origin dead; player origin + autoPlay=true&sub=en (default autoPlay false = paused, Play click fired popunder). Loads via vfwrap shield-all-clicks wrapper (see auraFrameUrl); never sandboxed (player refuses sandbox = paused).
+  { id: "aura", label: "Server 5", base: "https://vidfast.vc", suffix: "" }, // 30 Dec 2026: embedwave.cc origin dead, no mirrors; vidfast backend verified playing movie+TV in user Chrome (vidlink spinner, vidsrc.su black). EmbedWave fallback if it recovers: base https://embedwave.cc/embed suffix ?autoplay=true
   { id: "astra", label: "Server 6", astra: true, native: true },
   { id: "filix", label: "Server 7", filix: true, base: "https://nhdapi.com/player", suffix: "" }, // 23 Dec: old embed took 20-60s sequential fallback; this embed page loads ~2s, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
   { id: "holly", label: "Server 8", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
@@ -2694,20 +2692,6 @@ async function watchTitle() {
 // always loads, so it cannot tell whether the title exists).
 const VIDRIFT_WRAP = "https://minter.balenshah.tech/api/stream?vrwrap="; // rotated 6 Dec 2026: vr-wrap host flagged, fresh parent host
 function vidriftFrameUrl(direct) { return VIDRIFT_WRAP + encodeURIComponent(direct); }
-// Server 5 wrapper v2 (30 Dec 2026): picture click fired a
-// popunder and play stayed paused: the v1 first-click shield
-// dropped on click/playing, so later picture/subtitle clicks
-// reached the player ad layer. The minter wrapper now shields
-// ALL clicks permanently (never drops; no click reaches the
-// player, so no popunder), forces autoPlay=true&sub=en for
-// picture+subtitles, embeds UNSANDBOXED (player refuses
-// sandboxed frames: "Please Disable Sandbox", stays paused),
-// restarts with autoPlay at the last position on a shield
-// click while paused, absorbs clicks while playing, and
-// double-click toggles wrapper fullscreen. Probe still checks
-// the DIRECT player URL (wrapper always loads).
-const AURA_WRAP = "https://minter.balenshah.tech/api/stream?vfwrap=";
-function auraFrameUrl(direct) { return AURA_WRAP + encodeURIComponent(direct); }
 
 function watchSourceUrl(sourceId, tmdb) {
   const s = WATCH_SOURCES.find((x) => x.id === sourceId) || WATCH_SOURCES[0];
@@ -3474,7 +3458,7 @@ function renderWatchPlayer() {
     // Server 4 loads through the wrapper host (see vidriftFrameUrl):
     // direct embeds are gated on the balenshah.tech parent.
     f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture"; f.allowFullscreen = true; /* before src: allow after load does not grant fullscreen */
-    f.src = currentWatchSource === "vidrift" ? vidriftFrameUrl(directUrl) : currentWatchSource === "aura" ? auraFrameUrl(directUrl) : directUrl;
+    f.src = currentWatchSource === "vidrift" ? vidriftFrameUrl(directUrl) : directUrl;
     // Server 4 (VidRift) is NOT sandboxed (6 Dec 2026): VidRift
     // now refuses sandboxed frames outright ("Remove sandboxing
     // to enable playback") — the same refusal taifood began
@@ -4021,7 +4005,7 @@ async function raceNativePlayers(wrap, tmdb) {
     }
     // Server 4 loads through the wrapper host (see vidriftFrameUrl).
     f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture"; f.allowFullscreen = true; /* before src: allow after load does not grant fullscreen */
-    const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : s.id === "aura" ? auraFrameUrl(directUrl) : directUrl;
+    const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : directUrl;
     // Server 4 (VidRift) is NOT sandboxed — see the single-player
     // path: VidRift refuses sandboxed frames (6 Dec 2026); its
     // popup protection lives in the vr-wrap wrapper now.
@@ -5833,7 +5817,6 @@ function cleanEmbed(f){
   if(f.dataset.cleanEmbed)return f.parentNode&&f.parentNode.querySelector(".fs-btn");
   f.dataset.cleanEmbed="1";
   f.classList.add("clean-embed");
-  if ((f.src || "").includes("vfwrap=")) f.classList.add("vf-full"); // Server 5: no 52px top crop (it cut top controls)
   f.setAttribute("allowfullscreen","");
   f.setAttribute("webkitallowfullscreen","");
   f.allowFullscreen = true;
@@ -5949,12 +5932,19 @@ async function hollyResolve(title, year, isSeries, season, episode, signal) {
       // once (fresh session generation), then treated as dead.
       for (let attempt = 0; attempt < 2 && !manifestText; attempt++) {
         try {
-          const r = await fetchT(d.hls, 30000, signal); // manifest gen 15-23s measured
+          // 30 Dec: route holly manifest through minter cache
+          // (worker regenerates 22s + 502 on repeat).
+          const manUrl = d.hls.includes("holly-resolver")
+            ? MOVIE_RESOLVER + "?hollymanifest=" + encodeURIComponent(baseTitle(title)) +
+              (isSeries ? "&season=" + (season || 1) + "&episode=" + (episode || 1)
+                        : "&year=" + encodeURIComponent(year || ""))
+            : d.hls;
+          const r = await fetchT(manUrl, 45000, signal); // manifest gen 15-23s measured
           const t = await r.text();
           if (t.startsWith("#EXTM3U")) {
             const segs = (t.match(/^https?:\/\//gm) || []).length;
             const dur = [...t.matchAll(/#EXTINF:([\d.]+)/g)].reduce((a, m) => a + parseFloat(m[1]), 0);
-            if (segs >= 30 && dur >= 300) manifestText = absolutizeManifest(t, d.hls);
+            if (segs >= 30 && dur >= 300) manifestText = absolutizeManifest(t, manUrl);
           }
         } catch { /* dead manifest: fall through to next base */ }
       }
@@ -6009,10 +5999,6 @@ async function fetchHollyEmbed() { const g = await fetchHolly(); return g ? (g.h
 // 503s and its player never recovers. Replacement embed behind
 // the same Server 8 label, keyed by TMDB id; series use tv path.
 function hollyEmbedUrl(u){
-  // Server 8 embed via minter vswrap v5 (30 Dec): proxied
-  // player page, popunder/ad code stripped, NO sandbox (v4
-  // sandboxing blocked the embed: sandbox detector + abyss
-  // service worker). Outer iframe here stays unsandboxed too.
   // Only wrap shapes the minter allowlists; anything else plays
   // direct instead of dead-ending on the wrapper's 400 page.
   try { const t = new URL(u);
