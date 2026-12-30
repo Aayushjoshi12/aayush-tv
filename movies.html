@@ -2871,6 +2871,7 @@ let watchBlobUrl = null;
 let watchTriedSources = new Set(); // sources auto-fallback already tried in this Watch open
 let watchManualPick = false; // a server-button tap means "show me this server", even if its probe said dead
 let watchWatchdog = null;
+let watchAuraTimer = null; // Server 5 timeout fallback (30 Dec 2026)
 let watchNxLoader = null; // parallel MP4 loader (Server 2, 4 Dec 2026) — see nxStartMp4
 // Parallel race (21 Nov 2026): raceGen is bumped on every
 // re-render so a stale race's async steps abort; raceCleanupFn
@@ -2902,6 +2903,7 @@ function stopWatchPlayer() {
   if (watchHls) { watchHls.destroy(); watchHls = null; }
   if (watchBlobUrl) { URL.revokeObjectURL(watchBlobUrl); watchBlobUrl = null; }
   if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
+  if (watchAuraTimer) { clearTimeout(watchAuraTimer); watchAuraTimer = null; }
   if (nxSwapTimer) { clearTimeout(nxSwapTimer); nxSwapTimer = null; }
   if (typeof cachedWatchdog !== "undefined" && cachedWatchdog) { clearTimeout(cachedWatchdog); cachedWatchdog = null; }
   if (typeof stopPlayerElapsed === "function") stopPlayerElapsed();
@@ -3341,6 +3343,62 @@ function buildPlayerShell(wrap) {
   try { closeX.focus({ preventScroll: true }); } catch {}
   return shell;
 }
+// Server 5 timeout fallback (30 Dec 2026): EmbedWave restored
+// as Server 5 at the user's request, CineSrc kept as Server 9.
+// EmbedWave's origin currently refuses connections: the iframe
+// fires 'load' for Chrome's error page (or never loads), the
+// shell reveals it as if playing, and the manual-embed guard in
+// watchFallback() then keeps the refused page on screen forever
+// with no fallback. So Server 5 must now PROVE itself: iframe
+// loaded AND its embed probe alive. Probe-dead falls back at
+// once; no load in 8s falls back; loaded but probe still
+// unknown gets one 7s extension, then falls back. Fallback is
+// Server 9 (verified playing, no popunder), with the usual
+// visible switched note. A working EmbedWave (probe 200 + load)
+// confirms and the timer clears — Server 5 stays Server 5.
+function armAuraTimeoutFallback(f) {
+  const gen = watchRenderGen;
+  let loaded = false, extended = false, done = false;
+  let probeState = watchEmbedAlive["aura"]; // true / false / undefined
+  const still = () => !done && gen === watchRenderGen &&
+    currentWatchSource === "aura" && f.isConnected;
+  const clear = () => { if (watchAuraTimer) { clearTimeout(watchAuraTimer); watchAuraTimer = null; } };
+  const confirm = () => { if (loaded && probeState === true) { done = true; clear(); } };
+  const go = () => {
+    if (!still()) return;
+    done = true; clear();
+    watchEmbedAlive["aura"] = false;
+    if (typeof setWatchServerStatus === "function") setWatchServerStatus("aura", 8);
+    if (typeof setPlayerDot === "function") setPlayerDot("aura", "fail");
+    watchTriedSources.add("aura");
+    watchFallbackNote = "Server 5 couldn't play this title — switched to Server 9.";
+    watchManualSource = null; // timeout verdict overrides manual-stay guard
+    currentWatchSource = "cine9";
+    renderWatchPlayer();
+  };
+  f.addEventListener("load", () => { loaded = true; confirm(); }, { once: true });
+  f.addEventListener("error", () => { setTimeout(go, 500); }, { once: true });
+  const probe = watchProbes && watchProbes.embeds && watchProbes.embeds["aura"];
+  if (probe && typeof probe.then === "function") {
+    probe.then((v) => {
+      probeState = v;
+      if (!still()) return;
+      if (v === false) go(); else confirm();
+    }).catch(() => {});
+  } else if (probeState === false) {
+    setTimeout(go, 500);
+    return;
+  }
+  const check = () => {
+    if (!still()) return;
+    if (loaded && probeState === true) { confirm(); return; }
+    if (!loaded) { go(); return; }
+    if (!extended) { extended = true; watchAuraTimer = setTimeout(check, 7000); return; }
+    go();
+  };
+  clear();
+  watchAuraTimer = setTimeout(check, 8000);
+}
 function renderWatchPlayer() {
   const wrap = $("watch-wrap");
   const tmdb = currentWatchTmdb;
@@ -3479,6 +3537,9 @@ function renderWatchPlayer() {
     // that trade is no longer available.
     f.title = "Watch " + currentTitle;
     media.appendChild(f);
+    // Server 5 only: refused/hung EmbedWave must fall back to
+    // Server 9 instead of sitting on Chrome's error page.
+    if (currentWatchSource === "aura") armAuraTimeoutFallback(f);
   }
   if (watchFallbackNote) media.appendChild(el("div", "watch-note", watchFallbackNote));
   wrap.classList.add("show");
@@ -4028,9 +4089,17 @@ async function raceNativePlayers(wrap, tmdb) {
       // so waiting for it costs nothing in the normal case.)
       const probe = watchProbes && watchProbes.embeds && watchProbes.embeds[s.id];
       if (probe && typeof probe.then === "function") {
-        Promise.race([probe,new Promise(r=>setTimeout(()=>r(true),600))]).then((v) => {
+        // Server 5 (EmbedWave, 30 Dec 2026): its origin refuses
+        // connections and the error page fires 'load' fast, so
+        // the 600ms probe grace let a refused Server 5 win the
+        // race with no fallback. Aura must wait for a real
+        // probe-alive verdict (6s cap); unknown = fail, other
+        // servers (incl. Server 9) keep racing. Other embeds
+        // keep the 600ms grace as before.
+        const probeWait = s.id === "aura" ? 6000 : 600;
+        Promise.race([probe,new Promise(r=>setTimeout(()=>r(s.id === "aura" ? "unknown" : true),probeWait))]).then((v) => {
           if (!alive() || winner) return;
-          if (v === false) { fail(s.id); return; }
+          if (v === false || v === "unknown") { fail(s.id); return; }
           embedWin(racer);
         });
       } else if (watchEmbedAlive[s.id] === false) {
