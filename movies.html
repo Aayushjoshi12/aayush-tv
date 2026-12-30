@@ -2714,7 +2714,7 @@ function vidriftFrameUrl(direct) { return VIDRIFT_WRAP + encodeURIComponent(dire
 // S6 Cinezo / S9 PrimeSrc refuse sandboxed frames ("disable
 // sandbox"), so they load UNSANDBOXED through the minter shield
 // wrapper (absorb-1 + blur re-arm) instead of a sandbox attr.
-function shieldFrameUrl(direct) { return direct; } // S6 nxsha DIRECT embed (30 Dec): nxwrap minter page could not load in Chrome; sandbox no-popups strips popunder/ads, no wrapper round-trip
+function shieldFrameUrl(direct) { return "https://minter.balenshah.tech/api/stream?nxwrap=" + encodeURIComponent(direct); } // S6 nxsha via nxwrap (30 Dec): direct sandboxed embed stalls on preroll/popunder layer; nxwrap flips preroll off + proxies /api/*.wasm same-origin (first nxwrap CORS-failed), sandbox no-popups kept
 
 function watchSourceUrl(sourceId, tmdb) {
   const s = WATCH_SOURCES.find((x) => x.id === sourceId) || WATCH_SOURCES[0];
@@ -4063,7 +4063,7 @@ async function raceNativePlayers(wrap, tmdb) {
     racers.push(racer);
     f.addEventListener("load", () => { if (alive() && !winner) embedWin(racer); }, { once: true });
     f.addEventListener("error", () => { if (alive()) fail(id); }, { once: true });
-    deferEmbed(() => { if (alive() && !winner) f.src = id==="holly" ? hollyEmbedUrl(url) : (id==="astra" ? shieldFrameUrl(url) : url); }); // S6 nxsha direct sandboxed
+    deferEmbed(() => { if (alive() && !winner) f.src = id==="holly" ? hollyEmbedUrl(url) : (id==="astra" ? shieldFrameUrl(url) : url); }); // S6 nxsha nxwrap sandboxed
   };
   WATCH_SOURCES.forEach((s) => {
     // Server 3 (25 Nov 2026) races native-only: its embed iframe
@@ -4138,7 +4138,7 @@ async function raceNativePlayers(wrap, tmdb) {
       return;
     }
     if (!exactServerAllowed(s.id)) return; // CAM/unreleased: unverified embed never joins the race
-    if (!s.base || s.dead || watchEmbedAlive[s.id] === false) return; // S6 nxsha embed races t0 too (preroll stripped, sandboxed) // known-dead host never joins, probe or no probe
+    if (!s.base || s.dead || watchEmbedAlive[s.id] === false) return; // S6 nxsha nxwrap races t0 too (preroll stripped, sandboxed) // known-dead host never joins, probe or no probe
     if (!tmdb) { embedRaceIds.push(s.id); setTimeout(() => fail(s.id), 0); return; } // checked, but id-based embed has no id to check with
     embedRaceIds.push(s.id);
     const f = document.createElement("iframe");
@@ -4148,7 +4148,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // Server 5/9 embeds: sandbox before src (see manual
     // path) — no popup tabs, no top navigation, player works.
     if (s.id === "aura" || s.id === "cine9" || s.id === "cinesrc" || s.id === "filix" || s.id === "astra") f.sandbox = "allow-scripts allow-same-origin"; // no popups/top-nav
-    const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : directUrl; // S6 nxsha direct sandboxed
+    const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : s.id === "astra" ? shieldFrameUrl(directUrl) : directUrl; // S6 nxsha nxwrap sandboxed
     // Server 4 (VidRift) is NOT sandboxed — see the single-player
     // path: VidRift refuses sandboxed frames (6 Dec 2026); its
     // popup protection lives in the vr-wrap wrapper now.
@@ -4854,7 +4854,7 @@ async function renderAstraPlayer(wrap, tmdb) {
   f6.style.opacity = "1"; f6.style.pointerEvents = "none"; // visible from t0: first-frame reveal gates (rVFC) never fire opacity-0 = black-but-advancing (VidCore); clicks held until reveal
   let f6Loaded = false;
   f6.addEventListener("load", () => { f6Loaded = true; }, { once: true });
-  f6.src = watchSourceUrl("astra", tmdb); // nxsha direct embed, sandboxed above: no popunder/top-nav
+  f6.src = shieldFrameUrl(watchSourceUrl("astra", tmdb)); // nxsha nxwrap (preroll off, API proxied), sandboxed above: no popunder/top-nav
   wrap.appendChild(f6);
   const shield6 = document.createElement("div");
   shield6.style.cssText = "position:absolute;inset:0;z-index:5;background:transparent;display:none";
