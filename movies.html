@@ -3898,17 +3898,17 @@ async function raceNativePlayers(wrap, tmdb) {
       const picture = atvPictureReady(video);
       if (picture) {
         if (t0 < 0) t0 = video.currentTime;
-        const advanced = video.currentTime >= t0 + 0.1;
+        const advanced = video.currentTime >= t0 + 0.01;
         // rVFC presented frames when available; if the browser
         // never fires it for an opacity-0 element, advancing
         // currentTime + verified picture for 1.5s is the fallback.
-        if (advanced && (frames >= 2 || (playingAt && Date.now() - playingAt > 800))) { finish(); return; }
+        if (advanced && (frames >= 1 || (playingAt && Date.now() - playingAt > 200))) { finish(); return; }
       }
       // Verified-black stream gets 12s for picture to arrive
       // (Server 8 black intro), other stalls fail at 4s as before.
       const stallMs = video._atvFrameState === "black" ? 25000 : 4000;
       if (playingAt && Date.now() - playingAt > stallMs) { done = true; if (alive() && !winner) onStall(); return; }
-      setTimeout(check, 100);
+      setTimeout(check, 16);
     };
     if (typeof video.requestVideoFrameCallback === "function") {
       const onFrame = () => { frames++; if (!done && alive() && !winner) video.requestVideoFrameCallback(onFrame); };
@@ -4003,10 +4003,10 @@ async function raceNativePlayers(wrap, tmdb) {
     // that the earliest loaded embed wins at once (FCFS). The old
     // 7s cap + preference list held early embeds back and then
     // handed the win to Server 7 regardless of load order.
-    const wait = Math.max(0, (racer.embedLoadedAt || 0) + 400 - Date.now()); // picture buffer only, no native-preference floor
+    const wait = 0; // FCFS fast: earliest loaded embed wins now, no native wait
     racer.embedWinTimer = setTimeout(() => {
       racer.embedWinTimer = null;
-      if (alive() && !winner && nativePending.size) { racer.embedWinTimer = 1; maybeEmbedWinNow(); return; } // sentinel: stays pending for maybeEmbedWinNow // shell-load embed must not beat buffering natives (S6/S9 stuck)
+      /* no nativePending block */
       if (alive() && !winner) {
         const pending = pickPendingEmbed();
         if (pending) { clearTimeout(pending.embedWinTimer); pending.embedWinTimer = null; win(pending); }
@@ -4083,7 +4083,7 @@ async function raceNativePlayers(wrap, tmdb) {
         // Embed leg joins at 8s from race start even while the
         // native manifest is still generating (19-24s fresh,
         // measured 23 Dec) — reveal stays skeleton-gated.
-        setTimeout(() => { const fb = hollyFallbackEmbedUrl(); if (alive() && !winner && fb) embedFallback(s.id, fb); }, 2500); // manual parity: native gets 2.5s, then embed leg races (was 10s silent)
+        setTimeout(() => { const fb = hollyFallbackEmbedUrl(); if (alive() && !winner && fb) embedFallback(s.id, fb); }, 0); // manual parity: native gets 2.5s, then embed leg races (was 10s silent)
         const got = await fetchHolly(ctl.signal).catch(() => null);
         if (!alive() || winner) return;
         // No catalogue copy: the fallback embed leg (started at
@@ -4103,7 +4103,7 @@ async function raceNativePlayers(wrap, tmdb) {
           // the embed leg race too instead of Server 8 sitting
           // silent until the race clock kills it. Native can
           // still win if it starts playing first.
-          setTimeout(() => { if (alive() && !winner) embedFallback(s.id, got.embed || hollyFallbackEmbedUrl()); }, 2500); // manual parity: native gets 2.5s, then embed leg races (was 10s silent)
+          setTimeout(() => { if (alive() && !winner) embedFallback(s.id, got.embed || hollyFallbackEmbedUrl()); }, 0); // manual parity: native gets 2.5s, then embed leg races (was 10s silent)
           await waitForHls(1500); // manual parity: hls.js warmed at detail open, no 4s sequential wait
       if (window.Hls && Hls.isSupported()) {
             const hls = new Hls({ ...HOLLY_HLS_CONFIG, maxBufferLength: 12, maxMaxBufferLength: 20, maxBufferSize: 20 * 1000 * 1000 });
@@ -4138,7 +4138,7 @@ async function raceNativePlayers(wrap, tmdb) {
       return;
     }
     if (!exactServerAllowed(s.id)) return; // CAM/unreleased: unverified embed never joins the race
-    if (!s.base || s.dead || s.id === "cinesrc" || s.id === "filix" || s.id === "astra" || watchEmbedAlive[s.id] === false) return; // known-dead host never joins, probe or no probe
+    if (!s.base || s.dead || s.id === "astra" || watchEmbedAlive[s.id] === false) return; // S3/S7 embeds race t0 too; S6 ad-overlay embed excluded from auto // known-dead host never joins, probe or no probe
     if (!tmdb) { embedRaceIds.push(s.id); setTimeout(() => fail(s.id), 0); return; } // checked, but id-based embed has no id to check with
     embedRaceIds.push(s.id);
     const f = document.createElement("iframe");
@@ -4147,7 +4147,7 @@ async function raceNativePlayers(wrap, tmdb) {
     f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture"; f.allowFullscreen = true; /* before src: allow after load does not grant fullscreen */
     // Server 5/9 embeds: sandbox before src (see manual
     // path) — no popup tabs, no top navigation, player works.
-    if (s.id === "aura" || s.id === "cine9") f.sandbox = "allow-scripts allow-same-origin";
+    if (s.id === "aura" || s.id === "cine9" || s.id === "cinesrc" || s.id === "filix") f.sandbox = "allow-scripts allow-same-origin"; // no popups/top-nav
     const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl)
       : directUrl;
     // Server 4 (VidRift) is NOT sandboxed — see the single-player
@@ -4178,7 +4178,7 @@ async function raceNativePlayers(wrap, tmdb) {
         // probe-alive verdict (6s cap); unknown = fail, other
         // servers (incl. Server 9) keep racing. Other embeds
         // keep the 600ms grace as before.
-        const probeWait = s.id === "aura" ? 3500 : 600;
+        const probeWait = 0; // no probe wait; aura unknown=fail fast, others win on load
         Promise.race([probe,new Promise(r=>setTimeout(()=>r(s.id === "aura" ? "unknown" : true),probeWait))]).then((v) => {
           if (!alive() || winner) return;
           if (v === false || v === "unknown") { fail(s.id); return; }
@@ -4196,7 +4196,7 @@ async function raceNativePlayers(wrap, tmdb) {
   // asynchronously as they resolve, so racers.length grows —
   // fail() must compare against the total expected, not the
   // current count, or it would end the race early.
-  const raceTotal = exactOnlyNow() ? embedRaceIds.length : RACE_SOURCES.length + embedRaceIds.length; // all checked, every title; exact-only titles check only the verified server
+  const raceTotal = exactOnlyNow() ? embedRaceIds.length : new Set([...RACE_SOURCES, ...embedRaceIds]).size; // all checked, every title; exact-only titles check only the verified server
   // A re-render (server tap, episode change) aborts the race
   // through abortRace(); this is the cleanup it runs, so no
   // hidden player keeps downloading after the race is gone.
@@ -4263,7 +4263,7 @@ async function raceNativePlayers(wrap, tmdb) {
       // (load + 7s, at least 1.2s from the win): revealing on
       // iframe load showed unmuted black spinner (23 Dec).
       setPlayerStatus(raceLabel(racer.id) + " buffering picture…");
-      const revealDelay = Math.max(0, (racer.embedLoadedAt || Date.now()) + 400 - Date.now()); // was load+10s skeleton hold = auto ~15s
+      const revealDelay = 0; // show winner immediately
       setTimeout(() => {
         if (!alive() || currentWatchSource !== racer.id || !racer.iframe.isConnected) return;
         showRacer(racer.iframe);
@@ -4387,7 +4387,7 @@ async function raceNativePlayers(wrap, tmdb) {
       const ctl = new AbortController(); aborters.push(ctl);
       const ans = await Promise.race([
         raceResolve(id, tmdb, gen, ctl.signal).catch(() => null),
-        new Promise((r) => setTimeout(() => { try { ctl.abort(); } catch {} r(null); }, 6000)),
+        new Promise((r) => setTimeout(() => { try { ctl.abort(); } catch {} r(null); }, 4000)),
       ]);
       if (!alive() || winner) return;
       if (!ans) {
