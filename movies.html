@@ -3409,19 +3409,17 @@ function auraBackends(tmdb) {
 function renderAuraPlayer(media, tmdb) {
   const gen = watchRenderGen;
   let done = false;
-  // Preload Server 9 in parallel: if no S5 backend proves itself
-  // fast, reveal it in place immediately (no cold fallback wait).
-  const pre9 = document.createElement("iframe");
-  pre9.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
-  pre9.allowFullscreen = true; pre9.sandbox = "allow-scripts allow-same-origin";
-  pre9.style.opacity = "0"; pre9.style.pointerEvents = "none";
-  media.appendChild(pre9); pre9.src = watchSourceUrl("cine9", tmdb);
+  // NO Server 9 preload / immediate fallback (30 Dec 2026,
+  // user: S5 still immediate S9): backends race VISIBLE in
+  // place, earliest load wins and stays Server 5. A tapped
+  // Server 5 never auto-switches; only the viewer's next tap
+  // (or the still-buffering button below) leaves it.
+  let zTop = 1;
   const win = (f, frames) => {
     if (done || gen !== watchRenderGen || currentWatchSource !== "aura" || !f.isConnected) return;
     done = true;
     frames.forEach((x) => { if (x !== f) { x.src = "about:blank"; x.remove(); } });
-    pre9.src = "about:blank"; pre9.remove();
-    f.style.opacity = "1"; f.style.pointerEvents = "";
+    f.style.opacity = "1"; f.style.pointerEvents = ""; f.style.zIndex = "3";
     const stage = playerStageEl(); if (stage) stage.dataset.state = "playing";
     stopPlayerElapsed();
     if (typeof setWatchServerStatus === "function") setWatchServerStatus("aura", 1);
@@ -3433,7 +3431,8 @@ function renderAuraPlayer(media, tmdb) {
     f.allowFullscreen = true;
     f.sandbox = "allow-scripts allow-same-origin"; // no popups/top-nav: no ads
     f.title = "Watch " + currentTitle;
-    f.style.opacity = "0"; f.style.pointerEvents = "none"; // NOT display:none: picture/autoplay must start
+    f.style.opacity = "1"; f.style.pointerEvents = "none"; // VISIBLE from t0: hidden frames stall autoplay/first-frame; clicks held until win so no ad layer is tapped
+    f.style.zIndex = "1";
     media.appendChild(f);
     let loaded = false, probeOk = null;
     const maybeWin = () => { if (loaded && probeOk === true) win(f, frames); };
@@ -3448,96 +3447,22 @@ function renderAuraPlayer(media, tmdb) {
       // probe exists; load + short settle is the win signal.
       probeOk = true;
     }
-    f.addEventListener("load", () => { loaded = true; setTimeout(maybeWin, b.name === "videasy" || b.name === "nxsha" ? 800 : 0); }, { once: true });
+    f.addEventListener("load", () => { loaded = true; f.style.zIndex = String(++zTop); setTimeout(maybeWin, b.name === "videasy" || b.name === "nxsha" ? 300 : 0); }, { once: true });
     f.src = b.url;
     return f;
   });
-  // No backend proved itself in 4s: immediate Server 9 (preloaded).
+  // No backend won yet: stay on Server 5 (visible backends keep
+  // loading/playing). After 12s only offer a manual next-server
+  // button — never an automatic switch to Server 9.
   setTimeout(() => {
     if (done || gen !== watchRenderGen || currentWatchSource !== "aura") return;
-    done = true;
-    frames.forEach((x) => { x.src = "about:blank"; x.remove(); });
-    watchEmbedAlive["aura"] = false; watchTriedSources.add("aura");
-    watchFallbackNote = "Server 5 couldn't play this title — switched to Server 9.";
-    watchManualSource = null; currentWatchSource = "cine9";
-    if (pre9.isConnected) {
-      pre9.style.opacity = "1"; pre9.style.pointerEvents = "";
-      const stage = playerStageEl(); if (stage) stage.dataset.state = "playing";
-      stopPlayerElapsed();
-      const row = document.querySelector(".watch-srcs"); if (row) renderServerPills(row);
-      media.appendChild(el("div", "watch-note", watchFallbackNote));
-    } else renderWatchPlayer();
-  }, 4000);
-}
-function armAuraTimeoutFallback(f) {
-  const gen = watchRenderGen;
-  // Manual-fast: preload Server 9 hidden in parallel so the
-  // EmbedWave-refused fallback reveals instantly, not cold.
-  let pre9 = null;
-  try {
-    const tmdb9 = currentWatchTmdb;
-    if (tmdb9 && f.parentNode) {
-      pre9 = document.createElement("iframe");
-      pre9.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
-      pre9.allowFullscreen = true;
-      pre9.style.display = "none";
-      pre9.sandbox = "allow-scripts allow-same-origin"; pre9.src = watchSourceUrl("cine9", tmdb9);
-      f.parentNode.appendChild(pre9);
-    }
-  } catch { pre9 = null; }
-  let loaded = false, extended = false, done = false;
-  let probeState = watchEmbedAlive["aura"]; // true / false / undefined
-  const still = () => !done && gen === watchRenderGen &&
-    currentWatchSource === "aura" && f.isConnected;
-  const clear = () => { if (watchAuraTimer) { clearTimeout(watchAuraTimer); watchAuraTimer = null; } };
-  const confirm = () => { if (loaded && probeState === true) { done = true; clear(); } };
-  const go = () => {
-    if (!still()) return;
-    done = true; clear();
-    watchEmbedAlive["aura"] = false;
-    if (typeof setWatchServerStatus === "function") setWatchServerStatus("aura", 8);
-    if (typeof setPlayerDot === "function") setPlayerDot("aura", "fail");
-    watchTriedSources.add("aura");
-    watchFallbackNote = "Server 5 couldn't play this title — switched to Server 9.";
-    watchManualSource = null; // timeout verdict overrides manual-stay guard
-    currentWatchSource = "cine9";
-    if (pre9 && pre9.isConnected) {
-      // Reveal the preloaded Server 9 in place (moving an iframe
-      // reloads it). Keep pills/status in sync.
-      f.style.display = "none";
-      pre9.style.display = "";
-      pre9.style.opacity = "1";
-      const stage = playerStageEl(); if (stage) stage.dataset.state = "playing";
-      stopPlayerElapsed();
-      const row = document.querySelector(".watch-srcs"); if (row) renderServerPills(row);
-      const media = pre9.parentNode;
-      if (media && watchFallbackNote) media.appendChild(el("div", "watch-note", watchFallbackNote));
-      return;
-    }
-    renderWatchPlayer();
-  };
-  f.addEventListener("load", () => { loaded = true; confirm(); }, { once: true });
-  f.addEventListener("error", () => { setTimeout(go, 500); }, { once: true });
-  const probe = watchProbes && watchProbes.embeds && watchProbes.embeds["aura"];
-  if (probe && typeof probe.then === "function") {
-    probe.then((v) => {
-      probeState = v;
-      if (!still()) return;
-      if (v === false) go(); else confirm();
-    }).catch(() => {});
-  } else if (probeState === false) {
-    setTimeout(go, 500);
-    return;
-  }
-  const check = () => {
-    if (!still()) return;
-    if (loaded && probeState === true) { confirm(); return; }
-    if (!loaded) { go(); return; }
-    if (!extended) { extended = true; watchAuraTimer = setTimeout(check, 1500); return; }
-    go();
-  };
-  clear();
-  watchAuraTimer = setTimeout(check, 3000); // fast verdict: dead Server 5 -> preloaded Server 9 in <=4.5s, never a long wait
+    frames.forEach((x) => { x.style.pointerEvents = ""; }); // let viewer tap play/CC on the visible backend
+    if (media.querySelector(".s5-still")) return;
+    const note = el("div", "watch-note s5-still", "Still buffering on Server 5? ");
+    const btn = el("button", "watch-retry", "Try next server"); btn.type = "button";
+    btn.onclick = () => { watchManualSource = null; watchFallback(); };
+    note.appendChild(btn); media.appendChild(note);
+  }, 12000);
 }
 function armPrimeFallback(f) {
   const gen = watchRenderGen;
@@ -3697,7 +3622,6 @@ function renderWatchPlayer() {
     media.appendChild(f);
     // Server 5 only: refused/hung EmbedWave must fall back to
     // Server 9 instead of sitting on Chrome's error page.
-    if (currentWatchSource === "aura") armAuraTimeoutFallback(f);
     if (currentWatchSource === "cine9") armPrimeFallback(f);
   }
   if (watchFallbackNote) media.appendChild(el("div", "watch-note", watchFallbackNote));
@@ -4261,7 +4185,7 @@ async function raceNativePlayers(wrap, tmdb) {
         // probe-alive verdict (6s cap); unknown = fail, other
         // servers (incl. Server 9) keep racing. Other embeds
         // keep the 600ms grace as before.
-        const probeWait = 0; // no probe wait; aura unknown=fail fast, others win on load
+        const probeWait = s.id === "aura" ? 3000 : 0; // S5 backend gets a real probe verdict, not instant exclusion; others win on load
         Promise.race([probe,new Promise(r=>setTimeout(()=>r(s.id === "aura" ? "unknown" : true),probeWait))]).then((v) => {
           if (!alive() || winner) return;
           if (v === false || (s.id === "aura" && v !== true)) { fail(s.id); return; } // S5 wins only on probe-alive backend, never error-page load
