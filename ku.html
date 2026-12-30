@@ -717,7 +717,7 @@ function pickSug(i){
 }
 function load(){
  var grid=document.getElementById("grid");grid.setAttribute("aria-busy","true");
- Promise.all([fetch("ku-questions.json?v=14",{cache:"no-cache"}),fetch("ku-programs.json?v=14",{cache:"no-cache"}).then(function(r){return r.ok?r.json():{programs:[]}}).catch(function(){return{programs:[]}})]).then(function(res){programs=(res[1]&&res[1].programs)||[];return res[0];}).then(function(r){
+ Promise.all([fetch("ku-questions.json?v=14"),fetch("ku-programs.json?v=14").then(function(r){return r.ok?r.json():{programs:[]}}).catch(function(){return{programs:[]}})]).then(function(res){programs=(res[1]&&res[1].programs)||[];return res[0];}).then(function(r){
   if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
  .then(function(data){
   all=flatten(data);grid.removeAttribute("aria-busy");
