@@ -2328,6 +2328,12 @@ function prefetchWatch() {
   watchHollyPrefetch = { key: hollyKey(title, year, isSeries, season, episode), at: Date.now(),
     promise: hollyResolve(title, year, isSeries, season, episode).catch(() => null) };
   loadPlayerLibs(); // hls.js/mp4box warm while the user reads the panel
+  // Manual-fast: warm embed origins so a manual Server 4/5/9 tap
+  // skips DNS/TLS. No iframe loads here, so no ads/popunders.
+  ["https://embedwave.cc","https://cinesrc.st","https://nhdapi.com"].forEach((o) => {
+    if (document.querySelector('link[rel="preconnect"][href="' + o + '"]')) return;
+    const l = document.createElement("link"); l.rel = "preconnect"; l.href = o; document.head.appendChild(l);
+  });
   // Race prefetch (24 Nov 2026): once the TMDB id is known, start
   // the probes AND fetch the native manifests (Nexus + Astra +
   // CineSrc, 25 Nov 2026) while the user reads the detail panel.
@@ -2759,26 +2765,33 @@ async function directWatchText(tmdb, signal) {
   const [titanP, orionP] = [0,1].map(h => fetchT(base + "&hevc=" + h, 7000, signal).then(r=>r.text()).catch(()=>""));
   let text = await titanP;
   if (text.startsWith("#EXTM3U")) return text;
+  // Manual-fast: browser-Titan leg races Orion (was sequential:
+  // titanUrl json + manifest, THEN orion — up to 14s by hand).
   // The resolver could not fetch Titan itself (its host bot-checks
   // servers) and handed back the Titan link for this browser to
   // try directly. A real browser passes the check; if the answer
   // is readable from this page, play it natively.
-  try {
-    const d = JSON.parse(text);
-    const turl = d && d.titanUrl;
-    if (turl) {
-      const tj = await (await fetchT(turl, 7000, signal)).json();
+  const titanBrowser = (async () => {
+    try {
+      const d = JSON.parse(text);
+      const turl = d && d.titanUrl;
+      if (!turl) return "";
+      const tj = await (await fetchT(turl, 4000, signal)).json();
       const ss = (tj && tj.streams) || [];
       const surl = (ss[0] && ss[0].url) || "";
-      if (surl) {
-        const mt = await (await fetchT(surl, 7000, signal)).text();
-        if (mt.startsWith("#EXTM3U")) return mt;
-      }
-    }
-  } catch { /* fall through to Orion below */ }
-  const t2 = await orionP;
-  if (t2.startsWith("#EXTM3U")) return t2;
-  return "";
+      if (!surl) return "";
+      const mt = await (await fetchT(surl, 4000, signal)).text();
+      return mt.startsWith("#EXTM3U") ? mt : "";
+    } catch { return ""; }
+  })();
+  return await new Promise((resolve) => {
+    let left = 2, done = false;
+    [titanBrowser, orionP].forEach((pr) => Promise.resolve(pr).catch(() => "").then((t) => {
+      if (done) return;
+      if (t && t.startsWith("#EXTM3U")) { done = true; resolve(t); return; }
+      if (--left === 0) resolve("");
+    }));
+  });
 }
 // Server 8 (NetMirror) MP4 check with retries (5 Dec 2026): the
 // CDN 429s when busy, but the throttle lifts and falls — a single
@@ -3145,14 +3158,14 @@ function atvPictureReady(v) {
   v._atvFrameState = st;
   if (st === "picture") {
     v._atvPicHits = (v._atvPicHits || 0) + 1;
-    return v._atvPicHits >= 3 && v.currentTime >= v._atvPlayT + 0.1;
+    return v._atvPicHits >= 2 && v.currentTime >= v._atvPlayT + 0.1;
   }
   v._atvPicHits = 0;
   if (now - v._atvPlaySince > 18000 && v.currentTime >= v._atvPlayT + 15) return true; // absolute fallback: never stay black+muted forever
   if (st === "unknown") {
     // No pixel access: hold skeleton+mute for 3s of advancing
     // playback after first frames, then reveal (delay fallback).
-    return now - v._atvPlaySince > 3000 && v.currentTime >= v._atvPlayT + 2.5;
+    return now - v._atvPlaySince > 1200 && v.currentTime >= v._atvPlayT + 1;
   }
   return false; // verified black frame: skeleton + mute hold
 }
@@ -3318,7 +3331,7 @@ function buildPlayerShell(wrap) {
       // the old load + 10s skeleton hold, so a manual tap sat on
       // the spinner ~10s after the embed had loaded and was
       // already playing underneath. Same 400ms picture buffer.
-      if (!f._atvRevealAt) f._atvRevealAt = Date.now() + 400;
+      if (!f._atvRevealAt) f._atvRevealAt = Date.now() + 150;
       if (Date.now() >= f._atvRevealAt) { f.style.opacity = "1"; playerPlaying(); }
       else setTimeout(maybePlaying, 250);
     }
@@ -3393,11 +3406,11 @@ function armAuraTimeoutFallback(f) {
     if (!still()) return;
     if (loaded && probeState === true) { confirm(); return; }
     if (!loaded) { go(); return; }
-    if (!extended) { extended = true; watchAuraTimer = setTimeout(check, 7000); return; }
+    if (!extended) { extended = true; watchAuraTimer = setTimeout(check, 2500); return; }
     go();
   };
   clear();
-  watchAuraTimer = setTimeout(check, 8000);
+  watchAuraTimer = setTimeout(check, 3500);
 }
 function renderWatchPlayer() {
   const wrap = $("watch-wrap");
@@ -4694,7 +4707,7 @@ function absolutizeManifest(text, base) {
    an unbounded list fetch), so the same server could take
    12-24s by hand and ~2s in auto. Cap the whole manual resolve
    phase at the same 6s; the fallback after it is unchanged. */
-const MANUAL_RESOLVE_CAP_MS = 6000;
+const MANUAL_RESOLVE_CAP_MS = 4000; // manual-fast: embed/next sooner, auto parity
 function capResolve(promise, fallback, ms) {
   const wait = ms === undefined ? MANUAL_RESOLVE_CAP_MS : ms;
   if (wait <= 0) return Promise.resolve(fallback);
@@ -4702,6 +4715,19 @@ function capResolve(promise, fallback, ms) {
     Promise.resolve(promise).catch(() => fallback),
     new Promise((r) => setTimeout(() => r(fallback), wait)),
   ]);
+}
+/* Manual-fast (30 Dec): race the detail prefetch against a
+   fresh resolve started 700ms later if the prefetch has not
+   settled — manual taps waited the prefetch out sequentially
+   (up to the 6s cap) before even starting fresh, while auto
+   raced everything from t0. First playable wins. */
+function racePrefetchFresh(prefetchPromise, freshFn, deadline) {
+  const legs = [];
+  if (prefetchPromise) legs.push(prefetchPromise);
+  legs.push(new Promise((r) => setTimeout(() => {
+    Promise.resolve().then(freshFn).then(r, () => r(""));
+  }, prefetchPromise ? 700 : 0)));
+  return capResolve(firstPlayableText(legs), "", deadline - Date.now());
 }
 function firstPlayableText(promises) {
   return new Promise((resolve) => {
@@ -4711,7 +4737,7 @@ function firstPlayableText(promises) {
       if (done) return;
       let playable = typeof text === "string" && text.startsWith("#EXTM3U");
       if (!playable && typeof text === "string") {
-        try { const d = JSON.parse(text); playable = !!(d && d.kind === "mp4" && d.url); } catch { /* not playable */ }
+        try { const d = JSON.parse(text); playable = !!(d && ((d.kind === "mp4" && d.url) || (Array.isArray(d.sources) && d.sources.length))); } catch { /* not playable */ }
       }
       if (playable) { done = true; resolve(text); return; }
       if (--left === 0) resolve("");
@@ -4749,9 +4775,7 @@ async function renderAstraPlayer(wrap, tmdb) {
   // fresh (under 90s); a stale/empty one is retried fresh.
   let text = "";
   const resolveDeadline = Date.now() + MANUAL_RESOLVE_CAP_MS;
-  if (nativePrefetchFresh(tmdb)) text = (await capResolve(watchNativePrefetch.nova, "", resolveDeadline - Date.now())) || "";
-  if (myGen !== watchRenderGen) return; // a newer render took over: never append
-  if (!text.startsWith("#EXTM3U")) text = await capResolve(fetchAstraManifest(tmdb), "", resolveDeadline - Date.now());
+  text = await racePrefetchFresh(nativePrefetchFresh(tmdb) ? watchNativePrefetch.nova : null, () => fetchAstraManifest(tmdb), resolveDeadline);
   if (myGen !== watchRenderGen) return; // a newer render took over: never append
   if (!text.startsWith("#EXTM3U")) { watchFallback(); return; }
   if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
@@ -5807,7 +5831,9 @@ async function renderNexusPlayer(wrap, tmdb) {
   let usedPrefetch = false;
   const resolveDeadline = Date.now() + MANUAL_RESOLVE_CAP_MS;
   if (nativePrefetchFresh(tmdb)) {
-    const pre = (await capResolve(watchNativePrefetch.skyflix, "", resolveDeadline - Date.now())) || "";
+    const pre = (await racePrefetchFresh(watchNativePrefetch.skyflix, async () => {
+      try { const r = await fetchT(url, Math.max(1, resolveDeadline - Date.now())); return await r.text(); } catch { return ""; }
+    }, resolveDeadline)) || "";
     if (pre.startsWith("#EXTM3U")) {
       sources = [{ quality: nxManifestTop(pre), kind: "m3u8", provider: "", label: "", manifest: pre }];
       usedPrefetch = true;
@@ -6177,7 +6203,7 @@ async function renderHollyPlayer(wrap, manualPick) {
   // tap gets it instantly). Exact-only titles never swap.
   let got = await Promise.race([
     fetchHolly().catch(() => null),
-    new Promise((r) => setTimeout(() => r("__slow__"), 2500)),
+    new Promise((r) => setTimeout(() => r("__slow__"), manualPick ? 1200 : 2500)),
   ]);
   if (myGen !== watchRenderGen) return;
   if (got === "__slow__") {
@@ -6362,7 +6388,7 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
   ]), "", resolveDeadline - Date.now());
   // Second fresh round only inside the same cap (was a second
   // full ~8s round after the first, then the embed).
-  if (!text && resolveDeadline - Date.now() > 0) text = await capResolve(firstPlayableText([fetchFilix(), fetchAstraAltManifest(tmdb)]), "", resolveDeadline - Date.now());
+  // Manual-fast: no second sequential round — embed/next sooner.
   let mp4Url = "";
   if (!text.startsWith("#EXTM3U")) {
     try {
@@ -6448,11 +6474,7 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
   wrap.appendChild(loading);
   let text = "";
   const resolveDeadline = Date.now() + MANUAL_RESOLVE_CAP_MS;
-  if (nativePrefetchFresh(tmdb)) {
-    text = (await capResolve(watchNativePrefetch.cinesrc, "", resolveDeadline - Date.now())) || ""; // prefetched with the detail panel, under 90s old
-  }
-  // Retry inside the same cap, then the embed (was 10s + 10s).
-  if (!text.startsWith("#EXTM3U") && resolveDeadline - Date.now() > 0) text = await capResolve(fetchCinesrcManifest(tmdb), "", resolveDeadline - Date.now());
+  text = await racePrefetchFresh(nativePrefetchFresh(tmdb) ? watchNativePrefetch.cinesrc : null, () => fetchCinesrcManifest(tmdb), resolveDeadline);
   if (myGen !== watchRenderGen) return; // a newer render took over: never append
   if (!text.startsWith("#EXTM3U")) {
     if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
