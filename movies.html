@@ -2713,7 +2713,8 @@ function vidriftFrameUrl(direct) { return VIDRIFT_WRAP + encodeURIComponent(dire
 // S6 Cinezo / S9 PrimeSrc refuse sandboxed frames ("disable
 // sandbox"), so they load UNSANDBOXED through the minter shield
 // wrapper (absorb-1 + blur re-arm) instead of a sandbox attr.
-function shieldFrameUrl(direct) { return "https://minter.balenshah.tech/api/stream?nxwrap=" + encodeURIComponent(direct); } // S6 nxsha via nxwrap (30 Dec): direct sandboxed embed stalls on preroll/popunder layer; nxwrap flips preroll off + proxies /api/*.wasm same-origin (first nxwrap CORS-failed), sandbox no-popups kept
+function shieldFrameUrl(direct) { return "https://minter.balenshah.tech/api/stream?nxwrap=" + encodeURIComponent(direct); }
+function s6FrameUrl(tmdb) { return "https://minter.balenshah.tech/api/stream?shieldwrap=" + encodeURIComponent(watchSourceUrl("astra", tmdb)); } // S6 VidPrime UNSANDBOXED via shieldwrap absorb-1: sandboxed direct stayed black in Chrome both titles then auto-fell to S7 (30 Dec late); shield inner has no sandbox tokens to refuse, first click absorbed, CC/play reachable after // S6 nxsha via nxwrap (30 Dec): direct sandboxed embed stalls on preroll/popunder layer; nxwrap flips preroll off + proxies /api/*.wasm same-origin (first nxwrap CORS-failed), sandbox no-popups kept
 
 function watchSourceUrl(sourceId, tmdb) {
   const s = WATCH_SOURCES.find((x) => x.id === sourceId) || WATCH_SOURCES[0];
@@ -3661,7 +3662,7 @@ function watchFallback() {
   // viewer's next tap. Auto (non-manual) flow is unchanged.
   const curSrc = WATCH_SOURCES.find((x) => x.id === currentWatchSource);
   if (watchManualSource === currentWatchSource && curSrc && curSrc.base &&
-      !curSrc.nm && !curSrc.nx && !curSrc.astra && !curSrc.cinesrc && !curSrc.filix && !curSrc.holly && !curSrc.native) return;
+      !curSrc.nm && !curSrc.nx && !curSrc.cinesrc && !curSrc.filix && !curSrc.holly && (!curSrc.native || curSrc.id === "astra")) return; // manual S6 stays (try-next clears manual first)
   watchTriedSources.add(currentWatchSource);
   const idx = WATCH_SOURCES.findIndex((x) => x.id === currentWatchSource);
   for (let i = 1; i <= WATCH_SOURCES.length; i++) {
@@ -4077,7 +4078,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // Cinezo refuses sandboxed frames ("Please Disable Sandbox"
     // in Chrome, both titles), so it loads UNSANDBOXED through
     // shieldwrap (absorb-1 + blur re-arm) instead.
-    if (id === "filix" || id === "astra") f.sandbox = "allow-scripts allow-same-origin";
+    if (id === "filix") f.sandbox = "allow-scripts allow-same-origin"; // astra/S6 unsandboxed shieldwrap (sandboxed = black)
     f.title = "Watch " + currentTitle;
     hideRacer(f);
     wrap.appendChild(f);
@@ -4085,7 +4086,7 @@ async function raceNativePlayers(wrap, tmdb) {
     racers.push(racer);
     f.addEventListener("load", () => { if (alive() && !winner) embedWin(racer); }, { once: true });
     f.addEventListener("error", () => { if (alive()) fail(id); }, { once: true });
-    deferEmbed(() => { if (alive() && !winner) f.src = id==="holly" ? hollyEmbedUrl(url) : url; }); // S6 VidPrime direct sandboxed
+    deferEmbed(() => { if (alive() && !winner) f.src = id==="holly" ? hollyEmbedUrl(url) : id==="astra" ? s6FrameUrl(tmdb) : url; }); // S6 VidPrime shieldwrap unsandboxed
   };
   WATCH_SOURCES.forEach((s) => {
     // Server 3 (25 Nov 2026) races native-only: its embed iframe
@@ -4169,8 +4170,8 @@ async function raceNativePlayers(wrap, tmdb) {
     f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture"; f.allowFullscreen = true; /* before src: allow after load does not grant fullscreen */
     // Server 5/9 embeds: sandbox before src (see manual
     // path) — no popup tabs, no top navigation, player works.
-    if (s.id === "aura" || s.id === "cine9" || s.id === "cinesrc" || s.id === "filix" || s.id === "astra") f.sandbox = "allow-scripts allow-same-origin"; // no popups/top-nav
-    const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : s.id === "aura" ? auraBackends(tmdb)[2].url : directUrl; // S5 race = CineSrc backend; S6 Nontongo direct
+    if (s.id === "aura" || s.id === "cine9" || s.id === "cinesrc" || s.id === "filix") f.sandbox = "allow-scripts allow-same-origin"; // no popups/top-nav; astra/S6 shieldwrap unsandboxed
+    const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : s.id === "aura" ? auraBackends(tmdb)[2].url : s.id === "astra" ? s6FrameUrl(tmdb) : directUrl; // S5 race = CineSrc backend; S6 VidPrime shieldwrap
     // Server 4 (VidRift) is NOT sandboxed — see the single-player
     // path: VidRift refuses sandboxed frames (6 Dec 2026); its
     // popup protection lives in the vr-wrap wrapper now.
@@ -4871,12 +4872,13 @@ async function renderAstraPlayer(wrap, tmdb) {
   const f6 = document.createElement("iframe");
   f6.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
   f6.allowFullscreen = true;
-  f6.sandbox = "allow-scripts allow-same-origin"; // no allow-popups/top-nav = no popunder
+  // NO sandbox: sandboxed VidPrime stayed black both titles.
+  // shieldwrap inner iframe is unsandboxed + absorb-1 shield.
   f6.title = "Watch " + currentTitle;
-  f6.style.opacity = "1"; f6.style.pointerEvents = "none"; // visible from t0: first-frame reveal gates (rVFC) never fire opacity-0 = black-but-advancing (VidCore); clicks held until reveal
+  f6.style.opacity = "1"; f6.style.pointerEvents = ""; // visible+clickable from t0 (shield absorbs first click inside wrapper)
   let f6Loaded = false;
-  f6.addEventListener("load", () => { f6Loaded = true; if (myGen === watchRenderGen && currentWatchSource === "astra" && f6.isConnected) { f6.style.pointerEvents = ""; playerPlaying(); } }, { once: true });
-  f6.src = watchSourceUrl("astra", tmdb); // VidPrime direct sandboxed: no popunder/top-nav
+  f6.addEventListener("load", () => { f6Loaded = true; if (myGen === watchRenderGen && currentWatchSource === "astra" && f6.isConnected) { playerPlaying(); } }, { once: true });
+  f6.src = s6FrameUrl(tmdb); // VidPrime via shieldwrap unsandboxed
   wrap.appendChild(f6);
   const shield6 = document.createElement("div");
   shield6.style.cssText = "position:absolute;inset:0;z-index:5;background:transparent;display:none";
@@ -4893,9 +4895,12 @@ async function renderAstraPlayer(wrap, tmdb) {
     f6.dataset.atvRevealEmbed = "1"; setPlayerStatus("Buffering picture…");
     armShield6();
     // No premature playerPlaying/winner-cache: shell load != picture.
+    // No fallback masking: a tapped Server 6 stays on Server 6
+    // (try-next note below is viewer's choice). Only an auto
+    // sequential arrival may move on, and only after 20s.
     setTimeout(() => {
-      if (myGen === watchRenderGen && currentWatchSource === "astra" && f6.isConnected && !f6Loaded) watchFallback();
-    }, 8000);
+      if (myGen === watchRenderGen && currentWatchSource === "astra" && f6.isConnected && !f6Loaded && watchManualSource !== "astra") watchFallback();
+    }, 20000);
     setTimeout(() => {
       if (myGen !== watchRenderGen || currentWatchSource !== "astra" || !f6.isConnected) return;
       const note = el("div", "watch-note", "Still buffering on Server 6? ");
