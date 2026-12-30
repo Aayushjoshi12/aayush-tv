@@ -2227,7 +2227,7 @@ const WATCH_SOURCES = [
   // lacks may still play. Only Nexus answered from this server
   // during the Skyflix check; the other three are verified live
   // in the user's browser instead. Order kept ahead of NetMirror.
-  { id: "aura", label: "Server 5", base: "https://player.vidfast.vc", suffix: "?autoPlay=true" }, // 30 Dec 2026: embedwave.cc origin dead; player origin (apex wrapper carried popunder) + autoPlay=true (default false = paused, Play click fired popunder). Loads via vfwrap shield (see auraFrameUrl); never sandboxed (player refuses sandbox = paused).
+  { id: "aura", label: "Server 5", base: "https://player.vidfast.vc", suffix: "?autoPlay=true&sub=en" }, // 30 Dec 2026: embedwave.cc origin dead; player origin + autoPlay=true&sub=en (default autoPlay false = paused, Play click fired popunder). Loads via vfwrap shield-all-clicks wrapper (see auraFrameUrl); never sandboxed (player refuses sandbox = paused).
   { id: "astra", label: "Server 6", astra: true, native: true },
   { id: "filix", label: "Server 7", filix: true, base: "https://nhdapi.com/player", suffix: "" }, // 23 Dec: old embed took 20-60s sequential fallback; this embed page loads ~2s, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
   { id: "holly", label: "Server 8", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
@@ -2694,13 +2694,18 @@ async function watchTitle() {
 // always loads, so it cannot tell whether the title exists).
 const VIDRIFT_WRAP = "https://minter.balenshah.tech/api/stream?vrwrap="; // rotated 6 Dec 2026: vr-wrap host flagged, fresh parent host
 function vidriftFrameUrl(direct) { return VIDRIFT_WRAP + encodeURIComponent(direct); }
-// Server 5 wrapper (30 Dec 2026): direct embed had popunder +
-// paused play (no autoPlay, no shield). The minter wrapper
-// embeds the player UNSANDBOXED (it refuses sandboxed frames:
-// "Please Disable Sandbox", stays paused) behind a first-click
-// shield that auto-removes once PLAYER_EVENT reports playing,
-// so controls then reach the player directly. Probe still
-// checks the DIRECT player URL (wrapper always loads).
+// Server 5 wrapper v2 (30 Dec 2026): picture click fired a
+// popunder and play stayed paused: the v1 first-click shield
+// dropped on click/playing, so later picture/subtitle clicks
+// reached the player ad layer. The minter wrapper now shields
+// ALL clicks permanently (never drops; no click reaches the
+// player, so no popunder), forces autoPlay=true&sub=en for
+// picture+subtitles, embeds UNSANDBOXED (player refuses
+// sandboxed frames: "Please Disable Sandbox", stays paused),
+// restarts with autoPlay at the last position on a shield
+// click while paused, absorbs clicks while playing, and
+// double-click toggles wrapper fullscreen. Probe still checks
+// the DIRECT player URL (wrapper always loads).
 const AURA_WRAP = "https://minter.balenshah.tech/api/stream?vfwrap=";
 function auraFrameUrl(direct) { return AURA_WRAP + encodeURIComponent(direct); }
 
