@@ -1886,7 +1886,7 @@ document.addEventListener("click",function(e){
     st.loading = true;
     var lmBtn = document.getElementById("loadMore");
     lmBtn.disabled = true; lmBtn.textContent = "Loading…";
-    fetch(RESOLVER + "?show=" + encodeURIComponent(st.slug) + "&page=" + requestedPage)
+    fetch("https://minter.balenshah.tech/api/entertainment?show=" + encodeURIComponent(st.slug) + "&page=" + requestedPage)
       .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
       .then(function(res){
         // BUGFIX 2026-12-11: bare slugs (no channel/) 502 on the API;
@@ -1897,7 +1897,7 @@ document.addEventListener("click",function(e){
         try { allShows().forEach(function(r){ if (r.slug && r.slug.split("/").pop() === tail && r.slug.indexOf("/") > -1) match = r; }); } catch (e) {}
         if (!match) return res;
         st.__bareRetried = true; st.slug = match.slug;
-        return fetch(RESOLVER + "?show=" + encodeURIComponent(st.slug) + "&page=" + requestedPage)
+        return fetch("https://minter.balenshah.tech/api/entertainment?show=" + encodeURIComponent(st.slug) + "&page=" + requestedPage)
           .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); });
       })
       .then(function(res){
