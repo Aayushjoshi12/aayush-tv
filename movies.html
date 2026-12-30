@@ -2335,7 +2335,7 @@ function prefetchWatch() {
   loadPlayerLibs(); // hls.js/mp4box warm while the user reads the panel
   // Manual-fast: warm embed origins so a manual Server 4/5/9 tap
   // skips DNS/TLS. No iframe loads here, so no ads/popunders.
-  ["https://embedwave.cc","https://cinesrc.st","https://nhdapi.com","https://nxsha.space","https://minter.balenshah.tech","https://player.vidfast.vc","https://vidzen.fun"].forEach((o) => {
+  ["https://embedwave.cc","https://player.videasy.org","https://cinesrc.st","https://nhdapi.com","https://nxsha.space","https://minter.balenshah.tech","https://player.vidfast.vc","https://vidzen.fun"].forEach((o) => {
     if (document.querySelector('link[rel="preconnect"][href="' + o + '"]')) return;
     const l = document.createElement("link"); l.rel = "preconnect"; l.href = o; document.head.appendChild(l);
   });
@@ -2849,7 +2849,7 @@ function startWatchProbes(tmdb) {
       watchEmbedAlive[s.id] = false;
       return;
     }
-    const url = watchSourceUrl(s.id, tmdb);
+    const url = s.id === "aura" ? watchSourceUrl("cinesrc", tmdb) : watchSourceUrl(s.id, tmdb); // S5 backends direct: probe a backend, EmbedWave host down
     // Embed liveness check (21 Nov 2026): a no-cors fetch cannot
     // see the status, so a 404 embed page (a title the host has no
     // copy of) looked "alive" and the player sat on its 404 page
@@ -2882,7 +2882,7 @@ function startWatchProbes(tmdb) {
         // marking Server 5 alive forever with no fallback.
         // Call it dead; the fast Server 9 fallback takes over.
         // 403 stays unknown (datacentre block, browser may pass).
-        if (s.id === "aura" && d && (d.status === 0 || d.status >= 500)) return false;
+        if (s.id === "aura" && d && (d.status === 0 || d.status >= 500)) throw new Error("unknown status");
         throw new Error("unknown status");
       })
       .catch(() => fetch(url, { mode: "no-cors" }).then(() => true).catch(() => false));
@@ -3387,6 +3387,61 @@ function buildPlayerShell(wrap) {
 // Server 9 (verified playing, no popunder), with the usual
 // visible switched note. A working EmbedWave (probe 200 + load)
 // confirms and the timer clears — Server 5 stays Server 5.
+
+// Server 5 = EmbedWave + ALL its direct backends (30 Dec 2026,
+// user: "if we have direct cant we manage to get all?").
+// EmbedWave host is down (522, no mirror domain exists; docs say
+// mirrors are roadmap-only) but its documented backends are up
+// direct: nxsha (default), cinesrc, videasy. Fetch ALL in
+// parallel, earliest load wins (FCFS), sandboxed no-popups so
+// no ads/popunder. EmbedWave itself joins too and wins again
+// automatically when its host returns (probe-gated: its error
+// page also fires load, so it only wins on a probe-alive).
+function auraBackends(tmdb) {
+  const tv = currentIsSeries, se = currentWatchSeason, ep = currentWatchEpisode;
+  return [
+    { name: "embedwave", url: watchSourceUrl("aura", tmdb), probeGate: true },
+    { name: "videasy", url: "https://player.videasy.org/" + (tv ? "tv/" + tmdb + "/" + se + "/" + ep : "movie/" + tmdb) + "?autoplay=1" },
+    { name: "cinesrc", url: watchSourceUrl("cinesrc", tmdb) },
+    { name: "nxsha", url: shieldFrameUrl("https://nxsha.space/embed/" + (tv ? "tv/" + tmdb + "/" + se + "/" + ep : "movie/" + tmdb) + "?autoplay=true") },
+  ];
+}
+function renderAuraPlayer(media, tmdb) {
+  const gen = watchRenderGen;
+  let done = false, embedwaveAlive = false;
+  getJSON(MOVIE_RESOLVER + "?embedcheck=" + encodeURIComponent(watchSourceUrl("aura", tmdb)))
+    .then((d) => { embedwaveAlive = !!(d && d.status === 200); }).catch(() => {});
+  const frames = auraBackends(tmdb).map((b) => {
+    const f = document.createElement("iframe");
+    f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
+    f.allowFullscreen = true;
+    f.sandbox = "allow-scripts allow-same-origin"; // no popups/top-nav: no ads
+    f.title = "Watch " + currentTitle;
+    f.style.display = "none";
+    media.appendChild(f);
+    f.addEventListener("load", () => {
+      if (done || gen !== watchRenderGen || currentWatchSource !== "aura" || !f.isConnected) return;
+      if (b.probeGate && !embedwaveAlive) return; // dead-host error page
+      done = true;
+      frames.forEach((x) => { if (x !== f) { x.src = "about:blank"; x.remove(); } });
+      f.style.display = "";
+      const stage = playerStageEl(); if (stage) stage.dataset.state = "playing";
+      stopPlayerElapsed();
+      if (typeof setWatchServerStatus === "function") setWatchServerStatus("aura", 1);
+      if (typeof setPlayerDot === "function") setPlayerDot("aura", "ok");
+    }, { once: true });
+    f.src = b.url;
+    return f;
+  });
+  // None loaded in 8s: honest fallback to Server 9.
+  setTimeout(() => {
+    if (done || gen !== watchRenderGen || currentWatchSource !== "aura") return;
+    done = true;
+    watchEmbedAlive["aura"] = false; watchTriedSources.add("aura");
+    watchFallbackNote = "Server 5 couldn't play this title — switched to Server 9.";
+    watchManualSource = null; currentWatchSource = "cine9"; renderWatchPlayer();
+  }, 8000);
+}
 function armAuraTimeoutFallback(f) {
   const gen = watchRenderGen;
   // Manual-fast: preload Server 9 hidden in parallel so the
@@ -3581,6 +3636,8 @@ function renderWatchPlayer() {
     renderFilixPlayer(media, tmdb, manualPick);
   } else if (src.holly) {
     renderHollyPlayer(media, manualPick);
+  } else if (src.id === "aura") {
+    renderAuraPlayer(media, tmdb);
   } else if (src.native) {
     renderDirectPlayer(media, tmdb);
   } else if (watchEmbedAlive[currentWatchSource] === false && !manualPick && watchManualSource !== currentWatchSource) {
@@ -4148,7 +4205,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // Server 5/9 embeds: sandbox before src (see manual
     // path) — no popup tabs, no top navigation, player works.
     if (s.id === "aura" || s.id === "cine9" || s.id === "cinesrc" || s.id === "filix" || s.id === "astra") f.sandbox = "allow-scripts allow-same-origin"; // no popups/top-nav
-    const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : s.id === "astra" ? shieldFrameUrl(directUrl) : directUrl; // S6 nxsha nxwrap sandboxed
+    const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : s.id === "astra" ? shieldFrameUrl(directUrl) : s.id === "aura" ? auraBackends(tmdb)[1].url : directUrl; // S5 race = Videasy backend direct; S6 nxsha nxwrap
     // Server 4 (VidRift) is NOT sandboxed — see the single-player
     // path: VidRift refuses sandboxed frames (6 Dec 2026); its
     // popup protection lives in the vr-wrap wrapper now.
@@ -4180,7 +4237,7 @@ async function raceNativePlayers(wrap, tmdb) {
         const probeWait = 0; // no probe wait; aura unknown=fail fast, others win on load
         Promise.race([probe,new Promise(r=>setTimeout(()=>r(s.id === "aura" ? "unknown" : true),probeWait))]).then((v) => {
           if (!alive() || winner) return;
-          if (v === false || v === "unknown") { fail(s.id); return; }
+          if (v === false) { fail(s.id); return; } // aura probe = backend alive now
           embedWin(racer);
         });
       } else if (watchEmbedAlive[s.id] === false) {
