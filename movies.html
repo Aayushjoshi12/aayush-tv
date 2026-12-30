@@ -2229,7 +2229,7 @@ const WATCH_SOURCES = [
   // (allow-scripts + allow-same-origin, NO allow-popups /
   // allow-top-navigation) to strip popunder/ads while picture plays.
   { id: "aura", label: "Server 5", base: "https://embedwave.cc/embed", suffix: "?autoplay=true" },
-  { id: "astra", label: "Server 6", astra: true, native: true, base: "https://nontongo.win/embed", suffix: "" }, // 30 Dec late: nxsha embed = Server 2 duplicate + nxwrap black in Chrome; Nontongo distinct, exact Harry S1E1 + Dark Knight, frame-ancestors *, sandboxed no-popups blocks its popunder, // 30 Dec: Astra rate-limited + VidLink embed had NO copy of Harry Potter S01E1 ("We Couldn't Find This Content") -> BingeAPI black in Chrome both titles -> Cinezo distinct player /embed/movie|tv/{tmdb}[/s/e], stream-API proof exact Harry Potter S01E1+Dark Knight HLS, frameable, bundle no popunder/sandbox markers, UNSANDBOXED via shieldwrap (Chrome "Please Disable Sandbox"). VidCore replaced: time advanced but picture black both titles (opacity-0 first-frame gate/codec). Races in parallel behind same label; Astra native still wins when it answers
+  { id: "astra", label: "Server 6", astra: true, native: true, base: "https://vidprime.top", suffix: "" }, // 30 Dec late: nxsha embed = Server 2 duplicate + nxwrap black in Chrome; VidPrime distinct (Nontongo broke player in Chrome 30 Dec late: vidmario redirect, no picture both titles); vidprime.top/movie|tv/{tmdb}[/s/e], exact-title m3u8 API both titles, no sandbox blocker/ad markers, sandboxed no-popups, // 30 Dec: Astra rate-limited + VidLink embed had NO copy of Harry Potter S01E1 ("We Couldn't Find This Content") -> BingeAPI black in Chrome both titles -> Cinezo distinct player /embed/movie|tv/{tmdb}[/s/e], stream-API proof exact Harry Potter S01E1+Dark Knight HLS, frameable, bundle no popunder/sandbox markers, UNSANDBOXED via shieldwrap (Chrome "Please Disable Sandbox"). VidCore replaced: time advanced but picture black both titles (opacity-0 first-frame gate/codec). Races in parallel behind same label; Astra native still wins when it answers
   { id: "filix", label: "Server 7", filix: true, base: "https://nhdapi.com/player", suffix: "" }, // 23 Dec: old embed took 20-60s sequential fallback; this embed page loads ~2s, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
   { id: "holly", label: "Server 8", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
   // Server 9 (30 Dec 2026): was the CineSrc embed, but Server 3
@@ -2334,7 +2334,7 @@ function prefetchWatch() {
   loadPlayerLibs(); // hls.js/mp4box warm while the user reads the panel
   // Manual-fast: warm embed origins so a manual Server 4/5/9 tap
   // skips DNS/TLS. No iframe loads here, so no ads/popunders.
-  ["https://embedwave.cc","https://player.videasy.org","https://cinesrc.st","https://nhdapi.com","https://nxsha.space","https://nontongo.win","https://minter.balenshah.tech","https://player.vidfast.vc","https://vidzen.fun"].forEach((o) => {
+  ["https://embedwave.cc","https://player.videasy.org","https://cinesrc.st","https://nhdapi.com","https://nxsha.space","https://vidprime.top","https://minter.balenshah.tech","https://player.vidfast.vc","https://vidzen.fun"].forEach((o) => {
     if (document.querySelector('link[rel="preconnect"][href="' + o + '"]')) return;
     const l = document.createElement("link"); l.rel = "preconnect"; l.href = o; document.head.appendChild(l);
   });
@@ -4085,7 +4085,7 @@ async function raceNativePlayers(wrap, tmdb) {
     racers.push(racer);
     f.addEventListener("load", () => { if (alive() && !winner) embedWin(racer); }, { once: true });
     f.addEventListener("error", () => { if (alive()) fail(id); }, { once: true });
-    deferEmbed(() => { if (alive() && !winner) f.src = id==="holly" ? hollyEmbedUrl(url) : url; }); // S6 Nontongo direct sandboxed
+    deferEmbed(() => { if (alive() && !winner) f.src = id==="holly" ? hollyEmbedUrl(url) : url; }); // S6 VidPrime direct sandboxed
   };
   WATCH_SOURCES.forEach((s) => {
     // Server 3 (25 Nov 2026) races native-only: its embed iframe
@@ -4876,7 +4876,7 @@ async function renderAstraPlayer(wrap, tmdb) {
   f6.style.opacity = "1"; f6.style.pointerEvents = "none"; // visible from t0: first-frame reveal gates (rVFC) never fire opacity-0 = black-but-advancing (VidCore); clicks held until reveal
   let f6Loaded = false;
   f6.addEventListener("load", () => { f6Loaded = true; if (myGen === watchRenderGen && currentWatchSource === "astra" && f6.isConnected) { f6.style.pointerEvents = ""; playerPlaying(); } }, { once: true });
-  f6.src = watchSourceUrl("astra", tmdb); // Nontongo direct sandboxed: no popunder/top-nav
+  f6.src = watchSourceUrl("astra", tmdb); // VidPrime direct sandboxed: no popunder/top-nav
   wrap.appendChild(f6);
   const shield6 = document.createElement("div");
   shield6.style.cssText = "position:absolute;inset:0;z-index:5;background:transparent;display:none";
