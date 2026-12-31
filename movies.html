@@ -1802,12 +1802,22 @@ function closeDetail(restoreScroll) {
 }
 function myList() { try { return JSON.parse(localStorage.getItem("aayush-my-list-v1") || "[]"); } catch { return []; } }
 function openMoviesMod(item, cardEl) {
-  /* Stale search from another title (e.g. Inception) must not sit
-     behind this dialog; a search for THIS title stays. */
+  /* Keep the search behind this dialog when the title was opened
+     FROM those results: closing must return to the same query,
+     results and status (31 Dec: searching CID, opening C.I.D.
+     wiped all three, because "c.i.d." does not contain "cid").
+     Only a stale search for another title, opened from elsewhere
+     (hero/browse/My List), is cleared — and that match is
+     punctuation-insensitive too, so CID still matches C.I.D. */
   try {
-    const inp = $("search"), q = inp ? inp.value.trim().toLowerCase() : "";
+    const inp = $("search"), qRaw = inp ? inp.value.trim() : "";
+    const q = qRaw.toLowerCase();
     const t = decodeEntities(item.title || "").toLowerCase();
-    if (q && t && !t.includes(q) && !q.includes(t)) clearStaleSearch();
+    const fromResults = !!(cardEl && cardEl.closest && cardEl.closest("#search-results"));
+    const qk = cleanSearchTitle(qRaw), tk = cleanSearchTitle(item.title || "");
+    const matches = (t && (t.includes(q) || q.includes(t))) ||
+      (qk && tk && (tk.includes(qk) || qk.includes(tk)));
+    if (q && t && !fromResults && !matches) clearStaleSearch();
   } catch {}
   // Reset player state on title change (17 Dec): a stale player /
   // tmdb / source / tried-set from the previous title must never
