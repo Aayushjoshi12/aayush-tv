@@ -976,6 +976,8 @@ let currentSite = "";
 let currentSlug = "";
 let currentPageUrl = "";
 let currentSeries = null;
+let currentItemTmdb = ""; // TMDB id carried from the catalogue card itself (31 Dec catalog merge)
+let currentItemImdb = ""; // IMDb id carried from the catalogue card itself
 let currentOnlyServer = ""; // legacy: no title is single-server any more (18 Dec) — Watch races all 8
 
 function el(tag, cls, text) {
@@ -1427,6 +1429,7 @@ async function runSearch(q) {
           });
         }
         const ratingByKey = {};
+        const tmdbByKey = {};
         if (need.length) {
           const fullMetas = await Promise.all(
             need.slice(0, 8).map((m) =>
@@ -1435,9 +1438,14 @@ async function runSearch(q) {
             )
           );
           fullMetas.forEach((fm, i) => {
-            if (!fm || !fm.imdbRating) return;
+            if (!fm) return;
             const m = need[i];
-            ratingByKey[(m.name || "").toLowerCase() + "|" + yearOf(m)] = fm.imdbRating;
+            const k = (m.name || "").toLowerCase() + "|" + yearOf(m);
+            if (fm.imdbRating) ratingByKey[k] = fm.imdbRating;
+            // Catalog merge (31 Dec): keep the TMDB id the full meta
+            // already carries, so Watch (incl. Servers 10-13) does
+            // not have to re-derive it by title search on tap.
+            if (fm.moviedb_id) tmdbByKey[k] = fm.moviedb_id;
           });
           // Live IMDb ratings (26 Nov 2026): override the Cinemeta
           // rating where our service has one. The live batch
@@ -1457,6 +1465,7 @@ async function runSearch(q) {
         items.forEach((it) => {
           const m = metaForItem(it);
           if (m && m.imdb_id && !it.imdb) it.imdb = m.imdb_id;
+          if (m && !it.tmdb) it.tmdb = tmdbByKey[(m.name || "").toLowerCase() + "|" + yearOf(m)] || m.moviedb_id || "";
           if (it.rating) return;
           if (!m) return;
           const r = ratingByKey[(m.name || "").toLowerCase() + "|" + yearOf(m)];
@@ -1477,6 +1486,7 @@ async function runSearch(q) {
               series: m.type === "series",
               rating: ratingByKey[key] || "",
               imdb: m.imdb_id || "",
+              tmdb: tmdbByKey[key] || m.moviedb_id || "",
               siteName: "",
             });
           });
@@ -1495,6 +1505,7 @@ async function runSearch(q) {
         if(!dup.poster&&it.poster)dup.poster=it.poster;
         if(!dup.rating&&it.rating)dup.rating=it.rating;
         if(!dup.imdb&&it.imdb)dup.imdb=it.imdb;
+        if(!dup.tmdb&&it.tmdb)dup.tmdb=it.tmdb;
         if(!dup.year&&it.year)dup.year=it.year;
         if(it.season&&(!dup.season||it.season>dup.season))dup.season=it.season;
         if(dup.series&&!it.series&&it.year){dup.series=false;}
@@ -1556,7 +1567,7 @@ async function runSearch(q) {
           if(gen!==searchGen)return;
           if(!titleMatchesQuery(it.title,q))continue;
           const dup0=items.find(m=>sameSearchTitle(m,it));
-          if(dup0){if(isCamItem(it)&&!isCamItem(dup0)){dup0.quality="hdts";
+          if(dup0){if(!dup0.tmdb&&it.tmdb)dup0.tmdb=it.tmdb;if(!dup0.imdb&&it.imdb)dup0.imdb=it.imdb;if(isCamItem(it)&&!isCamItem(dup0)){dup0.quality="hdts";
             const ci=items.indexOf(dup0),card=rowEl.children[ci];
             const yl=card&&card.querySelector(".year");
             if(yl&&!/CAM/.test(yl.textContent))yl.insertBefore(document.createTextNode(" · CAM"),yl.querySelector(".rating"));}
@@ -1732,7 +1743,7 @@ function closeDetail(restoreScroll) {
   const panel = $("detail-panel");
   for (const id of ["dl-btn", "watch-btn", "dl-note", "watch-wrap"]) { const b = $(id); if (b && panel.contains(b)) wrap.appendChild(b); }
   panel.innerHTML = ""; panel.style.backgroundImage = "";
-  currentTitle = ""; currentYear = ""; currentWatchMeta = null; currentWatchMetaTitle = "";
+  currentTitle = ""; currentYear = ""; currentItemTmdb = ""; currentItemImdb = ""; currentWatchMeta = null; currentWatchMetaTitle = "";
   if (typeof startHeroTimer === "function") startHeroTimer();
   if (!wasOpen || !restoreScroll) return;
   /* Exact restore, repeatedly: unlocking scroll, hero restart,
@@ -1790,6 +1801,8 @@ function openMoviesMod(item, cardEl) {
   if (typeof stopHeroTimer === "function") stopHeroTimer();
   currentTitle = decodeEntities(item.title || "");
   currentYear = item.year || "";
+  currentItemTmdb = /^\d+$/.test(String(item.tmdb || "")) ? String(item.tmdb) : "";
+  currentItemImdb = /^tt\d+$/.test(String(item.imdb || "")) ? String(item.imdb) : "";
   currentSite = item.site || "";
   currentSlug = item.slug || "";
   currentPageUrl = "";
@@ -2019,7 +2032,7 @@ function openMoviesMod(item, cardEl) {
   listBtn.onclick = () => {
     let list = myList();
     if (list.some((x) => x.key === listKey())) list = list.filter((x) => x.key !== listKey());
-    else list.unshift({ key: listKey(), title: currentTitle, year: currentYear, series: currentIsSeries, poster: item.poster || "", site: currentSite, slug: currentSlug });
+    else list.unshift({ key: listKey(), title: currentTitle, year: currentYear, series: currentIsSeries, poster: item.poster || "", site: currentSite, slug: currentSlug, tmdb: currentItemTmdb, imdb: currentItemImdb });
     try { localStorage.setItem("aayush-my-list-v1", JSON.stringify(list.slice(0, 100))); } catch {}
     syncListBtn(); renderMyListRow();
   };
@@ -2326,7 +2339,9 @@ function prefetchWatch() {
   const season = currentWatchSeason, episode = currentWatchEpisode;
   const key = watchCacheKey(title, year);
   const cached = watchCacheGet(key);
-  const pf = { key, promise: cached ? Promise.resolve(cached)
+  const carried = (!/dhindora/i.test(title) && currentItemTmdb) ? currentItemTmdb : "";
+  const pf = { key, promise: carried ? Promise.resolve(carried)
+    : cached ? Promise.resolve(cached)
     : resolveTmdbId(title, year, isSeries).catch(() => null) };
   watchPrefetch = pf;
   watchNmPrefetch = null; // NetMirror removed: no lookup to prefetch
@@ -2406,7 +2421,16 @@ async function resolveTmdbId(title, year, isSeries) {
   const key = watchCacheKey(title, year);
   const hit = watchCacheGet(key);
   if (hit) return hit;
-  const meta = await cinemetaMetaCached(title, year, isSeries === undefined ? currentIsSeries : isSeries);
+  let meta = await cinemetaMetaCached(title, year, isSeries === undefined ? currentIsSeries : isSeries);
+  // Catalog merge (31 Dec): the card already knew its IMDb id but
+  // the title search above can still miss (remake/year drift) —
+  // fetch that exact meta by id instead of failing every
+  // TMDB-keyed server (1-7, 9-13) for a catalogued title.
+  if ((!meta || !meta.moviedb_id) && currentItemImdb && title === currentTitle) {
+    const t = (isSeries === undefined ? currentIsSeries : isSeries) ? "series" : "movie";
+    const d = await getJSON(CINEMETA + "/meta/" + t + "/" + currentItemImdb + ".json").catch(() => null);
+    if (d && d.meta && d.meta.moviedb_id) meta = d.meta;
+  }
   if (meta && title === currentTitle) { currentWatchMeta = meta; currentWatchMetaTitle = title; }
   const tmdb = meta && meta.moviedb_id;
   // AUDIT-FIX 2026-12-05 (BUG-03): never trust a resolved meta whose name/year
@@ -7867,6 +7891,7 @@ function browseItem(meta) {
     site: "",
     slug: "",
     imdb: meta.imdb_id || meta.id || "",
+    tmdb: meta.moviedb_id || "",
     rating: metaRating(meta) || "", genres: meta.genres || meta.genre || [],
   };
 }
@@ -8391,5 +8416,23 @@ body{background:var(--cj-bg);font-family:-apple-system,'Segoe UI',Roboto,Arial,s
 @media(max-height:500px){.player-shell{width:min(100%,calc((100dvh - 92px)*16/9))}}
 </style>
 <!-- Cloudflare Web Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "3d7a0b4226e745fab89606bb180bae6d"}'></script><!-- End Cloudflare Web Analytics -->
+<style id="movies-cinejoy-fix2">
+#hero{min-height:min(440px,72dvh)!important;border-radius:12px!important}
+@media(max-width:640px){#hero{min-height:min(380px,62dvh)!important;border-radius:12px!important}#hero .hero-play,#hero .hero-info{min-height:48px}}
+@media(min-width:641px){#hero .hero-content{padding-left:70px}}
+body{background:#0b0b0f!important}
+#detail-panel{background:#101014}
+#detail-panel:has(.player-shell) .d-actions,#detail-panel:has(.player-shell) #dl-note,#detail-panel:has(.player-shell) .d-close{display:none!important}
+.player-shell{width:min(100%,calc((100dvh - 210px)*16/9))}
+@media(max-height:500px){#detail-panel:has(.player-shell) .d-top{display:none!important}.player-shell{width:min(100%,calc((100dvh - 130px)*16/9))}}
+.player-close-x{width:48px;height:48px}
+@media(max-width:640px){html body #detail-wrap.open{padding:0!important}#detail-panel{width:100%;height:100dvh;max-height:100dvh;border-radius:0!important;padding:16px 14px calc(20px + env(safe-area-inset-bottom))!important}#detail-panel:has(.player-shell){padding:10px 0 calc(14px + env(safe-area-inset-bottom))!important}#detail-panel:has(.player-shell) .d-top{padding:0 14px}.player-track select{font-size:16px}}
+</style>
+<script>
+(function(){function pill(){var a=document.querySelector('.wsrc.active');if(a)a.scrollIntoView({inline:'center',block:'nearest'});}
+new MutationObserver(function(){pill()}).observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['class']});
+var sx=null;document.addEventListener('touchstart',function(e){if(e.target.closest&&e.target.closest('#hero'))sx=e.touches[0].clientX},{passive:true});
+document.addEventListener('touchend',function(e){if(sx==null||!e.target.closest||!e.target.closest('#hero'))return;var dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)>40&&typeof heroGo==='function'&&typeof heroIndex!=='undefined')heroGo(heroIndex+(dx<0?1:-1))},{passive:true});})();
+</script>
 </body>
 </html>
