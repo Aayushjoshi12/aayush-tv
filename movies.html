@@ -1980,15 +1980,30 @@ function openMoviesMod(item, cardEl) {
     ovWrap.classList.toggle("ov-expanded", ovOpen);
     readMoreBtn.textContent = ovOpen ? "Read less" : "Read more";
     readMoreBtn.setAttribute("aria-expanded", ovOpen ? "true" : "false");
-    /* sv116: expanded text is full in the DOM and unclamped
-       (rendered scrollHeight==clientHeight), but at ~858px
-       viewport heights the hero content is taller than the
-       fold, so the last lines sat below the fold cut mid-line
-       ("...terrible fu"). Scroll the whole synopsis + Read
-       less into view so the full ending is actually seen. */
-    if (ovOpen) requestAnimationFrame(() => {
-      try { ovWrap.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch { ovWrap.scrollIntoView(); }
-    });
+    /* sv117: sv116 scrollIntoView({block:"nearest",smooth})
+       still left the ending below the fold in real Chrome
+       ("...terrible fu"): nearest does the minimum scroll and
+       the smooth scroll inside the nested panel/iframe can be
+       cut short, while async logo/facts/cast can grow the hero
+       after the scroll. Scroll the PANEL explicitly (instant,
+       not smooth) so the synopsis bottom + Read less sit
+       inside the panel viewport, and re-check once after async
+       detail pieces settle. Panel gets .ov-open so CSS can
+       unclip every ancestor (hero overflow/flex-end). */
+    panel.classList.toggle("ov-open", ovOpen);
+    if (ovOpen) {
+      const showEnd = () => {
+        if (!ovOpen || !ovWrap.isConnected) return;
+        const pr = panel.getBoundingClientRect();
+        const wr = ovWrap.getBoundingClientRect();
+        const delta = wr.bottom - pr.bottom + 28;
+        if (delta > 0) panel.scrollTop += delta;
+        const wr2 = ovWrap.getBoundingClientRect();
+        if (wr2.top < pr.top + 8) panel.scrollTop -= (pr.top + 8 - wr2.top);
+      };
+      requestAnimationFrame(() => requestAnimationFrame(showEnd));
+      setTimeout(showEnd, 450);
+    }
   };
   ovWrap.appendChild(ovEl); ovWrap.appendChild(readMoreBtn);
   ovWrap.style.display = "none";
@@ -3826,7 +3841,7 @@ function buildPlayerShell(wrap) {
   new MutationObserver(() => {
     if (stage.dataset.state !== "loading") return;
     const note = media.querySelector(".watch-note");
-    if (note && /could not|has no copy|No verified|No server/.test(note.textContent)) playerError();
+    if (note && /could not|has no (correct )?copy|No verified|No server/.test(note.textContent)) playerError();
   }).observe(media, { childList: true });
   // Poll while loading too (30 Dec late): iframe load / video
   // playing events do not always reach this gate (capture path,
@@ -6724,10 +6739,19 @@ async function renderNexusPlayer(wrap, tmdb, manualPick) {
   if (!sources.length) {
     if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
     if (manualPick) {
-      wrap.appendChild(el("div", "watch-note", currentIsSeries
+      /* sv117: note alone was invisible — .watch-note is
+         display:none until stage data-state=error, and the
+         shell observer regex /has no copy/ never matched
+         "has no correct copy", so playerError() never fired
+         and the tap sat on a black blank stage. Set error
+         state explicitly so the honest note overlays the
+         player immediately. */
+      const noteText = currentIsSeries
         ? "Server 2 has no correct copy of this episode — try another server, or Episode 1."
-        : "Server 2 has no correct copy of this title — try another server."));
-      setPlayerStatus("");
+        : "Server 2 has no correct copy of this title — try another server.";
+      wrap.appendChild(el("div", "watch-note no-copy-note", noteText));
+      setPlayerStatus(noteText);
+      playerError();
       return;
     }
     watchFallback(); return;
@@ -9868,6 +9892,39 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
  display:block!important;-webkit-line-clamp:none!important;
  -webkit-box-orient:initial!important;overflow:visible!important;
  max-height:none!important;height:auto!important}
+</style>
+<style id="movies-sv117">
+/* sv117: expanded synopsis must show its full ending in real
+   Chrome. Unclip every ancestor in expanded state: hero was
+   overflow:hidden + flex align-end (bottom-anchored, taller
+   than fold clips), panel contain:layout paint. Expanded:
+   hero grows from top, nothing clamps/heights the chain,
+   synopsis gets scroll margin; JS scrolls panel explicitly. */
+html body #detail-panel.ov-open{contain:none!important}
+html body #detail-panel.ov-open .d-hero{
+ overflow:visible!important;align-items:flex-start!important;
+ height:auto!important;min-height:100dvh!important;max-height:none!important}
+html body #detail-panel.ov-open .d-hero-inner,
+html body #detail-panel.ov-open .d-main,
+html body #detail-panel.ov-open .d-overview-wrap{
+ height:auto!important;max-height:none!important;overflow:visible!important}
+html body #detail-panel .d-overview-wrap.ov-expanded{
+ scroll-margin-top:76px;scroll-margin-bottom:40px}
+html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
+ display:block!important;-webkit-line-clamp:none!important;
+ -webkit-box-orient:initial!important;overflow:visible!important;
+ height:auto!important;max-height:none!important}
+/* sv117: honest no-copy note as a visible centred overlay in
+   the player (was display:none black blank: stage never got
+   data-state=error for "has no correct copy"). */
+html body .player-stage[data-state="error"] .player-media .watch-note.no-copy-note{
+ display:block!important;position:absolute!important;left:50%!important;
+ top:50%!important;bottom:auto!important;transform:translate(-50%,-50%)!important;
+ z-index:12!important;max-width:min(92%,560px)!important;margin:0!important;
+ padding:16px 22px!important;border-radius:16px!important;
+ background:rgba(10,10,16,.92)!important;border:1px solid rgba(255,255,255,.22)!important;
+ color:#fff!important;font-size:15px!important;font-weight:700!important;
+ line-height:1.5!important;text-align:center!important}
 </style>
 </body>
 </html>
