@@ -1,0 +1,59 @@
+/* Cinejoy-style whole-site layer v1 (31 Dec 2026).
+   Plain cinematic dark: neutral black, flat panels, white pill
+   primary, no gradients/glow/glass. Loaded after redesign.css.
+   Layout rules for player internals are NOT touched here. */
+:root{
+  --cj-bg:#0b0b0f;--cj-bg-2:#101014;--cj-panel:#141419;--cj-panel-2:#1e1e26;--cj-panel-3:#26262f;
+  --cj-line:rgba(255,255,255,.12);--cj-line-soft:rgba(255,255,255,.08);
+  --cj-text:#f5f5f7;--cj-dim:#b8bcc6;--cj-faint:#8f94a3;
+  --cj-live:#ff3b3b;--cj-ok:#22c55e;--cj-gold:#ffc531;
+  --cj-r-sm:6px;--cj-r-md:8px;--cj-r-lg:12px;--cj-r-pill:999px;
+  --cj-font:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  --cj-pad:clamp(16px,4vw,48px);--cj-maxw:1600px;--cj-player-w:1500px;
+  --cj-tap:48px;--cj-tap-lg:52px;--cj-chip:44px;
+  /* repoint legacy tokens where sections read them */
+  --rd-bg:#0b0b0f;--rd-panel:#141419;--rd-card:#141419;--rd-line:rgba(255,255,255,.12);
+  --rd-text:#f5f5f7;--rd-dim:#b8bcc6;--rd-muted:#8f94a3;--rd-glow:none;
+  --sm-bg:#0b0b0f;--sm-panel:#141419;--sm-card:#141419;--sm-line:rgba(255,255,255,.12);
+  --sm-text:#f5f5f7;--sm-dim:#b8bcc6;--sm-grad:#ffffff;--sm-r:12px;
+}
+html body{background:var(--cj-bg)!important;background-image:none!important;color:var(--cj-text);font-family:var(--cj-font)}
+html body::before,html body::after{background-image:none!important;box-shadow:none!important}
+/* flat panels/cards/tiles, retire big radii + glow shadows */
+html body .card,html body .panel,html body .tile,html body .match-card,html body .channel-card,
+html body .ep-card,html body .paper-card,html body .program-card,html body .result-card,
+html body .detail,html body .modal,html body .dialog,html body .sheet{
+  background-color:var(--cj-panel)!important;background-image:none!important;
+  border:1px solid var(--cj-line-soft);border-radius:var(--cj-r-lg);box-shadow:none!important}
+html body img.poster,html body .poster img,html body .thumb img,html body .card img{border-radius:var(--cj-r-md)}
+/* plain buttons/chips: white primary, dark secondary, no gradient */
+html body button,html body .btn,html body .chip,html body .pill,html body .server-btn,html body .watch{
+  background-image:none!important;box-shadow:none!important}
+html body .btn-primary,html body .play-btn,html body .watch-btn,html body .watch{
+  background:#fff!important;color:#000!important;border-radius:var(--cj-r-pill);min-height:var(--cj-tap-lg);font-weight:700}
+html body .chip,html body .pill,html body .server-btn,html body .filter-btn,html body .tab{
+  background-color:var(--cj-panel-2);color:var(--cj-text);border:1px solid var(--cj-line);
+  border-radius:var(--cj-r-pill);min-height:var(--cj-chip)}
+html body .chip.active,html body .pill.active,html body .server-btn.active,html body .tab.active,
+html body .filter-btn.active{background:#fff!important;color:#000!important}
+html body input[type="search"],html body input[type="text"],html body select,html body textarea{
+  background-color:var(--cj-panel-2)!important;color:var(--cj-text);border:1px solid var(--cj-line);border-radius:var(--cj-r-md)}
+html body input:focus,html body select:focus,html body textarea:focus{
+  outline:none;border-color:rgba(255,255,255,.45)!important;box-shadow:none!important}
+/* header / nav flat */
+html body header,html body .header,html body .topbar,html body .side-rail,html body .bottom-nav,html body nav{
+  background-color:rgba(11,11,15,.92)!important;background-image:none!important;
+  border-color:var(--cj-line-soft);box-shadow:none!important}
+/* hero: full-bleed backdrop, only gradient allowed is black shade */
+html body .hero,html body .featured,html body .banner{border-radius:0;box-shadow:none!important;background-color:var(--cj-bg)}
+html body .hero-title,html body .featured-title{font-size:clamp(36px,5vw,56px);font-weight:600;letter-spacing:-1.2px}
+/* wide player panels (layout cap only) */
+html body .player-panel,html body .watch-panel,html body .player-modal,html body .detail-player{
+  max-width:min(var(--cj-player-w),100%)!important}
+html body .live-badge,html body .badge-live{background:var(--cj-live)!important;color:#fff!important;border-radius:var(--cj-r-sm)}
+html body a{color:inherit}
+@media (max-width:640px){
+  html body .chip,html body .pill,html body .server-btn,html body .filter-btn,html body .tab{min-height:var(--cj-tap)}
+  html body .hero-title,html body .featured-title{font-size:34px}
+  html body input[type="search"],html body input[type="text"]{font-size:16px;min-height:var(--cj-tap)}
+}
