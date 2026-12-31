@@ -8192,6 +8192,52 @@ html body #detail-wrap.open{box-sizing:border-box;padding:max(12px,env(safe-area
 html body #detail-wrap.open{align-items:flex-start!important;overflow-y:auto}
 #detail-panel .d-close{position:absolute!important;top:12px;right:12px;margin:0!important}
 </style>
+<style id="movies-plain-wide-player">
+/* 31 Dec feedback: plain, wide player. After Play the panel widens,
+   title block compacts, no loading popup / try-next prompt over the
+   picture, server row is one scrollable row of big tap targets.
+   Layout only — race, fallback and server logic untouched. */
+#detail-panel:has(.player-shell){width:min(1440px,100%);padding:16px;background:#101010;border:1px solid #262626;border-radius:10px;box-shadow:none}
+#detail-panel:has(.player-shell) .d-poster,
+#detail-panel:has(.player-shell) .desc,
+#detail-panel:has(.player-shell) .d-overview,
+#detail-panel:has(.player-shell) .d-cast{display:none!important}
+#detail-panel:has(.player-shell) .d-top{gap:0!important}
+#detail-panel:has(.player-shell) h2{font-size:24px;font-weight:700;letter-spacing:0;text-shadow:none}
+#detail-panel:has(.player-shell) #watch-wrap{margin-top:12px}
+.player-shell{width:min(100%,calc((100dvh - 170px)*16/9))}
+.player-stage{border-radius:6px 6px 0 0;border-color:#262626;box-shadow:none}
+.player-bar{background:#161616;border-color:#262626;border-radius:0 0 6px 6px;padding:8px}
+#detail-panel #watch-wrap .player-bar .watch-srcs{flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none}
+.player-bar .wsrc,.player-act,.player-track select{min-height:42px;border-radius:6px;background:#222;border:1px solid #333;font-weight:600;box-shadow:none!important}
+.player-bar .wsrc{padding:9px 14px}
+.player-act.on{background:#d92323}
+.player-top,.player-hint,.player-close-hint{display:none!important}
+.player-skeleton{display:none!important}
+.player-media .watch-note{display:none!important}
+.player-stage[data-state="error"] .player-media .watch-note{display:block!important}
+.player-close-x{width:40px;height:40px;border-radius:6px;background:rgba(0,0,0,.7);border:0;box-shadow:none}
+#dl-btn,#watch-btn{border-radius:6px!important;font-weight:700!important;box-shadow:none!important}
+#watch-btn{background:#1a7f37!important}
+@media(max-width:640px){
+ html body #detail-wrap.open{padding:0!important}
+ #detail-panel:has(.player-shell){width:100%;max-height:100dvh;border-radius:0;border:0;padding:12px 0 20px}
+ #detail-panel:has(.player-shell) .d-top,
+ #detail-panel:has(.player-shell) .d-actions,
+ #detail-panel:has(.player-shell) #dl-note{padding-left:14px;padding-right:14px}
+ #detail-panel:has(.player-shell) h2{font-size:20px}
+ .player-shell{width:100%}
+ .player-stage,.player-bar{border-radius:0;border-left:0;border-right:0}
+ .player-bar{gap:8px}
+ .player-bar .wsrc,.player-act{min-height:44px;font-size:14px}
+ .player-track select{min-height:44px}
+}
+@media(max-height:500px){
+ .player-shell{width:min(100%,calc((100dvh - 96px)*16/9))}
+ .player-bar{padding:6px 8px}
+ #detail-panel:has(.player-shell) .d-top{display:none!important}
+}
+</style>
 <script>
 (function(){
  var w=document.getElementById('detail-wrap'); if(!w) return;
