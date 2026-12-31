@@ -2329,19 +2329,20 @@ function openMoviesMod(item, cardEl) {
         const row = el("button", "d-ep-row");
         row.type = "button";
         row.dataset.season = e.season; row.dataset.episode = e.episode;
+        const genericEp = isGenericEpisodeTitle(e.name, e.episode);
         const thumb = el("span", "d-ep-thumb");
         const art = e.thumb || fallbackArt;
         if (art) {
           const img = document.createElement("img");
           img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.src = art;
-          img.addEventListener("error", () => { img.remove(); thumb.appendChild(el("span", "d-ep-noimg", String(e.episode))); });
+          img.addEventListener("error", () => { img.remove(); thumb.appendChild(el("span", "d-ep-noimg", genericEp ? "" : String(e.episode))); });
           thumb.appendChild(img);
-        } else thumb.appendChild(el("span", "d-ep-noimg", String(e.episode)));
+        } else thumb.appendChild(el("span", "d-ep-noimg", genericEp ? "" : String(e.episode)));
         thumb.appendChild(el("span", "d-ep-play", "▶"));
         row.appendChild(thumb);
-        row.appendChild(el("span", "d-ep-num", String(e.episode)));
+        if (!genericEp) row.appendChild(el("span", "d-ep-num", String(e.episode)));
         const info = el("span", "d-ep-info");
-        info.appendChild(el("span", "d-ep-name", e.name || ("Episode " + e.episode)));
+        info.appendChild(el("span", "d-ep-name", genericEp ? ("Episode " + e.episode) : e.name));
         const bits = [];
         const d = validDate(e.released);
         if (d) bits.push(d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }));
@@ -3562,6 +3563,15 @@ function stopWatchPlayer() {
 // one episode listed. Picking a season resets the episode to 1;
 // picking either re-renders the player on that episode, with
 // all sources retrying from the start for the new episode.
+// Generic episode title ("Episode 7", "Ep 7", empty) already
+// carries the number: rows must not repeat it as a big badge,
+// placeholder number, title prefix and meta line all at once.
+function isGenericEpisodeTitle(name, episode) {
+  const t = String(name || "").trim();
+  if (!t) return true;
+  const m = t.match(/^(?:episode|ep\.?|e)\s*0*(\d+)$/i);
+  return !!m && +m[1] === +episode;
+}
 function watchEpisodeList() {
   const vids = (currentWatchMeta && currentWatchMeta.videos) || [];
   const eps = vids.filter((v) => v && v.season != null && v.episode != null)
@@ -3675,15 +3685,16 @@ function renderWatchEpisodePicker(wrap) {
     const row = el("button", "ep-row" + (active ? " active" : ""));
     row.type = "button";
     row.style.animationDelay = Math.min(i * 35, 350) + "ms";
+    const genericEp = isGenericEpisodeTitle(e.name, e.episode);
     const thumb = el("span", "ep-thumb");
     if (!e.thumb && bg) e = Object.assign({}, e, { thumb: bg });
     if (e.thumb) {
       const img = document.createElement("img");
       img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.width = 320; img.height = 180; img.src = e.thumb;
-      img.addEventListener("error", () => { img.remove(); thumb.appendChild(el("span", "ep-noimg", String(e.episode))); });
+      img.addEventListener("error", () => { img.remove(); thumb.appendChild(el("span", "ep-noimg", genericEp ? "" : String(e.episode))); });
       thumb.appendChild(img);
     } else {
-      thumb.appendChild(el("span", "ep-noimg", String(e.episode)));
+      thumb.appendChild(el("span", "ep-noimg", genericEp ? "" : String(e.episode)));
     }
     const epDate = e.released ? new Date(e.released) : null;
     const upcoming = epDate && !isNaN(epDate) && epDate.getFullYear() >= 1950 && epDate.getTime() > Date.now();
@@ -3692,14 +3703,15 @@ function renderWatchEpisodePicker(wrap) {
     row.appendChild(thumb);
     const info = el("span", "ep-info");
     const top = el("span", "ep-top");
-    top.appendChild(el("span", "ep-title", e.episode + ". " + (e.name || ("Episode " + e.episode))));
+    top.appendChild(el("span", "ep-title", genericEp ? ("Episode " + e.episode) : (e.episode + ". " + e.name)));
     if (active) top.appendChild(el("span", "ep-badge", "▶ PLAYING"));
     else if (upcoming) top.appendChild(el("span", "ep-badge ep-badge-upcoming", "UPCOMING"));
     info.appendChild(top);
     const date = e.released ? new Date(e.released) : null;
-    const metaTxt = "Episode " + e.episode +
-      (date && !isNaN(date) && date.getFullYear() >= 1950 && date.getTime() > 86400000 ? " · " + date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
-    info.appendChild(el("span", "ep-meta", metaTxt));
+    const dateTxt = (date && !isNaN(date) && date.getFullYear() >= 1950 && date.getTime() > 86400000)
+      ? date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+    const metaTxt = genericEp ? dateTxt : ("Episode " + e.episode + (dateTxt ? " · " + dateTxt : ""));
+    if (metaTxt) info.appendChild(el("span", "ep-meta", metaTxt));
     if (e.overview) info.appendChild(el("span", "ep-overview", e.overview));
     row.appendChild(info);
     const wKey = (currentTitle + "|" + e.season + "x" + e.episode).toLowerCase();
@@ -3714,7 +3726,7 @@ function renderWatchEpisodePicker(wrap) {
       eye.classList.toggle("on", w.includes(wKey));
     });
     row.appendChild(eye);
-    row.appendChild(el("span", "ep-big-num", String(e.episode)));
+    if (!genericEp) row.appendChild(el("span", "ep-big-num", String(e.episode)));
     row.addEventListener("click", () => {
       if (e.episode === currentWatchEpisode) return;
       currentWatchEpisode = e.episode;
@@ -10260,8 +10272,10 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
  display:block!important;-webkit-line-clamp:none!important;overflow:visible!important;
  height:auto!important;max-height:none!important}
 </style>
-<style id="movies-sv120">
-/* sv120 polish: range chunks wrap fully visible (was clipped
+<style id="movies-sv121">
+/* sv121: generic "Episode N" rows show the number once
+   (detail + player: no big badge / placeholder / prefix / meta
+   repeat; real titles keep number + title). sv120 polish: range chunks wrap fully visible (was clipped
    at the right edge, later chunks unreachable-looking);
    duplicate episode number hidden when the thumbnail
    placeholder already shows it (high episodes). */
@@ -10271,6 +10285,6 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=120;</script>
+<script>window.__moviesSv=121;</script>
 </body>
 </html>
