@@ -4680,14 +4680,14 @@ async function raceNativePlayers(wrap, tmdb) {
     } else pendingWinner = null;
   };
   if (!s4Done) {
-    s4Timer = setTimeout(releaseS4, 4500);
+    s4Timer = setTimeout(releaseS4, 3000); // sv122: unknown verdict releases fast to FCFS
     const s4probe = watchProbes && watchProbes.embeds && watchProbes.embeds.vidrift;
     if (s4probe && typeof s4probe.then === "function") s4probe.then((v) => {
       if (!alive() || winner || s4Done) return;
       if (v === false) { releaseS4(); return; }
       if (v === true) { // copy exists: give Server 4 until the 8s race clock to load
         clearTimeout(s4Timer);
-        s4Timer = setTimeout(releaseS4, Math.max(0, raceStart + 8000 - Date.now()));
+        s4Timer = setTimeout(releaseS4, Math.max(0, raceStart + 5500 - Date.now())); // sv122: copy exists but slow load must not hold ready servers 8s
       }
     }).catch(() => {});
   }
@@ -4700,7 +4700,7 @@ async function raceNativePlayers(wrap, tmdb) {
   // clock running) but no picture within 4s -> not a winner.
   const armNativeWin = (racer, video, onStall) => {
     let done = false, t0 = -1, frames = 0, playingAt = 0;
-    const finish = () => { if (done) return; done = true; racer.settled = true; if (alive() && !winner) win(racer); };
+    const finish = () => { if (done) return; done = true; racer.settled = true; racer.pictureReady = true; markReady(racer); if (!winner) win(racer); else if (winner.iframe && winner.id !== "vidrift" && Date.now() - (winner.wonAt||0) < 8000) rescueSwitch(winner, racer); };
     const check = () => {
       if (done || racer.destroyed || !alive() || winner) return;
       // Black frames are not picture (23 Dec retest: Server 8 won
@@ -4730,6 +4730,16 @@ async function raceNativePlayers(wrap, tmdb) {
   const racers = []; // {id, video, iframe, hls, blobUrl}
   const failed = new Set();
   let winner = null;
+  /* sv122 FCFS rescue pool: ready servers in the order they
+     became ready (native = verified picture, embed = loaded).
+     Winner failure/stall switches to the earliest ready one,
+     never sequential list order, never endless black. */
+  const readyPool = [];
+  const markReady = (racer) => {
+    if (!racer.readyAt) racer.readyAt = Date.now();
+    if (!readyPool.includes(racer)) readyPool.push(racer);
+    readyPool.sort((a,b)=>(a.readyAt||0)-(b.readyAt||0));
+  };
   const destroyRacer = (r) => {
     r.destroyed = true;
     if (r.embedWinTimer) { clearTimeout(r.embedWinTimer); r.embedWinTimer = null; }
@@ -4808,6 +4818,7 @@ async function raceNativePlayers(wrap, tmdb) {
   const embedWin = (racer) => {
     if (!alive() || winner || racer.embedWinTimer) return;
     if (!racer.embedLoadedAt) racer.embedLoadedAt = Date.now();
+    markReady(racer);
     // Short native grace: a native that actually starts playing
     // within 5s of race start beats a merely-loaded embed; after
     // that the earliest loaded embed wins at once (FCFS). The old
@@ -5055,8 +5066,59 @@ async function raceNativePlayers(wrap, tmdb) {
   // footage). They do not race at all now — and if one somehow
   // reaches win(), it fails instead of playing. No timed hold:
   // a wrong film never becomes right after 12 seconds.
+  let rescueTimer = null;
+  const armWinnerWatchdog = (racer) => {
+    if (!racer.video) return;
+    let lastT = racer.video.currentTime || 0, lastAdvance = Date.now();
+    const iv = setInterval(() => {
+      if (!alive() || winner !== racer || !racer.video.isConnected) { clearInterval(iv); return; }
+      const v = racer.video;
+      if (v.ended) { clearInterval(iv); return; }
+      if (Math.abs((v.currentTime||0) - lastT) > 0.05) { lastT = v.currentTime; lastAdvance = Date.now(); return; }
+      // Stall: intended playing (not user-paused) but clock frozen 6s
+      if (!v.paused && v.readyState >= 2 && Date.now() - lastAdvance > 6000) {
+        clearInterval(iv); rescueSwitch(racer, null);
+      }
+    }, 1000);
+    racer._watchdogIv = iv;
+  };
+  const rescueSwitch = (fromRacer, toRacer) => {
+    if (!alive() || winner !== fromRacer) return;
+    const next = toRacer || readyPool.find((r) => r !== fromRacer && r.video && r.pictureReady && !r.destroyed && !failed.has(r.id));
+    failed.add(fromRacer.id); watchTriedSources.add(fromRacer.id);
+    if (next && next.video) {
+      // Earliest verified-ready native takes over in place
+      if (fromRacer.iframe) destroyRacer(fromRacer);
+      else { try{fromRacer.video.pause();}catch{} hideRacer(fromRacer.video); }
+      winner = next; next.wonAt = Date.now();
+      currentWatchSource = next.id;
+      showRacer(next.video); atvRevealVideo(next.video);
+      next.video.play().catch(()=>{});
+      setPlayerStatus(raceLabel(fromRacer.id) + " couldn't play — switched to " + raceLabel(next.id) + " (fastest ready)");
+      document.querySelectorAll("#watch-wrap .wsrc").forEach((b)=>b.classList.toggle("active", b.textContent === raceLabel(next.id)));
+      loadWatchSubtitles(next.video); attachSkipButtons(next.video, next.video._atvSkip); ensureTrackUI(next.video);
+      armWinnerWatchdog(next);
+      next.video.addEventListener("error", () => { if (alive() && winner === next) rescueSwitch(next, null); }, { once:true });
+      return;
+    }
+    const readyEmbed = readyPool.find((r) => r !== fromRacer && r.iframe && !failed.has(r.id));
+    if (readyEmbed) {
+      currentWatchSource = readyEmbed.id; watchManualSource = null;
+      setPlayerStatus(raceLabel(fromRacer.id) + " couldn't play — switched to " + raceLabel(readyEmbed.id));
+      renderWatchPlayer(); return;
+    }
+    // Nothing ready: re-race excluding everything that failed,
+    // instead of sequential next-in-list from zero.
+    failed.forEach((id)=>watchTriedSources.add(id));
+    watchFallback();
+  };
   const win = (racer) => {
     if (!alive() || winner) return;
+    // Verified native picture beats a merely-loaded embed
+    if (racer.iframe) {
+      const nat = readyPool.find((r)=>r.video && r.pictureReady && !r.destroyed && !failed.has(r.id));
+      if (nat && nat !== racer) { win(nat); return; }
+    }
     if (!exactServerAllowed(racer.id)) { destroyRacer(racer); fail(racer.id); return; }
     if (racer.id !== "vidrift" && !s4Done) {
       // Ready before Server 4's verdict: hold as earliest pending
@@ -5068,15 +5130,32 @@ async function raceNativePlayers(wrap, tmdb) {
       return;
     }
     if (racer.id === "vidrift") { s4Done = true; if (s4Timer) { clearTimeout(s4Timer); s4Timer = null; } pendingWinner = null; }
-    winner = racer;
+    winner = racer; racer.wonAt = Date.now();
     setWatchServerStatus(racer.id, 0);
     clearTimeout(timer);
     clearTimeout(embedGateTimer); deferredEmbeds.length = 0;
     raceCleanupFn = null;
-    abortLosers(); // cancel loser resolver fetches at once
     setRow(racer.id, "race-ok", "✓");
-    // Stop the losers at once.
-    racers.forEach((r) => { if (r !== racer) destroyRacer(r); });
+    /* sv122: keep verified-ready natives (muted, hidden, paused)
+       as rescue pool for 30s; destroy embed losers (hidden sound)
+       but their ready order is recorded for rescue re-render.
+       Provisional non-S4 embed winner: natives keep racing up to
+       8s — a verified picture then switches in (black-embed fix).
+       S4 gold winner: losers stop, S4 kept as chosen. */
+    const provisionalEmbed = !!racer.iframe && racer.id !== "vidrift";
+    if (!provisionalEmbed) abortLosers();
+    racers.forEach((r) => {
+      if (r === racer) return;
+      if (r.video && (r.pictureReady || provisionalEmbed)) {
+        r.video.muted = true; hideRacer(r.video);
+        if (r.pictureReady) { try{r.video.pause();}catch{} }
+      } else destroyRacer(r);
+    });
+    if (rescueTimer) clearTimeout(rescueTimer);
+    rescueTimer = setTimeout(() => {
+      racers.forEach((r)=>{ if (r !== winner && r.video) destroyRacer(r); });
+      if (provisionalEmbed) abortLosers();
+    }, provisionalEmbed ? 8000 : 30000);
     if (racer.iframe) {
       // An embed won the race: its iframe is already loaded, so
       // just show it. No subtitles / Skip Intro (cross-origin
@@ -5147,10 +5226,11 @@ async function raceNativePlayers(wrap, tmdb) {
       nxArmStallRecovery(racer.video);
     }
     // A later fatal error on the winner falls back as usual.
-    racer.video.addEventListener("error", () => { if (alive()) watchFallback(); }, { once: true });
+    armWinnerWatchdog(racer);
+    racer.video.addEventListener("error", () => { if (alive() && winner === racer) rescueSwitch(racer, null); }, { once: true });
     if (racer.hls) {
       racer.hls.on(Hls.Events.ERROR, (_, data) => {
-        if (data.fatal && alive()) watchFallback();
+        if (data.fatal && alive() && winner === racer) rescueSwitch(racer, null);
       });
     }
   };
@@ -7092,7 +7172,7 @@ function cleanEmbed(f){
         }catch(e){console.warn("[fullscreen] target rejected",t.className||t.tagName,e&&e.name);}
       }
       if(!ok){const old=b.textContent;b.textContent="⛶ Fullscreen blocked";setTimeout(()=>{b.textContent=old;},2200);}
-      else if(screen.orientation&&screen.orientation.lock)screen.orientation.lock("landscape").catch(()=>{});
+      /* sv122: no forced landscape lock; user rotation respected */
     }catch(e){console.warn("[fullscreen]",e&&e.name);}
   });
   if(wrap===f){ if(f.parentNode)f.parentNode.appendChild(b); }
@@ -9417,8 +9497,11 @@ document.addEventListener('touchend',function(e){if(sx==null||!e.target.closest|
  document.addEventListener('click',function(e){
    if(!(e.target.closest&&e.target.closest('#watch-btn')))return;
    if(innerWidth>820)return;
-   var panel=document.getElementById('detail-panel');
-   try{if(panel&&panel.requestFullscreen&&!document.fullscreenElement)panel.requestFullscreen().then(function(){try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(function(){});}catch(_){}}).catch(function(){});}catch(_){}
+   /* sv122: NO auto fullscreen / auto rotate on Play (user:
+      zoomed, seek unreachable, confusing). Player plays inline
+      16/9 contain; fullscreen only via fullscreen button. */
+   var wrap=document.getElementById('watch-wrap');
+   if(wrap)setTimeout(function(){wrap.scrollIntoView({block:'start',behavior:'smooth'});},60);
  },true);
 })();
 </script>
@@ -10285,6 +10368,46 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=121;</script>
+<script>window.__moviesSv=122;</script>
+<style id="movies-sv122">
+/* sv122 mobile: section nav visible in Movies (embed squeezed it
+   to 139px: only Home+half Channels showed, rest hidden in scroll),
+   player contain/no-zoom, seek controls reachable, close visible. */
+@media(max-width:820px){
+ html body>header:has(.search-row),html.embed body>header:has(.search-row){
+  flex-wrap:wrap!important;padding:10px 14px 12px!important;gap:8px 10px!important}
+ html body>header .brand{order:1!important;flex:0 1 auto!important;font-size:18px!important;min-width:0!important}
+ .clean-search-btn{order:2!important;margin-left:auto!important;flex:0 0 auto!important}
+ html body>header nav.main-nav{order:3!important;flex:1 1 100%!important;width:100%!important;max-width:100%!important;
+  margin-left:0!important;overflow-x:auto!important;overflow-y:hidden!important;-webkit-overflow-scrolling:touch!important;
+  touch-action:pan-x pan-y!important;scrollbar-width:none!important}
+ html body>header nav.main-nav a{display:inline-flex!important;flex:0 0 auto!important;min-height:44px!important}
+ body.clean-search-open>header .search-row{order:4!important;flex:1 1 100%!important;max-width:none!important}
+ /* player: true 16/9 contain, never zoom/crop, never taller than screen */
+ #detail-panel:has(.player-shell) .player-shell{width:100vw!important;margin:0!important}
+ #detail-panel:has(.player-shell) .player-stage{width:100vw!important;height:auto!important;aspect-ratio:16/9!important;
+  max-height:calc(100dvh - 190px)!important;min-height:0!important;background:#000!important}
+ .player-media,.player-media iframe,.player-media video{width:100%!important;height:100%!important;max-height:100%!important}
+ .player-media video{object-fit:contain!important;background:#000!important}
+ .player-media iframe{object-fit:contain!important;background:#000!important}
+ .player-close-x{width:48px!important;height:48px!important;top:calc(8px + env(safe-area-inset-top))!important;right:10px!important;z-index:60!important}
+ #detail-panel #watch-wrap .player-bar .watch-srcs{touch-action:pan-x pan-y!important;-webkit-overflow-scrolling:touch!important}
+}
+@media(max-height:500px) and (orientation:landscape){
+ #detail-panel:has(.player-shell) .player-shell{width:100vw!important}
+ #detail-panel:has(.player-shell) .d-hero-inner{padding-top:8px!important}
+ #detail-panel:has(.player-shell) .player-stage{width:min(100vw,calc((100dvh - 118px)*16/9))!important;margin:0 auto!important;
+  max-height:calc(100dvh - 118px)!important}
+ html body>header nav.main-nav a{min-height:40px!important}
+}
+/* fullscreen (user-tapped only): whole stage, contain, controls + close reachable */
+.player-stage:fullscreen,.player-stage:-webkit-full-screen{width:100dvw!important;height:100dvh!important;background:#000!important}
+.player-stage:fullscreen .player-media,.player-stage:-webkit-full-screen .player-media{width:100%!important;height:100%!important}
+.player-stage:fullscreen video,.player-stage:-webkit-full-screen video{width:100%!important;height:100%!important;object-fit:contain!important;background:#000!important}
+.player-stage:fullscreen iframe,.player-stage:-webkit-full-screen iframe{width:100%!important;height:100%!important;background:#000!important}
+.player-stage:fullscreen .player-close-x{display:flex!important;top:calc(10px + env(safe-area-inset-top))!important;right:12px!important;z-index:80!important}
+#detail-panel:fullscreen{width:100dvw!important;height:100dvh!important;overflow-y:auto!important;background:#000!important}
+#detail-panel:fullscreen .player-stage{width:min(100dvw,calc(100dvh*16/9))!important;height:auto!important;aspect-ratio:16/9!important;margin:0 auto!important}
+</style>
 </body>
 </html>
