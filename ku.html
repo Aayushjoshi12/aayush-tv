@@ -209,6 +209,22 @@ img,svg{max-width:100%}
 .rs-match p{margin:4px 0}
 .rs-match a{color:#93c5fd;font-weight:700}
 @media(max-width:700px){.result-search{padding:16px}#kuResultGo{flex:1 1 100%}#kuResultQ{flex:1 1 100%}}
+
+/* KU Discord result alerts (2026-12-31): no tab needed */
+.result-discord{margin:14px 0 4px;background:rgba(88,101,242,.14);border:1px solid rgba(88,101,242,.55);border-radius:18px;padding:18px 20px;display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.result-discord .rd-text{flex:1 1 340px;min-width:0}
+.result-discord h2{font-size:19px;margin:0 0 6px}
+.result-discord p{color:#c9cdea;margin:0;line-height:1.55;font-size:14.5px}
+.result-discord ol{color:#c9cdea;margin:10px 0 0;padding-left:22px;line-height:1.6;font-size:14.5px}
+.result-discord ol li+li{margin-top:4px}
+.result-discord code{background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.18);border-radius:6px;padding:1px 7px;color:#fff;font:700 14px ui-monospace,Menlo,Consolas,monospace;white-space:nowrap}
+#kuDiscordNote{margin-top:10px;font-weight:700;color:#e8ebf4}
+#kuDiscordBtn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:52px;padding:13px 22px;border-radius:999px;background:#5865f2;color:#fff;font:800 16px 'Inter',system-ui,sans-serif;text-decoration:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#kuDiscordBtn.is-disabled{background:rgba(255,255,255,.10);color:#b7bccb;border:1px solid rgba(255,255,255,.22);cursor:not-allowed}
+@media(max-width:700px){
+ .result-discord{padding:16px;flex-direction:column}
+ #kuDiscordBtn{width:100%;min-height:56px}
+}
 </style>
 <script>/* app shell embed: hide duplicate chrome, route section links to shell */
 (function(){try{
@@ -271,6 +287,22 @@ document.addEventListener("click",function(e){
       <button type="button" id="kuResultGo">Check result</button>
     </div>
     <div id="kuResultOut" role="status"></div>
+  </section>
+
+  <section class="result-discord" aria-label="Get KU result alerts on Discord">
+    <div class="rd-text">
+      <h2>💬 Don't want to keep this tab open? Get result on Discord</h2>
+      <p>Join our Discord once and new KU results come to you there — no need to keep this page open.</p>
+      <ol>
+        <li>Tap <b>Get result on Discord</b> and join the Discord.</li>
+        <li>You will see <b>only the private KU channel</b> — nothing else.</li>
+        <li><b>Alerts are already ON.</b> As soon as a new result comes, it posts in the KU channel with its PDF. We check every 30 seconds.</li>
+        <li>Check your own result anytime: type <code>/ku-check</code> with your symbol/roll or name in the KU channel, or use the result search box above on this site.</li>
+        <li>Don't want pings? Mute the KU channel in Discord — the result and PDF will still be posted there.</li>
+      </ol>
+      <p id="kuDiscordNote" role="status">Discord link will be added here soon — check back shortly.</p>
+    </div>
+    <a id="kuDiscordBtn" class="is-disabled" aria-disabled="true">Discord link coming soon</a>
   </section>
 
   <div class="search-row">
@@ -1047,6 +1079,27 @@ function check(){
  })(0);}
 go.addEventListener("click",check);
 input.addEventListener("keydown",function(e){if(e.key==="Enter")check();});
+})();
+</script>
+<script>
+/* ============================================================
+   KU DISCORD INVITE — FILL THIS ONE LINE ONLY.
+   After /ku-setup creates the invite, paste the full invite URL
+   between the quotes below (example shape: https://discord.gg/xxxxxx)
+   and push. Empty "" = button shows "Discord link coming soon".
+   ============================================================ */
+var KU_DISCORD_INVITE_URL = "";
+(function(){
+"use strict";
+var btn=document.getElementById("kuDiscordBtn"),note=document.getElementById("kuDiscordNote");
+if(!btn)return;
+var url=String(KU_DISCORD_INVITE_URL||"").trim();
+if(/^https:\/\/(discord\.gg|discord\.com\/invite)\/[A-Za-z0-9-]+$/.test(url)){
+ btn.href=url;btn.target="_blank";btn.rel="noopener";
+ btn.classList.remove("is-disabled");btn.removeAttribute("aria-disabled");
+ btn.textContent="💬 Get result on Discord";
+ if(note)note.textContent="Alerts are ON automatically when you join — you only see the private KU channel.";
+}
 })();
 </script>
 <script src="deeplink.js?v=41" defer></script>
