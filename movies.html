@@ -7609,7 +7609,7 @@ function renderTrendingRow(ranked) {
   wrap.innerHTML = "";
   if (!ranked || !ranked.length) { wrap.style.display = "none"; return; }
   wrap.style.display = "";
-  wrap.appendChild(el("div", "row-title", "🔥 Trending"));
+  wrap.appendChild(el("div", "row-title", "Trending"));
   wrap.appendChild(el("div", "row-sub", "What people are looking up this week — updates daily"));
   const row = el("div", "grid-row");
   ranked.slice(0, 10).forEach((it) => {
@@ -7635,7 +7635,7 @@ async function loadTrending() {
   const stale = trendCacheGetStale();
   const staleShown = !!(stale && stale.length);
   if (staleShown) renderTrendingRow(stale);
-  else if (wrap) wrap.innerHTML = '<div class="row-title">🔥 Trending — loading…</div>';
+  else if (wrap) wrap.innerHTML = '<div class="row-title">Trending — loading…</div>';
   const cands = trendingCandidates();
   if (!cands.length) {
     trendingStarted = false; // no candidates yet: a later feed/retry may still build the row
@@ -7692,7 +7692,7 @@ async function loadTrending() {
   if (wrap && !staleShown) {
     wrap.style.display = "";
     wrap.innerHTML = "";
-    wrap.appendChild(el("div", "row-title", "🔥 Trending — couldn't load"));
+    wrap.appendChild(el("div", "row-title", "Trending — couldn't load"));
     const retry = el("button", "more-btn", "Retry");
     retry.type = "button";
     retry.addEventListener("click", () => {
@@ -8989,6 +8989,7 @@ html body #hero .hero-dot{cursor:pointer!important}
 /* hidden clutter stays hidden; filters live in the sheet only */
 #browse-tabs,#browse-genres,#browse-filters,#browse-count,.cj-themes,.cj-theme-head,#topshows-row-wrap{display:none!important}
 /* --- floating Filters pill + clean sheet --- */
+.dedup-empty{display:none!important}
 .clean-filters-btn{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:290;
  min-height:48px;padding:12px 26px;border-radius:999px;border:1px solid var(--line);
  background:rgba(20,20,25,.82);color:#fff;font:inherit;font-size:14.5px;font-weight:650;cursor:pointer;
@@ -9120,17 +9121,16 @@ html body #detail-wrap.open{z-index:500!important}
      when it already showed in an earlier row. My List and search
      results are never deduped. */
   var ROWS=["browse-grid-wrap","latest-row-wrap","trending-row-wrap","featured-row-wrap","new-row-wrap"];
-  function cardKey(card){
-   var n=card.querySelector(".name"),y=card.querySelector(".year");
-   if(!n)return "";
-   var title=n.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
-   var year=y?(y.textContent.match(/\d{4}/)||[""])[0]:"";
-   return title?title+"|"+year:"";
+  function cardInfo(card){
+   var n=card.querySelector(".name"),y=card.querySelector(".year"),b=card.querySelector(".badge");
+   if(!n)return null;
+   var title=n.textContent.replace(/\((?:19|20)\d{2}\)\s*$/,"");
+   var key=(typeof normTitle==="function"?normTitle(title):title.toLowerCase().replace(/[^a-z0-9]/g,""));
+   if(!key)return null;
+   return {key:key+"|"+(b?b.textContent.trim():""),
+           year:y?parseInt((y.textContent.match(/\d{4}/)||["0"])[0],10):0};
   }
   function tidy(){
-   document.querySelectorAll(".row-title").forEach(function(t){
-    if(t.textContent.indexOf("\uD83D\uDD25")>-1)t.textContent=t.textContent.replace(/\uD83D\uDD25\s*/g,"");
-   });
    document.querySelectorAll(".card .poster .rating-badge").forEach(function(r){
     var card=r.closest(".card"),year=card&&card.querySelector(".year");
     if(year){r.classList.remove("rating-badge");year.appendChild(r);}
@@ -9138,26 +9138,33 @@ html body #detail-wrap.open{z-index:500!important}
    var seen={};
    ROWS.forEach(function(id){
     var wrap=document.getElementById(id);if(!wrap)return;
+    var row=wrap.querySelector(".grid-row");
+    var cards=row?row.querySelectorAll(".card"):[];
     var visible=0;
-    wrap.querySelectorAll(".grid-row .card").forEach(function(card){
-     var k=cardKey(card);
-     if(k&&seen[k]){card.style.display="none";}
-     else{if(k)seen[k]=1;if(card.style.display==="none")card.style.display="";visible++;}
+    cards.forEach(function(card){
+     var info=cardInfo(card);
+     var years=info?seen[info.key]:null;
+     var dup=!!(years&&years.some(function(yy){return !yy||!info.year||Math.abs(yy-info.year)<=1;}));
+     if(dup){card.style.display="none";}
+     else{
+      if(info){(seen[info.key]=seen[info.key]||[]).push(info.year);}
+      if(card.style.display==="none")card.style.display="";
+      visible++;
+     }
     });
-    /* A row left empty by dedupe hides its heading too. Browse
-       (first row) always stays. */
-    if(id!=="browse-grid-wrap"){
-     var title=wrap.querySelector(".row-title");
-     var row=wrap.querySelector(".grid-row");
-     if(title&&row)title.style.display=visible?"":"none";
-     if(row)row.style.display=visible?"":"none";
-    }
+    /* A row emptied by dedupe hides whole (heading, subtitle and
+       its reserved min-height). Browse always stays; loading or
+       retry states (no cards yet) stay visible. */
+    if(id!=="browse-grid-wrap"&&row&&cards.length)
+     wrap.classList.toggle("dedup-empty",visible===0);
+    else if(id!=="browse-grid-wrap")
+     wrap.classList.remove("dedup-empty");
    });
   }
   var timer=null;
-  function schedule(){clearTimeout(timer);timer=setTimeout(tidy,250);}
-  var main=document.getElementById("main");
-  if(main)new MutationObserver(schedule).observe(main,{childList:true,subtree:true});
+  function schedule(){clearTimeout(timer);timer=setTimeout(tidy,100);}
+  var hint=document.getElementById("home-hint")||document.getElementById("main");
+  if(hint)new MutationObserver(schedule).observe(hint,{childList:true,subtree:true});
   schedule();
  });
 })();
