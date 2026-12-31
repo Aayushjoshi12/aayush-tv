@@ -1969,6 +1969,7 @@ function openMoviesMod(item, cardEl) {
       ovShort = cut.replace(/[\s,;:]+$/, "") + "…";
     }
     ovEl.textContent = ovShort;
+    ovWrap.classList.remove("ov-expanded");
     readMoreBtn.textContent = "Read more";
     readMoreBtn.setAttribute("aria-expanded", "false");
     readMoreBtn.style.display = ovShort !== ovFull ? "" : "none";
@@ -1976,8 +1977,18 @@ function openMoviesMod(item, cardEl) {
   readMoreBtn.onclick = () => {
     ovOpen = !ovOpen;
     ovEl.textContent = ovOpen ? ovFull : ovShort;
+    ovWrap.classList.toggle("ov-expanded", ovOpen);
     readMoreBtn.textContent = ovOpen ? "Read less" : "Read more";
     readMoreBtn.setAttribute("aria-expanded", ovOpen ? "true" : "false");
+    /* sv116: expanded text is full in the DOM and unclamped
+       (rendered scrollHeight==clientHeight), but at ~858px
+       viewport heights the hero content is taller than the
+       fold, so the last lines sat below the fold cut mid-line
+       ("...terrible fu"). Scroll the whole synopsis + Read
+       less into view so the full ending is actually seen. */
+    if (ovOpen) requestAnimationFrame(() => {
+      try { ovWrap.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch { ovWrap.scrollIntoView(); }
+    });
   };
   ovWrap.appendChild(ovEl); ovWrap.appendChild(readMoreBtn);
   ovWrap.style.display = "none";
@@ -2699,6 +2710,22 @@ async function waitForHls(ms) {
    4s) so Server 2 never arrived; the minter ?nexus= route
    answered the same episode in ~4-6s with a playable manifest
    (variant + first segment verified). First playable wins. */
+/* sv116 identity gate: the minter Nexus leg mapped C.I.D.
+   (tmdb 15226) to an anime catalog copy /animes/tv/255064/
+   (French/Japanese audio, animated) for E1/E2/E10 — wrong
+   show played as Server 2. Legit anime manifests carry the
+   requested tmdb id in that path (46260, 37854 verified) and
+   matching S/E, so a mismatched catalog id or episode in an
+   /animes/ manifest is a collision: reject, never play. */
+function nexusIdentityOk(text, tmdb, season, episode) {
+  if (!text || !String(text).startsWith("#EXTM3U")) return true;
+  const m = /\/animes\/(?:tv|movie)\/(\d+)\/(?:S(\d+)\/E(\d+)\/)?/.exec(text);
+  if (!m) return true;
+  if (String(m[1]) !== String(tmdb)) return false;
+  if (m[2] && season && Number(m[2]) !== Number(season)) return false;
+  if (m[3] && episode && Number(m[3]) !== Number(episode)) return false;
+  return true;
+}
 async function fetchNexusText(tmdb, type, season, episode, signal, timeoutMs) {
   const urls = [
     MOVIE_RESOLVER + "?nexus=" + tmdb + "&type=" + type + "&se=" + season + "&ep=" + episode,
@@ -2706,7 +2733,7 @@ async function fetchNexusText(tmdb, type, season, episode, signal, timeoutMs) {
   ];
   const playable = (t) => {
     if (!t) return false;
-    if (t.startsWith("#EXTM3U")) return true;
+    if (t.startsWith("#EXTM3U")) return nexusIdentityOk(t, tmdb, season, episode);
     try { const d = JSON.parse(t); return !!(d && ((d.kind === "mp4" && d.url) || (Array.isArray(d.sources) && d.sources.length))); }
     catch { return false; }
   };
@@ -4028,7 +4055,7 @@ function renderWatchPlayer() {
   if (src.nm) {
     renderNetMirrorPlayer(media);
   } else if (src.nx) {
-    renderNexusPlayer(media, tmdb);
+    renderNexusPlayer(media, tmdb, manualPick);
   } else if (src.astra) {
     renderAstraPlayer(media, tmdb);
   } else if (src.cinesrc) {
@@ -4210,6 +4237,7 @@ async function raceResolve(id, tmdb, gen, signal) {
       if (!mp4) text = await fetchSkyflix();
     }
     if (stale()) return null;
+    if (text.startsWith("#EXTM3U") && !nexusIdentityOk(text, tmdb, currentWatchSeason, currentWatchEpisode)) return null;
     if (text.startsWith("#EXTM3U")) return { kind: "hls", text };
     try {
       const d = JSON.parse(text);
@@ -6636,7 +6664,7 @@ function nxArmStallRecovery(video) {
 // like Direct — no iframe, no ads. Same 20s watchdog + fallback
 // as Direct. The quality menu lets the user switch copies while
 // watching (see nxSwitchQuality above).
-async function renderNexusPlayer(wrap, tmdb) {
+async function renderNexusPlayer(wrap, tmdb, manualPick) {
   const myGen = watchRenderGen;
   const type = currentIsSeries ? "tv" : "movie";
   const loading = el("div", "watch-loading-note"); setPlayerStatus("Opening Server 2…");
@@ -6692,7 +6720,18 @@ async function renderNexusPlayer(wrap, tmdb) {
     }
   }
   if (myGen !== watchRenderGen) return; // a newer render took over: never append
-  if (!sources.length) { watchFallback(); return; }
+  sources = sources.filter((src) => !src.manifest || nexusIdentityOk(src.manifest, tmdb, currentWatchSeason, currentWatchEpisode));
+  if (!sources.length) {
+    if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
+    if (manualPick) {
+      wrap.appendChild(el("div", "watch-note", currentIsSeries
+        ? "Server 2 has no correct copy of this episode — try another server, or Episode 1."
+        : "Server 2 has no correct copy of this title — try another server."));
+      setPlayerStatus("");
+      return;
+    }
+    watchFallback(); return;
+  }
   if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
   const video = document.createElement("video");
   video.controls = true;
@@ -9816,6 +9855,19 @@ html body.atv-theater #detail-wrap.open>#detail-panel{
 html body #detail-panel .d-overview{
  display:block!important;-webkit-line-clamp:none!important;
  -webkit-box-orient:initial!important;overflow:visible!important}
+</style>
+<style id="movies-sv116">
+/* sv116: synopsis expand fully visible. No clamp/max-height
+   anywhere on the expanded chain; hero grows (height auto)
+   and JS scrolls the synopsis into view on expand. */
+html body #detail-panel .d-overview-wrap,
+html body #detail-panel .d-main,
+html body #detail-panel .d-hero-inner{max-height:none!important}
+html body #detail-panel .d-hero{height:auto!important;max-height:none!important}
+html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
+ display:block!important;-webkit-line-clamp:none!important;
+ -webkit-box-orient:initial!important;overflow:visible!important;
+ max-height:none!important;height:auto!important}
 </style>
 </body>
 </html>
