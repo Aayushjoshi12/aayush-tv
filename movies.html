@@ -751,9 +751,9 @@ html,body{overflow-x:clip!important;max-width:100%}#main{max-width:100%;overflow
 (function(){try{
 var MAP={"index.html":"home","channels.html":"channels","movies.html":"movies",
 "entertainment.html":"serials","india.html":"latent",
-"scoreboard.html":"live","streams.html":"streams"};
+"scoreboard.html":"live","streams.html":"streams","ku.html":"ku"};
 var FILE={home:"index.html",channels:"channels.html",movies:"movies.html",
-serials:"entertainment.html",latent:"india.html",live:"scoreboard.html",streams:"streams.html"};
+serials:"entertainment.html",latent:"india.html",live:"scoreboard.html",streams:"streams.html",ku:"ku.html"};
 window.addEventListener("message",function(e){
  if(e.origin!==location.origin||!e.data||e.data.type!=="aatv-nav"||!FILE[e.data.view])return;
  if(window.parent!==window){window.parent.postMessage(e.data,location.origin);return;}
@@ -840,6 +840,7 @@ document.addEventListener("click",function(e){
       <a href="india.html">India's Got Latent</a>
       <a href="streams.html">Live Streams</a>
       <a href="scoreboard.html">Live Sports</a>
+      <a href="ku.html">KU</a>
     </nav>
   </div>
   <div class="search-row">
@@ -1324,6 +1325,7 @@ function cleanSearchTitle(t){
 }
 function sameSearchTitle(a,b){
   if(a.imdb&&b.imdb&&a.imdb===b.imdb)return true;
+  if(a.tmdb&&b.tmdb&&String(a.tmdb)===String(b.tmdb))return true;
   const ka=cleanSearchTitle(a.title),kb=cleanSearchTitle(b.title);
   if(!ka||ka!==kb)return false;
   const ya=+String(a.year||"").slice(0,4),yb=+String(b.year||"").slice(0,4);
@@ -1365,6 +1367,7 @@ async function runSearch(q) {
     // catalogues below must still answer (was: whole search died).
     const cmP = /dhindora/i.test(q) ? Promise.resolve(null) : searchJSON(CINEMETA + "/catalog/movie/top/search=" + encodeURIComponent(q) + ".json", sig).catch(() => null);
     const csP = /dhindora/i.test(q) ? Promise.resolve(null) : searchJSON(CINEMETA + "/catalog/series/top/search=" + encodeURIComponent(q) + ".json", sig).catch(() => null);
+    const aqP = searchJSON(MOVIE_RESOLVER + "?aq=" + encodeURIComponent(q), sig).catch(() => null);
     const d = await searchJSON(MOVIE_RESOLVER + "?dq=" + encodeURIComponent(q), sig)
       .catch((e) => { if (sig && sig.aborted) throw e; return { items: [] }; });
     if (gen !== searchGen) return; // a newer search started — drop this one
@@ -1515,6 +1518,14 @@ async function runSearch(q) {
         }
       } catch { /* Cinemeta down: modlist results still stand */ }
     }
+    // All-source catalog (31 Dec): TMDB search leg covers titles
+    // Servers 2-7/9-13 can play but modlist/Cinemeta/Holly lack
+    // (e.g. C.I.D.). Additive only; dedupe below merges by title.
+    try{const aq=await Promise.race([aqP,new Promise(r=>setTimeout(()=>r(null),2500))]);
+      ((aq&&aq.items)||[]).slice(0,40).forEach(it=>{
+        if(!it||!it.title||!titleMatchesQuery(it.title,q))return;
+        items.push({title:it.title,year:String(it.year||"").slice(0,4),poster:it.poster||"",series:it.type==="tv"||it.type==="series",rating:it.rating?String(it.rating):"",tmdb:it.tmdbId||it.tmdb||"",siteName:""});
+      });}catch{}
     // Search dedupe (18 Dec): merge same title across sources,
     // keep best poster/rating/imdb/year. One card per series
     // (seasons merge), remakes with different years stay apart.
@@ -8854,6 +8865,16 @@ header .search-row{flex:0 1 340px!important;max-width:340px!important;margin:0!i
 .cj-theme-head{margin-top:10px!important}
 .cj-themes{padding-bottom:26px!important}
 #topshows-row-wrap{display:none!important}
+</style>
+<style id="movies-clean-nav">
+/* Clean like Cinejoy (31 Dec): no tabs/genre/filter/count/theme clutter.
+   DOM/JS kept hidden so search/play/download logic is untouched. */
+#browse-tabs,#browse-genres,#browse-filters,#browse-count,.cj-themes,.cj-theme-head{display:none!important}
+header .main-nav{overflow-x:auto!important;scrollbar-width:none;min-width:0}
+header .main-nav::-webkit-scrollbar{display:none}
+header .main-nav a{display:inline-flex!important;align-items:center;min-height:44px;white-space:nowrap}
+@media(max-width:820px){header .head-inner{min-width:0}header .main-nav{flex:1 1 auto}}
+@media(max-width:420px){header .main-nav a:nth-child(n+5){display:inline-flex!important}header .brand{font-size:0!important}header .brand span{font-size:16px!important}}
 </style>
 </body>
 </html>
