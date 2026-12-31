@@ -1890,7 +1890,7 @@ function openMoviesMod(item, cardEl) {
   for (const id of ["dl-btn", "watch-btn", "dl-note", "watch-wrap"]) { const b = $(id); if (b && panel.contains(b)) wrap.appendChild(b); }
   panel.innerHTML = "";
   panel.style.backgroundImage = "";
-  panel.classList.remove("no-backdrop");
+  panel.classList.remove("no-backdrop","ov-open");
   let camCopy = isCamItem(item);
   let unreleasedCopy = isFutureYear(currentYear);
   window._currentCamCopy = camCopy;
@@ -1959,7 +1959,10 @@ function openMoviesMod(item, cardEl) {
   let ovFull = "", ovShort = "", ovOpen = false;
   const setOverview = (text) => {
     ovFull = String(text || "").trim();
-    ovOpen = false;
+    /* sv119: async metadata re-render (renderDetailMeta via
+       upgradeExact / second meta fetch) called setOverview again
+       and reset an expanded synopsis mid-read in real Chrome.
+       Preserve the open state across re-renders. */
     const LIMIT = 210;
     if (ovFull.length <= LIMIT) { ovShort = ovFull; }
     else {
@@ -1968,10 +1971,11 @@ function openMoviesMod(item, cardEl) {
       if (sp > 80) cut = cut.slice(0, sp);
       ovShort = cut.replace(/[\s,;:]+$/, "") + "…";
     }
-    ovEl.textContent = ovShort;
-    ovWrap.classList.remove("ov-expanded");
-    readMoreBtn.textContent = "Read more";
-    readMoreBtn.setAttribute("aria-expanded", "false");
+    ovEl.textContent = ovOpen ? ovFull : ovShort;
+    ovWrap.classList.toggle("ov-expanded", ovOpen);
+    panel.classList.toggle("ov-open", ovOpen);
+    readMoreBtn.textContent = ovOpen ? "Read less" : "Read more";
+    readMoreBtn.setAttribute("aria-expanded", ovOpen ? "true" : "false");
     readMoreBtn.style.display = ovShort !== ovFull ? "" : "none";
   };
   readMoreBtn.onclick = () => {
@@ -2237,7 +2241,7 @@ function openMoviesMod(item, cardEl) {
     body.innerHTML = "";
     let eps = ((m && m.videos) || [])
       .filter((v) => v && v.season != null && v.episode != null)
-      .map((v) => ({ season: +v.season, episode: +v.episode, name: v.title || v.name || "", released: v.released || v.firstAired || "" }))
+      .map((v) => ({ season: +v.season, episode: +v.episode, name: v.title || v.name || "", released: v.released || v.firstAired || "", thumb: v.thumbnail || "", overview: v.overview || v.description || "", runtime: v.runtime || "" }))
       .filter((e) => !isNaN(e.season) && !isNaN(e.episode));
     if ((m && (m.imdb_id || m.id)) === "tt14650074" && !eps.some((e) => e.season === 2)) {
       for (let ep = 1; ep <= 8; ep++) eps.push({ season: 2, episode: ep, name: "", released: "" });
@@ -2255,39 +2259,111 @@ function openMoviesMod(item, cardEl) {
       : seasons.includes(currentWatchSeason) ? currentWatchSeason
       : (seasons.find((s) => s > 0) != null ? seasons.find((s) => s > 0) : seasons[0]);
     const pills = el("div", "d-season-pills");
+    const tools = el("div", "d-ep-tools");
     const list = el("div", "d-ep-list");
-    const renderSeason = (sn) => {
+    const fallbackArt = (m && (m.background || m.poster)) || item.backdrop || item.poster || "";
+    const watchedEps = () => { try { return JSON.parse(localStorage.getItem("aayush-watched-eps-v1") || "[]"); } catch { return []; } };
+    const epKey = (e) => (currentTitle + "|" + e.season + "x" + e.episode).toLowerCase();
+    const CHUNK = 50;
+    let chunkStart = 0;
+    const renderSeason = (sn, keepChunk) => {
+      const seasonEps = eps.filter((e) => e.season === sn);
+      if (!keepChunk) {
+        const cur = seasonEps.findIndex((e) => e.episode === currentWatchEpisode);
+        chunkStart = cur >= 0 ? Math.floor(cur / CHUNK) * CHUNK : 0;
+      }
+      chunkStart = Math.max(0, Math.min(chunkStart, Math.max(0, seasonEps.length - 1)));
+      /* Tools: count + range chunks + jump (long series: CID 750) */
+      tools.innerHTML = "";
+      tools.appendChild(el("span", "d-ep-count",
+        seasonEps.length + " episode" + (seasonEps.length === 1 ? "" : "s")));
+      if (seasonEps.length > CHUNK) {
+        const ranges = el("div", "d-ep-ranges");
+        for (let i = 0; i < seasonEps.length; i += CHUNK) {
+          const a = seasonEps[i].episode, b = seasonEps[Math.min(i + CHUNK, seasonEps.length) - 1].episode;
+          const rb = el("button", "d-ep-range" + (i === chunkStart ? " active" : ""), a + "–" + b);
+          rb.type = "button";
+          rb.addEventListener("click", () => { chunkStart = i; renderSeason(sn, true); });
+          ranges.appendChild(rb);
+        }
+        tools.appendChild(ranges);
+        const jump = el("span", "d-ep-jump");
+        const inp = document.createElement("input");
+        inp.type = "number"; inp.min = "1"; inp.placeholder = "Ep #";
+        inp.setAttribute("aria-label", "Jump to episode number");
+        const go = el("button", "d-ep-go", "Go"); go.type = "button";
+        const doJump = () => {
+          const n = parseInt(inp.value, 10);
+          const idx = seasonEps.findIndex((e) => e.episode === n);
+          if (idx < 0) { inp.classList.add("bad"); return; }
+          inp.classList.remove("bad");
+          chunkStart = Math.floor(idx / CHUNK) * CHUNK;
+          renderSeason(sn, true);
+          selectEpisode(sn, n);
+          const row = list.querySelector('[data-episode="' + n + '"]');
+          if (row) row.scrollIntoView({ block: "center" });
+        };
+        go.addEventListener("click", doJump);
+        inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") doJump(); });
+        jump.appendChild(inp); jump.appendChild(go);
+        tools.appendChild(jump);
+      }
       list.innerHTML = "";
-      eps.filter((e) => e.season === sn).forEach((e) => {
+      seasonEps.slice(chunkStart, chunkStart + CHUNK).forEach((e) => {
         const row = el("button", "d-ep-row");
         row.type = "button";
         row.dataset.season = e.season; row.dataset.episode = e.episode;
+        const thumb = el("span", "d-ep-thumb");
+        const art = e.thumb || fallbackArt;
+        if (art) {
+          const img = document.createElement("img");
+          img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.src = art;
+          img.addEventListener("error", () => { img.remove(); thumb.appendChild(el("span", "d-ep-noimg", String(e.episode))); });
+          thumb.appendChild(img);
+        } else thumb.appendChild(el("span", "d-ep-noimg", String(e.episode)));
+        thumb.appendChild(el("span", "d-ep-play", "▶"));
+        row.appendChild(thumb);
         row.appendChild(el("span", "d-ep-num", String(e.episode)));
         const info = el("span", "d-ep-info");
         info.appendChild(el("span", "d-ep-name", e.name || ("Episode " + e.episode)));
+        const bits = [];
         const d = validDate(e.released);
-        if (d) info.appendChild(el("span", "d-ep-date",
-          d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })));
+        if (d) bits.push(d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }));
+        const rt = fmtRuntime(e.runtime); if (rt) bits.push(rt);
+        if (bits.length) info.appendChild(el("span", "d-ep-date", bits.join(" · ")));
+        if (e.overview) info.appendChild(el("span", "d-ep-ov", e.overview));
         row.appendChild(info);
+        const eye = el("span", "d-ep-eye" + (watchedEps().includes(epKey(e)) ? " on" : ""), "👁");
+        eye.title = "Mark watched / unwatched";
+        eye.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          let w = watchedEps(); const k = epKey(e);
+          w = w.includes(k) ? w.filter((x) => x !== k) : [k, ...w].slice(0, 2000);
+          try { localStorage.setItem("aayush-watched-eps-v1", JSON.stringify(w)); } catch {}
+          eye.classList.toggle("on", w.includes(k));
+        });
+        row.appendChild(eye);
+        row.appendChild(el("span", "d-ep-check", "✓"));
         row.addEventListener("click", () => selectEpisode(e.season, e.episode));
         list.appendChild(row);
       });
+      selectEpisode(sn, currentWatchEpisode && seasonEps.some((e) => e.episode === currentWatchEpisode)
+        ? currentWatchEpisode : (seasonEps[0] ? seasonEps[0].episode : 1));
     };
     seasons.forEach((sn) => {
       const b = el("button", "d-season-pill", sn === 0 ? "Specials" : "Season " + sn);
       b.type = "button"; b.dataset.season = sn;
       b.addEventListener("click", () => {
         const first = eps.find((e) => e.season === sn);
+        currentWatchEpisode = first ? first.episode : 1;
         renderSeason(sn);
-        selectEpisode(sn, first ? first.episode : 1);
       });
       pills.appendChild(b);
     });
     body.appendChild(pills);
+    body.appendChild(tools);
     body.appendChild(list);
     renderSeason(selSeason);
-    const firstEp = eps.find((e) => e.season === selSeason);
-    selectEpisode(selSeason, firstEp ? firstEp.episode : 1);
   };
   const renderDetailMeta = (m) => {
     detailMeta = m;
@@ -2756,7 +2832,13 @@ function nexusIdentityOk(text, tmdb, season, episode) {
    manual or auto for any title. */
 const FILIX_EMBED_COLLISION_TMDB = new Set(["15226"]);
 function filixEmbedBlocked(tmdb) {
-  return FILIX_EMBED_COLLISION_TMDB.has(String(tmdb));
+  /* sv119: also gate by title — a manual tap still played the
+     wrong anime in real Chrome, so some entry path carried a
+     tmdb value the id set did not match (stale iframe / card
+     without tmdb). Title gate covers every path. */
+  if (FILIX_EMBED_COLLISION_TMDB.has(String(tmdb))) return true;
+  try { return /^c\.?i\.?d\.?$/i.test(baseTitle(currentTitle || "").trim()); }
+  catch { return false; }
 }
 async function fetchNexusText(tmdb, type, season, episode, signal, timeoutMs) {
   const urls = [
@@ -3212,6 +3294,7 @@ function shieldFrameUrl(direct) { return "https://minter.balenshah.tech/api/stre
 function s6FrameUrl(tmdb) { return watchSourceUrl("astra", tmdb); } // S6 1337Embed direct sandboxed: VidPrime black+popup shielded in Chrome 31 Dec; 1337 exact backdrop+HLS both titles, sandbox-tolerant, no ad scripts
 
 function watchSourceUrl(sourceId, tmdb) {
+  if (sourceId === "filix" && filixEmbedBlocked(tmdb)) return "about:blank"; // sv119 wrong-show embed URL never built
   const s = WATCH_SOURCES.find((x) => x.id === sourceId) || WATCH_SOURCES[0];
   if (currentIsSeries && s.tvQuery) {
     // CineSrc-style TV URL: season/episode are query params, not
@@ -3477,6 +3560,17 @@ function renderWatchEpisodePicker(wrap) {
   head.appendChild(el("span", "ep-count",
     (currentWatchSeason === 0 ? "Specials" : "Season " + currentWatchSeason) +
     " · " + seasonEps.length + " episode" + (seasonEps.length === 1 ? "" : "s")));
+  const nextEp = seasonEps.find((e) => e.episode > currentWatchEpisode);
+  if (nextEp) {
+    const nb = el("button", "ep-next-btn", "Next episode ▶");
+    nb.type = "button";
+    nb.addEventListener("click", () => {
+      currentWatchEpisode = nextEp.episode;
+      watchTriedSources = new Set(); currentWatchSource = "direct";
+      renderWatchPlayer();
+    });
+    head.appendChild(nb);
+  }
   hero.appendChild(head);
   panel.appendChild(hero);
   if (seasons.length > 1) {
@@ -3497,13 +3591,54 @@ function renderWatchEpisodePicker(wrap) {
     });
     panel.appendChild(pills);
   }
+  const CHUNK = 50;
+  const curIdx = Math.max(0, seasonEps.findIndex((e) => e.episode === currentWatchEpisode));
+  let chunkStart = Math.floor(curIdx / CHUNK) * CHUNK;
+  const tools = el("div", "ep-tools");
   const list = el("div", "ep-list");
-  seasonEps.forEach((e, i) => {
+  const renderTools = () => {
+    tools.innerHTML = "";
+    tools.appendChild(el("span", "ep-tools-count", seasonEps.length + " episodes"));
+    if (seasonEps.length > CHUNK) {
+      const ranges = el("div", "d-ep-ranges");
+      for (let i = 0; i < seasonEps.length; i += CHUNK) {
+        const a = seasonEps[i].episode, b = seasonEps[Math.min(i + CHUNK, seasonEps.length) - 1].episode;
+        const rb = el("button", "d-ep-range" + (i === chunkStart ? " active" : ""), a + "–" + b);
+        rb.type = "button";
+        rb.addEventListener("click", () => { chunkStart = i; renderRows(); });
+        ranges.appendChild(rb);
+      }
+      tools.appendChild(ranges);
+      const jump = el("span", "d-ep-jump");
+      const inp = document.createElement("input");
+      inp.type = "number"; inp.min = "1"; inp.placeholder = "Ep #";
+      inp.setAttribute("aria-label", "Jump to episode number");
+      const go = el("button", "d-ep-go", "Go"); go.type = "button";
+      const doJump = () => {
+        const n = parseInt(inp.value, 10);
+        const idx = seasonEps.findIndex((e) => e.episode === n);
+        if (idx < 0) { inp.classList.add("bad"); return; }
+        currentWatchEpisode = n;
+        watchTriedSources = new Set(); currentWatchSource = "direct";
+        renderWatchPlayer();
+      };
+      go.addEventListener("click", doJump);
+      inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") doJump(); });
+      jump.appendChild(inp); jump.appendChild(go);
+      tools.appendChild(jump);
+    }
+  };
+  panel.appendChild(tools);
+  const renderRows = () => {
+  renderTools();
+  list.innerHTML = "";
+  seasonEps.slice(chunkStart, chunkStart + CHUNK).forEach((e, i) => {
     const active = e.episode === currentWatchEpisode;
     const row = el("button", "ep-row" + (active ? " active" : ""));
     row.type = "button";
     row.style.animationDelay = Math.min(i * 35, 350) + "ms";
     const thumb = el("span", "ep-thumb");
+    if (!e.thumb && bg) e = Object.assign({}, e, { thumb: bg });
     if (e.thumb) {
       const img = document.createElement("img");
       img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.width = 320; img.height = 180; img.src = e.thumb;
@@ -3529,6 +3664,18 @@ function renderWatchEpisodePicker(wrap) {
     info.appendChild(el("span", "ep-meta", metaTxt));
     if (e.overview) info.appendChild(el("span", "ep-overview", e.overview));
     row.appendChild(info);
+    const wKey = (currentTitle + "|" + e.season + "x" + e.episode).toLowerCase();
+    let wList = []; try { wList = JSON.parse(localStorage.getItem("aayush-watched-eps-v1") || "[]"); } catch {}
+    const eye = el("span", "d-ep-eye" + (wList.includes(wKey) ? " on" : ""), "👁");
+    eye.title = "Mark watched / unwatched";
+    eye.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      let w = []; try { w = JSON.parse(localStorage.getItem("aayush-watched-eps-v1") || "[]"); } catch {}
+      w = w.includes(wKey) ? w.filter((x) => x !== wKey) : [wKey, ...w].slice(0, 2000);
+      try { localStorage.setItem("aayush-watched-eps-v1", JSON.stringify(w)); } catch {}
+      eye.classList.toggle("on", w.includes(wKey));
+    });
+    row.appendChild(eye);
     row.appendChild(el("span", "ep-big-num", String(e.episode)));
     row.addEventListener("click", () => {
       if (e.episode === currentWatchEpisode) return;
@@ -3539,6 +3686,8 @@ function renderWatchEpisodePicker(wrap) {
     });
     list.appendChild(row);
   });
+  };
+  renderRows();
   panel.appendChild(list);
   wrap.appendChild(panel);
   const activeRow = list.querySelector(".ep-row.active");
@@ -4115,6 +4264,18 @@ function renderWatchPlayer() {
     renderAstraPlayer(media, tmdb);
   } else if (src.cinesrc) {
     renderCinesrcPlayer(media, tmdb, manualPick);
+  } else if (src.filix && filixEmbedBlocked(tmdb)) {
+    /* sv119: gate at dispatch — every manual/auto entry point
+       (detail Play, server row after auto fail, switching from
+       another server) lands here; native+embed both have no
+       correct copy for this title, so honest note, no picture. */
+    if (manualPick) {
+      media.appendChild(el("div", "watch-note no-copy-note",
+        "Server 7 has no correct copy of this title — tap another server below."));
+      playerError(); setPlayerStatus("Server 7 has no correct copy");
+      wrap.classList.add("show");
+    } else watchFallback();
+    return;
   } else if (src.filix) {
     renderFilixPlayer(media, tmdb, manualPick);
   } else if (src.cj) {
@@ -4310,6 +4471,7 @@ async function raceResolve(id, tmdb, gen, signal) {
     return null;
   }
   if (id === "filix") {
+    if (filixEmbedBlocked(tmdb)) return null; // sv119 wrong-show gate, auto race
     const fetchFilix = async () => {
       try {
         const r = await fetchT(FILIX_RESOLVER + "/filix?tmdb=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode, 8000, signal);
@@ -9984,5 +10146,82 @@ html body .player-stage[data-state="error"] .player-media .watch-note.no-copy-no
  color:#fff!important;font-size:15px!important;font-weight:700!important;
  line-height:1.5!important;text-align:center!important}
 </style>
+<style id="movies-sv119">
+/* sv119 episode redesign: Cinejoy-clean monochrome glass.
+   Detail + player pickers: glass season pills (white active),
+   16:9 still rows, muted big number, range chunks + jump for
+   long series, selected white ring + check, watched eye. */
+.d-season-pills,.season-pills{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 14px;scrollbar-width:none;border:0}
+.d-season-pills::-webkit-scrollbar,.season-pills::-webkit-scrollbar{display:none}
+.d-season-pill,.season-pill{flex:0 0 auto;min-height:44px;padding:10px 20px;border-radius:999px;cursor:pointer;
+ background:rgba(255,255,255,.08);color:#e8eaf0;border:1px solid rgba(255,255,255,.16);
+ font:inherit;font-size:14.5px;font-weight:700;backdrop-filter:blur(10px)}
+.season-pill::after{display:none}
+.d-season-pill:hover,.season-pill:hover{border-color:rgba(255,255,255,.45);color:#fff}
+.d-season-pill.active,.season-pill.active{background:#fff;color:#000;border-color:#fff}
+.d-ep-tools,.ep-tools{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:0 2px 14px}
+.ep-tools{padding:12px 14px 4px}
+.d-ep-count,.ep-tools-count{font-size:13.5px;font-weight:700;color:#a9adb9}
+.d-ep-ranges{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;max-width:100%}
+.d-ep-ranges::-webkit-scrollbar{display:none}
+.d-ep-range{flex:0 0 auto;min-height:38px;padding:7px 14px;border-radius:999px;cursor:pointer;
+ background:rgba(255,255,255,.06);color:#c9ccd6;border:1px solid rgba(255,255,255,.13);font:inherit;font-size:13px;font-weight:700}
+.d-ep-range.active{background:#fff;color:#000;border-color:#fff}
+.d-ep-jump{display:inline-flex;gap:6px;align-items:center}
+.d-ep-jump input{width:76px;min-height:38px;border-radius:999px;border:1px solid rgba(255,255,255,.2);
+ background:rgba(255,255,255,.07);color:#fff;padding:7px 14px;font:inherit;font-size:14px;outline:none}
+.d-ep-jump input.bad{border-color:#ff8a8a}
+.d-ep-go{min-height:38px;padding:7px 16px;border-radius:999px;border:0;background:#fff;color:#000;
+ font:inherit;font-size:13.5px;font-weight:800;cursor:pointer}
+.d-ep-list{display:flex;flex-direction:column;gap:6px;max-height:none;overflow:visible;padding:0}
+.d-ep-row{position:relative;display:flex;align-items:center;gap:16px;width:100%;text-align:left;
+ min-height:96px;padding:12px;border-radius:18px;background:rgba(255,255,255,.035);
+ border:1px solid rgba(255,255,255,.07);color:#fff;cursor:pointer;font:inherit;box-sizing:border-box}
+.d-ep-row:hover{background:rgba(255,255,255,.07)}
+.d-ep-row.active{background:rgba(255,255,255,.09);border-color:#fff;box-shadow:inset 0 0 0 1px #fff}
+.d-ep-thumb{position:relative;flex:0 0 auto;width:168px;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#17171f}
+.d-ep-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.d-ep-noimg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+ font-size:30px;font-weight:900;color:rgba(255,255,255,.28)}
+.d-ep-play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+ background:rgba(5,5,10,.35);color:#fff;font-size:20px;opacity:0;transition:opacity .18s}
+.d-ep-row:hover .d-ep-play,.d-ep-row.active .d-ep-play{opacity:1}
+.d-ep-num{flex:0 0 auto;font-size:30px;font-weight:900;color:rgba(255,255,255,.22);min-width:42px;text-align:center;background:none;width:auto;height:auto}
+.d-ep-row.active .d-ep-num{color:#fff}
+.d-ep-info{display:flex;flex-direction:column;min-width:0;flex:1;gap:3px}
+.d-ep-name{font-size:15.5px;font-weight:750;white-space:normal;color:#fff}
+.d-ep-date{font-size:12.5px;color:#a9adb9}
+.d-ep-ov{font-size:13px;line-height:1.5;color:#b9bfce;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.d-ep-eye{flex:0 0 auto;font-size:17px;opacity:.32;filter:grayscale(1);padding:10px;cursor:pointer}
+.d-ep-eye.on{opacity:1;filter:none}
+.d-ep-check{flex:0 0 auto;width:28px;height:28px;border-radius:50%;display:none;align-items:center;justify-content:center;background:#fff;color:#000;font-weight:900}
+.d-ep-row.active .d-ep-check{display:flex}
+.d-ep-row.active .d-ep-date{color:#c9ccd6}
+/* Player picker: same language, kill old red */
+.ep-panel{background:rgba(14,14,20,.72);border:1px solid rgba(255,255,255,.1);border-radius:20px;backdrop-filter:blur(16px)}
+.ep-kicker{color:#a9adb9}
+.ep-count{background:rgba(255,255,255,.12)!important;color:#fff;box-shadow:none}
+.ep-row.active{background:rgba(255,255,255,.09);border-color:#fff;box-shadow:inset 0 0 0 1px #fff}
+.ep-row.active::before{display:none}
+.ep-row.active .ep-big-num{color:#fff}
+.ep-badge{background:#fff;color:#000}
+.ep-thumb .ep-play span{background:#fff;color:#000;box-shadow:0 10px 26px rgba(0,0,0,.5)}
+.ep-next-btn{min-height:44px;padding:10px 20px;border-radius:999px;border:0;background:#fff;color:#000;
+ font:inherit;font-size:14px;font-weight:800;cursor:pointer;margin-left:auto}
+@media(max-width:640px){
+ .d-ep-row{gap:12px;padding:10px;min-height:84px}
+ .d-ep-thumb{width:118px}
+ .d-ep-num{display:none}
+ .d-ep-play{opacity:1;background:rgba(5,5,10,.22)}
+ .ep-play{opacity:1!important}
+ .d-ep-tools,.ep-tools{gap:10px}
+}
+/* Overview expanded: nothing clips, ever */
+html body #detail-panel.ov-open .d-hero{overflow:visible!important;height:auto!important;min-height:0!important}
+html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
+ display:block!important;-webkit-line-clamp:none!important;overflow:visible!important;
+ height:auto!important;max-height:none!important}
+</style>
+<script>window.__moviesSv=119;</script>
 </body>
 </html>
