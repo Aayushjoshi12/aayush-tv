@@ -8226,6 +8226,83 @@ html body #detail-wrap.open{align-items:flex-start!important;overflow-y:auto}
    .observe(w,{attributes:true,attributeFilter:['class']});
 })();
 </script>
+<style id="movies-cinejoy-style">
+/* Cinejoy-style Movies (31 Dec): big backdrop hero, clean detail,
+   wide player, plain server/settings bar. Layout only — playback,
+   race, servers and subtitle logic untouched. No source names. */
+:root{--cj-bg:#0b0b0f;--cj-panel:#141419;--cj-line:rgba(255,255,255,.12);--cj-dim:#b8bcc6}
+body{background:var(--cj-bg);font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif}
+/* Hero backdrop */
+#hero{height:min(72vh,620px)!important;min-height:440px;max-height:620px;border-radius:0;border:0;box-shadow:none;background:#111}
+#hero .hero-bg{background-position:center 18%}
+#hero .hero-shade{background:linear-gradient(90deg,rgba(5,5,8,.94) 0%,rgba(5,5,8,.72) 42%,rgba(5,5,8,.12) 78%),linear-gradient(0deg,rgba(11,11,15,.98) 0%,rgba(11,11,15,0) 58%)}
+#hero .hero-content{padding:44px 48px;max-width:680px}
+#hero .hero-kicker{background:none;box-shadow:none;padding:0;color:#fff;font-size:12px;letter-spacing:2px}
+#hero .hero-title{font-size:clamp(36px,5vw,56px);font-weight:600;letter-spacing:-1.2px}
+#hero .hero-meta{color:#d4d4d8;font-size:14px}
+#hero .hero-desc{-webkit-line-clamp:2;color:#e3e5ea;font-size:15px}
+#hero .hero-play{background:#fff;color:#000;border-radius:999px;min-height:52px;padding:13px 34px;box-shadow:none}
+#hero .hero-info{background:rgba(255,255,255,.1);color:#fff;border:0;border-radius:999px;min-height:52px;padding:13px 28px;backdrop-filter:none}
+#hero .hero-arrow{width:40px;height:40px;background:rgba(0,0,0,.45);border-color:rgba(255,255,255,.25)}
+#hero .hero-arrow:hover{background:rgba(0,0,0,.75);border-color:#fff}
+#hero .hero-dot{width:7px;height:7px}#hero .hero-dot.on{width:22px}
+/* Rows/cards: flat, no glow */
+.row-title{font-weight:750;letter-spacing:-.2px}
+.card .poster{border-radius:8px;box-shadow:none}
+.card:hover .poster{box-shadow:none;transform:translateY(-3px)}
+.card .badge,.card .poster .rating-badge{border-radius:6px;background:rgba(0,0,0,.75);border-color:transparent;color:#fff}
+/* Detail backdrop */
+#detail-panel{width:min(1120px,100%);border-radius:12px;border:1px solid var(--cj-line);background-color:#101014;box-shadow:0 24px 70px rgba(0,0,0,.65)}
+#detail-panel .d-poster{flex-basis:150px;width:150px;border-radius:8px;box-shadow:none;border-color:var(--cj-line)}
+#detail-panel .tag{background:none;border:0;padding:0;color:#fff;letter-spacing:2px}
+#detail-panel h2{font-weight:800;letter-spacing:-.8px}
+#detail-panel .d-meta2{color:#d4d4d8}
+#detail-panel .d-actions{background:none;padding-top:16px}
+#watch-btn{background:#fff!important;color:#000!important;border-radius:999px!important;min-height:52px;padding:13px 36px!important}
+#dl-btn{background:rgba(255,255,255,.1)!important;color:#fff!important;border:0!important;border-radius:999px!important;min-height:52px;padding:13px 28px!important}
+#detail-panel .d-close{width:40px;height:40px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;border:1px solid var(--cj-line)}
+/* Wide player + clean bar */
+#detail-panel:has(.player-shell){width:min(1500px,100%);padding:14px;background:#0b0b0f;border-radius:12px}
+.player-shell{width:min(100%,calc((100dvh - 158px)*16/9))}
+.player-stage{border-radius:10px 10px 0 0;border-color:var(--cj-line)}
+.player-bar{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px 14px;background:#141419;border-color:var(--cj-line);border-radius:0 0 10px 10px;padding:10px 12px}
+#detail-panel #watch-wrap .player-bar .watch-srcs{grid-column:1/-1;flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:none;align-items:center}
+.player-bar .watch-srcs::before{content:"Servers";flex:0 0 auto;font-size:11px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:var(--cj-dim);padding-right:4px}
+.player-bar .wsrc{min-height:44px;padding:9px 18px;border-radius:999px;background:#1e1e26;border:1px solid var(--cj-line);color:#e8eaf0;font-weight:650}
+.player-bar .wsrc:hover{border-color:rgba(255,255,255,.45);color:#fff}
+.player-bar .wsrc.active{background:#fff!important;color:#000!important;border-color:#fff!important}
+.player-bar .wsrc-unavailable{opacity:.38}
+.player-tracks{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.player-tracks:has(.player-track.show)::before{content:"Settings";font-size:11px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:var(--cj-dim)}
+.player-track{font-size:12px;font-weight:650;color:var(--cj-dim)}
+.player-track select{min-height:42px;max-width:180px;padding:8px 30px 8px 12px;border-radius:8px;background:#1e1e26;border:1px solid var(--cj-line);color:#fff;font-weight:650}
+.player-actions{display:flex;gap:8px;justify-self:end}
+.player-act{min-height:42px;padding:9px 14px;border-radius:8px;background:#1e1e26;border:1px solid var(--cj-line);color:#fff;font-weight:650}
+.player-act.on{background:#fff;color:#000}
+.player-hint{display:block!important;text-align:left;padding:8px 4px 0;color:#8f94a3;font-size:12px}
+.player-media .watch-quality{top:12px;right:56px;border-radius:8px;background:rgba(0,0,0,.72);border:1px solid var(--cj-line);padding:6px 10px}
+.player-media .watch-quality select{min-height:34px;border-radius:6px;background:#1e1e26;color:#fff;border:1px solid var(--cj-line)}
+.player-close-x{border-radius:50%;background:rgba(0,0,0,.6);border:1px solid var(--cj-line)}
+@media(max-width:640px){
+ #hero{height:min(62vh,480px)!important;min-height:380px;border-radius:10px}
+ #hero .hero-content{padding:24px 20px;max-width:100%}
+ #hero .hero-title{font-size:34px}
+ #hero .hero-desc{display:none}
+ #hero .hero-play,#hero .hero-info{padding:12px 22px;min-height:46px}
+ #hero .hero-arrow{display:none!important}
+ #detail-panel{border-radius:10px}
+ #detail-panel .d-poster{flex-basis:104px;width:104px}
+ #detail-panel:has(.player-shell){padding:10px 0 16px;border-radius:0}
+ .player-shell{width:100%}
+ .player-stage,.player-bar{border-radius:0;border-left:0;border-right:0}
+ .player-bar{grid-template-columns:1fr;padding:10px}
+ .player-actions{justify-self:start}
+ .player-bar .wsrc,.player-act,.player-track select{min-height:48px}
+ .player-track select{max-width:150px}
+ .player-hint{padding-left:12px;padding-right:12px}
+}
+@media(max-height:500px){.player-shell{width:min(100%,calc((100dvh - 92px)*16/9))}}
+</style>
 <!-- Cloudflare Web Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "3d7a0b4226e745fab89606bb180bae6d"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>
