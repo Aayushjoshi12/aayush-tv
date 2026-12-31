@@ -182,7 +182,7 @@
 <section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=46" title="TV Serials" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-latent" data-view="latent" aria-label="India's Got Latent"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="india.html?embed=1&sv=30" title="India's Got Latent" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-streams" data-view="streams" aria-label="Live Streams"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="streams.html?embed=1&sv=43" title="Live Streams" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
-<section class="app-view" id="view-ku" data-view="ku" aria-label="KU Old Questions"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="ku.html?embed=1&sv=16" title="KU Old Questions" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
+<section class="app-view" id="view-ku" data-view="ku" aria-label="KU Old Questions"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="ku.html?embed=1&sv=17" title="KU Old Questions" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-live" data-view="live" aria-label="Live Sports"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="scoreboard.html?embed=1&sv=39" title="Live Sports" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 
 <footer class="app-footer">
@@ -842,7 +842,7 @@ var VIEWS={
  latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=30"},
  live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=39"},
  streams:{title:"Live Streams — Aayush TV",src:"streams.html?embed=1&sv=43"},
- ku:{title:"KU Old Questions — Aayush TV",src:"ku.html?embed=1&sv=16"}
+ ku:{title:"KU Old Questions — Aayush TV",src:"ku.html?embed=1&sv=17"}
 };
 var MORE_VIEWS=["serials","latent","streams","ku"];
 var current=null,homeScroll=0,forceHomeTop=false;
@@ -955,6 +955,27 @@ window.addEventListener("message",function(e){
     deep link reloads its iframe, a plain section does not. */
  if(location.hash===target)show(target.indexOf("?")!==-1);
  else location.hash=target;});
+/* KU result reminder bridge: the embedded KU frame asks the shell to
+   request/show notifications, which some browsers refuse from frames. */
+window.addEventListener("message",function(e){
+ if(e.origin!==location.origin||!e.data)return;
+ if(e.data.type==="aatv-ku-result-permission"){
+  var reply=function(p){try{e.source.postMessage(
+   {type:"aatv-ku-result-permission-result",permission:p},location.origin);}catch(_){}};
+  if(!("Notification" in window)){reply("unsupported");return;}
+  if(Notification.permission!=="default"){reply(Notification.permission);return;}
+  try{Promise.resolve(Notification.requestPermission()).then(reply)
+   .catch(function(){reply(Notification.permission);});}
+  catch(_){reply(Notification.permission);}
+  return;}
+ if(e.data.type==="aatv-ku-result-notify"){
+  if(!("Notification" in window)||Notification.permission!=="granted")return;
+  var url=String(e.data.url||"");
+  if(!/^https:\/\/exam\.ku\.edu\.np\//.test(url))return;
+  try{var n=new Notification(String(e.data.title||"New KU result"),
+   {body:String(e.data.body||""),tag:String(e.data.tag||"ku-result")});
+   n.onclick=function(){try{window.focus();}catch(_){}
+    window.open(url,"_blank","noopener");n.close();};}catch(_){}}});
 /* Safety net: any leftover .html link on the home view stays in-app. */
 var FILEMAP={"index.html":"home","channels.html":"channels","movies.html":"movies",
  "entertainment.html":"serials","india.html":"latent",

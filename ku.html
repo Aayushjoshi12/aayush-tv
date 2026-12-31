@@ -168,6 +168,32 @@ img,svg{max-width:100%}
  main #grid .bundle{width:100%;max-width:100%;min-width:0}
  main .prog-grid{grid-template-columns:minmax(0,1fr)!important}
 }
+
+/* KU result reminder bell (2026-12-31) */
+.result-bell{margin:16px 0 4px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:18px 20px;display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.result-bell .rb-text{flex:1 1 320px;min-width:0}
+.result-bell h2{font-size:19px;margin:0 0 6px}
+.result-bell p{color:#b7bccb;margin:0;line-height:1.55;font-size:14.5px}
+.result-bell p+p{margin-top:6px}
+#kuResultBell{flex:none;display:inline-flex;align-items:center;gap:9px;min-height:52px;padding:13px 22px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.09);color:#fff;font:800 16px 'Inter',system-ui,sans-serif;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#kuResultBell .rb-ico{font-size:21px;line-height:1}
+#kuResultBell[aria-pressed="true"]{background:linear-gradient(135deg,#ff3b3b,#ff5c5c);border-color:#ff5c5c}
+#kuResultStatus{font-weight:700;color:#e8ebf4}
+.result-banner{margin:14px 0 4px;background:linear-gradient(135deg,rgba(255,59,59,.20),rgba(255,140,92,.14));border:1px solid rgba(255,92,92,.55);border-radius:18px;padding:18px 20px}
+.result-banner[hidden]{display:none}
+.result-banner h2{font-size:20px;margin:0 0 6px}
+.result-banner p{color:#e8ebf4;margin:0 0 6px;line-height:1.5;overflow-wrap:anywhere}
+.result-banner .rb-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.result-banner .rb-actions a,.result-banner .rb-actions button{display:inline-flex;align-items:center;min-height:48px;padding:12px 18px;border-radius:12px;font:800 15px 'Inter',system-ui,sans-serif;text-decoration:none;cursor:pointer;touch-action:manipulation}
+.result-banner .rb-dl{background:#e50914;color:#fff;border:0}
+.result-banner .rb-open{background:rgba(255,255,255,.10);color:#fff;border:1px solid rgba(255,255,255,.25)}
+.result-banner .rb-close{background:transparent;color:#c6cad8;border:1px solid rgba(255,255,255,.18)}
+@media(max-width:700px){
+ .result-bell{padding:16px;flex-direction:column}
+ #kuResultBell{width:100%;justify-content:center;min-height:56px}
+ .result-banner{padding:16px}
+ .result-banner .rb-actions a,.result-banner .rb-actions button{flex:1 1 100%;justify-content:center}
+}
 </style>
 <script>/* app shell embed: hide duplicate chrome, route section links to shell */
 (function(){try{
@@ -208,6 +234,18 @@ document.addEventListener("click",function(e){
     <p>Kathmandu University past papers, easy to find. Search a subject or course code — try <b>DSA</b> or <b>COMP 202</b> — then pick the year. Every subject is one bundle with all its years together, 1999–2026.</p>
     <div class="stats" id="stats" aria-live="polite"></div>
   </section>
+
+
+  <section class="result-bell" aria-label="KU result reminder">
+    <div class="rb-text">
+      <h2>🔔 KU result reminder</h2>
+      <p><b>Result expected today, tomorrow or the day after tomorrow?</b> Click the bell and allow notifications. We check every 30 seconds and notify you as soon as a new KU result comes, with its PDF ready to download.</p>
+      <p>Please keep this tab open — it can stay in the background while you do other work. If the tab or browser is fully closed, the notification cannot reach you; just open the KU section again and any new result will show here. Click the bell again to turn the reminder off.</p>
+      <p id="kuResultStatus" role="status">Reminder is off.</p>
+    </div>
+    <button type="button" id="kuResultBell" aria-pressed="false"><span class="rb-ico" aria-hidden="true">🔔</span><span id="kuResultBellLabel">Remind me</span></button>
+  </section>
+  <div class="result-banner" id="kuResultBanner" hidden></div>
 
   <div class="search-row">
     <div class="search-box">
@@ -776,6 +814,157 @@ document.getElementById("tabBrowse").onclick=function(){state.view="browse";stat
 document.getElementById("tabAll").onclick=function(){state.view="all";state.program="";state.progSem="";syncUrl();render();};
 window.addEventListener("popstate",function(){applyParams();render();});
 load();
+})();
+</script>
+<script>
+/* KU result reminder (2026-12-31): bell -> notification permission,
+   poll exam.ku.edu.np WP REST every 30s while this page is open,
+   notify + banner + auto-download attempt on a genuinely new result.
+   No push/websocket exists on the source and this site is static, so
+   the tab must stay open (background is fine). Baseline on enable is
+   silent so old results never alert. */
+(function(){
+"use strict";
+var API="https://exam.ku.edu.np/?rest_route=/wp/v2/posts&per_page=20&_fields=id,date,modified,slug,link,title,categories,content";
+var KEY="aatv.kuResultReminder.v1",POLL_MS=30000;
+var btn=document.getElementById("kuResultBell"),label=document.getElementById("kuResultBellLabel"),
+    status=document.getElementById("kuResultStatus"),banner=document.getElementById("kuResultBanner");
+if(!btn||!status||!banner)return;
+var embedded=false;try{embedded=window.parent!==window;}catch(e){embedded=true;}
+var state={enabled:false,seenIds:[],baselinePending:false};
+try{var saved=JSON.parse(localStorage.getItem(KEY)||"null");
+ if(saved&&typeof saved==="object"){state.enabled=!!saved.enabled;
+  state.seenIds=Array.isArray(saved.seenIds)?saved.seenIds.filter(function(x){return typeof x==="number";}):[];
+  state.baselinePending=!!saved.baselinePending;}}catch(e){}
+var timer=null,checking=false;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
+function esc(t){return String(t==null?"":t).replace(/[&<>"']/g,function(c){
+ return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function plain(html){var d=document.createElement("div");d.innerHTML=String(html||"");
+ return (d.textContent||"").replace(/\s+/g," ").trim();}
+function pdfsOf(post){
+ var html=(post&&post.content&&post.content.rendered)||"",out=[],seen={},m;
+ var re=/href\s*=\s*["']([^"']+)["']/gi;
+ while((m=re.exec(html))!==null){
+  var u=m[1].replace(/&amp;/g,"&").trim();
+  try{u=new URL(u,"https://exam.ku.edu.np/").href;}catch(e){continue;}
+  if(!/\.pdf($|[?#])/i.test(u)||seen[u])continue;
+  seen[u]=1;out.push(u);}
+ return out;}
+function resultsOf(posts){
+ if(!Array.isArray(posts))return[];
+ return posts.filter(function(p){return p&&typeof p.id==="number"&&
+  /result/i.test(plain(p.title&&p.title.rendered));})
+  .map(function(p){return{id:p.id,title:plain(p.title&&p.title.rendered)||"New KU result",
+   link:p.link||"https://exam.ku.edu.np/",pdfs:pdfsOf(p)};});}
+function fetchResults(){
+ return fetch(API+"&_="+Date.now(),{cache:"no-store"})
+  .then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
+  .then(resultsOf);}
+function perm(){return ("Notification" in window)?Notification.permission:"unsupported";}
+function renderStatus(msg){
+ btn.setAttribute("aria-pressed",state.enabled?"true":"false");
+ label.textContent=state.enabled?"Reminder ON — tap to turn off":"Remind me";
+ if(msg){status.textContent=msg;return;}
+ if(!state.enabled){status.textContent="Reminder is off.";return;}
+ var p=perm();
+ if(p==="granted")status.textContent="Reminder is ON. Keep this tab open (background is fine) — we check every 30 seconds and will notify you as soon as a new result comes.";
+ else if(p==="denied")status.textContent="Reminder is ON, but notifications are blocked in this browser. Keep this tab open: a new result will still appear here with its PDF download. To also get pop-up notifications, allow notifications for this site in your browser settings.";
+ else if(p==="unsupported")status.textContent="Reminder is ON. This browser/app does not support pop-up notifications, so keep this tab open: a new result will appear here with its PDF download.";
+ else status.textContent="Reminder is ON. Keep this tab open (background is fine) — we check every 30 seconds. Allow notifications so we can pop up an alert when the result comes.";}
+function askParentPermission(){
+ return new Promise(function(resolve){
+  var done=false;
+  function onMsg(e){if(e.origin!==location.origin||!e.data||
+    e.data.type!=="aatv-ku-result-permission-result")return;
+   if(done)return;done=true;window.removeEventListener("message",onMsg);
+   resolve(e.data.permission||"default");}
+  window.addEventListener("message",onMsg);
+  try{window.parent.postMessage({type:"aatv-ku-result-permission"},location.origin);}
+  catch(e){if(!done){done=true;window.removeEventListener("message",onMsg);resolve("default");}}
+  setTimeout(function(){if(done)return;done=true;
+   window.removeEventListener("message",onMsg);resolve(perm());},60000);});}
+function requestPermission(){
+ if(!("Notification" in window))return Promise.resolve("unsupported");
+ if(Notification.permission!=="default")return Promise.resolve(Notification.permission);
+ function direct(){try{return Promise.resolve(Notification.requestPermission());}
+  catch(e){return Promise.reject(e);}}
+ /* Embedded: ask the shell first (frame prompts can be silently
+    refused), fall back to a direct request if that gets no answer. */
+ if(embedded)return askParentPermission().then(function(p){
+  return p==="default"?direct().catch(function(){return "denied";}):p;});
+ return direct().catch(function(){return "denied";});}
+function showNotification(r){
+ var url=(r.pdfs&&r.pdfs[0])||r.link;
+ if(perm()!=="granted")return;
+ if(embedded){try{window.parent.postMessage({type:"aatv-ku-result-notify",
+   title:"🔔 New KU result",body:r.title,url:url,tag:"ku-result-"+r.id},
+   location.origin);return;}catch(e){}}
+ try{
+  var n=new Notification("🔔 New KU result",{body:r.title,tag:"ku-result-"+r.id});
+  n.onclick=function(){try{window.focus();}catch(e){}
+   window.open(url,"_blank","noopener");n.close();};
+ }catch(e){
+  if(embedded){try{window.parent.postMessage({type:"aatv-ku-result-notify",
+   title:"🔔 New KU result",body:r.title,url:url,tag:"ku-result-"+r.id},
+   location.origin);}catch(_){}}}}
+function autoDownload(r){
+ /* Best effort: browsers may block automatic/multiple downloads, so
+    the banner buttons below always remain as the reliable path. */
+ (r.pdfs||[]).forEach(function(u,i){
+  setTimeout(function(){try{
+   var a=document.createElement("a");a.href=u;a.target="_blank";
+   a.rel="noopener";a.setAttribute("download","");
+   document.body.appendChild(a);a.click();a.remove();}catch(e){}},i*900);});}
+function showBanner(fresh){
+ var html="<h2>🔔 New KU result!</h2>";
+ fresh.forEach(function(r){
+  html+="<p><b>"+esc(r.title)+"</b></p><div class=\"rb-actions\">";
+  if(r.pdfs.length){r.pdfs.forEach(function(u,i){
+   html+="<a class=\"rb-dl\" href=\""+esc(u)+"\" target=\"_blank\" rel=\"noopener\" download>⬇ Download PDF"+
+    (r.pdfs.length>1?" "+(i+1):"")+"</a>";});}
+  html+="<a class=\"rb-open\" href=\""+esc(r.link)+"\" target=\"_blank\" rel=\"noopener\">Open notice</a></div>";});
+ html+="<p style=\"margin-top:12px\">We tried to start the PDF download automatically — if your browser blocked it, use the Download PDF button above.</p>"+
+  "<div class=\"rb-actions\"><button type=\"button\" class=\"rb-close\" id=\"kuResultBannerClose\">Close</button></div>";
+ banner.innerHTML=html;banner.hidden=false;
+ var c=document.getElementById("kuResultBannerClose");
+ if(c)c.onclick=function(){banner.hidden=true;banner.innerHTML="";};
+ try{banner.scrollIntoView({behavior:"smooth",block:"center"});}catch(e){}}
+function check(isBaseline){
+ if(checking||!state.enabled)return Promise.resolve();
+ checking=true;
+ return fetchResults().then(function(results){
+  checking=false;
+  if(!state.enabled)return;
+  if(isBaseline||state.baselinePending){
+   /* Silent baseline: everything already published is "seen". */
+   results.forEach(function(r){if(state.seenIds.indexOf(r.id)===-1)state.seenIds.push(r.id);});
+   state.baselinePending=false;state.seenIds=state.seenIds.slice(-100);save();renderStatus();return;}
+  var fresh=results.filter(function(r){return state.seenIds.indexOf(r.id)===-1;});
+  if(!fresh.length)return;
+  fresh.forEach(function(r){state.seenIds.push(r.id);});
+  state.seenIds=state.seenIds.slice(-100);save(); /* mark seen once, before alerting */
+  showBanner(fresh);
+  fresh.forEach(function(r){showNotification(r);autoDownload(r);});
+  renderStatus("New KU result found — see the banner above. Reminder stays ON for the next result.");
+ }).catch(function(){checking=false;
+  if(isBaseline){state.baselinePending=true;save();}
+  if(state.enabled)renderStatus("Reminder is ON, but the last check could not reach the KU exam site. We will keep checking every 30 seconds — keep this tab open.");});}
+function startPolling(){stopPolling();
+ timer=setInterval(function(){check(false);},POLL_MS);}
+function stopPolling(){if(timer){clearInterval(timer);timer=null;}}
+btn.addEventListener("click",function(){
+ if(state.enabled){state.enabled=false;save();stopPolling();renderStatus();return;}
+ state.enabled=true;state.baselinePending=true;save();renderStatus("Turning reminder on…");
+ requestPermission().then(function(){renderStatus();});
+ check(true).then(function(){if(state.enabled){startPolling();renderStatus();}});});
+document.addEventListener("visibilitychange",function(){
+ if(document.visibilityState==="visible"&&state.enabled)check(false);});
+renderStatus();
+if(state.enabled){startPolling();check(false);}
+/* Exposed for local logic tests only; no UI effect. */
+window.__kuResultReminder={resultsOf:resultsOf,pdfsOf:pdfsOf,plain:plain,
+ getState:function(){return JSON.parse(JSON.stringify(state));}};
 })();
 </script>
 <script src="deeplink.js?v=41" defer></script>
