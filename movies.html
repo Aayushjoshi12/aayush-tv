@@ -2179,11 +2179,19 @@ function openMoviesMod(item, cardEl) {
     lastWatchTitleKey = currentTitle + "|" + (currentYear || "") + "|tv|s" + (watchStartSeason || currentCardSeason || 0);
     /* sv114: warm Server 2 for the picked episode now, so Play
        does not start its ~5s resolve from zero (CID E10). */
-    if (currentItemTmdb) {
-      window._epNexusPrefetch = {
-        key: currentItemTmdb + "|" + season + "x" + episode,
-        promise: fetchNexusText(currentItemTmdb, "tv", season, episode, null, 12000).catch(() => ""),
+    /* sv115: fire even when the card carried no TMDB id —
+       resolve it from the detail prefetch, then warm. */
+    {
+      const known = currentItemTmdb || currentWatchTmdb || "";
+      const startWarm = (tmdb) => {
+        if (!tmdb) return;
+        window._epNexusPrefetch = {
+          key: tmdb + "|" + season + "x" + episode,
+          promise: fetchNexusText(tmdb, "tv", season, episode, null, 15000).catch(() => ""),
+        };
       };
+      if (known) startWarm(known);
+      else if (watchPrefetch && watchPrefetch.promise) watchPrefetch.promise.then(startWarm).catch(() => {});
     }
     if (epsSection) {
       const sel = epsSection.querySelector(".d-eps-selected");
@@ -2702,14 +2710,31 @@ async function fetchNexusText(tmdb, type, season, episode, signal, timeoutMs) {
     try { const d = JSON.parse(t); return !!(d && ((d.kind === "mp4" && d.url) || (Array.isArray(d.sources) && d.sources.length))); }
     catch { return false; }
   };
+  /* sv115: a master manifest is not proof of playback — CID
+     S1E10's minter master points at a variant playlist that
+     answers a Cloudflare challenge page, so hls.js died and
+     the race failed ~6s. Validate the first variant answers
+     #EXTM3U (same guard CineSrc already had) before this leg
+     counts as playable; a dead variant lets the other leg /
+     embed fallback win instead of a black winner. */
+  const variantOk = async (t) => {
+    if (!t.startsWith("#EXTM3U")) return true;
+    const v = t.split("\n").map((l) => l.trim()).find((l) => /^https?:\/\//.test(l));
+    if (!v) return true;
+    try {
+      const vr = await fetchT(v, 6000, signal);
+      const vt = await vr.text();
+      return vr.ok && vt.startsWith("#EXTM3U");
+    } catch { return false; }
+  };
   return await new Promise((resolve) => {
     let left = urls.length, done = false;
     urls.forEach((u) => {
       fetchT(u, timeoutMs || 12000, signal).then((r) => r.text()).catch(() => "")
-        .then((t) => {
+        .then(async (t) => {
           if (done) return;
-          if (playable(t)) { done = true; resolve(t); return; }
-          if (--left === 0) resolve("");
+          if (playable(t) && await variantOk(t)) { if (!done) { done = true; resolve(t); } return; }
+          if (--left === 0 && !done) resolve("");
         });
     });
   });
@@ -4189,6 +4214,15 @@ async function raceResolve(id, tmdb, gen, signal) {
     try {
       const d = JSON.parse(text);
       if (d && d.kind === "mp4" && d.url) return { kind: "mp4", url: d.url, label: d.label || "" };
+      /* sv115: {sources:[...]} answers were accepted by
+         fetchNexusText then discarded here. */
+      const src0 = d && Array.isArray(d.sources) && d.sources[0];
+      if (src0 && src0.manifest) {
+        const mt = src0.manifest.startsWith("#EXTM3U") ? src0.manifest
+          : await fetchT(src0.manifest, 6000, signal).then((r) => r.text()).catch(() => "");
+        if (!stale() && mt.startsWith("#EXTM3U")) return { kind: "hls", text: mt };
+      }
+      if (src0 && src0.url) return { kind: "mp4", url: src0.url, label: src0.label || "" };
     } catch { /* not JSON: no copy */ }
     return null;
   }
@@ -4843,6 +4877,15 @@ async function raceNativePlayers(wrap, tmdb) {
   let timer = null;
   const raceClock = () => {
     if (!alive() || winner) return;
+    /* sv115: series legs (Server 2 resolve 4-6s + variant +
+       segment + picture) legitimately need >8s; extend once
+       to a 15s cap while a native is still pending, instead
+       of loseAll killing a promising leg at 8s. No-copy
+       titles still end at 15s, never hang. */
+    if (currentIsSeries && nativePending.size && Date.now() - raceStart < 14000) {
+      timer = setTimeout(raceClock, Math.max(500, raceStart + 15000 - Date.now()));
+      return;
+    }
     if (!s4Done) releaseS4();
     if (winner) return;
     const pending = pickPendingEmbed();
@@ -4873,7 +4916,7 @@ async function raceNativePlayers(wrap, tmdb) {
       const ctl = new AbortController(); aborters.push(ctl);
       const ans = await Promise.race([
         raceResolve(id, tmdb, gen, ctl.signal).catch(() => null),
-        new Promise((r) => setTimeout(() => { try { ctl.abort(); } catch {} r(null); }, id === "skyflix" ? 7500 : 4000)),
+        new Promise((r) => setTimeout(() => { try { ctl.abort(); } catch {} r(null); }, id === "skyflix" ? (currentIsSeries ? 12000 : 7500) : 4000)),
       ]);
       if (!alive() || winner) return;
       if (!ans) {
@@ -4901,7 +4944,7 @@ async function raceNativePlayers(wrap, tmdb) {
         if (!alive() || winner || racer.settled) return;
         const sd = WATCH_SOURCES.find((x) => x.id === id);
         if (sd && sd.base && tmdb) embedFallback(id, watchSourceUrl(id, tmdb)); else fail(id);
-      }, 6000);
+      }, id === "skyflix" && currentIsSeries ? 12000 : 6000);
       (ans.tracks || []).forEach((t) => {
         if (!t || !t.url) return;
         const tr = document.createElement("track");
@@ -6606,7 +6649,7 @@ async function renderNexusPlayer(wrap, tmdb) {
   // is retried with the normal list fetch.
   let sources = [];
   let usedPrefetch = false;
-  const resolveDeadline = Date.now() + MANUAL_RESOLVE_CAP_MS;
+  const resolveDeadline = Date.now() + (currentIsSeries ? 15000 : MANUAL_RESOLVE_CAP_MS); /* sv115: E10 resolve alone is 4-6s; 4s cap starved manual tap */
   if (nativePrefetchFresh(tmdb)) {
     const pre = (await racePrefetchFresh(watchNativePrefetch.skyflix, async () => {
       try { const r = await fetchT(url, Math.max(1, resolveDeadline - Date.now())); return await r.text(); } catch { return ""; }
@@ -6626,18 +6669,18 @@ async function renderNexusPlayer(wrap, tmdb) {
     }
   }
   if (!sources.length) {
-    let text = "";
-    try {
-      // Was an unbounded fetch(): a hanging list resolve hung the
-      // manual tap forever; auto caps this leg at 6s.
-      const r = await fetchT(url, Math.min(6000, Math.max(1, resolveDeadline - Date.now())));
-      text = await r.text();
-    } catch { text = ""; }
-    if (!text.startsWith("#EXTM3U") && !/"sources"|"kind"\s*:\s*"mp4"/.test(text)) {
-      // sv114: list leg slow/dead — single-copy dual-resolver race.
-      text = await fetchNexusText(tmdb, type, currentWatchSeason, currentWatchEpisode, null,
-        Math.max(3000, resolveDeadline - Date.now())).catch(() => "");
-    }
+    /* sv115: list leg and dual-resolver single-copy leg race
+       IN PARALLEL (was sequential: list ate the whole cap,
+       then single got 3s). Episode-pick stash joins too. */
+    const stash = window._epNexusPrefetch;
+    const legs = [
+      fetchT(url, Math.max(1, resolveDeadline - Date.now())).then((r) => r.text()).catch(() => ""),
+      fetchNexusText(tmdb, type, currentWatchSeason, currentWatchEpisode, null,
+        Math.max(3000, resolveDeadline - Date.now())).catch(() => ""),
+    ];
+    if (stash && stash.key === tmdb + "|" + currentWatchSeason + "x" + currentWatchEpisode) legs.push(stash.promise.catch(() => ""));
+    let text = await firstPlayableText(legs);
+    if (!text) text = "";
     if (text.startsWith("#EXTM3U")) {
       sources = [{ quality: nxManifestTop(text), kind: "m3u8", provider: "", label: "", manifest: text }];
     } else {
@@ -9757,6 +9800,22 @@ html body #detail-panel{width:100vw!important;max-width:none!important;flex:1 1 
 @media(max-width:820px){
  html body #detail-panel{width:100vw!important}
 }
+</style>
+<style id="movies-sv115">
+/* sv115: rendered-measured fix. Headless 1920px: wrap 1920,
+   panel 980 (upgrade.css #detail-wrap.open>#detail-panel
+   width:min(980px,100%)!important, 2-ID specificity beat
+   sv114 html body #detail-panel; theater variant ~1210 in
+   his Chrome). Outrank both. Synopsis: base rule line-clamp:3
+   on .d-overview was never reset, so JS expand stayed clamped
+   and collapsed text cut mid-word. */
+html body #detail-wrap.open>#detail-panel,
+html body.atv-theater #detail-wrap.open>#detail-panel{
+ width:100vw!important;max-width:none!important;flex:0 0 auto!important;
+ margin:0!important;border-radius:0!important}
+html body #detail-panel .d-overview{
+ display:block!important;-webkit-line-clamp:none!important;
+ -webkit-box-orient:initial!important;overflow:visible!important}
 </style>
 </body>
 </html>
