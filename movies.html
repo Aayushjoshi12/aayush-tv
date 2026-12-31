@@ -1914,6 +1914,15 @@ function openMoviesMod(item, cardEl) {
     const h = Math.floor(mins / 60), m = mins % 60;
     return h ? (m ? h + "h" + m + "m" : h + "h") : m + "m";
   };
+  /* sv114: epoch/invalid dates (Cinemeta sends 1970-01-01 for
+     unknown episode air dates) are hidden, never shown. */
+  const validDate = (v) => {
+    if (!v) return null;
+    const d = new Date(v);
+    if (isNaN(d)) return null;
+    const y = d.getFullYear();
+    return (y >= 1950 && d.getTime() > 86400000 && y <= new Date().getFullYear() + 2) ? d : null;
+  };
   /* Full-viewport Cinejoy-style detail (sv112): backdrop hero,
      genres over a large title bottom-left, white Play pill +
      circular glass Download / My List / Watched, meta under the
@@ -1939,13 +1948,36 @@ function openMoviesMod(item, cardEl) {
   const directorEl = el("div", "d-director", "");
   main.appendChild(directorEl);
   const ovWrap = el("div", "d-overview-wrap");
-  const ovEl = el("p", "d-overview clamped", "");
+  const ovEl = el("p", "d-overview", "");
   const readMoreBtn = el("button", "d-readmore", "Read more");
   readMoreBtn.type = "button"; readMoreBtn.style.display = "none";
+  /* sv114: JS word-boundary truncation. CSS line-clamp cut
+     mid-word ("...endeavo") and the >240-char button rule hid
+     Read more for shorter-but-still-clamped synopses. Collapsed
+     text now ends at a word + ellipsis; button shows whenever
+     anything was cut. */
+  let ovFull = "", ovShort = "", ovOpen = false;
+  const setOverview = (text) => {
+    ovFull = String(text || "").trim();
+    ovOpen = false;
+    const LIMIT = 210;
+    if (ovFull.length <= LIMIT) { ovShort = ovFull; }
+    else {
+      let cut = ovFull.slice(0, LIMIT);
+      const sp = cut.lastIndexOf(" ");
+      if (sp > 80) cut = cut.slice(0, sp);
+      ovShort = cut.replace(/[\s,;:]+$/, "") + "…";
+    }
+    ovEl.textContent = ovShort;
+    readMoreBtn.textContent = "Read more";
+    readMoreBtn.setAttribute("aria-expanded", "false");
+    readMoreBtn.style.display = ovShort !== ovFull ? "" : "none";
+  };
   readMoreBtn.onclick = () => {
-    const open = ovEl.classList.toggle("clamped") === false;
-    readMoreBtn.textContent = open ? "Read less" : "Read more";
-    readMoreBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    ovOpen = !ovOpen;
+    ovEl.textContent = ovOpen ? ovFull : ovShort;
+    readMoreBtn.textContent = ovOpen ? "Read less" : "Read more";
+    readMoreBtn.setAttribute("aria-expanded", ovOpen ? "true" : "false");
   };
   ovWrap.appendChild(ovEl); ovWrap.appendChild(readMoreBtn);
   ovWrap.style.display = "none";
@@ -2068,8 +2100,8 @@ function openMoviesMod(item, cardEl) {
     const rows = [];
     const rt = fmtRuntime(m.runtime);
     if (rt) rows.push(["Runtime", rt]);
-    const rel = m.released ? new Date(m.released) : null;
-    if (rel && !isNaN(rel)) rows.push(["Released", rel.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })]);
+    const rel = validDate(m.released);
+    if (rel) rows.push(["Released", rel.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })]);
     else if (m.year || m.releaseInfo) rows.push(["Year", String(m.year || m.releaseInfo).slice(0, 4)]);
     if (m.language) rows.push(["Language", Array.isArray(m.language) ? m.language.join(", ") : String(m.language)]);
     if (m.country) rows.push(["Country", Array.isArray(m.country) ? m.country.join(", ") : String(m.country)]);
@@ -2145,6 +2177,14 @@ function openMoviesMod(item, cardEl) {
     /* Pre-arm watchTitle's title key so Play keeps this exact
        season/episode instead of resetting to S1E1. */
     lastWatchTitleKey = currentTitle + "|" + (currentYear || "") + "|tv|s" + (watchStartSeason || currentCardSeason || 0);
+    /* sv114: warm Server 2 for the picked episode now, so Play
+       does not start its ~5s resolve from zero (CID E10). */
+    if (currentItemTmdb) {
+      window._epNexusPrefetch = {
+        key: currentItemTmdb + "|" + season + "x" + episode,
+        promise: fetchNexusText(currentItemTmdb, "tv", season, episode, null, 12000).catch(() => ""),
+      };
+    }
     if (epsSection) {
       const sel = epsSection.querySelector(".d-eps-selected");
       if (sel) sel.textContent = "Selected: " + (season === 0 ? "Specials" : "Season " + season) + " · Episode " + episode + " — tap Play";
@@ -2191,8 +2231,8 @@ function openMoviesMod(item, cardEl) {
         row.appendChild(el("span", "d-ep-num", String(e.episode)));
         const info = el("span", "d-ep-info");
         info.appendChild(el("span", "d-ep-name", e.name || ("Episode " + e.episode)));
-        const d = e.released ? new Date(e.released) : null;
-        if (d && !isNaN(d)) info.appendChild(el("span", "d-ep-date",
+        const d = validDate(e.released);
+        if (d) info.appendChild(el("span", "d-ep-date",
           d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })));
         row.appendChild(info);
         row.addEventListener("click", () => selectEpisode(e.season, e.episode));
@@ -2238,10 +2278,8 @@ function openMoviesMod(item, cardEl) {
       main.insertBefore(logo, titleEl);
     }
     if (m.description) {
-      ovEl.textContent = m.description;
+      setOverview(m.description);
       ovWrap.style.display = "";
-      readMoreBtn.style.display = m.description.length > 240 ? "" : "none";
-      if (m.description.length <= 240) ovEl.classList.remove("clamped");
     }
     if (currentIsSeries) renderEps(m);
   };
@@ -2648,6 +2686,34 @@ async function waitForHls(ms) {
   }
   return !!window.Hls;
 }
+/* sv114: Server 2 resolve races BOTH resolvers. The VM resolver
+   alone measured ~19s for CID S1E10 (site timeout 9s, race cap
+   4s) so Server 2 never arrived; the minter ?nexus= route
+   answered the same episode in ~4-6s with a playable manifest
+   (variant + first segment verified). First playable wins. */
+async function fetchNexusText(tmdb, type, season, episode, signal, timeoutMs) {
+  const urls = [
+    MOVIE_RESOLVER + "?nexus=" + tmdb + "&type=" + type + "&se=" + season + "&ep=" + episode,
+    NEXUS_RESOLVER + "/nexus?tmdb=" + tmdb + "&type=" + type + "&se=" + season + "&ep=" + episode,
+  ];
+  const playable = (t) => {
+    if (!t) return false;
+    if (t.startsWith("#EXTM3U")) return true;
+    try { const d = JSON.parse(t); return !!(d && ((d.kind === "mp4" && d.url) || (Array.isArray(d.sources) && d.sources.length))); }
+    catch { return false; }
+  };
+  return await new Promise((resolve) => {
+    let left = urls.length, done = false;
+    urls.forEach((u) => {
+      fetchT(u, timeoutMs || 12000, signal).then((r) => r.text()).catch(() => "")
+        .then((t) => {
+          if (done) return;
+          if (playable(t)) { done = true; resolve(t); return; }
+          if (--left === 0) resolve("");
+        });
+    });
+  });
+}
 function prefetchWatch() {
   // Snapshot everything the async steps need: reading the live
   // globals after an await let a slow title A overwrite title B's
@@ -2697,12 +2763,7 @@ function prefetchWatch() {
     watchNativePrefetch = {
       key: watchProbeKey(tmdb),
       at: Date.now(), // every native prefetch expires after 90s (see nativePrefetchFresh)
-      skyflix: (async () => {
-        try {
-          const r = await fetchT(NEXUS_RESOLVER + "/nexus?tmdb=" + tmdb + "&type=" + type + "&se=" + season + "&ep=" + episode, 9000);
-          return await r.text();
-        } catch { return ""; }
-      })(),
+      skyflix: fetchNexusText(tmdb, type, season, episode, null, 12000).catch(() => ""),
       nova: fetchAstraManifest(tmdb).catch(() => ""),
       cinesrc: fetchCinesrcManifest(tmdb).catch(() => ""),
       // Server 7 (4 Dec 2026): the Filix resolve takes ~3-5s even
@@ -3368,7 +3429,7 @@ function renderWatchEpisodePicker(wrap) {
       thumb.appendChild(el("span", "ep-noimg", String(e.episode)));
     }
     const epDate = e.released ? new Date(e.released) : null;
-    const upcoming = epDate && !isNaN(epDate) && epDate.getTime() > Date.now();
+    const upcoming = epDate && !isNaN(epDate) && epDate.getFullYear() >= 1950 && epDate.getTime() > Date.now();
     if (upcoming) { row.disabled = true; row.classList.add("ep-upcoming"); }
     else { const play = el("span", "ep-play"); play.appendChild(el("span", "", "▶")); thumb.appendChild(play); }
     row.appendChild(thumb);
@@ -3380,7 +3441,7 @@ function renderWatchEpisodePicker(wrap) {
     info.appendChild(top);
     const date = e.released ? new Date(e.released) : null;
     const metaTxt = "Episode " + e.episode +
-      (date && !isNaN(date) ? " · " + date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
+      (date && !isNaN(date) && date.getFullYear() >= 1950 && date.getTime() > 86400000 ? " · " + date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
     info.appendChild(el("span", "ep-meta", metaTxt));
     if (e.overview) info.appendChild(el("span", "ep-overview", e.overview));
     row.appendChild(info);
@@ -4107,10 +4168,12 @@ async function raceResolve(id, tmdb, gen, signal) {
   if (id === "skyflix") {
     let text = "";
     const fetchSkyflix = async () => {
-      try {
-        const r = await fetchT(NEXUS_RESOLVER + "/nexus?tmdb=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode, 9000, signal);
-        return await r.text();
-      } catch { return ""; }
+      const stash = window._epNexusPrefetch;
+      if (stash && stash.key === tmdb + "|" + currentWatchSeason + "x" + currentWatchEpisode) {
+        const t = await stash.promise.catch(() => "");
+        if (t) return t;
+      }
+      return fetchNexusText(tmdb, type, currentWatchSeason, currentWatchEpisode, signal, 9000).catch(() => "");
     };
     if (nativePrefetchFresh(tmdb)) {
       text = (await watchNativePrefetch.skyflix) || ""; // prefetched with the detail panel, under 90s old
@@ -4646,7 +4709,9 @@ async function raceNativePlayers(wrap, tmdb) {
     wrap.appendChild(el("div", "watch-note",
       exactOnlyNow()
         ? "No verified copy of this " + (window._currentCamCopy ? "CAM title" : "unreleased title") + " could play right now — the other servers are unavailable for it rather than play a different film. Tap Retry to check the verified server again."
-        : "No server could play this title right now — tap a server below to try again, or tap Download for the file instead."));
+        : currentIsSeries
+          ? "No server could play Season " + currentWatchSeason + " Episode " + currentWatchEpisode + " right now. Try another episode (Season 1 Episode 1 usually works), tap a server below to retry this one, or tap Download."
+          : "No server could play this title right now — tap a server below to try again, or tap Download for the file instead."));
     const retryBtn = el("button", "watch-retry", "↻ Retry"); retryBtn.type = "button";
     retryBtn.onclick = () => retryWatch();
     wrap.appendChild(retryBtn);
@@ -4808,7 +4873,7 @@ async function raceNativePlayers(wrap, tmdb) {
       const ctl = new AbortController(); aborters.push(ctl);
       const ans = await Promise.race([
         raceResolve(id, tmdb, gen, ctl.signal).catch(() => null),
-        new Promise((r) => setTimeout(() => { try { ctl.abort(); } catch {} r(null); }, 4000)),
+        new Promise((r) => setTimeout(() => { try { ctl.abort(); } catch {} r(null); }, id === "skyflix" ? 7500 : 4000)),
       ]);
       if (!alive() || winner) return;
       if (!ans) {
@@ -6565,9 +6630,14 @@ async function renderNexusPlayer(wrap, tmdb) {
     try {
       // Was an unbounded fetch(): a hanging list resolve hung the
       // manual tap forever; auto caps this leg at 6s.
-      const r = await fetchT(url, Math.max(1, resolveDeadline - Date.now()));
+      const r = await fetchT(url, Math.min(6000, Math.max(1, resolveDeadline - Date.now())));
       text = await r.text();
     } catch { text = ""; }
+    if (!text.startsWith("#EXTM3U") && !/"sources"|"kind"\s*:\s*"mp4"/.test(text)) {
+      // sv114: list leg slow/dead — single-copy dual-resolver race.
+      text = await fetchNexusText(tmdb, type, currentWatchSeason, currentWatchEpisode, null,
+        Math.max(3000, resolveDeadline - Date.now())).catch(() => "");
+    }
     if (text.startsWith("#EXTM3U")) {
       sources = [{ quality: nxManifestTop(text), kind: "m3u8", provider: "", label: "", manifest: text }];
     } else {
@@ -9669,6 +9739,24 @@ html body #detail-wrap.open{padding:0!important;background:#050507!important;z-i
  #detail-panel:has(.player-shell) #watch-wrap{margin:8px 0 30px!important}
 }
 @media(prefers-reduced-motion:reduce){#detail-panel .d-circle.busy{animation:none}}
+</style>
+<style id="movies-sv114">
+/* sv114: detail truly full-bleed. Root cause of black pillars:
+   redesign.css html.embed #detail-wrap{max-width:1280px} plus
+   panel width:min(1240px,100%) centred the sheet at 1920px.
+   Backdrop/gradient now edge-to-edge 100vw; content keeps its
+   own max-widths inside. Mobile was already full-width. */
+html.embed body #detail-wrap.open,html body #detail-wrap.open{
+ max-width:none!important;width:100vw!important;margin:0!important;padding:0!important;
+ justify-content:stretch!important;align-items:stretch!important}
+html body #detail-panel{width:100vw!important;max-width:none!important;flex:1 1 auto!important;
+ margin:0!important;border-radius:0!important}
+.d-hero,.d-hero-bg{width:100%!important}
+.d-hero-inner{max-width:none!important}
+.d-eps,#detail-panel #dl-note{max-width:1280px}
+@media(max-width:820px){
+ html body #detail-panel{width:100vw!important}
+}
 </style>
 </body>
 </html>
