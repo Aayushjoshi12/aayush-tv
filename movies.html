@@ -2741,6 +2741,23 @@ function nexusIdentityOk(text, tmdb, season, episode) {
   if (m[3] && episode && Number(m[3]) !== Number(episode)) return false;
   return true;
 }
+/* sv118 Server 7 wrong-content gate: same catalog collision as
+   Server 2 above. For C.I.D. (tmdb 15226, live-action) the
+   Server 7 native resolver answers noSource and the alternate
+   native list is empty (probed E1/E10), yet its embed fallback
+   plays a 24:15 animated episode — the anime catalog copy, not
+   CID. The embed is cross-origin, so its identity cannot be
+   inspected; the narrow evidence-based gate is this known
+   collision id: Server 7's embed never reveals/races for it,
+   manual tap gets the honest no-copy note, and every other
+   title keeps the embed fallback unchanged. Native Server 7
+   manifests also pass nexusIdentityOk now (below), so an
+   /animes/ manifest for the wrong id/episode can never win
+   manual or auto for any title. */
+const FILIX_EMBED_COLLISION_TMDB = new Set(["15226"]);
+function filixEmbedBlocked(tmdb) {
+  return FILIX_EMBED_COLLISION_TMDB.has(String(tmdb));
+}
 async function fetchNexusText(tmdb, type, season, episode, signal, timeoutMs) {
   const urls = [
     MOVIE_RESOLVER + "?nexus=" + tmdb + "&type=" + type + "&se=" + season + "&ep=" + episode,
@@ -4008,6 +4025,29 @@ function renderWatchPlayer() {
   renderWatchEpisodePicker(wrap);
   const src = WATCH_SOURCES.find((x) => x.id === currentWatchSource) || WATCH_SOURCES[0];
   if (manualPick) setPlayerStatus("Opening " + src.label + "…");
+  /* sv118 manual-tap hang cap: tapped embeds/natives with no
+     failure signal (S5 "preparing", S3 fetching, S9 checking on
+     CID E10) sat loading forever. If this exact manual render
+     is still in loading state after 15s, end honestly in place
+     (manual = only that server, never a silent switch). A
+     server that reached playing/error, or a newer tap/episode,
+     is untouched. */
+  if (manualPick) {
+    const capGen = watchRenderGen, capSrc = src.id, capLabel = src.label;
+    setTimeout(() => {
+      if (capGen !== watchRenderGen || currentWatchSource !== capSrc) return;
+      if (watchManualSource !== capSrc) return;
+      const st = playerStageEl(), md = playerMediaEl();
+      if (!st || !md || st.dataset.state !== "loading") return;
+      md.querySelectorAll("iframe").forEach((f) => { try { f.src = "about:blank"; } catch {} f.remove(); });
+      md.querySelectorAll("video").forEach((v) => { try { v.pause(); v.removeAttribute("src"); v.load(); } catch {} v.remove(); });
+      if (!md.querySelector(".no-copy-note")) {
+        md.appendChild(el("div", "watch-note no-copy-note",
+          capLabel + " couldn't play this title — tap another server below."));
+      }
+      playerError(); setPlayerStatus(capLabel + " couldn't play this title");
+    }, 15000);
+  }
   if (!exactServerAllowed(src.id)) {
     // CAM/unreleased exact-title gate: a manual tap on an
     // unverified server shows it unavailable and plays nothing
@@ -4288,6 +4328,8 @@ async function raceResolve(id, tmdb, gen, signal) {
       text = await firstPlayableText([fetchFilix(), fetchAstraAltManifest(tmdb, signal)]);
     }
     if (stale()) return null;
+    // sv118: wrong-catalog /animes/ manifest never wins auto.
+    if (text.startsWith("#EXTM3U") && !nexusIdentityOk(text, tmdb, currentWatchSeason, currentWatchEpisode)) return null;
     if (text.startsWith("#EXTM3U")) return { kind: "hls", text };
     try {
       const d = JSON.parse(text);
@@ -4580,6 +4622,7 @@ async function raceNativePlayers(wrap, tmdb) {
   const fallbackStarted = new Set();
   const embedFallback = (id, url) => {
     if (!exactServerAllowed(id)) { fail(id); return; }
+    if (id === "filix" && filixEmbedBlocked(tmdb)) { fail(id); return; } // sv118 wrong-show embed
     // Video error + fatal HLS error can both fire for one racer;
     // only the first may spawn the embed leg (was: two iframes).
     if (fallbackStarted.has(id)) return;
@@ -4694,6 +4737,7 @@ async function raceNativePlayers(wrap, tmdb) {
       return;
     }
     if (!exactServerAllowed(s.id)) return; // CAM/unreleased: unverified embed never joins the race
+    if (s.id === "filix" && filixEmbedBlocked(tmdb)) return; // sv118: wrong-show embed never wins auto; native leg still races
     if (!s.base || s.dead || watchEmbedAlive[s.id] === false) return; // S6 nxsha nxwrap races t0 too (preroll stripped, sandboxed) // known-dead host never joins, probe or no probe
     if (!tmdb) { embedRaceIds.push(s.id); setTimeout(() => fail(s.id), 0); return; } // checked, but id-based embed has no id to check with
     embedRaceIds.push(s.id);
@@ -7292,7 +7336,9 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
   f7.sandbox = "allow-scripts allow-same-origin";
   f7.title = "Watch " + currentTitle;
   f7.style.opacity = "0"; f7.style.pointerEvents = "none";
-  f7.src = watchSourceUrl("filix", tmdb);
+  // sv118: known collision — embed would play the wrong show;
+  // never even load it (native copy below can still win).
+  if (!filixEmbedBlocked(tmdb)) f7.src = watchSourceUrl("filix", tmdb);
   wrap.appendChild(f7);
   const reveal7 = () => {
     if (myGen !== watchRenderGen || !f7.isConnected) return;
@@ -7316,7 +7362,19 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
     } catch { /* not JSON: fall through to the embed below */ }
   }
   if (myGen !== watchRenderGen) { if (f7.parentNode) f7.parentNode.removeChild(f7); return; }
+  // sv118: wrong-catalog native manifest = no copy, never play.
+  if (text.startsWith("#EXTM3U") && !nexusIdentityOk(text, tmdb, currentWatchSeason, currentWatchEpisode)) text = "";
   if (!text.startsWith("#EXTM3U") && !mp4Url) {
+    if (filixEmbedBlocked(tmdb)) {
+      if (f7.parentNode) f7.parentNode.removeChild(f7);
+      if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
+      if (manualPick) {
+        wrap.appendChild(el("div", "watch-note no-copy-note",
+          "Server 7 has no correct copy of this title — tap another server below."));
+        playerError(); setPlayerStatus("Server 7 has no correct copy");
+      } else watchFallback();
+      return;
+    }
     if (watchEmbedAlive["filix"] === false && !manualPick) {
       if (f7.parentNode) f7.parentNode.removeChild(f7);
       watchFallback(); return;
