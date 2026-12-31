@@ -86,6 +86,290 @@ body:has(>#view-movies.active) .app-header,body:has(>#view-movies.active) .app-f
 #view-movies.active{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;margin:0!important;padding:0!important;z-index:50}
 #view-movies .app-frame{width:100%!important;height:100dvh!important;border:0!important;display:block!important;margin:0!important}
 </style>
+
+<style id="home-sv113">
+/* sv113 (Phase 2): Home + shared shell in the Movies clean UI.
+   Floating translucent pill nav over a full-viewport hero, plain
+   white headings, dark glass cards, monochrome except the logo
+   mark. Chrome only: the 4-slide hero rotation (6s timer, dots,
+   Watch/More capture), router, search, rows data, Live clocks and
+   every section body are untouched. Movies keeps exactly one nav:
+   the shell header/footer/bottom-nav stay hidden there (the
+   movies-fullbleed-shell rules above still win; nothing here sets
+   display on them). Other sections reserve space under the fixed
+   nav so their own search bars are never covered. */
+:root{--home-pad:clamp(18px,4vw,56px);--home-line:rgba(255,255,255,.14);--home-dim:#a7abb6}
+html body.app-shell{background:#0a0a0c!important;color:#f5f5f7}
+::selection{background:rgba(255,255,255,.35);color:#fff}
+html body.app-shell :focus-visible{outline:2px solid #fff!important;outline-offset:3px;box-shadow:none!important}
+/* --- floating nav: transparent over hero, always visible --- */
+html body.app-shell .app-header{position:fixed!important;top:0;left:0;right:0;z-index:300;
+ height:auto!important;padding:14px var(--home-pad)!important;margin:0!important;
+ background:linear-gradient(180deg,rgba(0,0,0,.62),rgba(0,0,0,0))!important;
+ border:0!important;box-shadow:none!important;backdrop-filter:none!important;
+ -webkit-backdrop-filter:none!important;pointer-events:none;
+ transition:background .25s ease,padding .25s ease}
+html body.app-shell.shell-scrolled .app-header{background:rgba(8,8,12,.55)!important;
+ backdrop-filter:blur(16px) saturate(1.3)!important;-webkit-backdrop-filter:blur(16px) saturate(1.3)!important;
+ border-bottom:1px solid rgba(255,255,255,.08)!important;padding-top:10px!important;padding-bottom:10px!important}
+html body.app-shell .app-head-inner{max-width:none!important;height:auto!important;margin:0!important;
+ padding:0!important;display:flex!important;align-items:center!important;gap:14px!important;
+ flex-wrap:nowrap;pointer-events:none}
+html body.app-shell .app-head-inner>*{pointer-events:auto}
+html body.app-shell .app-logo{display:inline-flex!important;align-items:center!important;gap:9px!important;
+ flex:0 0 auto!important;color:#fff!important;text-decoration:none!important;
+ font-size:21px!important;font-weight:800!important;letter-spacing:-.4px!important;white-space:nowrap;
+ text-shadow:0 2px 14px rgba(0,0,0,.65)}
+html body.app-shell .app-logo .app-mark{display:inline-flex!important;width:34px!important;height:34px!important;
+ flex:0 0 34px!important;border-radius:50%!important;background:linear-gradient(135deg,#e83232,#c81e1e)!important;
+ color:#fff!important;align-items:center!important;justify-content:center!important;
+ font-size:13px!important;padding-left:2px!important;box-shadow:none!important}
+html body.app-shell .app-nav{display:flex!important;align-items:center!important;gap:2px!important;
+ margin-left:auto!important;background:rgba(18,18,22,.66)!important;border:1px solid var(--home-line)!important;
+ border-radius:999px!important;padding:4px!important;backdrop-filter:blur(16px)!important;
+ -webkit-backdrop-filter:blur(16px)!important;overflow-x:auto!important;overflow-y:hidden!important;
+ scrollbar-width:none!important;max-width:100%!important;min-width:0!important;flex:0 1 auto!important;flex-wrap:nowrap!important}
+html body.app-shell .app-nav::-webkit-scrollbar{display:none!important}
+html body.app-shell .app-nav a{display:inline-flex!important;align-items:center!important;min-height:44px!important;
+ padding:9px 15px!important;border-radius:999px!important;color:#dcdde3!important;text-decoration:none!important;
+ font-size:14px!important;font-weight:600!important;white-space:nowrap!important;
+ background:transparent!important;box-shadow:none!important;transform:none!important}
+html body.app-shell .app-nav a:hover{color:#fff!important;background:rgba(255,255,255,.1)!important}
+html body.app-shell .app-nav a.active{background:#fff!important;color:#000!important;box-shadow:none!important}
+html body.app-shell .app-nav .app-live-dot,html body.app-shell .app-live-pill .app-live-dot{
+ width:7px!important;height:7px!important;border-radius:50%!important;background:#a7abb6!important;
+ margin-right:7px!important;animation:none!important;box-shadow:none!important;flex:0 0 auto}
+html body.app-shell .app-nav a.active .app-live-dot{background:#555!important}
+/* glass search pill (same global search, restyled) */
+html body.app-shell .gs-wrap{margin-left:0!important;flex:0 1 300px!important;min-width:0!important}
+html body.app-shell .gs-input{height:46px!important;border-radius:999px!important;
+ background:rgba(18,18,22,.66)!important;border:1px solid var(--home-line)!important;color:#fff!important;
+ font-size:14.5px!important;backdrop-filter:blur(16px)!important;-webkit-backdrop-filter:blur(16px)!important;
+ box-shadow:none!important}
+html body.app-shell .gs-input:focus{border-color:rgba(255,255,255,.55)!important;box-shadow:none!important;outline:none!important}
+html body.app-shell .gs-input::placeholder{color:#9a9ea9!important}
+html body.app-shell .gs-kbd{color:#9a9ea9!important;border-color:rgba(255,255,255,.16)!important}
+html body.app-shell .gs-drop{background:rgba(16,16,20,.97)!important;border:1px solid var(--home-line)!important;
+ border-radius:16px!important;box-shadow:0 24px 60px rgba(0,0,0,.65)!important}
+html body.app-shell .gs-opt.active,html body.app-shell .gs-opt:hover{background:rgba(255,255,255,.08)!important}
+html body.app-shell .gs-opt .gs-sec{color:#dcdde3!important;border-color:var(--home-line)!important}
+html body.app-shell .gs-opt .gs-thumb{background:#1b1b21!important;filter:grayscale(1)}
+html body.app-shell .gs-toggle{width:44px!important;height:44px!important;border-radius:50%!important;
+ border:1px solid var(--home-line)!important;background:rgba(18,18,22,.66)!important;color:#fff!important;
+ backdrop-filter:blur(16px)!important;-webkit-backdrop-filter:blur(16px)!important}
+html body.app-shell .app-getapp{display:inline-flex;align-items:center;min-height:46px;padding:0 18px;
+ border-radius:999px;border:1px solid var(--home-line);background:rgba(18,18,22,.66);color:#fff;
+ font-size:14px;font-weight:650;text-decoration:none;white-space:nowrap;flex:0 0 auto;
+ backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+html body.app-shell .app-getapp:hover{background:#fff;color:#000}
+html body.app-shell .app-live-pill{align-items:center;gap:7px;min-height:44px;padding:0 16px;
+ border-radius:999px;border:1px solid var(--home-line)!important;background:rgba(18,18,22,.66)!important;
+ color:#fff!important;font-size:13.5px;font-weight:700;text-decoration:none;box-shadow:none!important;
+ backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+/* sections sit below the floating nav; Movies is full-bleed as before */
+html body.app-shell.app-in-section:not(.app-in-movies) .app-view.active{
+ margin-top:84px;height:calc(100dvh - 84px)}
+/* --- Home hero: full viewport, animation untouched --- */
+html body.app-shell .app-home{max-width:none!important;margin:0!important;padding:0 0 72px!important}
+html body.app-shell .app-home .rd-banner{position:relative!important;width:100%!important;
+ height:100dvh!important;min-height:620px!important;margin:0!important;border:0!important;
+ border-radius:0!important;box-shadow:none!important;background:#111!important;overflow:hidden!important;
+ isolation:isolate;display:flex!important;flex-direction:column!important;justify-content:flex-end!important;
+ padding:132px var(--home-pad) 92px!important;box-sizing:border-box!important}
+html body.app-shell .rd-banner-art{position:absolute!important;inset:0!important;width:100%!important;
+ height:100%!important;object-fit:cover!important;object-position:center 18%!important;opacity:1!important;
+ -webkit-mask-image:none!important;mask-image:none!important;z-index:0;pointer-events:none;
+ animation:homeHeroArt .7s ease both}
+@keyframes homeHeroArt{from{opacity:0}to{opacity:1}}
+html body.app-shell .rd-banner::after{content:""!important;position:absolute!important;inset:0!important;z-index:1;
+ pointer-events:none;background:linear-gradient(90deg,rgba(5,5,7,.86) 0%,rgba(5,5,7,.38) 46%,rgba(5,5,7,.02) 78%),
+ linear-gradient(0deg,#0a0a0c 0%,rgba(10,10,12,0) 40%)!important}
+html body.app-shell .rd-banner .rd-kicker,html body.app-shell .rd-banner h2,
+html body.app-shell .rd-banner p,html body.app-shell .rd-actions,
+html body.app-shell .rd-hero-dots{position:relative!important;z-index:2;max-width:780px!important}
+html body.app-shell .rd-banner .rd-kicker{display:inline-block!important;background:none!important;
+ border:0!important;box-shadow:none!important;padding:0!important;margin:0 0 14px!important;
+ color:rgba(255,255,255,.85)!important;font-size:12.5px!important;font-weight:700!important;
+ letter-spacing:2.2px!important;text-transform:uppercase!important;backdrop-filter:none!important}
+html body.app-shell .rd-banner h2{font-size:clamp(44px,6vw,78px)!important;font-weight:800!important;
+ letter-spacing:-2px!important;line-height:1.02!important;margin:0!important;color:#fff!important;text-shadow:none!important}
+html body.app-shell .rd-banner p{color:#d7dae1!important;font-size:16px!important;line-height:1.55!important;
+ max-width:620px!important;margin:16px 0 24px!important;text-shadow:none!important;
+ display:-webkit-box!important;-webkit-line-clamp:3!important;-webkit-box-orient:vertical!important;overflow:hidden!important}
+html body.app-shell .rd-actions{display:flex!important;gap:10px!important;flex-wrap:wrap!important;margin:0!important}
+html body.app-shell .rd-btn{display:inline-flex!important;align-items:center!important;justify-content:center!important;
+ min-height:54px!important;border-radius:999px!important;font-size:16px!important;font-weight:700!important;
+ padding:14px 34px!important;text-decoration:none!important;box-shadow:none!important;transform:none!important}
+html body.app-shell .rd-btn.primary{background:#fff!important;color:#000!important;border:0!important}
+html body.app-shell .rd-btn.primary:hover{background:#e8e8ec!important;filter:none!important;transform:none!important}
+html body.app-shell .rd-btn.ghost{background:rgba(255,255,255,.14)!important;color:#fff!important;
+ border:1px solid var(--home-line)!important;backdrop-filter:blur(10px)!important;-webkit-backdrop-filter:blur(10px)!important}
+html body.app-shell .rd-btn.ghost:hover{background:rgba(255,255,255,.22)!important;transform:none!important}
+/* segmented progress dashes, bottom-left, clickable (same buttons) */
+html body.app-shell .rd-hero-dots{display:flex!important;gap:8px!important;margin:26px 0 0!important;min-height:25px!important}
+html body.app-shell .rd-hero-dot{width:26px!important;height:25px!important;min-height:25px!important;
+ padding:10px 0!important;box-sizing:border-box!important;border:0!important;border-radius:999px!important;
+ background:rgba(255,255,255,.35)!important;background-clip:content-box!important;cursor:pointer!important;
+ box-shadow:none!important;transition:background .3s,width .3s!important}
+html body.app-shell .rd-hero-dot:hover{background:rgba(255,255,255,.65)!important;background-clip:content-box!important}
+html body.app-shell .rd-hero-dot.on{width:42px!important;background:#fff!important;background-clip:content-box!important;box-shadow:none!important}
+/* --- rows: plain headings, grey See all, glass arrows --- */
+html body.app-shell .app-home .rd-row{position:relative!important;margin-top:42px!important;
+ padding-left:var(--home-pad)!important;padding-right:var(--home-pad)!important}
+html body.app-shell .rd-row-head{display:flex!important;align-items:center!important;
+ justify-content:space-between!important;gap:16px!important;margin-bottom:16px!important;
+ padding:0 104px 0 0!important}
+html body.app-shell .rd-row-head h3{font-size:clamp(22px,2.4vw,29px)!important;font-weight:750!important;
+ letter-spacing:-.5px!important;color:#fff!important;line-height:1.2!important;margin:0!important;padding-left:0!important}
+html body.app-shell .rd-row-head h3::before{display:none!important;content:none!important}
+html body.app-shell .rd-row-head .rd-dot{display:none!important}
+html body.app-shell .rd-row-head a{color:var(--home-dim)!important;font-size:14px!important;font-weight:600!important;
+ text-decoration:none!important;white-space:nowrap!important;border-radius:999px!important;
+ padding:0 6px!important;min-height:38px!important;display:inline-flex!important;align-items:center!important}
+html body.app-shell .rd-row-head a:hover{color:#fff!important;background:transparent!important}
+html body.app-shell .rd-arrow{position:absolute!important;top:0!important;z-index:5!important;
+ width:38px!important;height:38px!important;border-radius:50%!important;display:flex!important;
+ align-items:center!important;justify-content:center!important;font-size:20px!important;line-height:1!important;
+ background:rgba(18,18,22,.72)!important;border:1px solid var(--home-line)!important;color:#fff!important;
+ opacity:1!important;box-shadow:none!important;backdrop-filter:blur(12px)!important;
+ -webkit-backdrop-filter:blur(12px)!important;cursor:pointer!important;transform:none!important}
+html body.app-shell .rd-arrow.prev{left:auto!important;right:calc(var(--home-pad) + 48px)!important}
+html body.app-shell .rd-arrow.next{right:var(--home-pad)!important}
+html body.app-shell .rd-arrow:hover{background:#fff!important;color:#000!important;border-color:#fff!important;transform:none!important}
+html body.app-shell .rd-track{display:flex!important;gap:18px!important;overflow-x:auto!important;
+ overflow-y:hidden!important;padding:2px 2px 14px!important;scrollbar-width:none!important;
+ -webkit-mask-image:none!important;mask-image:none!important}
+html body.app-shell .rd-track::-webkit-scrollbar{display:none!important}
+/* --- cards: one radius/title/meta system, dark glass --- */
+html body.app-shell .rd-poster{text-decoration:none!important;color:#fff!important;transform:none!important}
+html body.app-shell .rd-poster:hover{transform:none!important}
+html body.app-shell .rd-poster .rd-img{border-radius:10px!important;border:0!important;
+ box-shadow:none!important;overflow:hidden!important;background:#16161c!important}
+html body.app-shell .rd-poster:hover .rd-img{border-color:transparent!important;box-shadow:0 16px 36px rgba(0,0,0,.55)!important}
+html body.app-shell .rd-poster img{transition:none!important}
+html body.app-shell .rd-poster:hover img{transform:none!important}
+html body.app-shell .rd-poster.logo .rd-img{background:#16161c!important}
+html body.app-shell .rd-poster.logo img{background:#fff!important;border-radius:8px!important;box-shadow:none!important}
+html body.app-shell .rd-poster h4{font-size:14.5px!important;font-weight:600!important;line-height:1.35!important;
+ color:#f2f3f6!important;margin:10px 0 0!important}
+html body.app-shell .rd-poster p{font-size:13px!important;color:var(--home-dim)!important;margin:3px 0 0!important;line-height:1.35!important}
+html body.app-shell .rd-poster .rd-play,html body.app-shell .rd-card .rd-play{
+ width:40px!important;height:40px!important;border-radius:50%!important;background:#fff!important;
+ color:#000!important;box-shadow:none!important}
+html body.app-shell .rd-card{border-radius:14px!important;border:1px solid var(--home-line)!important;
+ background:rgba(22,22,28,.66)!important;background-image:none!important;box-shadow:none!important;
+ backdrop-filter:blur(12px)!important;-webkit-backdrop-filter:blur(12px)!important;text-decoration:none!important}
+html body.app-shell .rd-card:hover{transform:none!important;border-color:rgba(255,255,255,.28)!important;box-shadow:none!important}
+html body.app-shell .rd-card .rd-icon{display:flex!important;align-items:center!important;justify-content:center!important;
+ width:44px!important;height:44px!important;border-radius:12px!important;background:rgba(255,255,255,.08)!important;
+ border:1px solid var(--home-line)!important;font-size:22px!important;line-height:1!important;
+ margin-bottom:auto!important;filter:grayscale(1);opacity:1!important}
+html body.app-shell [data-rd-row="ku"] .rd-card .rd-icon{filter:none;font-size:13px!important;
+ font-weight:800!important;letter-spacing:.06em!important;color:#fff!important}
+html body.app-shell .rd-card .rd-tag{color:var(--home-dim)!important;font-size:11px!important;
+ font-weight:700!important;letter-spacing:1.2px!important;text-transform:uppercase!important}
+html body.app-shell .rd-card h4{font-size:17px!important;font-weight:700!important;color:#fff!important;line-height:1.3!important}
+html body.app-shell .rd-card p{font-size:13px!important;color:var(--home-dim)!important;line-height:1.5!important}
+/* Live Now: calmer, larger score */
+html body.app-shell .rd-livecard{flex:0 0 320px!important;border-radius:14px!important;
+ border:1px solid var(--home-line)!important;background:rgba(22,22,28,.66)!important;background-image:none!important;
+ box-shadow:none!important;padding:22px!important;backdrop-filter:blur(12px)!important;
+ -webkit-backdrop-filter:blur(12px)!important;color:#fff!important}
+html body.app-shell .rd-livecard:hover{transform:none!important;border-color:rgba(255,255,255,.28)!important;box-shadow:none!important}
+html body.app-shell .rd-livecard .rd-league{color:var(--home-dim)!important;font-size:11px!important;
+ font-weight:700!important;letter-spacing:1.1px!important;text-transform:uppercase!important}
+html body.app-shell .rd-livecard .rd-badge{background:#fff!important;color:#000!important;
+ border-radius:999px!important;padding:4px 11px!important;box-shadow:none!important;letter-spacing:.6px!important}
+html body.app-shell .rd-livecard .rd-badge.up{background:rgba(255,255,255,.14)!important;color:#fff!important}
+html body.app-shell .rd-livecard .rd-teams{font-size:17px!important;font-weight:650!important;line-height:1.45!important;color:#fff!important}
+html body.app-shell .rd-livecard .rd-score{font-size:34px!important;font-weight:800!important;
+ letter-spacing:0!important;font-variant-numeric:tabular-nums!important;color:#fff!important}
+html body.app-shell .rd-livecard .rd-clock{display:block!important;width:auto!important;padding:0!important;
+ background:none!important;border:0!important;color:#d7dae1!important;font-size:14px!important;
+ font-weight:600!important;font-variant-numeric:tabular-nums!important;margin-top:6px!important}
+html body.app-shell .rd-livecard .rd-watch{display:inline-flex!important;align-items:center!important;
+ min-height:44px!important;padding:11px 24px!important;border-radius:999px!important;
+ background:#fff!important;color:#000!important;font-weight:700!important;font-size:14px!important;
+ text-decoration:none!important;box-shadow:none!important}
+html body.app-shell .rd-livecard .rd-watch:hover{background:#e8e8ec!important}
+html body.app-shell .rd-skel .sk-line,html body.app-shell .rd-skel .sk-pill{
+ background:linear-gradient(100deg,#17171e 40%,#23232c 50%,#17171e 60%)!important;background-size:200% 100%!important}
+/* footer + mobile bottom nav + More sheet: monochrome glass */
+html body.app-shell .app-footer{background:#08080a!important;background-image:none!important;
+ border-top:1px solid rgba(255,255,255,.07)!important;margin-top:14px!important}
+html body.app-shell .app-footer .foot-inner{max-width:none!important;margin:0!important;
+ padding:36px var(--home-pad)!important;color:var(--home-dim)!important}
+html body.app-shell .app-footer .foot-inner b{color:#fff!important}
+html body.app-shell .app-footer .foot-inner nav{background:transparent!important}
+html body.app-shell .app-footer .foot-inner nav a{display:inline-flex!important;align-items:center!important;
+ min-height:36px!important;margin:0 18px 8px 0!important;padding:0!important;color:#c9ccd4!important;
+ text-decoration:none!important;background:transparent!important}
+html body.app-shell .app-footer .foot-inner nav a:hover{color:#fff!important;background:transparent!important}
+html body.app-shell .app-bottom-nav{background:rgba(18,18,22,.88)!important;
+ border:1px solid var(--home-line)!important;box-shadow:0 14px 36px rgba(0,0,0,.5)!important}
+html body.app-shell .app-bottom-nav a,html body.app-shell .app-bottom-nav button{color:#9a9ea9!important}
+html body.app-shell .app-bottom-nav a.active,html body.app-shell .app-bottom-nav button.active{
+ background:rgba(255,255,255,.12)!important;color:#fff!important}
+html body.app-shell .app-bottom-nav a.active svg,html body.app-shell .app-bottom-nav button.active svg{color:#fff!important}
+html body.app-shell .app-more-sheet{background:#121217!important;border:1px solid var(--home-line)!important}
+html body.app-shell .app-more-sheet a{color:#f2f3f6!important}
+html body.app-shell .app-more-sheet a:hover,html body.app-shell .app-more-sheet a.active{background:rgba(255,255,255,.08)!important}
+html body.app-shell .app-more-sheet a svg{color:#dcdde3!important}
+@media(max-width:1400px){
+ html body.app-shell .app-nav a{padding:9px 11px!important;font-size:13.5px!important}
+ html body.app-shell .gs-wrap{flex-basis:260px!important}}
+@media(max-width:1320px){html body.app-shell .app-getapp{display:none!important}}
+@media(max-height:720px) and (min-width:901px){
+ html body.app-shell .app-home .rd-banner{padding-top:104px!important;padding-bottom:56px!important}
+ html body.app-shell .rd-banner h2{font-size:clamp(36px,4.6vw,54px)!important}
+ html body.app-shell .rd-banner p{-webkit-line-clamp:2!important}}
+@media(max-width:900px){
+ html body.app-shell .app-header{padding:10px 14px 12px!important}
+ html body.app-shell.shell-scrolled .app-header{padding-top:8px!important;padding-bottom:8px!important}
+ html body.app-shell .app-head-inner{flex-wrap:wrap!important;gap:10px!important}
+ html body.app-shell .app-logo{order:1!important;font-size:19px!important}
+ html body.app-shell .app-logo .app-mark{width:30px!important;height:30px!important;flex-basis:30px!important}
+ html body.app-shell .gs-wrap{order:2!important;margin-left:auto!important;flex:none!important}
+ html body.app-shell .app-live-pill{order:2!important;display:inline-flex!important;margin-left:0!important}
+ html body.app-shell .app-nav{order:3!important;flex:1 1 100%!important;margin-left:0!important;
+  background:rgba(18,18,22,.88)!important}
+ html body.app-shell .app-nav a{padding:9px 13px!important;font-size:13.5px!important}
+ html body.app-shell .gs-box{top:136px!important;left:14px!important;right:14px!important}
+ html body.app-shell .gs-input{height:48px!important;font-size:16px!important;background:#141419!important}
+ html body.app-shell.app-in-section:not(.app-in-movies) .app-view.active{
+  margin-top:130px;height:calc(100dvh - 130px - 70px - env(safe-area-inset-bottom))}
+ html body.app-shell .app-home{padding-bottom:calc(96px + env(safe-area-inset-bottom))!important}
+ html body.app-shell .app-home .rd-banner{height:100dvh!important;min-height:560px!important;
+  padding:178px 18px 72px!important}
+ html body.app-shell .rd-banner h2{font-size:40px!important}
+ html body.app-shell .rd-banner p{-webkit-line-clamp:2!important;font-size:15px!important}
+ html body.app-shell .rd-btn{min-height:50px!important;padding:12px 26px!important}
+ html body.app-shell .app-home .rd-row{padding-left:18px!important;padding-right:18px!important}
+ html body.app-shell .rd-arrow.prev{right:66px!important}
+ html body.app-shell .rd-arrow.next{right:18px!important}
+ html body.app-shell .app-footer{padding-bottom:calc(108px + env(safe-area-inset-bottom))!important}
+ html body.app-shell .app-footer .foot-inner{padding:28px 18px 8px!important}}
+@media(max-width:640px){
+ html body.app-shell .app-home .rd-banner{padding:178px 18px 72px!important;border-radius:0!important}
+ html body.app-shell .rd-banner h2{font-size:clamp(34px,9vw,40px)!important}
+ html body.app-shell .app-home .rd-row{margin-top:30px!important}
+ html body.app-shell .rd-row-head{padding-right:92px!important;margin-bottom:12px!important}
+ html body.app-shell .rd-row-head h3{font-size:21px!important}
+ html body.app-shell .rd-arrow{width:34px!important;height:34px!important;top:2px!important}
+ html body.app-shell .rd-arrow.prev{right:60px!important}
+ html body.app-shell .rd-track{gap:12px!important}
+ html body.app-shell .rd-poster{flex-basis:122px!important}
+ html body.app-shell .rd-poster.wide{flex-basis:190px!important}
+ html body.app-shell .rd-poster.logo{flex-basis:178px!important}
+ html body.app-shell .rd-poster h4{font-size:13px!important}
+ html body.app-shell .rd-poster p{font-size:12px!important}
+ html body.app-shell .rd-card{flex-basis:168px!important;min-height:168px!important}
+ html body.app-shell .rd-livecard{flex-basis:280px!important;padding:20px!important}
+ html body.app-shell .rd-livecard .rd-score{font-size:30px!important}}
+@media(prefers-reduced-motion:reduce){
+ html body.app-shell .rd-banner-art{animation:none!important}
+ html body.app-shell .app-header{transition:none!important}}
+</style>
 </head>
 <body class="app-shell">
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Aayush TV — Live TV, Movies &amp; Shows</h1>
@@ -98,10 +382,9 @@ body:has(>#view-movies.active) .app-header,body:has(>#view-movies.active) .app-f
       <a href="#movies" data-nav="movies">Movies</a>
       <a href="#serials" data-nav="serials">TV Serials</a>
       <a href="#latent" data-nav="latent">Latent</a>
-      <a href="#live" data-nav="live"><span class="app-live-dot" aria-hidden="true"></span>Live Sports</a>
       <a href="#streams" data-nav="streams"><span class="app-live-dot" aria-hidden="true"></span>Live Streams</a>
+      <a href="#live" data-nav="live"><span class="app-live-dot" aria-hidden="true"></span>Live Sports</a>
       <a href="#ku" data-nav="ku">KU</a>
-      <a href="download.html">Get the app</a>
     </nav>
     <div class="gs-wrap" id="gsWrap">
       <button type="button" class="gs-toggle" id="gsToggle" aria-label="Search Aayush TV" aria-expanded="false" aria-controls="gsInput"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></button>
@@ -112,6 +395,7 @@ body:has(>#view-movies.active) .app-header,body:has(>#view-movies.active) .app-f
         <div class="gs-drop" id="gsDrop" role="listbox" aria-label="Search results" hidden></div>
       </div>
     </div>
+    <a class="app-getapp" href="download.html">Get the app</a>
     <a class="app-live-pill" href="#live"><span class="app-live-dot" aria-hidden="true"></span>Live</a>
   </div>
 </header>
@@ -123,7 +407,7 @@ body:has(>#view-movies.active) .app-header,body:has(>#view-movies.active) .app-f
     <h2 id="rdHeroTitle">Aayush TV</h2>
     <p id="rdHeroText">Movies, live channels, TV serials and live sports — everything on Aayush TV.</p>
     <div class="rd-actions">
-      <a class="rd-btn primary" id="rdHeroWatch" href="#movies">▶ Watch</a>
+      <a class="rd-btn primary" id="rdHeroWatch" href="#movies">▶ Play</a>
       <a class="rd-btn ghost" id="rdHeroMore" href="#channels">More info</a>
     </div>
     <div class="rd-hero-dots" id="rdHeroDots" role="group" aria-label="Featured"></div>
@@ -171,9 +455,9 @@ body:has(>#view-movies.active) .app-header,body:has(>#view-movies.active) .app-f
   <section class="rd-row">
     <div class="rd-row-head"><h3>KU Old Questions</h3><a href="#ku">See all →</a></div>
     <div class="rd-track" data-rd-row="ku">
-      <a class="rd-card rd-tv" href="#ku"><span class="rd-play">▶</span><div class="rd-icon">🎓</div><div class="rd-tag">2010–2026</div><h4>Past Questions</h4><p>Search subject, code or year.</p></a>
-      <a class="rd-card rd-tv" href="#ku?q=DSA"><span class="rd-play">▶</span><div class="rd-icon">💻</div><div class="rd-tag">DSA</div><h4>Data Structures</h4><p>Every year in one bundle.</p></a>
-      <a class="rd-card rd-tv" href="#ku?q=MATH%20208"><span class="rd-play">▶</span><div class="rd-icon">∑</div><div class="rd-tag">MATH 208</div><h4>Probability</h4><p>Find the year you need, fast.</p></a>
+      <a class="rd-card rd-tv" href="#ku"><span class="rd-play">▶</span><div class="rd-icon" aria-hidden="true">KU</div><div class="rd-tag">2010–2026</div><h4>Past Questions</h4><p>Search subject, code or year.</p></a>
+      <a class="rd-card rd-tv" href="#ku?q=DSA"><span class="rd-play">▶</span><div class="rd-icon" aria-hidden="true">DSA</div><div class="rd-tag">DSA</div><h4>Data Structures</h4><p>Every year in one bundle.</p></a>
+      <a class="rd-card rd-tv" href="#ku?q=MATH%20208"><span class="rd-play">▶</span><div class="rd-icon" aria-hidden="true">∑</div><div class="rd-tag">MATH 208</div><h4>Probability</h4><p>Find the year you need, fast.</p></a>
     </div>
   </section>
 
@@ -198,7 +482,7 @@ body:has(>#view-movies.active) .app-header,body:has(>#view-movies.active) .app-f
 <footer class="app-footer">
   <div class="foot-inner">
     <div><b>▶ Aayush TV</b> — free live TV, sports &amp; movies.</div>
-    <nav><a href="#channels">Channels</a><a href="#movies">Movies</a><a href="#serials">TV Serials</a><a href="#latent">India's Got Latent</a><a href="#live">Live Sports</a><a href="#streams">Live Streams</a><a href="#ku">KU</a></nav>
+    <nav><a href="#home">Home</a><a href="#channels">Channels</a><a href="#movies">Movies</a><a href="#serials">TV Serials</a><a href="#latent">Latent</a><a href="#streams">Live Streams</a><a href="#live">Live Sports</a><a href="#ku">KU</a><a href="download.html">Get the app</a></nav>
     <div>© 2026 Aayush TV</div>
   </div>
 </footer>
@@ -215,6 +499,7 @@ body:has(>#view-movies.active) .app-header,body:has(>#view-movies.active) .app-f
   <a href="#serials" data-nav="serials" role="menuitem"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M8 5v14M16 5v14"/></svg>TV Serials</a>
   <a href="#latent" data-nav="latent" role="menuitem"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/></svg>India's Got Latent</a>
   <a href="#streams" data-nav="streams" role="menuitem"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"/><path d="m17 16 5 3-5 3z"/></svg>Live Streams</a>
+  <a href="download.html" role="menuitem"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>Get the app</a>
   <a href="#ku" data-nav="ku" role="menuitem"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 2 9l10 5 10-5z"/><path d="M6 11.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5"/><path d="M22 9v5"/></svg>KU Old Questions</a>
 </div>
 
@@ -821,8 +1106,8 @@ function liveGeneric(){
  if(liveKey||cardsWall)return;
  liveKey="generic";cardsKind="generic";cardsWall=Date.now();
  fill("live",[
-  '<a class="rd-card rd-live" href="#live"><span class="rd-play">&#9654;</span><div class="rd-icon">\u{1F3CF}</div><div class="rd-tag">Live scores + streams</div><h4>Live Sports</h4><p>Scores and streams together \u2014 search a team, league or game ID.</p></a>',
-  '<a class="rd-card rd-channels" href="#channels"><span class="rd-play">&#9654;</span><div class="rd-icon">\u{1F4FA}</div><div class="rd-tag">500+ channels</div><h4>Live Channels</h4><p>Live TV plus the \u2B50 Premium sports section.</p></a>']);
+  '<a class="rd-card rd-live" href="#live"><span class="rd-play">&#9654;</span><div class="rd-icon" aria-hidden="true">&#9654;</div><div class="rd-tag">Live scores + streams</div><h4>Live Sports</h4><p>Scores and streams together \u2014 search a team, league or game ID.</p></a>',
+  '<a class="rd-card rd-channels" href="#channels"><span class="rd-play">&#9654;</span><div class="rd-icon" aria-hidden="true">TV</div><div class="rd-tag">500+ channels</div><h4>Live Channels</h4><p>Live TV plus the Premium sports section.</p></a>']);
 }
 try{
  loadLive();
@@ -1271,6 +1556,30 @@ document.addEventListener("keydown",function(e){
   if(toggle)toggle.setAttribute("aria-expanded","false");input.blur();}},true);
 window.addEventListener("hashchange",function(){closeDrop();wrap.classList.remove("open");});
 window.addEventListener("resize",function(){if(!drop.hidden)flipDrop();});
+})();
+</script>
+
+<script id="home-sv113-js">
+/* sv113: subtle glass shell nav after scrolling past the hero top
+   (same as Movies), and keep the active section visible inside the
+   scrollable nav pill on narrow screens. No routing/hero changes. */
+(function(){
+ var ticking=false;
+ function sync(){
+  ticking=false;
+  document.body.classList.toggle("shell-scrolled",(window.scrollY||0)>40);
+ }
+ window.addEventListener("scroll",function(){
+  if(!ticking){ticking=true;requestAnimationFrame(sync);}
+ },{passive:true});
+ function navIntoView(){
+  var nav=document.querySelector(".app-nav"),a=nav&&nav.querySelector("a.active");
+  if(!nav||!a)return;
+  var left=a.offsetLeft-(nav.clientWidth-a.offsetWidth)/2;
+  nav.scrollTo({left:Math.max(0,left),behavior:"auto"});
+ }
+ window.addEventListener("hashchange",function(){setTimeout(navIntoView,0);});
+ sync();navIntoView();
 })();
 </script>
 <!-- Cloudflare Web Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "3d7a0b4226e745fab89606bb180bae6d"}'></script><!-- End Cloudflare Web Analytics -->
