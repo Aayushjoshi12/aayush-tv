@@ -1524,7 +1524,7 @@ async function runSearch(q) {
     try{const aq=await Promise.race([aqP,new Promise(r=>setTimeout(()=>r(null),2500))]);
       ((aq&&aq.items)||[]).slice(0,40).forEach(it=>{
         if(!it||!it.title||!titleMatchesQuery(it.title,q))return;
-        items.push({title:it.title,year:String(it.year||"").slice(0,4),poster:it.poster||"",series:it.type==="tv"||it.type==="series",rating:it.rating?String(it.rating):"",tmdb:it.tmdbId||it.tmdb||"",siteName:""});
+        items.push({title:it.title,year:String(it.year||"").slice(0,4),poster:it.poster||"",series:it.type==="tv"||it.type==="series",rating:it.rating?String(it.rating):"",tmdb:it.tmdbId||it.tmdb||"",overview:it.overview||"",siteName:""});
       });}catch{}
     // Search dedupe (18 Dec): merge same title across sources,
     // keep best poster/rating/imdb/year. One card per series
@@ -1956,9 +1956,23 @@ function openMoviesMod(item, cardEl) {
      Read more for shorter-but-still-clamped synopses. Collapsed
      text now ends at a word + ellipsis; button shows whenever
      anything was cut. */
-  let ovFull = "", ovShort = "", ovOpen = false;
+  let ovFull = "", ovShort = "", ovOpen = false, ovSourceTruncated = false;
+  const ovIsTruncated = (t) => /(?:\.\.\.|…)\s*$/.test(String(t || "").trim());
   const setOverview = (text) => {
-    ovFull = String(text || "").trim();
+    const incoming = String(text || "").trim();
+    if (!incoming) return;
+    /* sv120: Cinemeta meta.description itself is truncated in
+       the DATA (Dune Part Two: 233 chars ending "...terrible
+       fu..."), while the minter aq/TMDB overview is full (305
+       chars, "...only he can foresee."). Never downgrade a
+       full overview back to a truncated re-render, and never
+       show a mid-word ellipsis as the expanded text: a
+       truncated source is preview-only (word-boundary, no
+       Read more) until fetchFullOverview replaces it. */
+    if (ovFull && !ovSourceTruncated && ovIsTruncated(incoming) && incoming.length <= ovFull.length) return;
+    if (ovFull && incoming.length < ovFull.length && !ovSourceTruncated) return;
+    ovSourceTruncated = ovIsTruncated(incoming);
+    ovFull = ovSourceTruncated ? incoming.replace(/(?:\.\.\.|…)\s*$/, "").trim() : incoming;
     /* sv119: async metadata re-render (renderDetailMeta via
        upgradeExact / second meta fetch) called setOverview again
        and reset an expanded synopsis mid-read in real Chrome.
@@ -1971,6 +1985,7 @@ function openMoviesMod(item, cardEl) {
       if (sp > 80) cut = cut.slice(0, sp);
       ovShort = cut.replace(/[\s,;:]+$/, "") + "…";
     }
+    if (ovSourceTruncated) { ovFull = ovShort; ovOpen = false; }
     ovEl.textContent = ovOpen ? ovFull : ovShort;
     ovWrap.classList.toggle("ov-expanded", ovOpen);
     panel.classList.toggle("ov-open", ovOpen);
@@ -2011,6 +2026,7 @@ function openMoviesMod(item, cardEl) {
   };
   ovWrap.appendChild(ovEl); ovWrap.appendChild(readMoreBtn);
   ovWrap.style.display = "none";
+  if (item.overview) { setOverview(item.overview); ovWrap.style.display = ""; }
   main.appendChild(ovWrap);
   const descEl = el("div", "desc d-hint", "");
   main.appendChild(descEl);
@@ -2365,6 +2381,25 @@ function openMoviesMod(item, cardEl) {
     body.appendChild(list);
     renderSeason(selSeason);
   };
+  let ovFetchTried = false;
+  const fetchFullOverview = (m) => {
+    if (ovFetchTried) return;
+    ovFetchTried = true;
+    const wantTmdb = String((m && m.moviedb_id) || currentItemTmdb || "");
+    getJSON(MOVIE_RESOLVER + "?aq=" + encodeURIComponent(currentTitle)).then((d) => {
+      if (currentTitle !== (item.title || "")) return;
+      const items = (d && d.items) || [];
+      const hit = items.find((x) => wantTmdb && String(x.tmdbId || x.tmdb || "") === wantTmdb)
+        || items.find((x) => normTitle(x.title || "") === normTitle(currentTitle)
+             && (!currentYear || !x.year || Math.abs(+String(x.year).slice(0, 4) - +currentYear) <= 1));
+      const full = hit && String(hit.overview || "").trim();
+      if (full && !ovIsTruncated(full) && full.length > ovFull.length) {
+        setOverview(full);
+        ovWrap.style.display = "";
+      }
+      /* No full text anywhere: preview stays, no Read more. */
+    }).catch(() => {});
+  };
   const renderDetailMeta = (m) => {
     detailMeta = m;
     /* Card and detail show the SAME rating from the same source:
@@ -2387,9 +2422,12 @@ function openMoviesMod(item, cardEl) {
       logo.src = m.logo;
       main.insertBefore(logo, titleEl);
     }
-    if (m.description) {
-      setOverview(m.description);
+    const bestOv = [item.overview, m.description]
+      .filter(Boolean).sort((a, b) => String(b).length - String(a).length)[0];
+    if (bestOv) {
+      setOverview(bestOv);
       ovWrap.style.display = "";
+      if (ovSourceTruncated) fetchFullOverview(m);
     }
     if (currentIsSeries) renderEps(m);
   };
@@ -10222,6 +10260,17 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
  display:block!important;-webkit-line-clamp:none!important;overflow:visible!important;
  height:auto!important;max-height:none!important}
 </style>
-<script>window.__moviesSv=119;</script>
+<style id="movies-sv120">
+/* sv120 polish: range chunks wrap fully visible (was clipped
+   at the right edge, later chunks unreachable-looking);
+   duplicate episode number hidden when the thumbnail
+   placeholder already shows it (high episodes). */
+.d-ep-ranges{flex-wrap:wrap!important;overflow:visible!important;flex:1 1 100%;min-width:0}
+.d-ep-tools,.ep-tools{min-width:0}
+.d-ep-row:has(.d-ep-noimg) .d-ep-num{display:none!important}
+.ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
+.d-ep-num,.ep-big-num{min-width:52px}
+</style>
+<script>window.__moviesSv=120;</script>
 </body>
 </html>
