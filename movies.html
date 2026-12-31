@@ -2240,7 +2240,15 @@ const WATCH_SOURCES = [
   // window.open/sandbox check in its JS, API confirms exact
   // title). Same sandboxed no-popups pattern as Server 5.
   // Its URL is ?tmdb= style (see watchSourceUrl prime branch).
-  { id: "cine9", label: "Server 9", base: "https://vidzen.fun", suffix: "" } // 30 Dec: PrimeSrc popunder/video-not-found -> VidZen distinct native player, API-verified streams 155+Harry, sandboxed no-popups (fake-play popunder in bundle blocked),
+  { id: "cine9", label: "Server 9", base: "https://vidzen.fun", suffix: "" },
+  // Servers 10-13 (31 Dec 2026): Cinejoy chain, direct HLS via
+  // minter sealed resolve (api/cinejoy), native player, captions
+  // in response, no embed/ads. 10/11 playlist via minter proxy
+  // (Origin-locked CDN), 12/13 direct. Generic labels only.
+  { id: "cj10", label: "Server 10", native: true, cj: "Light" },
+  { id: "cj11", label: "Server 11", native: true, cj: "Nebula" },
+  { id: "cj12", label: "Server 12", native: true, cj: "Solara" },
+  { id: "cj13", label: "Server 13", native: true, cj: "Polaris" } // 30 Dec: PrimeSrc popunder/video-not-found -> VidZen distinct native player, API-verified streams 155+Harry, sandboxed no-popups (fake-play popunder in bundle blocked),
   // Server 8 (NetMirror) REMOVED 7 Dec 2026 at the user's
   // request: net52 is serving its throttle slate for every title,
   // the Astro backup now demands a token, and pcmirror's CDN
@@ -3596,6 +3604,8 @@ function renderWatchPlayer() {
     renderCinesrcPlayer(media, tmdb, manualPick);
   } else if (src.filix) {
     renderFilixPlayer(media, tmdb, manualPick);
+  } else if (src.cj) {
+    renderCinejoyPlayer(media, tmdb, src, manualPick);
   } else if (src.holly) {
     renderHollyPlayer(media, manualPick);
   } else if (src.id === "aura") {
@@ -3714,7 +3724,7 @@ function watchFallback() {
 // Astra's ?astra= fetch, which are not probed. If the race has a
 // bug, the worst case is it loses and the normal sequential
 // fallback takes over — the old renderers below are untouched.
-const RACE_SOURCES = ["direct", "skyflix", "cinesrc", "astra", "filix"];
+const RACE_SOURCES = ["direct", "skyflix", "cinesrc", "astra", "filix", "cj10", "cj11", "cj12", "cj13"];
 function raceLabel(id) {
   const s = WATCH_SOURCES.find((x) => x.id === id);
   return s ? s.label : id;
@@ -3809,6 +3819,12 @@ async function raceResolve(id, tmdb, gen, signal) {
     if (!text.startsWith("#EXTM3U")) text = await fetchAstraManifest(tmdb, signal);
     if (stale()) return null;
     return text.startsWith("#EXTM3U") ? { kind: "hls", text } : null;
+  }
+  if (id.startsWith("cj")) {
+    const sd = WATCH_SOURCES.find((x) => x.id === id);
+    const ans = sd ? await fetchCinejoy(sd.cj, tmdb, signal) : null;
+    if (stale() || !ans) return null;
+    return { kind: "hls", text: ans.text, tracks: ans.tracks };
   }
   if (id === "cinesrc") {
     let text = "";
@@ -4704,6 +4720,77 @@ function pickAstraSource(sources, tmdb) {
 // nebula for the manifest now. Returns "" when the minter has no link
 // (Chrome closed / mint failed) or the title has no copy — the caller
 // falls back to the embed.
+
+// Servers 10-13 Cinejoy chain (31 Dec 2026): minter resolves the
+// sealed API and returns a direct HLS playlist + captions; 10/11
+// playlist URLs already point at the minter proxy (Origin-locked
+// CDN), 12/13 are direct. Fetch master text + absolutize relative
+// variant lines for the blob-URL player. "" / null = no copy.
+async function fetchCinejoy(server, tmdb, signal) {
+  const q = "?server=" + encodeURIComponent(server) + "&tmdb=" + tmdb +
+    (currentIsSeries ? "&season=" + currentWatchSeason + "&episode=" + currentWatchEpisode : "");
+  for (const base of ["https://minter.balenshah.tech/api/cinejoy",
+                      "https://aayush-tv-minter.aayushjoshi592.workers.dev/api/cinejoy"]) {
+    try {
+      const r = await fetchT(base + q, 9000, signal);
+      const d = await r.json();
+      if (!d || !d.ok || !d.playlist) continue;
+      d.playlist = new URL(d.playlist, base).href;
+      const mr = await fetchT(d.playlist, 8000, signal);
+      let text = await mr.text();
+      if (!mr.ok || !text.startsWith("#EXTM3U")) continue;
+      const baseUrl = new URL(d.playlist);
+      text = text.split("\n").map((l) => {
+        const t = l.trim();
+        if (!t || t.startsWith("#")) {
+          return l.replace(/URI="([^"]+)"/g, (m, u) => {
+            try { return 'URI="' + new URL(u, baseUrl).href + '"'; } catch { return m; }
+          });
+        }
+        try { return new URL(t, baseUrl).href; } catch { return l; }
+      }).join("\n");
+      const tracks = (d.captions || []).filter((c) => c && c.url).map((c) => ({
+        url: new URL(c.url, base).href, label: c.language || "Subtitles", lang: c.language || "en",
+      }));
+      return { text, tracks };
+    } catch { /* try next host */ }
+  }
+  return null;
+}
+async function renderCinejoyPlayer(wrap, tmdb, src, manualPick) {
+  const myGen = watchRenderGen;
+  const loading = el("div", "watch-loading-note"); setPlayerStatus("Opening " + src.label + "…");
+  wrap.appendChild(loading);
+  const ans = await fetchCinejoy(src.cj, tmdb);
+  if (myGen !== watchRenderGen) return;
+  if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
+  if (!ans) {
+    if (manualPick) { wrap.appendChild(el("div", "watch-note", src.label + " has no copy of this title — try another server.")); return; }
+    watchFallback(); return;
+  }
+  const video = document.createElement("video");
+  video.controls = true; video.playsInline = true; video.preload = "metadata";
+  video.muted = true; video.title = "Watch " + currentTitle;
+  wrap.appendChild(video);
+  (ans.tracks || []).forEach((t) => {
+    const tr = document.createElement("track");
+    tr.kind = "subtitles"; tr.label = t.label; tr.srclang = (t.lang || "en").slice(0, 2).toLowerCase(); tr.src = t.url;
+    video.appendChild(tr);
+  });
+  loadWatchSubtitles(video); attachSkipButtons(video);
+  watchWatchdog = setTimeout(() => { if (myGen === watchRenderGen && video.isConnected && !manualPick) watchFallback(); }, 8000);
+  video.addEventListener("playing", () => { if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; } }, { once: true });
+  watchBlobUrl = URL.createObjectURL(new Blob([ans.text], { type: "application/vnd.apple.mpegurl" }));
+  await waitForHls(1500);
+  if (window.Hls && Hls.isSupported()) {
+    watchHls = new Hls({ manifestLoadingMaxRetry: 1, levelLoadingMaxRetry: 4, fragLoadingMaxRetry: 6, maxBufferLength: 60 });
+    watchHls.loadSource(watchBlobUrl); watchHls.attachMedia(video);
+    watchHls.on(Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); });
+    watchHls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal && !manualPick) watchFallback(); });
+  } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+    video.src = watchBlobUrl; video.play().catch(() => {});
+  } else if (!manualPick) watchFallback();
+}
 async function fetchCinesrcManifest(tmdb, signal) {
   const type = currentIsSeries ? "tv" : "movie";
   try {
