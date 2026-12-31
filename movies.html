@@ -8542,10 +8542,62 @@ body{background:#0b0b0f!important}
 @media(max-width:640px){html body #detail-wrap.open{padding:0!important}#detail-panel{width:100%;height:100dvh;max-height:100dvh;border-radius:0!important;padding:16px 14px calc(20px + env(safe-area-inset-bottom))!important}#detail-panel:has(.player-shell){padding:10px 0 calc(14px + env(safe-area-inset-bottom))!important}#detail-panel:has(.player-shell) .d-top{padding:0 14px}.player-track select{font-size:16px}}
 </style>
 <script>
-(function(){function pill(){var a=document.querySelector('.wsrc.active');if(a)a.scrollIntoView({inline:'center',block:'nearest'});}
-new MutationObserver(function(){pill()}).observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['class']});
-var sx=null;document.addEventListener('touchstart',function(e){if(e.target.closest&&e.target.closest('#hero'))sx=e.touches[0].clientX},{passive:true});
+(function(){var sx=null;document.addEventListener('touchstart',function(e){if(e.target.closest&&e.target.closest('#hero'))sx=e.touches[0].clientX},{passive:true});
 document.addEventListener('touchend',function(e){if(sx==null||!e.target.closest||!e.target.closest('#hero'))return;var dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)>40&&typeof heroGo==='function'&&typeof heroIndex!=='undefined')heroGo(heroIndex+(dx<0?1:-1))},{passive:true});})();
+</script>
+
+<style id="movies-row-mobile-fix">
+/* Server row: scroll freely both ways (touch, wheel, drag) */
+.player-bar{grid-template-columns:minmax(0,1fr) auto!important}
+#detail-panel #watch-wrap .player-bar .watch-srcs{min-width:0!important;max-width:100%!important;overflow-x:auto!important;overflow-y:hidden!important;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scroll-behavior:smooth;scrollbar-width:thin;cursor:grab;padding:4px 2px 8px!important}
+#detail-panel #watch-wrap .player-bar .watch-srcs:active{cursor:grabbing}
+.player-bar .wsrc{flex:0 0 auto!important;white-space:nowrap}
+.player-bar .watch-srcs::before{position:sticky;left:0;background:#141419;z-index:2;padding:6px 8px 6px 2px}
+/* Server 6 embed prints "Episode 1" even for movies: cover that corner label (movie only) */
+.s6-ep-cover{position:absolute;top:0;left:0;width:190px;height:46px;background:#000;z-index:5;pointer-events:none;border-bottom-right-radius:10px}
+@media(max-width:820px){
+ html body #detail-wrap.open{padding:0!important}
+ #detail-panel:has(.player-shell){width:100vw!important;height:100dvh!important;max-height:100dvh!important;padding:0!important;border:0!important;border-radius:0!important;background:#000!important;overflow-y:auto}
+ #detail-panel:has(.player-shell) .d-top{padding:10px 14px 6px!important}
+ #detail-panel:has(.player-shell) h2{font-size:19px!important}
+ .player-shell{width:100vw!important;margin:0!important}
+ .player-stage{height:calc(100dvh - 210px)!important;min-height:56.25vw;background:#000;border:0!important;border-radius:0!important}
+ .player-media,.player-media iframe,.player-media video{width:100%!important;height:100%!important;max-height:none!important}
+ .player-media video{object-fit:contain;background:#000}
+ .player-bar{border-radius:0!important;border-left:0!important;border-right:0!important}
+}
+#detail-panel:fullscreen{width:100%!important;height:100%!important;background:#000}
+.player-shell:fullscreen,.player-stage:fullscreen{width:100%!important;height:100%!important;background:#000}
+.player-stage:fullscreen .player-media,.player-stage:fullscreen iframe,.player-stage:fullscreen video{width:100%!important;height:100%!important}
+</style>
+<script>
+(function(){
+ // drag + wheel horizontal scroll on server row, both directions
+ document.addEventListener('wheel',function(e){var r=e.target.closest&&e.target.closest('.watch-srcs');if(!r)return;if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){r.scrollLeft+=e.deltaY;e.preventDefault();}},{passive:false});
+ var drag=null;
+ document.addEventListener('pointerdown',function(e){var r=e.target.closest&&e.target.closest('.watch-srcs');if(!r||e.pointerType==='touch')return;drag={r:r,x:e.clientX,l:r.scrollLeft,moved:false};});
+ document.addEventListener('pointermove',function(e){if(!drag)return;var dx=e.clientX-drag.x;if(Math.abs(dx)>4)drag.moved=true;drag.r.scrollLeft=drag.l-dx;});
+ document.addEventListener('pointerup',function(){setTimeout(function(){drag=null;},0);});
+ document.addEventListener('click',function(e){if(drag&&drag.moved&&e.target.closest&&e.target.closest('.watch-srcs')){e.preventDefault();e.stopPropagation();}},true);
+ // cover Server 6 "Episode 1" label on movies
+ function cover(){try{
+   var media=document.querySelector('.player-media');if(!media)return;
+   var active=document.querySelector('.wsrc.active');
+   var isS6=active&&/Server 6/.test(active.textContent);
+   var series=(typeof currentIsSeries!=='undefined')?currentIsSeries:false;
+   var old=media.querySelector('.s6-ep-cover');
+   if(isS6&&!series&&!old){var d=document.createElement('div');d.className='s6-ep-cover';media.appendChild(d);}
+   if((!isS6||series)&&old)old.remove();
+ }catch(_){}}
+ new MutationObserver(cover).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});
+ // mobile Play -> real fullscreen + landscape where allowed
+ document.addEventListener('click',function(e){
+   if(!(e.target.closest&&e.target.closest('#watch-btn')))return;
+   if(innerWidth>820)return;
+   var panel=document.getElementById('detail-panel');
+   try{if(panel&&panel.requestFullscreen&&!document.fullscreenElement)panel.requestFullscreen().then(function(){try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(function(){});}catch(_){}}).catch(function(){});}catch(_){}
+ },true);
+})();
 </script>
 </body>
 </html>
