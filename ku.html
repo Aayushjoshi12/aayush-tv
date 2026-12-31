@@ -194,6 +194,21 @@ img,svg{max-width:100%}
  .result-banner{padding:16px}
  .result-banner .rb-actions a,.result-banner .rb-actions button{flex:1 1 100%;justify-content:center}
 }
+
+/* KU result pass/fail search (2026-12-31) */
+.result-search{margin:14px 0 4px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:18px 20px}
+.result-search h2{font-size:19px;margin:0 0 6px}
+.result-search p{color:#b7bccb;margin:0 0 6px;line-height:1.55;font-size:14.5px}
+.rs-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+#kuResultQ{flex:1 1 240px;min-height:52px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.35);color:#fff;font:700 17px 'Inter',system-ui,sans-serif;padding:12px 16px;min-width:0}
+#kuResultGo{flex:none;min-height:52px;padding:12px 24px;border-radius:12px;border:0;background:#e50914;color:#fff;font:800 16px 'Inter',system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
+#kuResultOut{margin-top:12px}
+.rs-match{border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:14px 16px;margin-top:10px;background:rgba(0,0,0,.25)}
+.rs-match .rs-status{font:800 18px 'Inter',system-ui,sans-serif}
+.rs-pass{color:#4ade80}.rs-fail{color:#f87171}.rs-other{color:#fbbf24}
+.rs-match p{margin:4px 0}
+.rs-match a{color:#93c5fd;font-weight:700}
+@media(max-width:700px){.result-search{padding:16px}#kuResultGo{flex:1 1 100%}#kuResultQ{flex:1 1 100%}}
 </style>
 <script>/* app shell embed: hide duplicate chrome, route section links to shell */
 (function(){try{
@@ -245,7 +260,18 @@ document.addEventListener("click",function(e){
     </div>
     <button type="button" id="kuResultBell" aria-pressed="false"><span class="rb-ico" aria-hidden="true">🔔</span><span id="kuResultBellLabel">Remind me</span></button>
   </section>
-  <div class="result-banner" id="kuResultBanner" hidden></div>
+    <div class="result-banner" id="kuResultBanner" hidden></div>
+
+  <section class="result-search" aria-label="Check KU result pass or fail">
+    <h2>🎓 Check your result — pass or fail</h2>
+    <p>Type your <b>Examination Roll No.</b> (the symbol number on your admit card for this semester) and tap Check. You can also type your <b>Registration No.</b> (like 041103-25) to see failed courses.</p>
+    <p><b>Name search is not possible:</b> KU does not publish student names with semester results — the official result PDF has roll numbers only. If you do not know your roll number, check your admit card or ask your department. <b>Not found never means you failed.</b></p>
+    <div class="rs-row">
+      <input id="kuResultQ" type="text" inputmode="text" autocomplete="off" placeholder="Examination Roll No. / symbol — e.g. 12649" aria-label="Examination Roll Number or Registration Number">
+      <button type="button" id="kuResultGo">Check result</button>
+    </div>
+    <div id="kuResultOut" role="status"></div>
+  </section>
 
   <div class="search-row">
     <div class="search-box">
@@ -965,6 +991,62 @@ if(state.enabled){startPolling();check(false);}
 /* Exposed for local logic tests only; no UI effect. */
 window.__kuResultReminder={resultsOf:resultsOf,pdfsOf:pdfsOf,plain:plain,
  getState:function(){return JSON.parse(JSON.stringify(state));}};
+})();
+</script>
+<script>
+/* KU result pass/fail search (2026-12-31): minter parses the
+   official exam.ku.edu.np result PDFs (pass = roll list,
+   fail = reg + roll + courses). OCR can misread digits, so every
+   answer links the official PDF page to verify. */
+(function(){
+"use strict";
+var input=document.getElementById("kuResultQ"),go=document.getElementById("kuResultGo"),
+    out=document.getElementById("kuResultOut");
+if(!input||!go||!out)return;
+try{var saved=localStorage.getItem("aatv.kuResultQ.v1");if(saved)input.value=saved;}catch(e){}
+function esc(t){return String(t==null?"":t).replace(/[&<>"']/g,function(c){
+ return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function label(m){
+ if(m.conflict)return["⚠️ Found in BOTH pass and fail lists — please verify in the official PDF","rs-other"];
+ if(m.status==="pass")return["✅ PASS — cleared all courses","rs-pass"];
+ if(m.status==="fail")return["❌ FAIL — failed course(s) below","rs-fail"];
+ if(m.status==="compartment")return["📄 Compartment / GPA makeup result","rs-other"];
+ if(m.status==="subject-pass")return["✅ Passed in subject(s) listed in the notice","rs-pass"];
+ return["📄 Found in this notice","rs-other"];}
+function render(d,q){
+ if(!d||!d.ok){out.innerHTML="<p>Could not check right now. Please try again in a minute.</p>";return;}
+ if(!d.matches||!d.matches.length){
+  out.innerHTML="<p><b>Not found</b> in the latest "+esc(d.scannedNotices)+
+   " KU result notices for <b>"+esc(q)+"</b>. This does <b>not</b> mean you failed — "+
+   "your result may not be published yet, or the number may be from an older semester. "+
+   "Check the number on your admit card and try again.</p>";return;}
+ out.innerHTML=d.matches.map(function(m){
+  var l=label(m),h='<div class="rs-match"><div class="rs-status '+l[1]+'">'+l[0]+"</div>";
+  if(m.heading)h+="<p>"+esc(m.heading)+"</p>";
+  h+="<p>"+esc(m.notice)+" · "+esc(String(m.date||"").slice(0,10))+"</p>";
+  if(m.roll)h+="<p>Examination Roll No.: <b>"+esc(m.roll)+"</b>"+
+    (m.reg?" · Registration No.: <b>"+esc(m.reg)+"</b>":"")+"</p>";
+  if(m.courses&&m.courses.length)h+="<p>Failed course(s): <b>"+esc(m.courses.join(", "))+"</b></p>";
+  if(m.line)h+="<p>"+esc(m.line)+"</p>";
+  h+='<p><a href="'+esc(m.pdf)+"#page="+esc(m.page)+'" target="_blank" rel="noopener">Verify in official PDF — page '+esc(m.page)+" ↗</a></p></div>";
+  return h;}).join("")+
+  "<p>KU's PDF is a scanned notice and digits can be misread by computer — always confirm your number on the official PDF page above.</p>";}
+var busy=false;
+function check(){
+ var q=input.value.trim();if(!q||busy)return;
+ try{localStorage.setItem("aatv.kuResultQ.v1",q);}catch(e){}
+ busy=true;go.disabled=true;out.innerHTML="<p>Checking latest KU result PDFs…</p>";
+ var urls=["https://minter.balenshah.tech/api/ku-result?q="+encodeURIComponent(q),
+           "https://aayush-tv-minter.aayushjoshi592.workers.dev/api/ku-result?q="+encodeURIComponent(q)];
+ (function attempt(i){
+  fetch(urls[i]).then(function(r){return r.json();}).then(function(d){
+   busy=false;go.disabled=false;render(d,q);
+  }).catch(function(){
+   if(i+1<urls.length)attempt(i+1);
+   else{busy=false;go.disabled=false;render(null,q);}});
+ })(0);}
+go.addEventListener("click",check);
+input.addEventListener("keydown",function(e){if(e.key==="Enter")check();});
 })();
 </script>
 <script src="deeplink.js?v=41" defer></script>
