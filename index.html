@@ -77,6 +77,15 @@
 }
 .gs-drop.flip-x{right:auto;left:0}.gs-drop.flip-y{top:auto;bottom:calc(100% + 10px)}
 </style>
+
+<style id="movies-fullbleed-shell">
+/* Movies owns the screen: shell header/global-search/bottom-nav hidden
+   so there is ONE search and the hero is full-bleed like Cinejoy. */
+body.app-in-movies .app-header,body.app-in-movies .app-footer,body.app-in-movies .app-bottom-nav{display:none!important}
+body:has(>#view-movies.active) .app-header,body:has(>#view-movies.active) .app-footer,body:has(>#view-movies.active) .app-bottom-nav{display:none!important}
+#view-movies.active{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;margin:0!important;padding:0!important;z-index:50}
+#view-movies .app-frame{width:100%!important;height:100dvh!important;border:0!important;display:block!important;margin:0!important}
+</style>
 </head>
 <body class="app-shell">
 <h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Aayush TV — Live TV, Movies &amp; Shows</h1>
@@ -179,7 +188,7 @@
 </main>
 
 <section class="app-view" id="view-channels" data-view="channels" aria-label="Channels"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="channels.html?embed=1&sv=41" title="Channels" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
-<section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=104" title="Movies" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
+<section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=105" title="Movies" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=47" title="TV Serials" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-latent" data-view="latent" aria-label="India's Got Latent"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="india.html?embed=1&sv=31" title="India's Got Latent" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-streams" data-view="streams" aria-label="Live Streams"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="streams.html?embed=1&sv=44" title="Live Streams" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
@@ -838,7 +847,7 @@ try{
 var VIEWS={
  home:{title:"Aayush TV — Live TV, Movies & Shows"},
  channels:{title:"Channels — Aayush TV",src:"channels.html?embed=1&sv=41"},
- movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=104"},
+ movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=105"},
  serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=47"},
  latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=31"},
  live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=40"},
@@ -879,6 +888,7 @@ function show(forceReload){
  if((name==="movies"||name==="serials"||name==="channels")&&prev&&!r.query)postToView(name,"aayush:reset-plain");
  if(current==="home"&&name!=="home"){homeScroll=window.scrollY;forceHomeTop=false;}
  document.body.classList.toggle("app-in-section",name!=="home");
+ document.body.classList.toggle("app-in-movies",name==="movies");
  document.querySelectorAll(".app-view").forEach(function(v){
   v.classList.toggle("active",v.getAttribute("data-view")===name);});
  document.querySelectorAll("[data-nav]").forEach(function(a){
