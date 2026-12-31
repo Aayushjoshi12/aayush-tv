@@ -3459,16 +3459,11 @@ function renderAuraPlayer(media, tmdb) {
     return f;
   });
   // No backend won yet: stay on Server 5 (visible backends keep
-  // loading/playing). After 12s only offer a manual next-server
-  // button — never an automatic switch to Server 9.
+  // loading/playing) — never an automatic switch to Server 9,
+  // and no try-next pill over the player in any state.
   setTimeout(() => {
     if (done || gen !== watchRenderGen || currentWatchSource !== "aura") return;
     frames.forEach((x) => { x.style.pointerEvents = ""; }); // let viewer tap play/CC on the visible backend
-    if (media.querySelector(".s5-still")) return;
-    const note = el("div", "watch-note s5-still", "Still buffering on Server 5? ");
-    const btn = el("button", "watch-retry", "Try next server"); btn.type = "button";
-    btn.onclick = () => { watchManualSource = null; watchFallback(); };
-    note.appendChild(btn); media.appendChild(note);
   }, 12000);
 }
 function armPrimeFallback(f) {
@@ -4305,15 +4300,6 @@ async function raceNativePlayers(wrap, tmdb) {
         if (!alive() || currentWatchSource !== racer.id || !racer.iframe.isConnected) return;
         exactDeadlineNote(wrap, racer.iframe);
       }, Math.max(0, (typeof raceStart !== "undefined" ? raceStart : Date.now()) + 15000 - Date.now()));
-      setTimeout(() => {
-        if (!alive() || currentWatchSource !== racer.id || !racer.iframe.isConnected) return;
-        const note = el("div", "watch-note", "Still not playing? ");
-        const nextBtn = el("button", "wsrc", "Try next server");
-        nextBtn.type = "button";
-        nextBtn.addEventListener("click", () => { if (alive()) watchFallback(); });
-        note.appendChild(nextBtn);
-        wrap.appendChild(note);
-      }, 12000);
       return;
     }
     // Adopt the winner as the page's player, so a later
@@ -4896,19 +4882,12 @@ async function renderAstraPlayer(wrap, tmdb) {
     f6.dataset.atvRevealEmbed = "1"; setPlayerStatus("Buffering picture…");
     armShield6();
     // No premature playerPlaying/winner-cache: shell load != picture.
-    // No fallback masking: a tapped Server 6 stays on Server 6
-    // (try-next note below is viewer's choice). Only an auto
-    // sequential arrival may move on, and only after 20s.
+    // No fallback masking: a tapped Server 6 stays on Server 6,
+    // with no try-next pill. Only an auto sequential arrival may
+    // move on, and only after 20s.
     setTimeout(() => {
       if (myGen === watchRenderGen && currentWatchSource === "astra" && f6.isConnected && !f6Loaded && watchManualSource !== "astra") watchFallback();
     }, 20000);
-    setTimeout(() => {
-      if (myGen !== watchRenderGen || currentWatchSource !== "astra" || !f6.isConnected) return;
-      const note = el("div", "watch-note", "Still buffering on Server 6? ");
-      const nextBtn = el("button", "wsrc", "Try next server"); nextBtn.type = "button";
-      nextBtn.addEventListener("click", () => { watchManualSource = null; watchFallback(); });
-      note.appendChild(nextBtn); wrap.appendChild(note);
-    }, 8000);
   };
   let text = "";
   text = await racePrefetchFresh(nativePrefetchFresh(tmdb) ? watchNativePrefetch.nova : null, () => fetchAstraManifest(tmdb), Date.now() + 1800);
