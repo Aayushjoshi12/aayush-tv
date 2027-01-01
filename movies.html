@@ -10550,7 +10550,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=140;
+<script>window.__moviesSv=141;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
@@ -10854,6 +10854,10 @@ html body.hero-inview .clean-filters-btn{opacity:0!important;pointer-events:none
 .atv-opt .atv-sub{margin-left:auto;font-size:11.5px;color:rgba(255,255,255,.55);font-weight:600;white-space:nowrap}
 .atv-opt[disabled]{opacity:.55;cursor:default}
 .player-media video::cue{background:rgba(0,0,0,.78);color:#fff;font-size:1em}
+.atv-cues{position:absolute;left:50%;transform:translateX(-50%);bottom:104px;z-index:14;max-width:min(92%,900px);text-align:center;pointer-events:none;font-size:clamp(15px,2.2vw,24px);font-weight:700;line-height:1.35;color:#fff;text-shadow:0 2px 8px #000,0 0 3px #000;white-space:pre-line}
+.atv-cues span{background:rgba(0,0,0,.72);padding:2px 10px;border-radius:6px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.atv-cues:empty{display:none}
+@media(max-width:640px){.atv-cues{bottom:96px;font-size:15px}}
 @media(max-width:640px){
  .player-stage .atv-ctl{padding:20px 4px calc(4px + env(safe-area-inset-bottom))}
  .atv-btn{min-width:38px;min-height:42px;padding:6px 5px;font-size:11.5px}
@@ -10954,6 +10958,12 @@ function fmt(t){
   return (h?h+":":"")+mm+":"+ss;
 }
 var ctl=null,curVideo=null,openMenu=null,hideTimer=null,seeking=false,lastSig="";
+var cueBox=null,cueList=[],cueUrl="",cueVideo=null,cueCache={};
+function parseCues(text){var out=[],blocks=String(text||"").replace(/\r/g,"").split(/\n\n+/);blocks.forEach(function(b){var lines=b.split("\n").filter(function(l){return l.trim();});var ti=lines.findIndex(function(l){return l.indexOf("-->")>=0;});if(ti<0)return;var m=lines[ti].match(/(\d+):(\d\d):(\d\d)[.,](\d+)\s*-->\s*(\d+):(\d\d):(\d\d)[.,](\d+)/)||lines[ti].match(/(\d\d):(\d\d)[.,](\d+)\s*-->\s*(\d\d):(\d\d)[.,](\d+)/);if(!m)return;var a,b;if(m.length>7){a=(+m[1])*3600+(+m[2])*60+(+m[3])+(+m[4])/1000;b=(+m[5])*3600+(+m[6])*60+(+m[7])+(+m[8])/1000;}else{a=(+m[1])*60+(+m[2])+(+m[3])/1000;b=(+m[4])*60+(+m[5])+(+m[6])/1000;}var txt=lines.slice(ti+1).join("\n").replace(/<[^>]+>/g,"").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&#39;|&apos;/g,"'").replace(/&quot;/g,'"').trim();if(txt)out.push({a:a,b:b,t:txt});});return out;}
+function trackElFor(v,t,idx){var els=[].filter.call(v.querySelectorAll("track"),function(e){return e.kind==="subtitles"||e.kind==="captions";});return els.find(function(e){return e.label===t.label&&(e.srclang||"")===(t.language||"");})||els[idx]||null;}
+function clearCues(){cueList=[];cueUrl="";cueVideo=null;if(cueBox)cueBox.innerHTML="";}
+function loadCues(v,idx){var t=v.textTracks[idx];if(!t)return;var e=trackElFor(v,t,idx),url=e&&e.src;if(!url){clearCues();return;}if(cueVideo===v&&cueUrl===url)return;cueVideo=v;cueUrl=url;cueList=cueCache[url]||[];if(cueList.length){syncCues();return;}fetch(url).then(function(r){return r.ok?r.text():"";}).then(function(txt){if(cueUrl!==url)return;cueList=parseCues(txt);cueCache[url]=cueList;syncCues();}).catch(function(){});}
+function syncCues(){if(!cueBox)return;if(!curVideo||cueVideo!==curVideo||!cueList.length){if(cueBox.innerHTML)cueBox.innerHTML="";return;}var now=curVideo.currentTime,txt="";for(var i=0;i<cueList.length;i++){if(now>=cueList[i].a&&now<=cueList[i].b){txt=cueList[i].t;break;}if(cueList[i].a>now)break;}var html=txt?"<span></span>":"";if(cueBox.innerHTML!==html)cueBox.innerHTML=html;if(txt&&cueBox.firstChild&&cueBox.firstChild.textContent!==txt)cueBox.firstChild.textContent=txt;}
 function el(tag,cls,html){
   var n=document.createElement(tag);if(cls)n.className=cls;
   if(html!=null)n.innerHTML=html;return n;
@@ -10991,6 +11001,7 @@ function build(stage){
   [play,back,fwd,mute,vol,spacer,cc,lang,qual,gear,pip,fs].forEach(function(n){row.appendChild(n);});
   ctl.appendChild(row);
   var menu=el("div","atv-menu");menu.hidden=true;ctl.appendChild(menu);
+  cueBox=el("div","atv-cues");cueBox.setAttribute("aria-live","off");stage.appendChild(cueBox);
   stage.appendChild(ctl);
   ctl._seek=seek;ctl._time=time;ctl._play=play;ctl._mute=mute;ctl._vol=vol;
   ctl._cc=cc;ctl._qual=qual;ctl._menu=menu;
@@ -11143,7 +11154,7 @@ function captionOptions(v){
   else{
     for(var i=0;i<v.textTracks.length;i++){
       var t=v.textTracks[i];
-      if((t.kind==="subtitles"||t.kind==="captions")&&t.mode==="showing"){cur="t:"+i;break;}
+      if((t.kind==="subtitles"||t.kind==="captions")&&(t.mode==="showing"||(cueVideo===v&&cueUrl&&(trackElFor(v,t,i)||{}).src===cueUrl))){cur="t:"+i;break;}
     }
   }
   return {list:list,cur:cur};
@@ -11151,18 +11162,23 @@ function captionOptions(v){
 function pickCaption(v,val){
   var hls=hlsFor(v),parts=String(val).split(":"),n=+parts[1];
   if(val==="off"){
+    clearCues();
     if(hls&&hls.subtitleTracks&&hls.subtitleTracks.length)try{hls.subtitleTrack=-1;}catch(e){}
     [].forEach.call(v.textTracks,function(t){
       if(t.kind==="subtitles"||t.kind==="captions")t.mode="disabled";});
   }else if(parts[0]==="h"&&hls){
+    clearCues();
     [].forEach.call(v.textTracks,function(t){
       if(t.kind==="subtitles"||t.kind==="captions")t.mode="disabled";});
     try{hls.subtitleDisplay=true;}catch(e){}
     try{hls.subtitleTrack=n;}catch(e){}
   }else{
     if(hls&&hls.subtitleTracks&&hls.subtitleTracks.length)try{hls.subtitleTrack=-1;}catch(e){}
+    /* hidden, not showing: our cue box renders (Chrome did not
+       paint native cues for cross-origin <track> on Server 9) */
     [].forEach.call(v.textTracks,function(t,i){
-      if(t.kind==="subtitles"||t.kind==="captions")t.mode=i===n?"showing":"disabled";});
+      if(t.kind==="subtitles"||t.kind==="captions")t.mode=i===n?"hidden":"disabled";});
+    loadCues(v,n);
   }
   try{trackUiSig="";refreshTrackUI(v);}catch(e){}
 }
@@ -11294,6 +11310,8 @@ function tick(){
   }
   if(v.controls)v.controls=false;
   ctl.classList.remove("atv-off");
+  if(cueVideo!==v){for(var ci=0;ci<v.textTracks.length;ci++){var ct=v.textTracks[ci];if((ct.kind==="subtitles"||ct.kind==="captions")&&ct.mode==="showing"){ct.mode="hidden";loadCues(v,ci);break;}}}
+  syncCues();
   sync();
 }
 window.atvCtlTick=tick;
