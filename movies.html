@@ -10549,7 +10549,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=137;
+<script>window.__moviesSv=138;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
@@ -10832,6 +10832,7 @@ html body.hero-inview .clean-filters-btn{opacity:0!important;pointer-events:none
 .player-stage .atv-ctl{position:absolute;left:0;right:0;bottom:0;z-index:15;padding:26px 10px calc(8px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.55) 45%,rgba(0,0,0,.88));color:#fff;opacity:1;transition:opacity .25s ease;font-family:inherit}
 .player-stage .atv-ctl.atv-hide{opacity:0;pointer-events:none}
 .player-stage .atv-ctl.atv-off{display:none!important}
+.atv-brand{text-align:center;font-size:12px;font-weight:800;letter-spacing:2px;color:rgba(255,255,255,.85);text-shadow:0 1px 6px rgba(0,0,0,.9);margin:0 0 2px;pointer-events:none}
 .atv-seekrow{display:flex;align-items:center;gap:8px}
 .atv-seek{flex:1 1 auto;min-width:0;height:22px;margin:0;accent-color:#ff3b3b;cursor:pointer;background:transparent}
 .atv-time{flex:0 0 auto;font-size:12px;font-weight:700;color:rgba(255,255,255,.92);font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:0 1px 4px rgba(0,0,0,.8)}
@@ -10940,6 +10941,7 @@ var ICON={
  vol:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a3.5 3.5 0 0 0-2-3.15v6.3a3.5 3.5 0 0 0 2-3.15z"/></svg>',
  mute:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm14.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4L15.8 12l-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4L18.6 12z"/></svg>',
  cc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10.5 10.2a2.3 2.3 0 1 0 0 3.6M17.5 10.2a2.3 2.3 0 1 0 0 3.6"/></svg>',
+ globe:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>',
  gear:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L14.9 3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.4 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4-2-1.6zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg>',
  pip:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg>',
  fs:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9V4h5v2H6v3H4zm11-5h5v5h-2V6h-3V4zM4 15h2v3h3v2H4v-5zm14 0h2v5h-5v-2h3v-3z"/></svg>'
@@ -10963,6 +10965,7 @@ function btn(cls,icon,label,title){
 function build(stage){
   ctl=el("div","atv-ctl atv-off");
   ctl.setAttribute("role","group");ctl.setAttribute("aria-label","Player controls");
+  ctl.appendChild(el("div","atv-brand","Aayush TV"));
   var seekRow=el("div","atv-seekrow");
   var seek=el("input","atv-seek");seek.type="range";seek.min="0";seek.max="1000";seek.value="0";
   seek.setAttribute("aria-label","Seek");
@@ -10979,11 +10982,12 @@ function build(stage){
   var cc=btn("atv-cc",ICON.cc,"","Captions");
   var qual=btn("atv-qual atv-keep-lab","",'<span class="atv-qlab">Auto</span>',"Quality");
   qual.querySelector(".atv-blab").classList.add("atv-qlab-wrap");
+  var lang=btn("atv-lang",ICON.globe,"","Language");
   var gear=btn("atv-gear",ICON.gear,"","Settings: speed and language");
   var pip=btn("atv-pip",ICON.pip,"","Picture in picture");
   if(!document.pictureInPictureEnabled)pip.style.display="none";
   var fs=btn("atv-fs",ICON.fs,"","Fullscreen");
-  [play,back,fwd,mute,vol,spacer,cc,qual,gear,pip,fs].forEach(function(n){row.appendChild(n);});
+  [play,back,fwd,mute,vol,spacer,cc,lang,qual,gear,pip,fs].forEach(function(n){row.appendChild(n);});
   ctl.appendChild(row);
   var menu=el("div","atv-menu");menu.hidden=true;ctl.appendChild(menu);
   stage.appendChild(ctl);
@@ -11009,6 +11013,7 @@ function build(stage){
       curVideo.currentTime=+seek.value/1000*curVideo.duration;
     seeking=false;poke();});
   cc.addEventListener("click",function(){toggleMenu("cc");poke();});
+  lang.addEventListener("click",function(){toggleMenu("settings");poke();});
   qual.addEventListener("click",function(){toggleMenu("quality");poke();});
   gear.addEventListener("click",function(){toggleMenu("settings");poke();});
   pip.addEventListener("click",function(){
@@ -11066,7 +11071,7 @@ function poke(){
   if(hideTimer)clearTimeout(hideTimer);
   hideTimer=setTimeout(function(){
     if(curVideo&&!curVideo.paused&&!openMenu&&!seeking)ctl.classList.add("atv-hide");
-  },2800);
+  },5000);
 }
 function closeMenu(){openMenu=null;if(ctl)ctl._menu.hidden=true;}
 function toggleMenu(which){
@@ -11203,8 +11208,9 @@ function renderMenu(){
         try{lab=trackLabel(t,i,"Language");}catch(e){}
         return {v:"n:"+i,label:lab,cur:!!t.enabled};
       });
-    if(audios.length>1){
-      menu.appendChild(el("h4",null,"Language"));
+    menu.appendChild(el("h4",null,"Language"));
+    if(!audios.length)menu.appendChild(opt("Original","",true,null,true));
+    if(audios.length){
       audios.forEach(function(o){
         menu.appendChild(opt(o.label,"",o.cur,function(){
           var p=o.v.split(":"),n=+p[1];
