@@ -2286,6 +2286,21 @@ function openMoviesMod(item, cardEl) {
       for (let ep = 1; ep <= 8; ep++) eps.push({ season: 2, episode: ep, name: "", released: "" });
     }
     eps.sort((a, b) => a.season - b.season || a.episode - b.episode);
+    /* sv134: drop placeholder episodes — future-dated generic rows,
+       or a generic no-overview row dated >90 days after the previous
+       episode of the same season (e.g. fake Bigg Boss 19 Ep 105/106
+       dated Apr 2026; real finale Ep 106 was 7 Dec 2025). */
+    const lastKept = {};
+    eps = eps.filter((e) => {
+      const d = validDate(e.released);
+      if (!d) return true;
+      const generic = !e.name || /^(episode|ep)\.?\s*\d+$/i.test(e.name.trim());
+      if (generic && d.getTime() > Date.now() + 36 * 3600 * 1000) return false;
+      const pd = lastKept[e.season];
+      if (generic && !e.overview && pd && d - pd > 90 * 86400000) return false;
+      lastKept[e.season] = d;
+      return true;
+    });
     if (!eps.length) {
       body.appendChild(el("p", "d-eps-note",
         "Episode list is not available for this title here — Play starts at Season 1 Episode 1, and Download has the season packs."));
@@ -10528,7 +10543,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=133;
+<script>window.__moviesSv=134;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */

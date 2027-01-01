@@ -109,7 +109,7 @@ html body.app-shell .app-header{position:fixed!important;top:0;left:0;right:0;z-
  border:0!important;box-shadow:none!important;backdrop-filter:none!important;
  -webkit-backdrop-filter:none!important;pointer-events:none;
  transition:background .25s ease,padding .25s ease}
-html body.app-shell.shell-scrolled .app-header{background:rgba(8,8,12,.55)!important;
+html body.app-shell.shell-scrolled .app-header{background:rgba(8,8,12,.88)!important;
  backdrop-filter:blur(16px) saturate(1.3)!important;-webkit-backdrop-filter:blur(16px) saturate(1.3)!important;
  border-bottom:1px solid rgba(255,255,255,.08)!important;padding-top:10px!important;padding-bottom:10px!important}
 html body.app-shell .app-head-inner{max-width:none!important;height:auto!important;margin:0!important;
@@ -504,8 +504,8 @@ html body.app-shell .app-view.active{animation:shellViewFade .25s ease}
 </main>
 
 <section class="app-view" id="view-channels" data-view="channels" aria-label="Channels"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="channels.html?embed=1&sv=41" title="Channels" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
-<section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=133" title="Movies" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
-<section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=49" title="TV Serials" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
+<section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=134" title="Movies" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
+<section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=50" title="TV Serials" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-latent" data-view="latent" aria-label="India's Got Latent"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="india.html?embed=1&sv=31" title="India's Got Latent" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-streams" data-view="streams" aria-label="Live Streams"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="streams.html?embed=1&sv=44" title="Live Streams" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-ku" data-view="ku" aria-label="KU Old Questions"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="ku.html?embed=1&sv=21" title="KU Old Questions" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
@@ -1164,8 +1164,8 @@ try{
 var VIEWS={
  home:{title:"Aayush TV — Live TV, Movies & Shows"},
  channels:{title:"Channels — Aayush TV",src:"channels.html?embed=1&sv=41"},
- movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=133"},
- serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=49"},
+ movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=134"},
+ serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=50"},
  latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=31"},
  live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=40"},
  streams:{title:"Live Streams — Aayush TV",src:"streams.html?embed=1&sv=44"},
@@ -1267,7 +1267,7 @@ document.querySelectorAll(".app-frame").forEach(function(frame){
    var dv=frame.getAttribute("data-view")||(frame.closest(".app-view")||{}).dataset?.view;
    if(dv==="movies"&&frame.contentWindow&&frame.contentWindow.__moviesSv!==133&&!frame.dataset.svRetried){
     frame.dataset.svRetried="1";
-    frame.contentWindow.location.replace(new URL("movies.html?embed=1&sv=133&cb="+Date.now(),location.href).href);
+    frame.contentWindow.location.replace(new URL("movies.html?embed=1&sv=134&cb="+Date.now(),location.href).href);
     return;
    }
   }catch(e){}
@@ -1676,6 +1676,14 @@ setInterval(function(){
    open=!!(d&&d.querySelector("#detail-wrap.open"));}catch(e){}
  }
  document.body.classList.toggle("shell-detail-open",open);
+ /* sv134: Movies scrolls inside its frame, so window scroll never
+    fired and the transparent header logo sat over "Popular Movies".
+    Mirror the frame scroll into the glass header state. */
+ if(inMovies()){
+  try{var mf=document.querySelector("#view-movies iframe");
+   var my=mf&&mf.contentWindow&&(mf.contentWindow.scrollY||0);
+   document.body.classList.toggle("shell-scrolled",my>40);}catch(e){}
+ }
 },300);
 syncMode();
 /* sv129: shell dropdown must not fight Movies search; Title rows open detail */
