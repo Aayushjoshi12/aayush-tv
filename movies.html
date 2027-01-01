@@ -3371,7 +3371,7 @@ async function watchTitle() {
 // the wrapper page now carries a timed click shield instead.)
 // The liveness probe still checks the DIRECT VidRift URL (a wrapper page
 // always loads, so it cannot tell whether the title exists).
-const VIDRIFT_WRAP = "https://minter.balenshah.tech/api/stream?vrwrap="; // rotated 6 Dec 2026: vr-wrap host flagged, fresh parent host
+const VIDRIFT_WRAP = "https://aayush-tv-minter.aayushjoshi592.workers.dev/api/stream?vrwrap="; // CF first: unsandboxed no-shield wrapper live there; Azure minter same code pending deploy // rotated 6 Dec 2026: vr-wrap host flagged, fresh parent host
 function vidriftFrameUrl(direct) { return VIDRIFT_WRAP + encodeURIComponent(direct); }
 // S6 Cinezo / S9 PrimeSrc refuse sandboxed frames ("disable
 // sandbox"), so they load UNSANDBOXED through the minter shield
@@ -9290,7 +9290,7 @@ loadBrowse();
    if(!q) items=recent().map(function(x){return{t:x,k:'Recent'}});
    else{
      items=recent().filter(function(x){return x.toLowerCase().includes(q)}).map(function(x){return{t:x,k:'Recent'}});
-     var seen={}; items.forEach(function(x){seen[x.t.toLowerCase()]=1}); document.querySelectorAll('.card .name').forEach(function(n){var t=n.textContent.trim();if(t.toLowerCase().includes(q)&&!seen[t.toLowerCase()]&&items.length<8){seen[t.toLowerCase()]=1;items.push({t:t,k:'Title'})}});
+     var seen={}; items.forEach(function(x){seen[x.t.toLowerCase()]=1}); document.querySelectorAll('.card .name').forEach(function(n){var t=n.textContent.trim();if(t.toLowerCase().includes(q)&&!seen[t.toLowerCase()]&&items.length<8){seen[t.toLowerCase()]=1;items.push({t:t,k:'Title',card:n.closest('.card')})}});
    }
    if(!items.length){box.style.display='none';inp.setAttribute('aria-expanded','false');return}
    box.innerHTML=''; sel=-1;
@@ -9298,7 +9298,7 @@ loadBrowse();
      var b=document.createElement('button');b.type='button';b.setAttribute('role','option');
      b.style.cssText='display:flex;justify-content:space-between;width:100%;padding:12px 16px;background:none;border:0;color:#fff;cursor:pointer;font:inherit;text-align:left';
      b.innerHTML='<span></span><small style="color:#9aa3b8"></small>';b.firstChild.textContent=it.t;b.lastChild.textContent=it.k;
-     b.onmousedown=function(e){e.preventDefault();inp.value=it.t;save(it.t);hide();inp.dispatchEvent(new Event('input',{bubbles:true}))};
+     b.onmousedown=function(e){e.preventDefault();inp.value=it.t;save(it.t);hide();if(it.card&&it.card.isConnected){it.card.click()}else{inp.dispatchEvent(new Event('input',{bubbles:true}))}};
      box.appendChild(b);
    });
    box.style.display='block';inp.setAttribute('aria-expanded','true');
@@ -10463,7 +10463,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=127;
+<script>window.__moviesSv=128;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
