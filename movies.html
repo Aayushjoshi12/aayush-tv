@@ -4052,6 +4052,7 @@ function renderServerPills(row) {
       b.title = exactUnavailableNote(s.label);
     }
     b.addEventListener("click", () => {
+      if (s.id === currentWatchSource && watchManualSource === s.id) return; // sv147: tapping active server must not restart it
       if (cachedWatchdog) { clearTimeout(cachedWatchdog); cachedWatchdog = null; }
       playerPlayStartedAt = Date.now();
       currentWatchSource = s.id;
@@ -4860,7 +4861,7 @@ async function raceNativePlayers(wrap, tmdb) {
   // clock running) but no picture within 4s -> not a winner.
   const armNativeWin = (racer, video, onStall) => {
     let done = false, t0 = -1, frames = 0, playingAt = 0;
-    const finish = () => { if (done) return; done = true; racer.settled = true; racer.pictureReady = true; markReady(racer); if (!winner) win(racer); else if (winner.iframe && winner.id !== "vidrift" && Date.now() - (winner.wonAt||raceStart) < 8000) rescueSwitch(winner, racer); }; // sv144: never yank a playing Server 4 (or any embed pictured >8s) to Server 9/12; native stays rescue pool only
+    const finish = () => { if (done || racer.destroyed || !alive()) return; done = true; racer.settled = true; racer.pictureReady = true; markReady(racer); if (!winner) win(racer); else if (winner.iframe && winner.id !== "vidrift" && Date.now() - (winner.wonAt||raceStart) < 8000) rescueSwitch(winner, racer); else { try { video.pause(); } catch {} hideRacer(video); } }; // sv147: pool native paused, not hidden-playing // sv144: never yank a playing Server 4 (or any embed pictured >8s) to Server 9/12; native stays rescue pool only
     const check = () => {
       if (done || racer.destroyed || !alive() || (winner && (!winner.iframe || winner.id === "vidrift" || Date.now() - (winner.wonAt||0) > 8000))) return; // sv144 pictured embed locked
       // Black frames are not picture (23 Dec retest: Server 8 won
@@ -4976,7 +4977,7 @@ async function raceNativePlayers(wrap, tmdb) {
     }, settleWait);
   };
   const embedWin = (racer) => {
-    if (!alive() || winner || racer.embedWinTimer) return;
+    if (!alive() || winner || racer.embedWinTimer || racer.destroyed || failed.has(racer.id)) return; // sv147
     if (!racer.embedLoadedAt) racer.embedLoadedAt = Date.now();
     markReady(racer);
     // Short native grace: a native that actually starts playing
@@ -4988,7 +4989,7 @@ async function raceNativePlayers(wrap, tmdb) {
     racer.embedWinTimer = setTimeout(() => {
       racer.embedWinTimer = null;
       /* no nativePending block */
-      if (alive() && !winner) {
+      if (alive() && !winner && !racer.destroyed && !failed.has(racer.id)) {
         const pending = pickPendingEmbed();
         if (pending) { clearTimeout(pending.embedWinTimer); pending.embedWinTimer = null; win(pending); }
         else win(racer);
@@ -5234,9 +5235,10 @@ async function raceNativePlayers(wrap, tmdb) {
       if (!alive() || winner !== racer || !racer.video.isConnected) { clearInterval(iv); return; }
       const v = racer.video;
       if (v.ended) { clearInterval(iv); return; }
+      if (v.paused || v.seeking) { lastT = v.currentTime || 0; lastAdvance = Date.now(); return; } // sv147: pause/seek never counts as stall
       if (Math.abs((v.currentTime||0) - lastT) > 0.05) { lastT = v.currentTime; lastAdvance = Date.now(); return; }
       // Stall: intended playing (not user-paused) but clock frozen 6s
-      if (!v.paused && v.readyState < 3 && Date.now() - lastAdvance > 8000) { // sv144 buffering stall only, not playing picture
+      if (Date.now() - lastAdvance > 8000) { // sv147: frozen clock 8s = stall at any readyState (decoder stall had readyState>=3)
         clearInterval(iv); rescueSwitch(racer, null);
       }
     }, 1000);
@@ -5248,7 +5250,8 @@ async function raceNativePlayers(wrap, tmdb) {
     // from a pictured embed: Server 4 never, others after 8s.
     // Error/stall rescue (toRacer null) still allowed.
     if (toRacer && fromRacer.iframe && (fromRacer.id === "vidrift" || Date.now() - (fromRacer.wonAt||0) > 8000)) return;
-    const next = toRacer || readyPool.find((r) => r !== fromRacer && r.video && r.pictureReady && !r.destroyed && !failed.has(r.id));
+    const next = (toRacer && toRacer.video && !toRacer.destroyed && !failed.has(toRacer.id)) ? toRacer : readyPool.find((r) => r !== fromRacer && r.video && r.pictureReady && !r.destroyed && !failed.has(r.id)); // sv147 destroyed target never shown
+    const resumeAt = fromRacer.video ? (fromRacer.video.currentTime || 0) : Math.max(0, (Date.now() - (fromRacer.wonAt || Date.now())) / 1000);
     failed.add(fromRacer.id); watchTriedSources.add(fromRacer.id);
     if (next && next.video) {
       // Earliest verified-ready native takes over in place
@@ -5257,6 +5260,7 @@ async function raceNativePlayers(wrap, tmdb) {
       winner = next; next.wonAt = Date.now();
       currentWatchSource = next.id;
       showRacer(next.video); atvRevealVideo(next.video);
+      if (resumeAt > 3) { try { next.video.currentTime = resumeAt; } catch {} } // sv147: rescue keeps position, not restart at 0
       watchHls = next.hls || null; watchBlobUrl = next.blobUrl || null;
       if (next.video) next.video._atvHls = next.hls || null;
       if (window.atvHlsAutoHigh) window.atvHlsAutoHigh(next.hls); // sv135: rescue winner leaves low race level
@@ -5268,8 +5272,9 @@ async function raceNativePlayers(wrap, tmdb) {
       next.video.addEventListener("error", () => { if (alive() && winner === next) rescueSwitch(next, null); }, { once:true });
       return;
     }
-    const readyEmbed = readyPool.find((r) => r !== fromRacer && r.iframe && !failed.has(r.id));
+    const readyEmbed = readyPool.find((r) => r !== fromRacer && r.iframe && !r.destroyed && !failed.has(r.id)); // sv147
     if (readyEmbed) {
+      playerPlayStartedAt = Date.now(); // sv147: stall rescue gets fresh fallback clock
       currentWatchSource = readyEmbed.id; watchManualSource = null;
       setPlayerStatus(raceLabel(fromRacer.id) + " couldn't play — switched to " + raceLabel(readyEmbed.id));
       renderWatchPlayer(); return;
@@ -5277,6 +5282,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // Nothing ready: re-race excluding everything that failed,
     // instead of sequential next-in-list from zero.
     failed.forEach((id)=>watchTriedSources.add(id));
+    playerPlayStartedAt = Date.now(); // sv147: playing-then-stalled must not hit initial 20s honest-fail deadline
     watchFallback();
   };
   const win = (racer) => {
@@ -5292,7 +5298,7 @@ async function raceNativePlayers(wrap, tmdb) {
       // winner (natives are muted/hidden; other embeds are not
       // even loaded yet). releaseS4() crowns it if Server 4 has
       // no copy / fails / times out.
-      if (!pendingWinner) pendingWinner = racer;
+      if (!pendingWinner || pendingWinner.destroyed || failed.has(pendingWinner.id)) pendingWinner = racer; // sv147
       /* sv132: S4 hold is silent/background */
       return;
     }
@@ -5411,8 +5417,8 @@ async function raceNativePlayers(wrap, tmdb) {
     if (pendingWinner && pendingWinner.id === id) pendingWinner = null;
     nativePending.delete(id);
     setRow(id, "race-fail", "✕");
-    const r = racers.find((x) => x.id === id);
-    if (r) destroyRacer(r);
+    racers.filter((x) => x.id === id).forEach(destroyRacer); // sv147: duplicate legs (native+embed) all destroyed, none can win after fail
+    if (!winner && !pendingWinner) { const nxt = readyPool.find((x) => !x.destroyed && !failed.has(x.id) && (x.pictureReady || x.iframe)); if (nxt && s4Done) { win(nxt); return; } if (nxt) pendingWinner = nxt; } // sv147: pending failed -> next ready promoted, not lost
     if (id === "vidrift" && !s4Done) { releaseS4(); if (winner) return; }
     if (failed.size >= raceTotal && !pickPendingEmbed()) { loseAll(); return; } // sv132: loaded embed still wins over honest-fail
     // All natives settled: a loaded embed waiting out its cap
@@ -10554,7 +10560,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=146;
+<script>window.__moviesSv=147;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
