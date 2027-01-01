@@ -2,7 +2,7 @@
    (Serials, Channels, Latent). Movies has its own copy in movies.html.
    Seek/play/±10/volume/captions/quality/language/speed/fullscreen,
    small "Aayush TV" centred just above the seek bar, controls +
-   brand auto-hide after 5s while playing. */
+   brand auto-hide after 2s while playing. */
 (function(){"use strict";
 var CSS=".atv-wrap{position:relative;background:#000;line-height:0}"
 +".atv-wrap video{width:100%!important;height:100%!important;display:block}"
@@ -76,7 +76,7 @@ function enhance(v){
  wrap.appendChild(ctl);
  var openMenu=null,hideTimer=null,seeking=false;
  function poke(){ctl.classList.remove("atv-hide");if(hideTimer)clearTimeout(hideTimer);
-   hideTimer=setTimeout(function(){if(!v.paused&&!openMenu&&!seeking)ctl.classList.add("atv-hide");},5000);}
+   hideTimer=setTimeout(function(){if(!v.paused&&!openMenu&&!seeking)ctl.classList.add("atv-hide");},2000);}
  function closeMenu(){openMenu=null;menu.hidden=true;}
  function opt(label,checked,fn,disabled){var b=el("button","atv-opt",'<span class="atv-check">'+(checked?"✓":"")+"</span><span></span>");b.type="button";b.children[1].textContent=label;if(disabled)b.disabled=true;
    b.addEventListener("click",function(){if(fn)fn();renderMenu();sync();poke();});return b;}
