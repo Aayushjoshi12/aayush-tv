@@ -2793,9 +2793,9 @@ const WATCH_SOURCES = [
   // EmbedWave embed back exactly as before. Sandboxed below
   // (allow-scripts + allow-same-origin, NO allow-popups /
   // allow-top-navigation) to strip popunder/ads while picture plays.
-  { id: "aura", label: "Server 5", base: "https://embedwave.cc/embed", suffix: "?autoplay=true" },
+  { id: "aura", label: "Server 5", base: "https://vidlink.pro", suffix: "?autoplay=true&primaryColor=ffffff" }, // sv152: EmbedWave host dead + CineSrc backend stuck preparing (Kainan/Warak 60s); VidLink distinct, API-proven exact copy Kainan2/DarkKnight, postMessage progress proof, sandboxed no-popups,
   { id: "astra", label: "Server 6", astra: true, native: true, base: "https://1337embed.wtf/embed", tvPath: "series", suffix: "" }, // 30 Dec late: nxsha embed = Server 2 duplicate + nxwrap black in Chrome; VidPrime distinct (Nontongo broke player in Chrome 30 Dec late: vidmario redirect, no picture both titles); vidprime.top/movie|tv/{tmdb}[/s/e], exact-title m3u8 API both titles, no sandbox blocker/ad markers, sandboxed no-popups, // 30 Dec: Astra rate-limited + VidLink embed had NO copy of Harry Potter S01E1 ("We Couldn't Find This Content") -> BingeAPI black in Chrome both titles -> Cinezo distinct player /embed/movie|tv/{tmdb}[/s/e], stream-API proof exact Harry Potter S01E1+Dark Knight HLS, frameable, bundle no popunder/sandbox markers, UNSANDBOXED via shieldwrap (Chrome "Please Disable Sandbox"). VidCore replaced: time advanced but picture black both titles (opacity-0 first-frame gate/codec). Races in parallel behind same label; Astra native still wins when it answers
-  { id: "filix", label: "Server 7", filix: true, base: "https://nhdapi.com/player", suffix: "" }, // 23 Dec: old embed took 20-60s sequential fallback; this embed page loads ~2s, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
+  { id: "filix", label: "Server 7", filix: true, base: "https://vidnest.fun", suffix: "" }, // sv152: filix resolver noSource sampled + nhdapi now API-key 401; VidNest distinct embed fallback, native resolver leg kept first, // 23 Dec: old embed took 20-60s sequential fallback; this embed page loads ~2s, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
   { id: "holly", label: "Server 8", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
   // Server 9 (30 Dec 2026): was the CineSrc embed, but Server 3
   // is CineSrc too (native direct, CineSrc embed fallback), so
@@ -3021,7 +3021,7 @@ function prefetchWatch() {
   loadPlayerLibs(); // hls.js/mp4box warm while the user reads the panel
   // Manual-fast: warm embed origins so a manual Server 4/5/9 tap
   // skips DNS/TLS. No iframe loads here, so no ads/popunders.
-  ["https://embedwave.cc","https://player.videasy.org","https://cinesrc.st","https://nhdapi.com","https://nxsha.space","https://1337embed.wtf","https://minter.balenshah.tech","https://player.vidfast.vc","https://play.xpass.top","https://embed.vidrift.net"].forEach((o) => {
+  ["https://vidlink.pro","https://vidnest.fun","https://cinesrc.st","https://nxsha.space","https://1337embed.wtf","https://minter.balenshah.tech","https://player.vidfast.vc","https://play.xpass.top","https://embed.vidrift.net"].forEach((o) => {
     if (document.querySelector('link[rel="preconnect"][href="' + o + '"]')) return;
     const l = document.createElement("link"); l.rel = "preconnect"; l.href = o; document.head.appendChild(l);
   });
@@ -3605,7 +3605,7 @@ function startWatchProbes(tmdb) {
   watchEmbedAlive = {};
   WATCH_SOURCES.forEach((s) => {
     if (!s.base) return;
-    if (s.id === "cinesrc" || s.id === "filix" || s.id === "astra") return; // native racers: embed is fallback only, probe wasted
+    if (s.id === "cinesrc" || s.id === "astra") return; // native racers: embed is fallback only, probe wasted; filix/VidNest embed probed sv152
     // Known-dead host (24 Nov 2026): no probe at all — its row
     // is ✕ at once instead of hanging on a timeout.
     if (s.dead) {
@@ -3613,7 +3613,7 @@ function startWatchProbes(tmdb) {
       watchEmbedAlive[s.id] = false;
       return;
     }
-    const url = s.id === "aura" ? watchSourceUrl("cinesrc", tmdb) : watchSourceUrl(s.id, tmdb); // S5 backends direct: probe a backend, EmbedWave host down
+    const url = watchSourceUrl(s.id, tmdb); // sv152 S5 VidLink probed directly
     // Embed liveness check (21 Nov 2026): a no-cors fetch cannot
     // see the status, so a 404 embed page (a title the host has no
     // copy of) looked "alive" and the player sat on its 404 page
@@ -4263,13 +4263,7 @@ function buildPlayerShell(wrap) {
 // automatically when its host returns (probe-gated: its error
 // page also fires load, so it only wins on a probe-alive).
 function auraBackends(tmdb) {
-  const tv = currentIsSeries, se = currentWatchSeason, ep = currentWatchEpisode;
-  return [
-    { name: "embedwave", url: watchSourceUrl("aura", tmdb), probeGate: true },
-    { name: "videasy", url: "https://player.videasy.org/" + (tv ? "tv/" + tmdb + "/" + se + "/" + ep : "movie/" + tmdb) + "?autoplay=1" },
-    { name: "cinesrc", url: watchSourceUrl("cinesrc", tmdb) },
-    { name: "nxsha", url: shieldFrameUrl("https://nxsha.space/embed/" + (tv ? "tv/" + tmdb + "/" + se + "/" + ep : "movie/" + tmdb) + "?autoplay=true") },
-  ];
+  return [{ name: "vidlink", url: watchSourceUrl("aura", tmdb), probeGate: true }];
 }
 function renderAuraPlayer(media, tmdb) {
   const gen = watchRenderGen;
@@ -4301,18 +4295,16 @@ function renderAuraPlayer(media, tmdb) {
     media.appendChild(f);
     let loaded = false, probeOk = null;
     const maybeWin = () => { if (loaded && probeOk === true) win(f, frames); };
-    if (b.name === "embedwave" || b.name === "cinesrc") {
+    if (b.probeGate) {
       // Probe-gated: error/404 pages also fire load, so load alone
       // never wins; only embedcheck 200 + load = picture backend.
       getJSON(MOVIE_RESOLVER + "?embedcheck=" + encodeURIComponent(b.url))
-        .then((d) => { probeOk = !!(d && d.status === 200); maybeWin(); })
+        .then((d) => { probeOk = !(d && (d.status === 404 || d.status === 0 || d.status >= 500)); maybeWin(); }) // sv152 embedcheck allowlist has no VidLink: unknown=load wins
         .catch(() => { probeOk = false; });
     } else {
-      // Videasy/nxsha: embedcheck allowlist rejects them, so no
-      // probe exists; load + short settle is the win signal.
       probeOk = true;
     }
-    f.addEventListener("load", () => { loaded = true; f.style.zIndex = String(++zTop); setTimeout(maybeWin, b.name === "videasy" || b.name === "nxsha" ? 300 : 0); }, { once: true });
+    f.addEventListener("load", () => { loaded = true; f.style.zIndex = String(++zTop); setTimeout(maybeWin, 0); }, { once: true });
     f.src = b.url;
     return f;
   });
@@ -5202,7 +5194,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // Server 5/9 embeds: sandbox before src (see manual
     // path) — no popup tabs, no top navigation, player works.
     if (s.id === "astra" || s.id === "aura" || s.id === "cinesrc" || s.id === "filix") f.sandbox = "allow-scripts allow-same-origin"; // no popups/top-nav; astra/S6 shieldwrap unsandboxed
-    const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl) : s.id === "aura" ? auraBackends(tmdb)[2].url : s.id === "astra" ? s6FrameUrl(tmdb) : s.id === "cine9" ? s9FrameUrl(tmdb) : directUrl; // S5 race = CineSrc backend; S6 VidPrime shieldwrap
+    const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl) :  s.id === "astra" ? s6FrameUrl(tmdb) : s.id === "cine9" ? s9FrameUrl(tmdb) : directUrl; // sv152 S5 race = VidLink direct; S6 VidPrime shieldwrap
     // Server 4 (VidRift) is NOT sandboxed — see the single-player
     // path: VidRift refuses sandboxed frames (6 Dec 2026); its
     // popup protection lives in the vr-wrap wrapper now.
@@ -5429,11 +5421,14 @@ async function raceNativePlayers(wrap, tmdb) {
          wins with no progress signal, a buffering native (S8
          first) takes over instead of CineSrc loading forever. */
       if (racer.id !== "vidrift") setTimeout(() => {
-        if (!alive() || winner !== racer) return;
+        if (!alive() || winner !== racer || racer.progressProof) return; // sv152 VidLink progress = playing, never yank
         const nat = racers.find((r) => r.id === "holly" && r.video && !r.destroyed)
-          || racers.find((r) => r.video && r.pictureReady && !r.destroyed && !failed.has(r.id));
+          || racers.find((r) => r.id === "cinesrc" && r.video && !r.destroyed)
+          || racers.find((r) => r.video && r.pictureReady && !r.destroyed && !failed.has(r.id))
+          || racers.find((r) => r.video && !r.destroyed && !failed.has(r.id));
         if (nat) rescueSwitch(racer, nat);
-      }, 12000);
+        else if (racer.id === "aura" || racer.id === "filix") rescueSwitch(racer, null); // sv152 S5/S7 embed never hangs: re-race others fast
+      }, (racer.id === "aura" || racer.id === "filix") ? 8000 : 12000);
       if (exactOnlyNow()) setTimeout(() => {
         if (!alive() || currentWatchSource !== racer.id || !racer.iframe.isConnected) return;
         exactDeadlineNote(wrap, racer.iframe);
@@ -5531,8 +5526,14 @@ async function raceNativePlayers(wrap, tmdb) {
     else if (!winner) fail("vidrift");
   };
   window.addEventListener("message", s4Msg);
+  const vlMsg = (e) => { // sv152 VidLink PLAYER_EVENT progress proof for Server 5
+    if (!/vidlink\.pro$/.test(new URL(e.origin || "https://x").hostname)) return;
+    const d = e.data || {}; const ev = d.event || d.type || "";
+    if ((ev === "play" || ev === "timeupdate" || d.type === "PLAYER_EVENT") && winner && winner.id === "aura") winner.progressProof = true;
+  };
+  window.addEventListener("message", vlMsg);
   const _prevCleanup = raceCleanupFn;
-  raceCleanupFn = () => { window.removeEventListener("message", s4Msg); if (_prevCleanup) _prevCleanup(); };
+  raceCleanupFn = () => { window.removeEventListener("message", s4Msg); window.removeEventListener("message", vlMsg); if (_prevCleanup) _prevCleanup(); };
 
   // 15s race clock: if
   // nobody is playing by then, the natives have all stalled —
@@ -10670,7 +10671,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=151;
+<script>window.__moviesSv=152;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
