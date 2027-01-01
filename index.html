@@ -504,7 +504,7 @@ html body.app-shell .app-view.active{animation:shellViewFade .25s ease}
 </main>
 
 <section class="app-view" id="view-channels" data-view="channels" aria-label="Channels"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="channels.html?embed=1&sv=41" title="Channels" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
-<section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=130" title="Movies" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
+<section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=131" title="Movies" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=47" title="TV Serials" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-latent" data-view="latent" aria-label="India's Got Latent"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="india.html?embed=1&sv=31" title="India's Got Latent" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-streams" data-view="streams" aria-label="Live Streams"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="streams.html?embed=1&sv=44" title="Live Streams" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
@@ -1164,7 +1164,7 @@ try{
 var VIEWS={
  home:{title:"Aayush TV — Live TV, Movies & Shows"},
  channels:{title:"Channels — Aayush TV",src:"channels.html?embed=1&sv=41"},
- movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=130"},
+ movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=131"},
  serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=47"},
  latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=31"},
  live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=40"},
@@ -1265,9 +1265,9 @@ document.querySelectorAll(".app-frame").forEach(function(frame){
      with a cache-bust, so fixes actually reach the user. */
   try{
    var dv=frame.getAttribute("data-view")||(frame.closest(".app-view")||{}).dataset?.view;
-   if(dv==="movies"&&frame.contentWindow&&frame.contentWindow.__moviesSv!==130&&!frame.dataset.svRetried){
+   if(dv==="movies"&&frame.contentWindow&&frame.contentWindow.__moviesSv!==131&&!frame.dataset.svRetried){
     frame.dataset.svRetried="1";
-    frame.contentWindow.location.replace(new URL("movies.html?embed=1&sv=130&cb="+Date.now(),location.href).href);
+    frame.contentWindow.location.replace(new URL("movies.html?embed=1&sv=131&cb="+Date.now(),location.href).href);
     return;
    }
   }catch(e){}
@@ -1617,8 +1617,10 @@ window.addEventListener("resize",function(){if(!drop.hidden)flipDrop();});
  function navIntoView(){
   var nav=document.querySelector(".app-nav"),a=nav&&nav.querySelector("a.active");
   if(!nav||!a)return;
-  var left=a.offsetLeft-(nav.clientWidth-a.offsetWidth)/2;
-  nav.scrollTo({left:Math.max(0,left),behavior:"auto"});
+  var viewL=nav.scrollLeft,viewR=viewL+nav.clientWidth;
+  if(a.offsetLeft<viewL)nav.scrollTo({left:Math.max(0,a.offsetLeft-6),behavior:"auto"});
+  else if(a.offsetLeft+a.offsetWidth>viewR)
+   nav.scrollTo({left:a.offsetLeft+a.offsetWidth-nav.clientWidth+6,behavior:"auto"});
  }
  window.addEventListener("hashchange",function(){setTimeout(navIntoView,0);});
  sync();navIntoView();
@@ -1696,5 +1698,17 @@ if(drop)drop.addEventListener("click",function(e){
 },true);
 })();
 </script>
+<style id="shell-sv131">
+/* sv131 mobile: no reserved scrollbar gutter stealing hero width,
+   header clears the notch, Home hero matches Movies 88dvh so the
+   next row peeks instead of a full empty screen. */
+@media(max-width:900px){
+ html{scrollbar-gutter:auto}
+ html body.app-shell .app-header{padding-top:calc(10px + env(safe-area-inset-top))!important}
+ html body.app-shell.shell-scrolled .app-header{padding-top:calc(10px + env(safe-area-inset-top))!important}
+ html body.app-shell .app-home .rd-banner{height:88dvh!important;min-height:540px!important;
+  padding:150px 18px 64px!important}
+}
+</style>
 </body>
 </html>
