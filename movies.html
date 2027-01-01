@@ -4860,9 +4860,9 @@ async function raceNativePlayers(wrap, tmdb) {
   // clock running) but no picture within 4s -> not a winner.
   const armNativeWin = (racer, video, onStall) => {
     let done = false, t0 = -1, frames = 0, playingAt = 0;
-    const finish = () => { if (done) return; done = true; racer.settled = true; racer.pictureReady = true; markReady(racer); if (!winner) win(racer); else if (winner.iframe && Date.now() - raceStart < 25000) rescueSwitch(winner, racer); }; // sv124: S4 embed load is not picture proof; verified native by 8s rescues
+    const finish = () => { if (done) return; done = true; racer.settled = true; racer.pictureReady = true; markReady(racer); if (!winner) win(racer); else if (winner.iframe && winner.id !== "vidrift" && Date.now() - (winner.wonAt||raceStart) < 8000) rescueSwitch(winner, racer); }; // sv144: never yank a playing Server 4 (or any embed pictured >8s) to Server 9/12; native stays rescue pool only
     const check = () => {
-      if (done || racer.destroyed || !alive() || (winner && !winner.iframe)) return; // provisional embed winner: keep checking for verified picture
+      if (done || racer.destroyed || !alive() || (winner && (!winner.iframe || winner.id === "vidrift" || Date.now() - (winner.wonAt||0) > 8000))) return; // sv144 pictured embed locked
       // Black frames are not picture (23 Dec retest: Server 8 won
       // on black frames, sound first). Require non-black pixels.
       const picture = atvPictureReady(video);
@@ -4881,7 +4881,7 @@ async function raceNativePlayers(wrap, tmdb) {
       setTimeout(check, 16);
     };
     if (typeof video.requestVideoFrameCallback === "function") {
-      const onFrame = () => { frames++; if (!done && alive() && (!winner || winner.iframe)) video.requestVideoFrameCallback(onFrame); };
+      const onFrame = () => { frames++; if (!done && alive() && (!winner || (winner.iframe && winner.id !== "vidrift"))) video.requestVideoFrameCallback(onFrame); };
       video.requestVideoFrameCallback(onFrame);
     }
     video.addEventListener("playing", () => { if (!playingAt) playingAt = Date.now(); check(); });
@@ -5228,7 +5228,7 @@ async function raceNativePlayers(wrap, tmdb) {
   // a wrong film never becomes right after 12 seconds.
   let rescueTimer = null;
   const armWinnerWatchdog = (racer) => {
-    if (!racer.video) return;
+    if (!racer.video || racer._watchdogIv) return;
     let lastT = racer.video.currentTime || 0, lastAdvance = Date.now();
     const iv = setInterval(() => {
       if (!alive() || winner !== racer || !racer.video.isConnected) { clearInterval(iv); return; }
@@ -5236,7 +5236,7 @@ async function raceNativePlayers(wrap, tmdb) {
       if (v.ended) { clearInterval(iv); return; }
       if (Math.abs((v.currentTime||0) - lastT) > 0.05) { lastT = v.currentTime; lastAdvance = Date.now(); return; }
       // Stall: intended playing (not user-paused) but clock frozen 6s
-      if (!v.paused && v.readyState >= 2 && Date.now() - lastAdvance > 6000) {
+      if (!v.paused && v.readyState < 3 && Date.now() - lastAdvance > 8000) { // sv144 buffering stall only, not playing picture
         clearInterval(iv); rescueSwitch(racer, null);
       }
     }, 1000);
@@ -5244,6 +5244,10 @@ async function raceNativePlayers(wrap, tmdb) {
   };
   const rescueSwitch = (fromRacer, toRacer) => {
     if (!alive() || winner !== fromRacer) return;
+    // sv144 proactive rescue (toRacer given) must not switch away
+    // from a pictured embed: Server 4 never, others after 8s.
+    // Error/stall rescue (toRacer null) still allowed.
+    if (toRacer && fromRacer.iframe && (fromRacer.id === "vidrift" || Date.now() - (fromRacer.wonAt||0) > 8000)) return;
     const next = toRacer || readyPool.find((r) => r !== fromRacer && r.video && r.pictureReady && !r.destroyed && !failed.has(r.id));
     failed.add(fromRacer.id); watchTriedSources.add(fromRacer.id);
     if (next && next.video) {
@@ -5305,7 +5309,7 @@ async function raceNativePlayers(wrap, tmdb) {
        Provisional non-S4 embed winner: natives keep racing up to
        8s — a verified picture then switches in (black-embed fix).
        S4 gold winner: losers stop, S4 kept as chosen. */
-    const provisionalEmbed = !!racer.iframe; // sv124: incl. Server 4 — gold only if it pictures fast; natives keep racing muted to 8s deadline
+    const provisionalEmbed = !!racer.iframe && racer.id !== "vidrift"; // sv144: Server 4 winner is final while playing; other embeds provisional 8s
     if (!provisionalEmbed) abortLosers();
     racers.forEach((r) => {
       if (r === racer) return;
@@ -5469,7 +5473,7 @@ async function raceNativePlayers(wrap, tmdb) {
         raceResolve(id, tmdb, gen, ctl.signal).catch(() => null),
         new Promise((r) => setTimeout(() => { try { ctl.abort(); } catch {} r(null); }, id === "skyflix" ? (currentIsSeries ? 12000 : 10000) : (id.startsWith("cj") || id === "cine9") ? 12000 : 9000 /* sv124: 4s cap killed every native resolve (measured 5-11s) */)),
       ]);
-      if (!alive() || (winner && !winner.iframe)) return; // sv124: native may still rescue provisional embed
+      if (!alive() || (winner && (!winner.iframe || winner.id === "vidrift"))) return; // sv144 native may rescue provisional non-S4 embed only
       if (!ans) {
         const srcDef = WATCH_SOURCES.find((x) => x.id === id);
         if (srcDef && srcDef.base && tmdb) embedFallback(id, watchSourceUrl(id, tmdb));
@@ -5513,7 +5517,7 @@ async function raceNativePlayers(wrap, tmdb) {
         // Parallel loader first (4 connections); plain video.src if
         // it bails before winning, or if MSE/mp4box is unavailable.
         // After the win, a loader failure is left to stall recovery.
-        const plain = () => { if (alive() && (!winner || winner.iframe)) { video.src = ans.url; video.play().catch(() => {}); } };
+        const plain = () => { if (alive() && (!winner || (winner.iframe && winner.id !== "vidrift"))) { video.src = ans.url; video.play().catch(() => {}); } };
         racer.nxLoader = nxStartMp4(ans.url, video, 0, false, {
           onPlaying: () => {},
           onBail: plain,
@@ -10550,7 +10554,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=143;
+<script>window.__moviesSv=144;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
@@ -11444,5 +11448,43 @@ else tick();
  if(none){setTimeout(function(){if(/Checking/.test(none.textContent)){none.innerHTML='Taking long to load streams. <button type="button" style="min-height:44px;padding:10px 18px;border-radius:999px" onclick="location.reload()">Retry</button>'}},12000)}
 })();
 </script>
+
+<style id="movies-sv144">
+/* sv144 Aayush mobile: (1) duplicate Settings row below player removed
+   (in-player Captions/Language/Quality/Settings only; DOM kept hidden
+   for track logic), (2) mobile playback bigger: full-bleed stage,
+   compact server bar, less chrome above/below, (3) hero dots small
+   (mobile-friend button min-height:44 turned 7px dots into huge
+   vertical pills in screenshot), hero title/actions compact. */
+.player-tracks{display:none!important}
+@media(max-width:820px){
+ html body #hero{height:76dvh!important;min-height:480px!important}
+ html body #hero .hero-content{padding:118px 16px 46px!important}
+ html body #hero .hero-title,html body #hero h1{font-size:clamp(30px,9vw,42px)!important;line-height:1.05!important}
+ html body #hero .hero-desc{font-size:14.5px!important;line-height:1.45!important;display:-webkit-box!important;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+ html body #hero .hero-play,html body #hero .hero-info{min-height:48px!important;padding:12px 20px!important;font-size:15px!important}
+ html body #hero .hero-dots{right:16px!important;bottom:16px!important;gap:6px!important;align-items:center!important}
+ html body #hero .hero-dot{width:7px!important;height:7px!important;min-height:7px!important;min-width:7px!important;padding:0!important;border-radius:999px!important;flex:0 0 auto!important}
+ html body #hero .hero-dot.on{width:20px!important;height:7px!important}
+ /* bigger mobile playback: stage edge-to-edge, taller than 16/9
+    letterbox area (video contain, no crop/zoom), title chrome gone */
+ #detail-panel:has(.player-shell) .d-hero-inner{padding:52px 0 0!important}
+ #detail-panel:has(.player-shell) h2#detail-title{font-size:18px!important;padding:0 14px!important;margin:0 0 6px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #detail-panel:has(.player-shell) #watch-wrap{margin:0 0 18px!important}
+ #detail-panel:has(.player-shell) .player-shell{width:100vw!important;margin:0!important}
+ #detail-panel:has(.player-shell) .player-stage{width:100vw!important;height:min(62dvh,calc(100vw*0.72))!important;aspect-ratio:auto!important;max-height:62dvh!important;min-height:240px!important;border-radius:0!important;border-left:0!important;border-right:0!important}
+ .player-bar{padding:7px 8px!important;gap:6px!important;flex-wrap:nowrap!important;align-items:center!important;border-radius:0!important}
+ .player-bar .watch-srcs{order:1!important;flex:1 1 auto!important;flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;padding:2px!important;scrollbar-width:none!important;-webkit-mask-image:linear-gradient(90deg,#000 92%,transparent);mask-image:linear-gradient(90deg,#000 92%,transparent)}
+ .player-bar .wsrc{min-height:40px!important;padding:7px 10px!important;font-size:12.5px!important;white-space:nowrap!important}
+ .player-actions{order:2!important;flex:0 0 auto!important;gap:4px!important}
+ .player-act{min-height:40px!important;padding:7px 9px!important}
+ .player-hint{font-size:11px!important;padding:5px 10px 0!important}
+}
+@media(max-width:820px) and (orientation:landscape){
+ #detail-panel:has(.player-shell) .player-stage{height:calc(100dvh - 92px)!important;max-height:calc(100dvh - 92px)!important;width:min(100vw,calc((100dvh - 92px)*16/9))!important;margin:0 auto!important}
+ #detail-panel:has(.player-shell) .d-hero-inner{padding-top:6px!important}
+ #detail-panel:has(.player-shell) h2#detail-title{display:none!important}
+}
+</style>
 </body>
 </html>
