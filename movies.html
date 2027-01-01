@@ -4520,6 +4520,18 @@ function renderWatchPlayer() {
 // looping forever. (Before this fix it advanced only ONCE per
 // Watch open, so Direct failing + NetMirror 429 left the player
 // stuck on NetMirror — 17 Nov 2026.)
+// sv148 manual Server 4: wont-play signal -> honest note + auto
+// switch only when not a manual tap (manual stays, note shown).
+window.addEventListener("message", (e) => {
+  const d = e && e.data;
+  if (!d || (d.type !== "vidrift:wont-play" && d.type !== "vidrift:unreleased")) return;
+  if (currentWatchSource !== "vidrift") return;
+  if (d.tmdbId && currentWatchTmdb && String(d.tmdbId) !== String(currentWatchTmdb)) return;
+  if (watchManualSource === "vidrift") { setPlayerStatus("Server 4 has no copy of this title — tap another server below"); playerError(); return; }
+  // race handler (if a race is live) owns auto rescue; sequential
+  // path has no raceCleanupFn and falls back here.
+  if (!raceCleanupFn) { playerPlayStartedAt = Date.now(); watchFallback(); }
+});
 function watchFallback() {
   // A manually tapped embed server stays put (7 Dec 2026): the
   // plain-embed render (Servers 4/5) has no failure signal of
@@ -4861,9 +4873,9 @@ async function raceNativePlayers(wrap, tmdb) {
   // clock running) but no picture within 4s -> not a winner.
   const armNativeWin = (racer, video, onStall) => {
     let done = false, t0 = -1, frames = 0, playingAt = 0;
-    const finish = () => { if (done || racer.destroyed || !alive()) return; done = true; racer.settled = true; racer.pictureReady = true; markReady(racer); if (!winner) win(racer); else if (winner.iframe && winner.id !== "vidrift" && Date.now() - (winner.wonAt||raceStart) < 8000) rescueSwitch(winner, racer); else { try { video.pause(); } catch {} hideRacer(video); } }; // sv147: pool native paused, not hidden-playing // sv144: never yank a playing Server 4 (or any embed pictured >8s) to Server 9/12; native stays rescue pool only
+    const finish = () => { if (done || racer.destroyed || !alive()) return; done = true; racer.settled = true; racer.pictureReady = true; markReady(racer); if (!winner) win(racer); else if (winner.iframe && winner.id !== "vidrift" && Date.now() - raceStart < 20000) rescueSwitch(winner, racer); else { try { video.pause(); } catch {} hideRacer(video); } }; // sv148: verified native rescues a merely-loaded embed until raceStart+20s (resolve caps 9-12s + picture); Server 4 never yanked on readiness alone — only its own wont-play signal (below) or progress lock decides
     const check = () => {
-      if (done || racer.destroyed || !alive() || (winner && (!winner.iframe || winner.id === "vidrift" || Date.now() - (winner.wonAt||0) > 8000))) return; // sv144 pictured embed locked
+      if (done || racer.destroyed || !alive() || (winner && (!winner.iframe || Date.now() - raceStart > 25000))) return; // sv148: keep proving picture while any embed winner is provisional (incl. Server 4, for wont-play rescue pool)
       // Black frames are not picture (23 Dec retest: Server 8 won
       // on black frames, sound first). Require non-black pixels.
       const picture = atvPictureReady(video);
@@ -5046,6 +5058,7 @@ async function raceNativePlayers(wrap, tmdb) {
     racers.push(racer);
     f.addEventListener("load", () => { if (alive() && !winner) embedWin(racer); }, { once: true });
     f.addEventListener("error", () => { if (alive()) fail(id); }, { once: true });
+    setTimeout(() => { if (alive() && !winner && !racer.embedLoadedAt && !racer.destroyed) fail(id); }, 15000); // sv148 hung embed leg counts dead, never blocks honest fail
     deferEmbed(() => { if (alive() && !winner) f.src = id==="holly" ? hollyEmbedUrl(url) : id==="astra" ? s6FrameUrl(tmdb) : id==="cine9" ? s9FrameUrl(tmdb) : url; }, id); // S6 VidPrime shieldwrap unsandboxed
   };
   WATCH_SOURCES.forEach((s) => {
@@ -5249,7 +5262,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // sv144 proactive rescue (toRacer given) must not switch away
     // from a pictured embed: Server 4 never, others after 8s.
     // Error/stall rescue (toRacer null) still allowed.
-    if (toRacer && fromRacer.iframe && (fromRacer.id === "vidrift" || Date.now() - (fromRacer.wonAt||0) > 8000)) return;
+    if (toRacer && fromRacer.iframe && (fromRacer.id === "vidrift" || Date.now() - raceStart > 20000)) return; // sv148
     const next = (toRacer && toRacer.video && !toRacer.destroyed && !failed.has(toRacer.id)) ? toRacer : readyPool.find((r) => r !== fromRacer && r.video && r.pictureReady && !r.destroyed && !failed.has(r.id)); // sv147 destroyed target never shown
     const resumeAt = fromRacer.video ? (fromRacer.video.currentTime || 0) : Math.max(0, (Date.now() - (fromRacer.wonAt || Date.now())) / 1000);
     failed.add(fromRacer.id); watchTriedSources.add(fromRacer.id);
@@ -5286,7 +5299,7 @@ async function raceNativePlayers(wrap, tmdb) {
     watchFallback();
   };
   const win = (racer) => {
-    if (!alive() || winner) return;
+    if (!alive() || winner || racer.destroyed || failed.has(racer.id)) return; // sv148 dead leg never resurrects
     // Verified native picture beats a merely-loaded embed
     if (racer.iframe) {
       const nat = readyPool.find((r)=>r.video && r.pictureReady && !r.destroyed && !failed.has(r.id));
@@ -5298,7 +5311,7 @@ async function raceNativePlayers(wrap, tmdb) {
       // winner (natives are muted/hidden; other embeds are not
       // even loaded yet). releaseS4() crowns it if Server 4 has
       // no copy / fails / times out.
-      if (!pendingWinner || pendingWinner.destroyed || failed.has(pendingWinner.id)) pendingWinner = racer; // sv147
+      if (!pendingWinner || pendingWinner.destroyed || failed.has(pendingWinner.id) || (pendingWinner.iframe && racer.video && racer.pictureReady)) pendingWinner = racer; // sv148 verified native beats earlier loaded embed in S4 hold
       /* sv132: S4 hold is silent/background */
       return;
     }
@@ -5315,7 +5328,7 @@ async function raceNativePlayers(wrap, tmdb) {
        Provisional non-S4 embed winner: natives keep racing up to
        8s — a verified picture then switches in (black-embed fix).
        S4 gold winner: losers stop, S4 kept as chosen. */
-    const provisionalEmbed = !!racer.iframe && racer.id !== "vidrift"; // sv144: Server 4 winner is final while playing; other embeds provisional 8s
+    const provisionalEmbed = !!racer.iframe; // sv148: EVERY embed winner provisional until picture/progress proof — Server 4 load alone crowned its "won't play" page (Kainan 2/Warak) and aborted all other servers; natives keep racing as rescue pool, progress signal locks it
     if (!provisionalEmbed) abortLosers();
     racers.forEach((r) => {
       if (r === racer) return;
@@ -5328,7 +5341,7 @@ async function raceNativePlayers(wrap, tmdb) {
     rescueTimer = setTimeout(() => {
       racers.forEach((r)=>{ if (r !== winner && r.video) destroyRacer(r); });
       if (provisionalEmbed) abortLosers();
-    }, provisionalEmbed ? Math.max(0, raceStart + 25000 - Date.now()) : 30000); // sv132 verified-picture rescue window
+    }, provisionalEmbed ? Math.max(0, raceStart + 30000 - Date.now()) : 30000); // sv148 rescue pool kept 30s for wont-play/stall signal
     if (racer.iframe) {
       // An embed won the race: its iframe is already loaded, so
       // just show it. No subtitles / Skip Intro (cross-origin
@@ -5413,6 +5426,11 @@ async function raceNativePlayers(wrap, tmdb) {
 
   const fail = (id) => {
     if (!alive() || winner || failed.has(id)) return;
+    // sv148: duplicate legs share an id (native+embed). An embed
+    // leg error must not kill/count-dead its native sibling still
+    // resolving/buffering toward picture (honest-fail early bug).
+    const sibNative = racers.find((x) => x.id === id && x.video && !x.destroyed && !x.settled);
+    if (sibNative && nativePending.has(id)) { racers.filter((x) => x.id === id && x.iframe).forEach(destroyRacer); return; }
     failed.add(id);
     if (pendingWinner && pendingWinner.id === id) pendingWinner = null;
     nativePending.delete(id);
@@ -5425,6 +5443,30 @@ async function raceNativePlayers(wrap, tmdb) {
     // wins now instead of waiting (also covers last-racer-left).
     maybeEmbedWinNow();
   };
+
+  // sv148 Server 4 truth signal: its player postMessages
+  // vidrift:wont-play when every internal source failed, and
+  // vidrift:progress while actually playing. The wrapper
+  // forwards both. Wont-play = fail Server 4 and rescue to the
+  // fastest ready server / re-race others — never sit on its
+  // error page. Progress = lock Server 4, stop rescue pool.
+  const s4Msg = (e) => {
+    const d = e && e.data;
+    if (!d || typeof d.type !== "string" || !alive()) return;
+    if (d.tmdbId && String(d.tmdbId) !== String(tmdb)) return;
+    if (d.type === "vidrift:progress" && winner && winner.id === "vidrift") {
+      abortLosers();
+      racers.forEach((r) => { if (r !== winner && r.video) destroyRacer(r); });
+      return;
+    }
+    if (d.type !== "vidrift:wont-play" && d.type !== "vidrift:unreleased") return;
+    window.removeEventListener("message", s4Msg);
+    if (winner && winner.id === "vidrift") { setPlayerStatus("Server 4 has no copy — switching to the fastest ready server"); rescueSwitch(winner, null); }
+    else if (!winner) fail("vidrift");
+  };
+  window.addEventListener("message", s4Msg);
+  const _prevCleanup = raceCleanupFn;
+  raceCleanupFn = () => { window.removeEventListener("message", s4Msg); if (_prevCleanup) _prevCleanup(); };
 
   // 15s race clock: if
   // nobody is playing by then, the natives have all stalled —
@@ -5442,7 +5484,7 @@ async function raceNativePlayers(wrap, tmdb) {
        resolve+playlist, picture phase after resolve). Honest
        fail only when every leg settled or 25s movie / 30s
        series, whichever first; pending embed/ready wins first. */
-    const raceDeadline = raceStart + (currentIsSeries ? 30000 : 25000);
+    const raceDeadline = raceStart + (currentIsSeries ? 35000 : 30000); // sv148: S2 resolve alone measured 12-16s obscure titles; fail only after slow legs had full chance
     if (Date.now() < raceDeadline && (nativePending.size || failed.size < raceTotal)) {
       timer = setTimeout(raceClock, Math.min(2000, Math.max(250, raceDeadline - Date.now())));
       return;
@@ -10560,7 +10602,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=147;
+<script>window.__moviesSv=148;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
