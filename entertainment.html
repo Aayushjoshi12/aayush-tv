@@ -2174,7 +2174,26 @@ document.addEventListener("click",function(e){
     fetch(RESOLVER + "?servers=1&url=" + encodeURIComponent(ep.link) + "&part=" + part)
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(d){
-        if (!d || gen !== playGen || !d.servers || !d.servers.length) return;
+        if (!d || gen !== playGen) return;
+        if (!d.servers || !d.servers.length) {
+          // Honest label (1 Jan 2027): every source answered, none has
+          // this episode (old episodes get purged). Say so plainly
+          // instead of a broken/black player. Inconclusive empty
+          // (slow sources) keeps loading/retry behaviour.
+          if (d.definitive && !currentServers.length && !serverStarted) {
+            setPlayable(ep.guid, ep.link, false);
+            var frN = document.getElementById("playerFrame");
+            try { frN.contentWindow.location.replace("about:blank"); } catch (e) { frN.removeAttribute("src"); }
+            frN.style.display = "none";
+            setStatus("Too old / no source — this episode is no longer available on any server. Try a newer episode.", true);
+            var pbN = document.getElementById("retryBtns"); pbN.innerHTML = "";
+            var rbN = document.createElement("button"); rbN.className = "partBtn retryBtn"; rbN.textContent = "\u21bb Retry";
+            rbN.onclick = function(){ delete PLAYABLE[ep.guid]; delete PLAYABLE[epKeyFromLink(ep.link,ep.guid)]; delete PREFETCH[ep.guid+"|"+part]; playEpisode(ep.guid, part); };
+            pbN.appendChild(rbN);
+            settleCards(ep.guid, false);
+          }
+          return;
+        }
         if (!currentServers.length) currentServers = d.servers;
         else d.servers.forEach(function(x){
           if (!currentServers.some(function(y){ return y.code === x.code; })) currentServers.push(x);
@@ -2361,7 +2380,7 @@ document.addEventListener("click",function(e){
       document.getElementById("playerTitle").textContent = ep.show + " — " + ep.date;
       var dw = document.getElementById("playerWrap");
       dw.classList.add("open");
-      setStatus("Video unavailable — this episode is not on any source right now. Try another episode.", true);
+      setStatus("Too old / no source — this episode is no longer available on any server. Try a newer episode.", true);
       var rpb = document.getElementById("retryBtns"); rpb.innerHTML = "";
       var rrb = document.createElement("button"); rrb.className = "partBtn retryBtn"; rrb.textContent = "↻ Retry";
       rrb.onclick = function(){ delete PLAYABLE[guid]; delete PLAYABLE[epKeyFromLink(ep.link,guid)]; delete PREFETCH[guid+"|"+(part||1)]; playEpisode(guid, part||1); };
@@ -2461,7 +2480,7 @@ document.addEventListener("click",function(e){
       if(serverCode || !d || !d.definitive){ startStream(); return; } // server tap: stream page posts unavailable -> auto-advance, never stuck gate slate
       fr0.style.display="none";
       setPlayable(guid, ep.link, false);
-      setStatus("Video unavailable — this episode is not on any source right now. Try another episode.", true);
+      setStatus("Too old / no source — this episode is no longer available on any server. Try a newer episode.", true);
       var pb2=document.getElementById("retryBtns"); pb2.innerHTML="";
       var rb2=document.createElement("button"); rb2.className="partBtn retryBtn"; rb2.textContent="↻ Retry";
       rb2.onclick=function(){ delete PLAYABLE[guid]; delete PLAYABLE[epKeyFromLink(ep.link,guid)]; delete PREFETCH[guid+"|"+currentPart]; playEpisode(guid,currentPart); };
