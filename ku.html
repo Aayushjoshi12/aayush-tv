@@ -1132,6 +1132,8 @@ function label(m){
  if(m.status==="fail")return["❌ FAIL — failed course(s) below","rs-fail"];
  if(m.status==="compartment")return["📄 Compartment / GPA makeup result","rs-other"];
  if(m.status==="subject-pass")return["✅ Passed in subject(s) listed in the notice","rs-pass"];
+ if(m.status==="retotal-fail")return["❌ Re-totaling: FAIL remains — grade "+(m.finalGrade||"F")+" (no change)","rs-fail"];
+ if(m.status==="retotal-pass")return["✅ Re-totaling: PASS — grade "+(m.finalGrade||"")+" (no change)","rs-pass"];
  return["📄 Found in this notice","rs-other"];}
 function courseLabel(m){
  if(m.status==="fail")return"Failed course(s)";
@@ -1169,7 +1171,9 @@ function render(d,q,c){
   h+="<p>"+esc(m.notice)+" · "+esc(String(m.date||"").slice(0,10))+"</p>";
   if(m.roll)h+="<p>Examination Roll No.: <b>"+esc(m.roll)+"</b>"+
     (m.reg?" · Registration No.: <b>"+esc(m.reg)+"</b>":"")+"</p>";
-  if(m.courses&&m.courses.length)h+="<p>"+courseLabel(m)+": <b>"+esc(m.courses.join(", "))+"</b></p>";
+  if(m.courses&&m.courses.length)h+="<p>"+courseLabel(m)+": <b>"+esc(m.courses.join(", "))+"</b>"+(m.courseTitle?" — "+esc(m.courseTitle):"")+"</p>";
+  if(m.verdict)h+="<p><b>"+esc(m.verdict)+"</b></p>";
+  if(m.program)h+="<p>Program: <b>"+esc(m.program)+"</b>"+(m.part?" · Part: <b>"+esc(m.part)+"</b>":"")+"</p>";
   if(m.line)h+="<p>"+esc(m.line)+"</p>";
   h+='<p><a href="'+esc(m.pdf)+"#page="+esc(m.page)+'" target="_blank" rel="noopener">Verify in official PDF — page '+esc(m.page)+" ↗</a></p></div>";
   return h;}).join("")+
