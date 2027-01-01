@@ -2974,7 +2974,7 @@ function prefetchWatch() {
   loadPlayerLibs(); // hls.js/mp4box warm while the user reads the panel
   // Manual-fast: warm embed origins so a manual Server 4/5/9 tap
   // skips DNS/TLS. No iframe loads here, so no ads/popunders.
-  ["https://embedwave.cc","https://player.videasy.org","https://cinesrc.st","https://nhdapi.com","https://nxsha.space","https://1337embed.wtf","https://minter.balenshah.tech","https://player.vidfast.vc","https://vidzen.fun"].forEach((o) => {
+  ["https://embedwave.cc","https://player.videasy.org","https://cinesrc.st","https://nhdapi.com","https://nxsha.space","https://1337embed.wtf","https://minter.balenshah.tech","https://player.vidfast.vc","https://vidzen.fun","https://embed.vidrift.net"].forEach((o) => {
     if (document.querySelector('link[rel="preconnect"][href="' + o + '"]')) return;
     const l = document.createElement("link"); l.rel = "preconnect"; l.href = o; document.head.appendChild(l);
   });
@@ -2991,6 +2991,17 @@ function prefetchWatch() {
     }
     if (gen !== watchPrefetchGen || title !== currentTitle) return; // a newer title owns the prefetches now
     startWatchProbes(tmdb);
+    /* sv127 Server 4: prefetch its wrapper + embed documents while
+       the detail is read, so Play/manual tap does not pay two
+       sequential document loads before buffering even starts. */
+    try{
+      const s4direct=(isSeries?"https://embed.vidrift.net/embed/tv/"+tmdb+"/"+season+"/"+episode
+        :"https://embed.vidrift.net/embed/movie/"+tmdb);
+      [vidriftFrameUrl(s4direct),s4direct].forEach((u)=>{
+        if(document.querySelector('link[rel="prefetch"][href="'+u+'"]'))return;
+        const l=document.createElement("link");l.rel="prefetch";l.as="document";l.href=u;
+        document.head.appendChild(l);});
+    }catch(e){}
     const type = isSeries ? "tv" : "movie";
     // Server 8 prefetch started above at detail open (kept, not discarded).
     watchNativePrefetch = {
@@ -4402,6 +4413,23 @@ function renderWatchPlayer() {
     // that trade is no longer available.
     f.title = "Watch " + currentTitle;
     media.appendChild(f);
+    /* sv127 Server 4 manual/switch: wrapper load is not picture.
+       Show loading, then buffering, and an honest note if the
+       wrapper itself never loads — never a silent black box. */
+    if (currentWatchSource === "vidrift") {
+      setPlayerStatus("Server 4 loading…");
+      let s4Loaded = false;
+      f.addEventListener("load", () => {
+        s4Loaded = true;
+        if (!f.isConnected || currentWatchSource !== "vidrift") return;
+        setPlayerStatus("Server 4 buffering picture…");
+        setTimeout(() => { if (f.isConnected && currentWatchSource === "vidrift") playerPlaying(); }, 6000);
+      }, { once: true });
+      setTimeout(() => {
+        if (s4Loaded || !f.isConnected || currentWatchSource !== "vidrift") return;
+        setPlayerStatus("Server 4 is taking long — tap another server below if it stays black");
+      }, 12000);
+    }
     // Server 5 only: refused/hung EmbedWave must fall back to
     // Server 9 instead of sitting on Chrome's error page.
     if (currentWatchSource === "cine9") armPrimeFallback(f);
@@ -4758,7 +4786,7 @@ async function raceNativePlayers(wrap, tmdb) {
   // clock running) but no picture within 4s -> not a winner.
   const armNativeWin = (racer, video, onStall) => {
     let done = false, t0 = -1, frames = 0, playingAt = 0;
-    const finish = () => { if (done) return; done = true; racer.settled = true; racer.pictureReady = true; markReady(racer); if (!winner) win(racer); else if (winner.iframe && Date.now() - raceStart < 12000) rescueSwitch(winner, racer); }; // sv124: S4 embed load is not picture proof; verified native by 8s rescues
+    const finish = () => { if (done) return; done = true; racer.settled = true; racer.pictureReady = true; markReady(racer); if (!winner) win(racer); else if (winner.iframe && Date.now() - raceStart < 15000) rescueSwitch(winner, racer); }; // sv124: S4 embed load is not picture proof; verified native by 8s rescues
     const check = () => {
       if (done || racer.destroyed || !alive() || (winner && !winner.iframe)) return; // provisional embed winner: keep checking for verified picture
       // Black frames are not picture (23 Dec retest: Server 8 won
@@ -5213,7 +5241,7 @@ async function raceNativePlayers(wrap, tmdb) {
     rescueTimer = setTimeout(() => {
       racers.forEach((r)=>{ if (r !== winner && r.video) destroyRacer(r); });
       if (provisionalEmbed) abortLosers();
-    }, provisionalEmbed ? Math.max(0, raceStart + 12000 - Date.now()) : 30000); // verified-picture deadline
+    }, provisionalEmbed ? Math.max(0, raceStart + 15000 - Date.now()) : 30000); // verified-picture deadline
     if (racer.iframe) {
       // An embed won the race: its iframe is already loaded, so
       // just show it. No subtitles / Skip Intro (cross-origin
@@ -10435,7 +10463,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=126;
+<script>window.__moviesSv=127;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
