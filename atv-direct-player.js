@@ -27,6 +27,7 @@ var CSS=".atv-wrap{position:relative;background:#000;line-height:0}"
 +".atv-vol{flex:0 1 76px;min-width:44px;height:22px;margin:0 2px;accent-color:#fff;cursor:pointer}"
 +".atv-menu{position:absolute;right:10px;bottom:calc(100% + 2px);z-index:16;min-width:190px;max-width:min(78vw,280px);max-height:min(52dvh,340px);overflow-y:auto;padding:8px;border-radius:14px;background:rgba(14,14,20,.96);border:1px solid rgba(255,255,255,.16);box-shadow:0 18px 50px rgba(0,0,0,.65)}"
 +".atv-menu[hidden]{display:none!important}"
++".atv-cues{position:absolute;left:50%;transform:translateX(-50%);bottom:104px;z-index:14;max-width:92%;text-align:center;pointer-events:none;font-size:clamp(15px,2.2vw,24px);font-weight:700;line-height:1.35;color:#fff;text-shadow:0 2px 8px #000;white-space:pre-line}.atv-cues span{background:rgba(0,0,0,.72);padding:2px 10px;border-radius:6px}.atv-cues:empty{display:none}"
 +".atv-menu h4{margin:4px 8px 6px;font-size:11px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:rgba(255,255,255,.6)}"
 +".atv-opt{display:flex;align-items:center;gap:8px;width:100%;min-height:42px;padding:8px 10px;border:0;border-radius:9px;background:transparent;color:#fff;font-size:14px;font-weight:650;text-align:left;cursor:pointer}"
 +".atv-opt:hover{background:rgba(255,255,255,.12)}.atv-opt .atv-check{flex:0 0 16px;text-align:center;color:#ff5c5c;font-weight:900}"
@@ -83,7 +84,13 @@ function enhance(v){
  [play,back,fwd,mute,vol,spacer,cc,lang,qual,gear,fs].forEach(function(n){row.appendChild(n);});
  ctl.appendChild(row);
  var menu=el("div","atv-menu");menu.hidden=true;ctl.appendChild(menu);
- wrap.appendChild(ctl);
+ var cueBox=el("div","atv-cues");wrap.appendChild(cueBox);wrap.appendChild(ctl);
+ var cueList=[],cueUrl="",cueCache={};
+ function parseCues(text){var out=[];String(text||"").replace(/\r/g,"").split(/\n\n+/).forEach(function(b){var lines=b.split("\n").filter(function(l){return l.trim();});var ti=lines.findIndex(function(l){return l.indexOf("-->")>=0;});if(ti<0)return;var m=lines[ti].match(/(\d+):(\d\d):(\d\d)[.,](\d+)\s*-->\s*(\d+):(\d\d):(\d\d)[.,](\d+)/);if(!m)return;var txt=lines.slice(ti+1).join("\n").replace(/<[^>]+>/g,"").trim();if(txt)out.push({a:(+m[1])*3600+(+m[2])*60+(+m[3])+(+m[4])/1000,b:(+m[5])*3600+(+m[6])*60+(+m[7])+(+m[8])/1000,t:txt});});return out;}
+ function syncCues(){var txt="";for(var i=0;i<cueList.length;i++){if(v.currentTime>=cueList[i].a&&v.currentTime<=cueList[i].b){txt=cueList[i].t;break;}if(cueList[i].a>v.currentTime)break;}cueBox.innerHTML=txt?"<span></span>":"";if(txt)cueBox.firstChild.textContent=txt;}
+ function clearCues(){cueList=[];cueUrl="";cueBox.innerHTML="";}
+ function loadCues(idx){var t=v.textTracks[idx];if(!t)return;var els=[].filter.call(v.querySelectorAll("track"),function(e){return e.kind==="subtitles"||e.kind==="captions";});var e=els.find(function(x){return x.label===t.label;})||els[idx];var url=e&&e.src;if(!url||url===cueUrl)return;cueUrl=url;cueList=cueCache[url]||[];if(cueList.length){syncCues();return;}fetch(url).then(function(r){return r.ok?r.text():"";}).then(function(txt){if(cueUrl!==url)return;cueList=parseCues(txt);cueCache[url]=cueList;syncCues();}).catch(function(){});}
+ v.addEventListener("timeupdate",syncCues);
  var openMenu=null,hideTimer=null,seeking=false;
  function poke(){ctl.classList.remove("atv-hide");if(hideTimer)clearTimeout(hideTimer);
    hideTimer=setTimeout(function(){if(!v.paused&&!openMenu&&!seeking)ctl.classList.add("atv-hide");},2000);}
@@ -110,11 +117,11 @@ function enhance(v){
      if(!subs.length)menu.appendChild(opt("No captions on this server",false,null,true));
      var cur="off";if(h&&h.subtitleTracks&&h.subtitleTrack>=0)cur="h:"+h.subtitleTrack;
      else for(var i=0;i<v.textTracks.length;i++){var t=v.textTracks[i];if((t.kind==="subtitles"||t.kind==="captions")&&t.mode==="showing"){cur="t:"+i;break;}}
-     menu.appendChild(opt("Off",cur==="off",function(){if(h)try{h.subtitleTrack=-1;}catch(e){}
+     menu.appendChild(opt("Off",cur==="off",function(){clearCues();if(h)try{h.subtitleTrack=-1;}catch(e){}
        [].forEach.call(v.textTracks,function(t){if(t.kind==="subtitles"||t.kind==="captions")t.mode="disabled";});}));
      subs.forEach(function(o){menu.appendChild(opt(o.label,cur===o.v,function(){var p=o.v.split(":"),n=+p[1];
-       if(p[0]==="h"&&h){try{h.subtitleDisplay=true;h.subtitleTrack=n;}catch(e){}}
-       else[].forEach.call(v.textTracks,function(t,i){if(t.kind==="subtitles"||t.kind==="captions")t.mode=i===n?"showing":"disabled";});}));});
+       if(p[0]==="h"&&h){clearCues();try{h.subtitleDisplay=true;h.subtitleTrack=n;}catch(e){}}
+       else{[].forEach.call(v.textTracks,function(t,i){if(t.kind==="subtitles"||t.kind==="captions")t.mode=i===n?"hidden":"disabled";});loadCues(n);}}));});
    }else if(openMenu==="lang"){menu.appendChild(el("h4",null,"Language"));var aud=[];
      if(h&&h.audioTracks&&h.audioTracks.length)aud=h.audioTracks.map(function(t,i){return{v:"h:"+(t.id!=null?t.id:i),label:trackLabel(t,i,"Language"),cur:h.audioTrack===(t.id!=null?t.id:i)};});
      else if(v.audioTracks&&v.audioTracks.length)aud=[].map.call(v.audioTracks,function(t,i){return{v:"n:"+i,label:trackLabel(t,i,"Language"),cur:!!t.enabled};});
