@@ -504,7 +504,7 @@ html body.app-shell .app-view.active{animation:shellViewFade .25s ease}
 </main>
 
 <section class="app-view" id="view-channels" data-view="channels" aria-label="Channels"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="channels.html?embed=1&sv=45" title="Channels" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
-<section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=150" title="Movies" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
+<section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=151" title="Movies" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=55" title="TV Serials" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-latent" data-view="latent" aria-label="India's Got Latent"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="india.html?embed=1&sv=35" title="India's Got Latent" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-streams" data-view="streams" aria-label="Live Streams"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="streams.html?embed=1&sv=45" title="Live Streams" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
@@ -1164,7 +1164,7 @@ try{
 var VIEWS={
  home:{title:"Aayush TV — Live TV, Movies & Shows"},
  channels:{title:"Channels — Aayush TV",src:"channels.html?embed=1&sv=45"},
- movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=150"},
+ movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=151"},
  serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=55"},
  latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=35"},
  live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=41"},
@@ -1202,7 +1202,7 @@ function show(forceReload){
     pause gate (deeplink listener in the section page). */
  if(prev&&prev!=="home"&&prev!==name)postToView(prev,"aayush:pause");
  if(name!=="home"&&prev!==name)postToView(name,"aayush:resume");
- if((name==="movies"||name==="serials"||name==="channels")&&prev&&!r.query)postToView(name,"aayush:reset-plain");
+ if((name==="movies"||name==="serials"||name==="channels")&&prev&&!r.query&&!(window.__gsOpenUntil&&Date.now()<window.__gsOpenUntil))postToView(name,"aayush:reset-plain");
  if(current==="home"&&name!=="home"){homeScroll=window.scrollY;forceHomeTop=false;}
  document.body.classList.toggle("app-in-section",name!=="home");
  document.body.classList.toggle("app-in-movies",name==="movies");
@@ -1265,9 +1265,9 @@ document.querySelectorAll(".app-frame").forEach(function(frame){
      with a cache-bust, so fixes actually reach the user. */
   try{
    var dv=frame.getAttribute("data-view")||(frame.closest(".app-view")||{}).dataset?.view;
-   if(dv==="movies"&&frame.contentWindow&&frame.contentWindow.__moviesSv!==133&&!frame.dataset.svRetried){
+   if(dv==="movies"&&frame.contentWindow&&frame.contentWindow.__moviesSv!==151&&!frame.dataset.svRetried){
     frame.dataset.svRetried="1";
-    frame.contentWindow.location.replace(new URL("movies.html?embed=1&sv=150&cb="+Date.now(),location.href).href);
+    frame.contentWindow.location.replace(new URL("movies.html?embed=1&sv=151&cb="+Date.now(),location.href).href);
     return;
    }
   }catch(e){}
@@ -1498,7 +1498,8 @@ function search(q){
      var dk=m?norm(m.name)+"|"+String(m.year||m.releaseInfo||"").slice(0,4):"";if(m&&m.name&&out.length<5&&!seen[dk]&&(seen[dk]=1))
       out.push(optHTML("#movies?title="+encodeURIComponent(m.name)+
        "&year="+encodeURIComponent(String(m.year||m.releaseInfo||"").slice(0,4))+
-       "&type="+pair[1]+"&poster="+encodeURIComponent(m.poster||""),
+       "&type="+pair[1]+"&poster="+encodeURIComponent(m.poster||"")+
+       (/^tt\d+$/.test(m.id||m.imdb_id||"")?"&imdb="+encodeURIComponent(m.id||m.imdb_id):""),
        m.poster,false,"🎬",m.name,
        [String(m.year||m.releaseInfo||"").slice(0,4),pair[1]==="series"?"Series":"Movie",
         m.imdbRating?("★ "+m.imdbRating):""].filter(Boolean).join(" · "),
@@ -1694,14 +1695,41 @@ if(drop)drop.addEventListener("click",function(e){
  var mm=/^#movies\?title=([^&]+)(.*)$/.exec(href);if(!mm)return;
  e.preventDefault();e.stopPropagation();drop.hidden=true;wrap.classList.remove("open");
  var p=new URLSearchParams(href.slice(href.indexOf("?")+1));
- var item={title:p.get("title")||"",year:p.get("year")||"",poster:p.get("poster")||null,series:p.get("type")==="series"};
+ var item={title:p.get("title")||"",year:p.get("year")||"",poster:p.get("poster")||null,series:p.get("type")==="series",imdb:p.get("imdb")||""};
+ /* sv151 global-search open: entering Movies plain posts
+    reset-plain -> closeDetail(), which closed the detail this
+    click had just opened (cached frame) ; and the stale-sv
+    guard reloads the frame once, so an open call could land
+    in a dying document (first entry). Suppress reset-plain
+    for this open, and verify the detail is still open for
+    THIS title on the SAME document before Play; retry
+    across the reload instead of giving up. */
+ window.__gsOpenUntil=Date.now()+15000;
  if(!inMovies())location.hash="#movies";
- var tries=0;(function open(){
+ var deadline=Date.now()+15000,played=false;
+ function normT(x){return String(x||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();}
+ (function open(){
    var f=document.querySelector("#view-movies iframe");
-   try{var w=f&&f.contentWindow;
-     if(w&&typeof w.openMoviesMod==="function"){w.openMoviesMod(item);if(typeof w.watchTitle==="function")w.watchTitle();return;}
+   try{var w=f&&f.contentWindow,d=f&&f.contentDocument;
+     if(w&&d&&d.readyState!=="loading"&&typeof w.openMoviesMod==="function"){
+       w.openMoviesMod(item);
+       setTimeout(function(){
+         try{
+           var f2=document.querySelector("#view-movies iframe");
+           var d2=f2&&f2.contentDocument;
+           var wrap=d2&&d2.getElementById("detail-wrap");
+           var ttl=d2&&d2.getElementById("detail-title");
+           if(d2===d&&wrap&&wrap.classList.contains("open")&&ttl&&normT(ttl.textContent)===normT(item.title)){
+             if(!played){played=true;if(typeof w.watchTitle==="function")w.watchTitle();}
+             return;
+           }
+         }catch(_){}
+         if(Date.now()<deadline)setTimeout(open,300);
+       },600);
+       return;
+     }
    }catch(_){}
-   if(++tries<40)setTimeout(open,250);
+   if(Date.now()<deadline)setTimeout(open,250);
  })();
 },true);
 })();
