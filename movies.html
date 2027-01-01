@@ -3477,7 +3477,12 @@ function armS4Shield(frame){
 // wrapper (absorb-1 + blur re-arm) instead of a sandbox attr.
 function shieldFrameUrl(direct) { return "https://minter.balenshah.tech/api/stream?nxwrap=" + encodeURIComponent(direct); }
 function s6FrameUrl(tmdb) { return watchSourceUrl("astra", tmdb); }
-function s9FrameUrl(tmdb) { return "https://minter.balenshah.tech/api/stream?shieldwrap=" + encodeURIComponent(watchSourceUrl("cine9", tmdb)); } // S6 1337Embed direct sandboxed: VidPrime black+popup shielded in Chrome 31 Dec; 1337 exact backdrop+HLS both titles, sandbox-tolerant, no ad scripts
+function s9FrameUrl(tmdb) { return "https://minter.balenshah.tech/api/stream?shieldwrap=" + encodeURIComponent(watchSourceUrl("cine9", tmdb)); }
+// sv154 S5 VidLink / S7 VidNest refuse sandboxed frames ("Please
+// Disable Sandbox" + robot ad in Chrome sv153): load UNSANDBOXED
+// through CF shieldwrap fresh parent (absorb-1 shield, blur re-arm,
+// auto-remove 3s after load, progress forwarded) like Server 4.
+function shieldFrameUrl57(direct) { return "https://aayush-tv-minter.aayushjoshi592.workers.dev/api/stream?shieldwrap=" + encodeURIComponent(direct); } // S6 1337Embed direct sandboxed: VidPrime black+popup shielded in Chrome 31 Dec; 1337 exact backdrop+HLS both titles, sandbox-tolerant, no ad scripts
 
 function watchSourceUrl(sourceId, tmdb) {
   if (sourceId === "filix" && filixEmbedBlocked(tmdb)) return "about:blank"; // sv119 wrong-show embed URL never built
@@ -4288,7 +4293,6 @@ function renderAuraPlayer(media, tmdb) {
     const f = document.createElement("iframe");
     f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture";
     f.allowFullscreen = true;
-    f.sandbox = "allow-scripts allow-same-origin"; // no popups/top-nav: no ads
     f.title = "Watch " + currentTitle;
     f.style.opacity = "1"; f.style.pointerEvents = "none"; // VISIBLE from t0: hidden frames stall autoplay/first-frame; clicks held until win so no ad layer is tapped
     f.style.zIndex = "1";
@@ -4305,16 +4309,21 @@ function renderAuraPlayer(media, tmdb) {
       probeOk = true;
     }
     f.addEventListener("load", () => { loaded = true; f.style.zIndex = String(++zTop); setTimeout(maybeWin, 0); }, { once: true });
-    f.src = b.url;
+    f.src = shieldFrameUrl57(b.url); // sv154 unsandboxed shieldwrap
     return f;
   });
   // No backend won yet: stay on Server 5 (visible backends keep
   // loading/playing) — never an automatic switch to Server 9,
   // and no try-next pill over the player in any state.
+  let s5Progress=false;
+  const s5Msg=(e)=>{const d=e.data||{};if(d.type==="atv-embed-progress"&&/play|timeupdate|progress/i.test(d.event||""))s5Progress=true;};
+  window.addEventListener("message",s5Msg);
   setTimeout(() => {
-    if (done || gen !== watchRenderGen || currentWatchSource !== "aura") return;
-    frames.forEach((x) => { x.style.pointerEvents = ""; }); // let viewer tap play/CC on the visible backend
-  }, 12000);
+    window.removeEventListener("message",s5Msg);
+    if (gen !== watchRenderGen || currentWatchSource !== "aura") return;
+    frames.forEach((x) => { x.style.pointerEvents = ""; });
+    if(!s5Progress && !done){ watchManualSource=null; watchFallbackNote="Server 5 couldn't play — switched to another server."; watchTriedSources.add("aura"); watchFallback(); } // sv154 rescue, never sit on sandbox/robot page
+  }, 20000);
 }
 function armPrimeFallback(f) {
   const gen = watchRenderGen;
@@ -4503,8 +4512,7 @@ function renderWatchPlayer() {
     f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture"; f.allowFullscreen = true; /* before src: allow after load does not grant fullscreen */
     // Server 5/9 embeds: sandbox BEFORE src blocks
     // Play popup tabs / top navigation, player keeps working.
-    if (currentWatchSource === "aura") f.sandbox = "allow-scripts allow-same-origin"; // cine9 shieldwrap unsandboxed: sandbox detector blocks picture
-    f.src = currentWatchSource === "vidrift" ? vidriftFrameUrl(directUrl) : currentWatchSource === "cine9" ? s9FrameUrl(tmdb) : directUrl; /* sv130 restore 6 Dec ad122bc working layer: fresh-parent wrapper, unsandboxed outer+inner, absorb-1 shield */
+    f.src = currentWatchSource === "vidrift" ? vidriftFrameUrl(directUrl) : currentWatchSource === "cine9" ? s9FrameUrl(tmdb) : (currentWatchSource === "aura" || currentWatchSource === "filix") ? shieldFrameUrl57(directUrl) : directUrl; // sv154 S5/S7 unsandboxed shieldwrap /* sv130 restore 6 Dec ad122bc working layer: fresh-parent wrapper, unsandboxed outer+inner, absorb-1 shield */
     // Server 4 (VidRift) is NOT sandboxed (6 Dec 2026): VidRift
     // now refuses sandboxed frames outright ("Remove sandboxing
     // to enable playback") — the same refusal taifood began
@@ -5099,7 +5107,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // Cinezo refuses sandboxed frames ("Please Disable Sandbox"
     // in Chrome, both titles), so it loads UNSANDBOXED through
     // shieldwrap (absorb-1 + blur re-arm) instead.
-    if (id === "filix" || id === "astra") f.sandbox = "allow-scripts allow-same-origin"; // astra/S6 unsandboxed shieldwrap (sandboxed = black)
+    if (id === "astra") f.sandbox = "allow-scripts allow-same-origin"; // sv154 filix unsandboxed shieldwrap below
     f.title = "Watch " + currentTitle;
     hideRacer(f);
     wrap.appendChild(f);
@@ -5108,7 +5116,7 @@ async function raceNativePlayers(wrap, tmdb) {
     f.addEventListener("load", () => { if (alive() && !winner) embedWin(racer); }, { once: true });
     f.addEventListener("error", () => { if (alive()) fail(id); }, { once: true });
     setTimeout(() => { if (alive() && !winner && !racer.embedLoadedAt && !racer.destroyed) fail(id); }, 15000); // sv148 hung embed leg counts dead, never blocks honest fail
-    deferEmbed(() => { if (alive() && !winner) f.src = id==="holly" ? hollyEmbedUrl(url) : id==="astra" ? s6FrameUrl(tmdb) : id==="cine9" ? s9FrameUrl(tmdb) : url; }, id); // S6 VidPrime shieldwrap unsandboxed
+    deferEmbed(() => { if (alive() && !winner) f.src = id==="holly" ? hollyEmbedUrl(url) : id==="astra" ? s6FrameUrl(tmdb) : id==="cine9" ? s9FrameUrl(tmdb) : (id==="filix"||id==="aura") ? shieldFrameUrl57(url) : url; }, id); // S6 VidPrime shieldwrap unsandboxed
   };
   WATCH_SOURCES.forEach((s) => {
     // Server 3 (25 Nov 2026) races native-only: its embed iframe
@@ -5193,8 +5201,8 @@ async function raceNativePlayers(wrap, tmdb) {
     f.allow = "fullscreen *; autoplay; encrypted-media; picture-in-picture"; f.allowFullscreen = true; /* before src: allow after load does not grant fullscreen */
     // Server 5/9 embeds: sandbox before src (see manual
     // path) — no popup tabs, no top navigation, player works.
-    if (s.id === "astra" || s.id === "aura" || s.id === "cinesrc" || s.id === "filix") f.sandbox = "allow-scripts allow-same-origin"; // no popups/top-nav; astra/S6 shieldwrap unsandboxed
-    const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl) :  s.id === "astra" ? s6FrameUrl(tmdb) : s.id === "cine9" ? s9FrameUrl(tmdb) : directUrl; // sv152 S5 race = VidLink direct; S6 VidPrime shieldwrap
+    if (s.id === "astra" || s.id === "cinesrc") f.sandbox = "allow-scripts allow-same-origin"; // sv154 aura/filix unsandboxed shieldwrap (sandbox refusal)
+    const embedUrl = s.id === "vidrift" ? vidriftFrameUrl(directUrl) :  s.id === "astra" ? s6FrameUrl(tmdb) : s.id === "cine9" ? s9FrameUrl(tmdb) : (s.id === "aura" || s.id === "filix") ? shieldFrameUrl57(directUrl) : directUrl; // sv154 S5/S7 shieldwrap fresh parent
     // Server 4 (VidRift) is NOT sandboxed — see the single-player
     // path: VidRift refuses sandboxed frames (6 Dec 2026); its
     // popup protection lives in the vr-wrap wrapper now.
@@ -5526,9 +5534,11 @@ async function raceNativePlayers(wrap, tmdb) {
     else if (!winner) fail("vidrift");
   };
   window.addEventListener("message", s4Msg);
-  const vlMsg = (e) => { // sv152 VidLink PLAYER_EVENT progress proof for Server 5
+  const vlMsg = (e) => { // sv154 progress proof via shieldwrap forward (S5/S7)
+    const d = e.data || {};
+    if (d.type === "atv-embed-progress" && winner && (winner.id === "aura" || winner.id === "filix")) { winner.progressProof = true; return; }
     if (!/vidlink\.pro$/.test(new URL(e.origin || "https://x").hostname)) return;
-    const d = e.data || {}; const ev = d.event || d.type || "";
+    const ev = d.event || d.type || "";
     if ((ev === "play" || ev === "timeupdate" || d.type === "PLAYER_EVENT") && winner && winner.id === "aura") winner.progressProof = true;
   };
   window.addEventListener("message", vlMsg);
@@ -7928,12 +7938,11 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
   // Sandboxed (was unsandboxed = popunder risk): no popups/
   // top-nav; allow-same-origin keeps nhdapi's origin, which
   // it requires (it refuses only origin-withheld frames).
-  f7.sandbox = "allow-scripts allow-same-origin";
   f7.title = "Watch " + currentTitle;
   f7.style.opacity = "0"; f7.style.pointerEvents = "none";
   // sv118: known collision — embed would play the wrong show;
   // never even load it (native copy below can still win).
-  if (!filixEmbedBlocked(tmdb)) f7.src = watchSourceUrl("filix", tmdb);
+  if (!filixEmbedBlocked(tmdb)) f7.src = shieldFrameUrl57(watchSourceUrl("filix", tmdb)); // sv154 unsandboxed shieldwrap, no sandbox/robot ad
   wrap.appendChild(f7);
   const reveal7 = () => {
     if (myGen !== watchRenderGen || !f7.isConnected) return;
@@ -7975,6 +7984,9 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
       watchFallback(); return;
     }
     reveal7(); // embed already loading since t0: no restart
+    let s7Progress=false; const s7Msg=(e)=>{const d=e.data||{};if(d.type==="atv-embed-progress")s7Progress=true;};
+    window.addEventListener("message",s7Msg);
+    setTimeout(()=>{window.removeEventListener("message",s7Msg);if(myGen===watchRenderGen&&currentWatchSource==="filix"&&f7.isConnected&&!s7Progress){watchManualSource=null;watchFallbackNote="Server 7 couldn't play — switched to another server.";watchTriedSources.add("filix");watchFallback();}},30000); // sv154 rescue if embed never proves playing
     return;
   }
   if (f7.parentNode) f7.parentNode.removeChild(f7); // native won
@@ -10671,7 +10683,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=153;
+<script>window.__moviesSv=154;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
