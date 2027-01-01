@@ -2793,9 +2793,9 @@ const WATCH_SOURCES = [
   // EmbedWave embed back exactly as before. Sandboxed below
   // (allow-scripts + allow-same-origin, NO allow-popups /
   // allow-top-navigation) to strip popunder/ads while picture plays.
-  { id: "aura", label: "Server 5", base: "https://vidlink.pro", suffix: "?autoplay=true&primaryColor=ffffff" }, // sv152: EmbedWave host dead + CineSrc backend stuck preparing (Kainan/Warak 60s); VidLink distinct, API-proven exact copy Kainan2/DarkKnight, postMessage progress proof, sandboxed no-popups,
+  { id: "aura", label: "Server 5", native: true, cj: "lightserv" }, // sv155: VidLink embed blocked/no picture, direct API HEVC/preview only -> LightServ direct HLS via minter, own player, // sv152: EmbedWave host dead + CineSrc backend stuck preparing (Kainan/Warak 60s); VidLink distinct, API-proven exact copy Kainan2/DarkKnight, postMessage progress proof, sandboxed no-popups,
   { id: "astra", label: "Server 6", astra: true, native: true, base: "https://1337embed.wtf/embed", tvPath: "series", suffix: "" }, // 30 Dec late: nxsha embed = Server 2 duplicate + nxwrap black in Chrome; VidPrime distinct (Nontongo broke player in Chrome 30 Dec late: vidmario redirect, no picture both titles); vidprime.top/movie|tv/{tmdb}[/s/e], exact-title m3u8 API both titles, no sandbox blocker/ad markers, sandboxed no-popups, // 30 Dec: Astra rate-limited + VidLink embed had NO copy of Harry Potter S01E1 ("We Couldn't Find This Content") -> BingeAPI black in Chrome both titles -> Cinezo distinct player /embed/movie|tv/{tmdb}[/s/e], stream-API proof exact Harry Potter S01E1+Dark Knight HLS, frameable, bundle no popunder/sandbox markers, UNSANDBOXED via shieldwrap (Chrome "Please Disable Sandbox"). VidCore replaced: time advanced but picture black both titles (opacity-0 first-frame gate/codec). Races in parallel behind same label; Astra native still wins when it answers
-  { id: "filix", label: "Server 7", filix: true, base: "https://vidnest.fun", suffix: "" }, // sv152: filix resolver noSource sampled + nhdapi now API-key 401; VidNest distinct embed fallback, native resolver leg kept first, // 23 Dec: old embed took 20-60s sequential fallback; this embed page loads ~2s, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
+  { id: "filix", label: "Server 7", native: true, cj: "vidnest" }, // sv155: VidNest embed blocked -> direct HLS API client resolve, own player, no embed, // sv152: filix resolver noSource sampled + nhdapi now API-key 401; VidNest distinct embed fallback, native resolver leg kept first, // 23 Dec: old embed took 20-60s sequential fallback; this embed page loads ~2s, // NATIVE 4 Dec 2026 (was dead since 21 Nov, embed back 3 Dec) — plays via the VM filix-resolver; the embed stays as the fallback when the resolver has no working copy
   { id: "holly", label: "Server 8", holly: true }, // 17 Dec 2026: embed resolved server-side by title+year (?holly=); races first-come-first-serve like the other embeds, manual tap plays only it. Movies only.
   // Server 9 (30 Dec 2026): was the CineSrc embed, but Server 3
   // is CineSrc too (native direct, CineSrc embed fallback), so
@@ -3064,12 +3064,8 @@ function prefetchWatch() {
       // is the fetch start: Filix tokens expire in minutes, so the
       // prefetch is only reused while it is under 90s old.
       filixAt: Date.now(),
-      filix: (async () => {
-        try {
-          const r = await fetchT(FILIX_RESOLVER + "/filix?tmdb=" + tmdb + "&type=" + type + "&se=" + season + "&ep=" + episode, 8000);
-          return await r.text();
-        } catch { return ""; }
-      })(),
+      filix: fetchCinejoy("vidnest", tmdb).catch(() => null), // sv155 direct
+      aura: fetchCinejoy("lightserv", tmdb).catch(() => null), // sv155 direct
       // Server 7 speed (23 Dec): its resolver answered noSource on
       // every title tested (3.2-4.2s wasted) and the manual tap
       // then fell to a 20-60s embed. Prefetch a fast alternate
@@ -4322,7 +4318,7 @@ function renderAuraPlayer(media, tmdb) {
     window.removeEventListener("message",s5Msg);
     if (gen !== watchRenderGen || currentWatchSource !== "aura") return;
     frames.forEach((x) => { x.style.pointerEvents = ""; });
-    if(!s5Progress && !done){ watchManualSource=null; watchFallbackNote="Server 5 couldn't play — switched to another server."; watchTriedSources.add("aura"); watchFallback(); } // sv154 rescue, never sit on sandbox/robot page
+    if(!s5Progress){ watchManualSource=null; watchFallbackNote="Server 5 couldn't play — switched to another server."; watchTriedSources.add("aura"); watchFallback(); } // sv154 rescue, never sit on sandbox/robot page
   }, 20000);
 }
 function armPrimeFallback(f) {
@@ -4488,14 +4484,10 @@ function renderWatchPlayer() {
       wrap.classList.add("show");
     } else watchFallback();
     return;
-  } else if (src.filix) {
-    renderFilixPlayer(media, tmdb, manualPick);
   } else if (src.cj) {
     renderCinejoyPlayer(media, tmdb, src, manualPick);
   } else if (src.holly) {
     renderHollyPlayer(media, manualPick);
-  } else if (src.id === "aura") {
-    renderAuraPlayer(media, tmdb);
   } else if (src.native) {
     renderDirectPlayer(media, tmdb);
   } else if (watchEmbedAlive[currentWatchSource] === false && !manualPick && watchManualSource !== currentWatchSource) {
@@ -4656,7 +4648,7 @@ function watchFallback() {
 // Astra's ?astra= fetch, which are not probed. If the race has a
 // bug, the worst case is it loses and the normal sequential
 // fallback takes over — the old renderers below are untouched.
-const RACE_SOURCES = ["direct", "skyflix", "cinesrc", "astra", "filix", "cine9", "cj10", "cj11", "cj12", "cj13"];
+const RACE_SOURCES = ["direct", "skyflix", "cinesrc", "aura", "astra", "filix", "cine9", "cj10", "cj11", "cj12", "cj13"];
 function raceLabel(id) {
   const s = WATCH_SOURCES.find((x) => x.id === id);
   return s ? s.label : id;
@@ -4743,8 +4735,8 @@ async function raceResolve(id, tmdb, gen, signal) {
     } catch { /* not JSON: no copy */ }
     return null;
   }
-  if (id === "filix") {
-    if (filixEmbedBlocked(tmdb)) return null; // sv119 wrong-show gate, auto race
+  if (id === "filix" && false) { // sv155 superseded by direct cj branch below
+    if (filixEmbedBlocked(tmdb)) return null;
     const fetchFilix = async () => {
       try {
         const r = await fetchT(FILIX_RESOLVER + "/filix?tmdb=" + tmdb + "&type=" + type + "&se=" + currentWatchSeason + "&ep=" + currentWatchEpisode, 8000, signal);
@@ -4782,7 +4774,7 @@ async function raceResolve(id, tmdb, gen, signal) {
     if (stale()) return null;
     return text.startsWith("#EXTM3U") ? { kind: "hls", text } : null;
   }
-  if (id.startsWith("cj") || id === "cine9") {
+  if (id.startsWith("cj") || id === "cine9" || id === "aura" || id === "filix") {
     const sd = WATCH_SOURCES.find((x) => x.id === id);
     let ans = sd ? await racePrefetchVsFresh(
       nativePrefetchFresh(tmdb) && watchNativePrefetch[id] ? watchNativePrefetch[id] : null,
@@ -5428,15 +5420,20 @@ async function raceNativePlayers(wrap, tmdb) {
       /* sv150 unproven-embed watchdog: 12s after a non-S4 embed
          wins with no progress signal, a buffering native (S8
          first) takes over instead of CineSrc loading forever. */
-      if (racer.id !== "vidrift") setTimeout(() => {
-        if (!alive() || winner !== racer || racer.progressProof) return; // sv152 VidLink progress = playing, never yank
+      if (racer.id !== "vidrift") { const checkUnproven = () => {
+        if (!alive() || winner !== racer || racer.progressProof) return;
         const nat = racers.find((r) => r.id === "holly" && r.video && !r.destroyed)
           || racers.find((r) => r.id === "cinesrc" && r.video && !r.destroyed)
           || racers.find((r) => r.video && r.pictureReady && !r.destroyed && !failed.has(r.id))
           || racers.find((r) => r.video && !r.destroyed && !failed.has(r.id));
         if (nat) rescueSwitch(racer, nat);
-        else if (racer.id === "aura" || racer.id === "filix") rescueSwitch(racer, null); // sv152 S5/S7 embed never hangs: re-race others fast
-      }, (racer.id === "aura" || racer.id === "filix") ? 8000 : 12000);
+        else if (nativePending.size && Date.now() - raceStart < 45000) {
+          // sv155: natives (S3/S8 proven copies) still resolving: re-arm,
+          // never leave race / honest-fail behind unproven embed.
+          racer._unprovenTimer = setTimeout(checkUnproven, 2000);
+        } else rescueSwitch(racer, null);
+      };
+      racer._unprovenTimer = setTimeout(checkUnproven, (racer.id === "aura" || racer.id === "filix") ? 8000 : 12000); }
       if (exactOnlyNow()) setTimeout(() => {
         if (!alive() || currentWatchSource !== racer.id || !racer.iframe.isConnected) return;
         exactDeadlineNote(wrap, racer.iframe);
@@ -5536,7 +5533,7 @@ async function raceNativePlayers(wrap, tmdb) {
   window.addEventListener("message", s4Msg);
   const vlMsg = (e) => { // sv154 progress proof via shieldwrap forward (S5/S7)
     const d = e.data || {};
-    if (d.type === "atv-embed-progress" && winner && (winner.id === "aura" || winner.id === "filix")) { winner.progressProof = true; return; }
+    if (d.type === "atv-embed-progress" && /^(play|playing|timeupdate|progress)$/.test(String(d.event||d.ev||"")) && winner && (winner.id === "aura" || winner.id === "filix")) { winner.progressProof = true; return; } // sv155 strict proof only
     if (!/vidlink\.pro$/.test(new URL(e.origin || "https://x").hostname)) return;
     const ev = d.event || d.type || "";
     if ((ev === "play" || ev === "timeupdate" || d.type === "PLAYER_EVENT") && winner && winner.id === "aura") winner.progressProof = true;
@@ -6017,8 +6014,50 @@ function pickAstraSource(sources, tmdb) {
 // playlist URLs already point at the minter proxy (Origin-locked
 // CDN), 12/13 are direct. Fetch master text + absolutize relative
 // variant lines for the blob-URL player. "" / null = no copy.
+async function fetchVidnest(tmdb, signal) {
+  // sv155 Server 7 direct: promox API CORS *, AES-GCM response, HLS CORS *.
+  const SECRET = "K3p8vQ2mX9rL5wZ0fN7bG1sH4tJ6dC9_y8S3wM1nQ5pL2";
+  const paths = currentIsSeries
+    ? ["primesrc-prem/tv/"+tmdb+"/"+currentWatchSeason+"/"+currentWatchEpisode, "primesrc/tv/"+tmdb+"/"+currentWatchSeason+"/"+currentWatchEpisode+"?embed=voe"]
+    : ["primesrc-prem/movie/"+tmdb, "primesrc/movie/"+tmdb+"?embed=voe"];
+  const attempt = async (path) => {
+    const nb = crypto.getRandomValues(new Uint8Array(16));
+    const nonce = btoa(String.fromCharCode(...nb)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+    const r = await fetchT("https://promox.vidnest.fun/"+path+(path.includes("?")?"&":"?")+"_n="+nonce, 9000, signal);
+    if (!r.ok) return null;
+    let d = await r.json().catch(() => null);
+    if (d && d.v === 2 && d.d) {
+      const keyRaw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(d.n+"|"+SECRET));
+      const key = await crypto.subtle.importKey("raw", keyRaw, "AES-GCM", false, ["decrypt"]);
+      let b64 = d.d.replace(/-/g,"+").replace(/_/g,"/"); while (b64.length % 4) b64 += "=";
+      const buf = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+      const pt = await crypto.subtle.decrypt({name:"AES-GCM", iv:buf.slice(0,12)}, key, buf.slice(12));
+      d = JSON.parse(new TextDecoder().decode(pt));
+    }
+    const src = d && Array.isArray(d.sources) && d.sources.find(x => x && x.url);
+    if (!src) return null;
+    if (d.title && !titleMatches(d.title, currentTitle)) return null;
+    const playlist = /^https?:\/\//.test(src.url) ? src.url : "https://vidrift-cf.earn-2.workers.dev"+src.url;
+    const mr = await fetchT(playlist, 8000, signal);
+    let text = await mr.text();
+    if (!mr.ok || !text.startsWith("#EXTM3U")) return null;
+    const baseUrl = new URL(playlist);
+    text = text.split("\n").map((l) => { const t=l.trim(); if(!t||t.startsWith("#")) return l.replace(/URI="([^"]+)"/g,(m,u)=>{try{return 'URI="'+new URL(u,baseUrl).href+'"';}catch{return m;}}); try{return new URL(t,baseUrl).href;}catch{return l;} }).join("\n");
+    let tracks = [];
+    try {
+      const cp = currentIsSeries ? "/v2/tv/"+tmdb+"/"+currentWatchSeason+"/"+currentWatchEpisode : "/v2/movie/"+tmdb;
+      const cr = await fetchT("https://sub.vdrk.site"+cp, 5000, signal);
+      const cl = cr.ok ? await cr.json().catch(() => []) : [];
+      if (Array.isArray(cl)) tracks = cl.filter(c=>c&&c.file).map(c=>({url:c.file,label:c.label||"Subtitles",lang:(c.label||"en").slice(0,2).toLowerCase(),kind:"subtitles"}));
+    } catch {}
+    return { text, tracks, skip:null, cj:true };
+  };
+  return await new Promise((resolve) => { let left=paths.length, done=false;
+    paths.forEach((path)=>attempt(path).catch(()=>null).then((ans)=>{ if(done) return; if(ans){done=true;resolve(ans);return;} if(--left===0) resolve(null); })); });
+}
 async function fetchCinejoy(server, tmdb, signal) {
-  const q = (server === "xpass" ? "?tmdb=" : "?server=" + encodeURIComponent(server) + "&tmdb=") + tmdb +
+  if (server === "vidnest") return fetchVidnest(tmdb, signal);
+  const q = (server === "xpass" || server === "lightserv" ? "?tmdb=" : "?server=" + encodeURIComponent(server) + "&tmdb=") + tmdb +
     (currentIsSeries ? "&season=" + currentWatchSeason + "&episode=" + currentWatchEpisode : "");
   /* sv124: race both hosts in parallel (was sequential 9s+9s);
      first verified playlist wins. */
@@ -6051,8 +6090,8 @@ async function fetchCinejoy(server, tmdb, signal) {
   };
   return await new Promise((resolve) => {
     let left = 2, done = false;
-    (server === "xpass"
-      ? ["https://minter.balenshah.tech/api/xpass", "https://aayush-tv-minter.aayushjoshi592.workers.dev/api/xpass"]
+    (server === "xpass" || server === "lightserv"
+      ? ["https://minter.balenshah.tech/api/"+server, "https://aayush-tv-minter.aayushjoshi592.workers.dev/api/"+server]
       : ["https://minter.balenshah.tech/api/cinejoy", "https://aayush-tv-minter.aayushjoshi592.workers.dev/api/cinejoy"]).forEach((base) => {
       attempt(base).catch(() => null).then((ans) => {
         if (done) return;
@@ -10683,7 +10722,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=154;
+<script>window.__moviesSv=155;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
