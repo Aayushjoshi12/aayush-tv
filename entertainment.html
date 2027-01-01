@@ -1887,8 +1887,20 @@ document.addEventListener("click",function(e){
     st.loading = true;
     var lmBtn = document.getElementById("loadMore");
     lmBtn.disabled = true; lmBtn.textContent = "Loading…";
-    fetch("https://minter.balenshah.tech/api/entertainment?show=" + encodeURIComponent(st.slug) + "&page=" + requestedPage)
-      .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
+    var showUrl = function(slug){ return "?show=" + encodeURIComponent(slug) + "&page=" + requestedPage; };
+    var fetchShow = function(slug){
+      // Azure first, Cloudflare Worker fallback (1 Jan 2027: show
+      // pages had a single backend; one bad egress = every show 502).
+      return fetch("https://minter.balenshah.tech/api/entertainment" + showUrl(slug))
+        .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
+        .then(function(res){ if (res.ok && res.d && res.d.episodes && res.d.episodes.length) return res;
+          return fetch(RESOLVER + showUrl(slug)).then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
+            .then(function(res2){ return (res2.ok && res2.d && res2.d.episodes && res2.d.episodes.length) ? res2 : res; })
+            .catch(function(){ return res; }); })
+        .catch(function(){ return fetch(RESOLVER + showUrl(slug))
+          .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); }); });
+    };
+    fetchShow(st.slug)
       .then(function(res){
         // BUGFIX 2026-12-11: bare slugs (no channel/) 502 on the API;
         // retry once channel-qualified from the catalog when possible.
@@ -1898,8 +1910,7 @@ document.addEventListener("click",function(e){
         try { allShows().forEach(function(r){ if (r.slug && r.slug.split("/").pop() === tail && r.slug.indexOf("/") > -1) match = r; }); } catch (e) {}
         if (!match) return res;
         st.__bareRetried = true; st.slug = match.slug;
-        return fetch("https://minter.balenshah.tech/api/entertainment?show=" + encodeURIComponent(st.slug) + "&page=" + requestedPage)
-          .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); });
+        return fetchShow(st.slug);
       })
       .then(function(res){
         if (showState !== st) return; // a newer show replaced this one while loading
@@ -1918,6 +1929,7 @@ document.addEventListener("click",function(e){
           res = { ok: true, d: { episodes: feedEps, hasMore: false } };
         }
         var eps = res.d.episodes;
+        eps.forEach(function(e){ if (!e.url && e.link) e.url = e.link; if (!e.link && e.url) e.link = e.url; });
         if (st.page === 1) {
           // Consistency: merge Latest-feed episodes for this show
           // (category API can lag/repost with a different guid).
