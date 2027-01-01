@@ -3041,6 +3041,22 @@ function prefetchWatch() {
     };
   }).catch(() => {});
 }
+/* sv132 catalog TMDB lookup: exact normalised title, year +-1,
+   type must match. Used only when Cinemeta gives no id or its
+   alias name/year fails the identity gate (Scene/Aaram 2026). */
+async function aqTmdbId(title, year, isSeries) {
+  try {
+    const series = isSeries === undefined ? currentIsSeries : isSeries;
+    const d = await getJSON(MOVIE_RESOLVER + "?aq=" + encodeURIComponent(baseTitle(title))).catch(() => null);
+    const items = (d && d.items) || [];
+    const want = normTitle(baseTitle(title));
+    const hit = items.find((x) => x && (x.tmdbId || x.tmdb) &&
+      normTitle(x.title || "") === want &&
+      ((x.type === "tv") === !!series) &&
+      (!year || !x.year || Math.abs(parseInt(x.year, 10) - parseInt(year, 10)) <= 1));
+    return hit ? (hit.tmdbId || hit.tmdb) : null;
+  } catch { return null; }
+}
 async function resolveTmdbId(title, year, isSeries) {
   // Dhindora (21 Nov 2026): Cinemeta's moviedb_id for it is stale —
   // it says 135670, which does not exist on TMDB (their /tv/135670
@@ -3071,11 +3087,25 @@ async function resolveTmdbId(title, year, isSeries) {
     try {
       var _nm = normTitle(meta.name || ""), _wt = normTitle(baseTitle(title));
       var _yr = parseInt(meta.releaseInfo || meta.year || "", 10), _wy = parseInt(year, 10);
-      if ((_nm && _wt && _nm !== _wt && !_nm.includes(_wt) && !_wt.includes(_nm)) || (_yr && _wy && Math.abs(_yr - _wy) > 1)) return null;
+      /* sv132: alias titles (Scene 2026 = Cinemeta meta "Suriya 47"
+         2027, same IMDb/TMDB id) were rejected here, tmdb became
+         null and EVERY id-keyed server died -> "No server could
+         play" while S2/S5/S12 had copies. IMDb identity is exact:
+         accept when the card/meta IMDb matches, else verify via
+         the catalog (aq) exact title+year+type before rejecting. */
+      var _imdbOk = !!(currentItemImdb && title === currentTitle &&
+        String(meta.imdb_id || meta.id || "") === String(currentItemImdb));
+      if (!_imdbOk && ((_nm && _wt && _nm !== _wt && !_nm.includes(_wt) && !_wt.includes(_nm)) || (_yr && _wy && Math.abs(_yr - _wy) > 1))) {
+        const aqId = await aqTmdbId(title, year, isSeries);
+        if (aqId) { watchCacheSet(key, aqId); return aqId; }
+        return null;
+      }
     } catch (e) {}
   }
-  if (tmdb) watchCacheSet(key, tmdb);
-  return tmdb || null;
+  if (tmdb) { watchCacheSet(key, tmdb); return tmdb; }
+  const aqId2 = await aqTmdbId(title, year, isSeries);
+  if (aqId2) watchCacheSet(key, aqId2);
+  return aqId2 || null;
 }
 
 // Title match, punctuation-insensitive: "Visionquest" must find
@@ -3295,7 +3325,7 @@ async function watchTitle() {
   wrap.innerHTML = "";
   buildPlayerShell(wrap);
   wrap.classList.add("show");
-  startPlayerElapsed();
+  /* sv132: no elapsed/loading ticker on screen */
   const sheet0 = $("detail-panel");
   if (sheet0) requestAnimationFrame(() => {
     const pr = sheet0.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
@@ -4023,13 +4053,24 @@ function buildPlayerShell(wrap) {
   const stage = el("div", "player-stage");
   stage.dataset.state = "loading";
   const media = el("div", "player-media");
+  /* sv132: backdrop/poster stays behind the background race —
+     no black loading screen while servers race hidden. */
+  try {
+    const bg = document.querySelector("#detail-panel .d-hero-bg");
+    const art = bg && (bg.currentSrc || bg.src);
+    if (art) {
+      stage.style.backgroundImage = "linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.65)),url(\"" + art.replace(/"/g, "%22") + "\")";
+      stage.style.backgroundSize = "cover";
+      stage.style.backgroundPosition = "center";
+    }
+  } catch (e) {}
   stage.appendChild(media);
   const top = el("div", "player-top");
   top.appendChild(el("div", "player-title", currentTitle || ""));
   top.appendChild(el("div", "player-sub",
     [currentYear, currentIsSeries ? "TV Series" : "Movie"].filter(Boolean).join(" · ")));
   stage.appendChild(top);
-  const skel = el("div", "player-skeleton");
+  const skel = el("div", "player-skeleton"); skel.style.display = "none"; // sv132 background race
   skel.appendChild(el("div", "player-spinner"));
   const status = el("div", "player-status");
   status.appendChild(el("span", "player-status-text", "Finding fastest server…"));
@@ -4722,7 +4763,7 @@ async function raceNativePlayers(wrap, tmdb) {
   /* Premium stage status (19 Dec): skeleton + dots in the stage,
      no Fetching-Media list. All 8 servers still race in parallel;
      first actually-playing server wins, losers are aborted. */
-  setPlayerStatus("Finding fastest server…");
+  setPlayerStatus(""); // sv132: race runs in background, no loading screen/text
   const checked = new Set();
   WATCH_SOURCES.forEach((s) => {
     const dead = !!s.dead || !exactServerAllowed(s.id) || (!!s.base && watchEmbedAlive[s.id] === false);
@@ -4735,7 +4776,7 @@ async function raceNativePlayers(wrap, tmdb) {
     if (cls === "race-fail" || cls === "race-ready" || cls === "race-ok") {
       setWatchServerStatus(id, cls === "race-fail" ? 8 : 1);
       checked.add(id);
-      if (alive()) setPlayerStatus("Finding fastest server… " + checked.size + "/" + WATCH_SOURCES.length + " checked");
+      /* sv132: checked count stays internal, never on screen */
     }
   };
   const aborters = [];
@@ -4783,14 +4824,14 @@ async function raceNativePlayers(wrap, tmdb) {
     } else pendingWinner = null;
   };
   if (!s4Done) {
-    s4Timer = setTimeout(releaseS4, 3000); // sv124: unknown verdict releases fast to FCFS
+    s4Timer = setTimeout(releaseS4, 1800); // sv132: S4 gold preference is a short window only, then plain FCFS
     const s4probe = watchProbes && watchProbes.embeds && watchProbes.embeds.vidrift;
     if (s4probe && typeof s4probe.then === "function") s4probe.then((v) => {
       if (!alive() || winner || s4Done) return;
       if (v === false) { releaseS4(); return; }
       if (v === true) { // copy exists: give Server 4 until the 8s race clock to load
         clearTimeout(s4Timer);
-        s4Timer = setTimeout(releaseS4, Math.max(0, raceStart + 5500 - Date.now())); // sv124: copy exists but slow load must not hold ready servers 8s
+        s4Timer = setTimeout(releaseS4, Math.max(0, raceStart + 3500 - Date.now())); // sv132: copy exists but slow load must not hold ready servers
       }
     }).catch(() => {});
   }
@@ -4803,7 +4844,7 @@ async function raceNativePlayers(wrap, tmdb) {
   // clock running) but no picture within 4s -> not a winner.
   const armNativeWin = (racer, video, onStall) => {
     let done = false, t0 = -1, frames = 0, playingAt = 0;
-    const finish = () => { if (done) return; done = true; racer.settled = true; racer.pictureReady = true; markReady(racer); if (!winner) win(racer); else if (winner.iframe && Date.now() - raceStart < 15000) rescueSwitch(winner, racer); }; // sv124: S4 embed load is not picture proof; verified native by 8s rescues
+    const finish = () => { if (done) return; done = true; racer.settled = true; racer.pictureReady = true; markReady(racer); if (!winner) win(racer); else if (winner.iframe && Date.now() - raceStart < 25000) rescueSwitch(winner, racer); }; // sv124: S4 embed load is not picture proof; verified native by 8s rescues
     const check = () => {
       if (done || racer.destroyed || !alive() || (winner && !winner.iframe)) return; // provisional embed winner: keep checking for verified picture
       // Black frames are not picture (23 Dec retest: Server 8 won
@@ -5103,7 +5144,7 @@ async function raceNativePlayers(wrap, tmdb) {
         // probe-alive verdict (6s cap); unknown = fail, other
         // servers (incl. Server 9) keep racing. Other embeds
         // keep the 600ms grace as before.
-        const probeWait = s.id === "aura" || s.id === "vidrift" ? 3000 : 0; // Server 4 priority: wait for real copy verdict before it wins // S5 backend gets a real probe verdict, not instant exclusion; others win on load
+        const probeWait = s.id === "aura" ? 3000 : s.id === "vidrift" ? 1800 : 0; // Server 4 priority: wait for real copy verdict before it wins // S5 backend gets a real probe verdict, not instant exclusion; others win on load
         Promise.race([probe,new Promise(r=>setTimeout(()=>r(s.id === "aura" ? "unknown" : true),probeWait))]).then((v) => {
           if (!alive() || winner) return;
           if (v === false || (s.id === "aura" && v !== true)) { fail(s.id); return; } // S5 wins only on probe-alive backend, never error-page load
@@ -5229,7 +5270,7 @@ async function raceNativePlayers(wrap, tmdb) {
       // even loaded yet). releaseS4() crowns it if Server 4 has
       // no copy / fails / times out.
       if (!pendingWinner) pendingWinner = racer;
-      setPlayerStatus("Server 4 first — checking…");
+      /* sv132: S4 hold is silent/background */
       return;
     }
     if (racer.id === "vidrift") { s4Done = true; if (s4Timer) { clearTimeout(s4Timer); s4Timer = null; } pendingWinner = null; }
@@ -5258,7 +5299,7 @@ async function raceNativePlayers(wrap, tmdb) {
     rescueTimer = setTimeout(() => {
       racers.forEach((r)=>{ if (r !== winner && r.video) destroyRacer(r); });
       if (provisionalEmbed) abortLosers();
-    }, provisionalEmbed ? Math.max(0, raceStart + 15000 - Date.now()) : 30000); // verified-picture deadline
+    }, provisionalEmbed ? Math.max(0, raceStart + 25000 - Date.now()) : 30000); // sv132 verified-picture rescue window
     if (racer.iframe) {
       // An embed won the race: its iframe is already loaded, so
       // just show it. No subtitles / Skip Intro (cross-origin
@@ -5267,7 +5308,7 @@ async function raceNativePlayers(wrap, tmdb) {
       // Keep skeleton + hidden embed until picture is likely
       // (load + 7s, at least 1.2s from the win): revealing on
       // iframe load showed unmuted black spinner (23 Dec).
-      setPlayerStatus(raceLabel(racer.id) + " buffering picture…");
+      /* sv132: no buffering text over backdrop */
       const revealDelay = 0; // show winner immediately
       setTimeout(() => {
         if (!alive() || currentWatchSource !== racer.id || !racer.iframe.isConnected) return;
@@ -5348,7 +5389,7 @@ async function raceNativePlayers(wrap, tmdb) {
     const r = racers.find((x) => x.id === id);
     if (r) destroyRacer(r);
     if (id === "vidrift" && !s4Done) { releaseS4(); if (winner) return; }
-    if (failed.size >= raceTotal) { loseAll(); return; }
+    if (failed.size >= raceTotal && !pickPendingEmbed()) { loseAll(); return; } // sv132: loaded embed still wins over honest-fail
     // All natives settled: a loaded embed waiting out its cap
     // wins now instead of waiting (also covers last-racer-left).
     maybeEmbedWinNow();
@@ -5365,8 +5406,14 @@ async function raceNativePlayers(wrap, tmdb) {
        to a 15s cap while a native is still pending, instead
        of loseAll killing a promising leg at 8s. No-copy
        titles still end at 15s, never hang. */
-    if (currentIsSeries && nativePending.size && Date.now() - raceStart < 14000) {
-      timer = setTimeout(raceClock, Math.max(500, raceStart + 15000 - Date.now()));
+    /* sv132: 8s movie / 15s series clock declared "No server"
+       before slow legs answered (resolve caps 9-12s, S10-13
+       resolve+playlist, picture phase after resolve). Honest
+       fail only when every leg settled or 25s movie / 30s
+       series, whichever first; pending embed/ready wins first. */
+    const raceDeadline = raceStart + (currentIsSeries ? 30000 : 25000);
+    if (Date.now() < raceDeadline && (nativePending.size || failed.size < raceTotal)) {
+      timer = setTimeout(raceClock, Math.min(2000, Math.max(250, raceDeadline - Date.now())));
       return;
     }
     if (!s4Done) releaseS4();
@@ -5377,7 +5424,7 @@ async function raceNativePlayers(wrap, tmdb) {
     }
     loseAll();
   };
-  timer = setTimeout(raceClock, 8000);
+  timer = setTimeout(raceClock, 8000); // first check only; raceClock extends to 25s/30s while legs pending (sv132)
 
   // Embed probe answers land as they settle: mark each embed
   // ✕ (no copy) or ✓ (has a copy) while the race is still
@@ -10481,7 +10528,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=131;
+<script>window.__moviesSv=132;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
