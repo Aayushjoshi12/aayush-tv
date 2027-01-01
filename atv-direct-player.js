@@ -2,12 +2,19 @@
    (Serials, Channels, Latent). Movies has its own copy in movies.html.
    Seek/play/±10/volume/captions/quality/language/speed/fullscreen,
    small "Aayush TV" centred just above the seek bar, controls +
-   brand auto-hide after 2s while playing. */
+   brand auto-hide after 2s while playing. Pause shows a little
+   detail card (title/meta/synopsis where the page has it). */
 (function(){"use strict";
 var CSS=".atv-wrap{position:relative;background:#000;line-height:0}"
 +".atv-wrap video{width:100%!important;height:100%!important;display:block}"
 +".atv-ctl{position:absolute;left:0;right:0;bottom:0;z-index:15;padding:22px 10px calc(8px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.55) 45%,rgba(0,0,0,.88));color:#fff;opacity:1;transition:opacity .25s ease;font-family:inherit;line-height:normal}"
 +".atv-ctl.atv-hide{opacity:0;pointer-events:none}"
++".atv-pause{position:absolute;left:22px;bottom:118px;z-index:14;max-width:min(560px,86%);padding:16px 18px;border-radius:16px;background:linear-gradient(90deg,rgba(0,0,0,.78),rgba(0,0,0,.45) 75%,rgba(0,0,0,0));color:#fff;pointer-events:none;opacity:0;transform:translateY(8px);transition:opacity .25s ease,transform .25s ease;line-height:normal}"
++".atv-pause.atv-pause-show{opacity:1;transform:none}"
++".atv-pause-kicker{font-size:11px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:rgba(255,255,255,.65);margin-bottom:4px}"
++".atv-pause-title{font-size:28px;font-weight:900;line-height:1.12;text-shadow:0 2px 14px rgba(0,0,0,.8)}"
++".atv-pause-meta{margin-top:6px;font-size:13.5px;font-weight:700;color:rgba(255,255,255,.88)}"
++".atv-pause-ov{margin-top:8px;font-size:13.5px;line-height:1.5;color:rgba(255,255,255,.86);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;max-width:520px}"
 +".atv-brand{text-align:center;font-size:12px;font-weight:800;letter-spacing:2px;color:rgba(255,255,255,.85);text-shadow:0 1px 6px rgba(0,0,0,.9);margin:0 0 2px;pointer-events:none}"
 +".atv-seekrow{display:flex;align-items:center;gap:8px}"
 +".atv-seek{flex:1 1 auto;min-width:0;height:22px;margin:0;accent-color:#ff3b3b;cursor:pointer}"
@@ -20,12 +27,11 @@ var CSS=".atv-wrap{position:relative;background:#000;line-height:0}"
 +".atv-vol{flex:0 1 76px;min-width:44px;height:22px;margin:0 2px;accent-color:#fff;cursor:pointer}"
 +".atv-menu{position:absolute;right:10px;bottom:calc(100% + 2px);z-index:16;min-width:190px;max-width:min(78vw,280px);max-height:min(52dvh,340px);overflow-y:auto;padding:8px;border-radius:14px;background:rgba(14,14,20,.96);border:1px solid rgba(255,255,255,.16);box-shadow:0 18px 50px rgba(0,0,0,.65)}"
 +".atv-menu[hidden]{display:none!important}"
-+".atv-cues{position:absolute;left:50%;transform:translateX(-50%);bottom:104px;z-index:14;max-width:92%;text-align:center;pointer-events:none;font-size:clamp(15px,2.2vw,24px);font-weight:700;line-height:1.35;color:#fff;text-shadow:0 2px 8px #000;white-space:pre-line}.atv-cues span{background:rgba(0,0,0,.72);padding:2px 10px;border-radius:6px}.atv-cues:empty{display:none}"
 +".atv-menu h4{margin:4px 8px 6px;font-size:11px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:rgba(255,255,255,.6)}"
 +".atv-opt{display:flex;align-items:center;gap:8px;width:100%;min-height:42px;padding:8px 10px;border:0;border-radius:9px;background:transparent;color:#fff;font-size:14px;font-weight:650;text-align:left;cursor:pointer}"
 +".atv-opt:hover{background:rgba(255,255,255,.12)}.atv-opt .atv-check{flex:0 0 16px;text-align:center;color:#ff5c5c;font-weight:900}"
 +".atv-opt[disabled]{opacity:.55;cursor:default}"
-+"@media(max-width:640px){.atv-ctl{padding:18px 4px calc(4px + env(safe-area-inset-bottom))}.atv-btn{min-width:38px;padding:6px 5px;font-size:11.5px}.atv-btn svg{width:20px;height:20px}.atv-vol{flex-basis:52px;min-width:36px}.atv-time{font-size:11px}.atv-hide-sm{display:none!important}.atv-brand{font-size:11px}}"
++"@media(max-width:640px){.atv-ctl{padding:18px 4px calc(4px + env(safe-area-inset-bottom))}.atv-btn{min-width:38px;padding:6px 5px;font-size:11.5px}.atv-btn svg{width:20px;height:20px}.atv-vol{flex-basis:52px;min-width:36px}.atv-time{font-size:11px}.atv-hide-sm{display:none!important}.atv-brand{font-size:11px}.atv-pause{left:10px;bottom:104px;max-width:92%;padding:12px 14px}.atv-pause-title{font-size:20px}.atv-pause-ov{-webkit-line-clamp:2;font-size:12.5px}}"
 +"@media(max-width:400px){.atv-vol{flex-basis:40px;min-width:30px}.atv-btn .atv-blab{display:none}.atv-btn.atv-keep-lab .atv-blab{display:inline}}";
 var st=document.createElement("style");st.textContent=CSS;document.head.appendChild(st);
 var I={
@@ -52,6 +58,9 @@ function enhance(v){
  if(cs.aspectRatio&&cs.aspectRatio!=="auto")wrap.style.aspectRatio=cs.aspectRatio;
  v.parentNode.insertBefore(wrap,v);wrap.appendChild(v);
  v.controls=false;v.setAttribute("playsinline","");
+ var pauseCard=el("div","atv-pause");pauseCard.setAttribute("aria-hidden","true");
+ pauseCard.innerHTML='<div class="atv-pause-kicker">Paused</div><div class="atv-pause-title"></div><div class="atv-pause-meta"></div><div class="atv-pause-ov"></div>';
+ wrap.appendChild(pauseCard);
  var ctl=el("div","atv-ctl");ctl.setAttribute("role","group");ctl.setAttribute("aria-label","Player controls");
  ctl.appendChild(el("div","atv-brand","Aayush TV"));
  var seekRow=el("div","atv-seekrow");
@@ -74,13 +83,7 @@ function enhance(v){
  [play,back,fwd,mute,vol,spacer,cc,lang,qual,gear,fs].forEach(function(n){row.appendChild(n);});
  ctl.appendChild(row);
  var menu=el("div","atv-menu");menu.hidden=true;ctl.appendChild(menu);
- var cueBox=el("div","atv-cues");wrap.appendChild(cueBox);wrap.appendChild(ctl);
- var cueList=[],cueUrl="",cueCache={};
- function parseCues(text){var out=[];String(text||"").replace(/\r/g,"").split(/\n\n+/).forEach(function(b){var lines=b.split("\n").filter(function(l){return l.trim();});var ti=lines.findIndex(function(l){return l.indexOf("-->")>=0;});if(ti<0)return;var m=lines[ti].match(/(\d+):(\d\d):(\d\d)[.,](\d+)\s*-->\s*(\d+):(\d\d):(\d\d)[.,](\d+)/);if(!m)return;var txt=lines.slice(ti+1).join("\n").replace(/<[^>]+>/g,"").trim();if(txt)out.push({a:(+m[1])*3600+(+m[2])*60+(+m[3])+(+m[4])/1000,b:(+m[5])*3600+(+m[6])*60+(+m[7])+(+m[8])/1000,t:txt});});return out;}
- function syncCues(){var txt="";for(var i=0;i<cueList.length;i++){if(v.currentTime>=cueList[i].a&&v.currentTime<=cueList[i].b){txt=cueList[i].t;break;}if(cueList[i].a>v.currentTime)break;}cueBox.innerHTML=txt?"<span></span>":"";if(txt)cueBox.firstChild.textContent=txt;}
- function clearCues(){cueList=[];cueUrl="";cueBox.innerHTML="";}
- function loadCues(idx){var t=v.textTracks[idx];if(!t)return;var els=[].filter.call(v.querySelectorAll("track"),function(e){return e.kind==="subtitles"||e.kind==="captions";});var e=els.find(function(x){return x.label===t.label;})||els[idx];var url=e&&e.src;if(!url||url===cueUrl)return;cueUrl=url;cueList=cueCache[url]||[];if(cueList.length){syncCues();return;}fetch(url).then(function(r){return r.ok?r.text():"";}).then(function(txt){if(cueUrl!==url)return;cueList=parseCues(txt);cueCache[url]=cueList;syncCues();}).catch(function(){});}
- v.addEventListener("timeupdate",syncCues);
+ wrap.appendChild(ctl);
  var openMenu=null,hideTimer=null,seeking=false;
  function poke(){ctl.classList.remove("atv-hide");if(hideTimer)clearTimeout(hideTimer);
    hideTimer=setTimeout(function(){if(!v.paused&&!openMenu&&!seeking)ctl.classList.add("atv-hide");},2000);}
@@ -107,11 +110,11 @@ function enhance(v){
      if(!subs.length)menu.appendChild(opt("No captions on this server",false,null,true));
      var cur="off";if(h&&h.subtitleTracks&&h.subtitleTrack>=0)cur="h:"+h.subtitleTrack;
      else for(var i=0;i<v.textTracks.length;i++){var t=v.textTracks[i];if((t.kind==="subtitles"||t.kind==="captions")&&t.mode==="showing"){cur="t:"+i;break;}}
-     menu.appendChild(opt("Off",cur==="off",function(){clearCues();if(h)try{h.subtitleTrack=-1;}catch(e){}
+     menu.appendChild(opt("Off",cur==="off",function(){if(h)try{h.subtitleTrack=-1;}catch(e){}
        [].forEach.call(v.textTracks,function(t){if(t.kind==="subtitles"||t.kind==="captions")t.mode="disabled";});}));
      subs.forEach(function(o){menu.appendChild(opt(o.label,cur===o.v,function(){var p=o.v.split(":"),n=+p[1];
-       if(p[0]==="h"&&h){clearCues();try{h.subtitleDisplay=true;h.subtitleTrack=n;}catch(e){}}
-       else{[].forEach.call(v.textTracks,function(t,i){if(t.kind==="subtitles"||t.kind==="captions")t.mode=i===n?"hidden":"disabled";});loadCues(n);}}));});
+       if(p[0]==="h"&&h){try{h.subtitleDisplay=true;h.subtitleTrack=n;}catch(e){}}
+       else[].forEach.call(v.textTracks,function(t,i){if(t.kind==="subtitles"||t.kind==="captions")t.mode=i===n?"showing":"disabled";});}));});
    }else if(openMenu==="lang"){menu.appendChild(el("h4",null,"Language"));var aud=[];
      if(h&&h.audioTracks&&h.audioTracks.length)aud=h.audioTracks.map(function(t,i){return{v:"h:"+(t.id!=null?t.id:i),label:trackLabel(t,i,"Language"),cur:h.audioTrack===(t.id!=null?t.id:i)};});
      else if(v.audioTracks&&v.audioTracks.length)aud=[].map.call(v.audioTracks,function(t,i){return{v:"n:"+i,label:trackLabel(t,i,"Language"),cur:!!t.enabled};});
@@ -123,6 +126,44 @@ function enhance(v){
      [0.5,0.75,1,1.25,1.5,2].forEach(function(x){menu.appendChild(opt(x===1?"Normal":x+"x",Math.abs((v.playbackRate||1)-x)<0.01,function(){v.playbackRate=x;}));});}
    menu.style.maxHeight=Math.max(140,wrap.clientHeight-112)+"px";menu.hidden=false;}
  function toggleMenu(w){if(openMenu===w){closeMenu();return;}openMenu=w;renderMenu();}
+
+ function pauseMeta(){
+   var title=(v.dataset&&v.dataset.title)||"";
+   if(!title){var tEl=document.getElementById("playerTitle")||document.getElementById("ep-title");
+     if(tEl)title=tEl.textContent.trim();}
+   if(!title){var np=document.querySelector("#now-playing b");if(np)title=np.textContent.trim();}
+   if(!title&&v.title)title=String(v.title).replace(/^Watch\s+/i,"").trim();
+   if(!title)title=String(document.title||"").replace(/\s*[—-]\s*Aayush TV\s*$/i,"").trim();
+   if(/^(episode|episode video|tv serials|channels|india's got latent)$/i.test(title))title="";
+   var parts=[];
+   if(v.dataset){
+     if(v.dataset.episode)parts.push(v.dataset.episode);
+     if(v.dataset.year)parts.push(v.dataset.year);
+     if(v.dataset.rating)parts.push("★ "+v.dataset.rating);
+     if(v.dataset.meta)parts.push(v.dataset.meta);
+   }
+   if(isFinite(v.duration)&&v.duration>60)parts.push(fmt(v.duration));
+   else if(v.duration===Infinity)parts.push("● LIVE");
+   var ov=(v.dataset&&(v.dataset.synopsis||v.dataset.overview||v.dataset.description))||"";
+   if(!ov){var oEl=document.getElementById("playerDesc")||document.querySelector(".ep-desc,.player-desc");
+     if(oEl)ov=oEl.textContent.trim();}
+   ov=String(ov||"").replace(/\s+/g," ").trim();
+   if(ov.length>260){var cut=ov.slice(0,260),sp=cut.lastIndexOf(" ");ov=(sp>120?cut.slice(0,sp):cut)+"…";}
+   return {title:title,meta:parts.join("  ·  "),ov:ov};
+ }
+ function syncPause(){
+   var show=!!(v.paused&&!v.ended&&(v.duration>0||v.duration===Infinity)&&
+     !v.hidden&&v.style.display!=="none");
+   if(!show){pauseCard.classList.remove("atv-pause-show");return;}
+   var m=pauseMeta();
+   if(!m.title){pauseCard.classList.remove("atv-pause-show");return;}
+   pauseCard.querySelector(".atv-pause-title").textContent=m.title;
+   var mEl=pauseCard.querySelector(".atv-pause-meta");
+   mEl.textContent=m.meta;mEl.style.display=m.meta?"":"none";
+   var oo=pauseCard.querySelector(".atv-pause-ov");
+   oo.textContent=m.ov;oo.style.display=m.ov?"":"none";
+   pauseCard.classList.add("atv-pause-show");
+ }
  function sync(){play.innerHTML=v.paused?I.play:I.pause;
    mute.innerHTML=(v.muted||!v.volume)?I.mute:I.vol;
    if(document.activeElement!==vol)vol.value=String(Math.round((v.muted?0:v.volume)*100));
@@ -130,7 +171,7 @@ function enhance(v){
    if(!seeking){seek.value=dur?String(Math.round(v.currentTime/dur*1000)):"0";
      time.textContent=fmt(v.currentTime)+" / "+fmt(dur);}
    var q=qualityList(),ql=qual.querySelector(".atv-qlab");if(ql)ql.textContent=q.btn||"Auto";
-   ctl.style.display=(v.hidden||v.style.display==="none")?"none":"";}
+   ctl.style.display=(v.hidden||v.style.display==="none")?"none":"";syncPause();}
  function togglePlay(){if(v.paused){var p=v.play();if(p&&p.catch)p.catch(function(){});}else v.pause();sync();}
  play.addEventListener("click",function(){togglePlay();poke();});
  back.addEventListener("click",function(){v.currentTime=Math.max(0,v.currentTime-10);poke();});
