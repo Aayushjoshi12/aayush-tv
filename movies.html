@@ -4556,10 +4556,10 @@ window.addEventListener("message", (e) => {
   if (!d || (d.type !== "vidrift:wont-play" && d.type !== "vidrift:unreleased")) return;
   if (currentWatchSource !== "vidrift") return;
   if (d.tmdbId && currentWatchTmdb && String(d.tmdbId) !== String(currentWatchTmdb)) return;
-  if (watchManualSource === "vidrift") { setPlayerStatus("Server 4 has no copy of this title — tap another server below"); playerError(); return; }
-  // race handler (if a race is live) owns auto rescue; sequential
-  // path has no raceCleanupFn and falls back here.
-  if (!raceCleanupFn) { playerPlayStartedAt = Date.now(); watchFallback(); }
+  // sv153 Harry S1E1: manual Server 4 wont-play sat on error page
+  // though other servers play. Rescue even manual tap: clear
+  // manual lock, mark S4 tried, fall back to fastest/next server.
+  if (!raceCleanupFn) { watchManualSource = null; playerPlayStartedAt = Date.now(); setPlayerStatus("Server 4 couldn't play — switching to another server"); watchFallback(); }
 });
 function watchFallback() {
   // A manually tapped embed server stays put (7 Dec 2026): the
@@ -5522,7 +5522,7 @@ async function raceNativePlayers(wrap, tmdb) {
     }
     if (d.type !== "vidrift:wont-play" && d.type !== "vidrift:unreleased") return;
     window.removeEventListener("message", s4Msg);
-    if (winner && winner.id === "vidrift") { setPlayerStatus("Server 4 has no copy — switching to the fastest ready server"); rescueSwitch(winner, null); }
+    if (winner && winner.id === "vidrift") { setPlayerStatus("Server 4 couldn't play — switching to the fastest ready server"); const nat = racers.find((r) => r.video && r.pictureReady && !r.destroyed && !failed.has(r.id)) || racers.find((r) => (r.id === "cinesrc" || r.id === "holly") && r.video && !r.destroyed && !failed.has(r.id)) || racers.find((r) => r.video && !r.destroyed && !failed.has(r.id)); rescueSwitch(winner, nat || null); } // sv153 buffering native rescues too, not only picture-ready
     else if (!winner) fail("vidrift");
   };
   window.addEventListener("message", s4Msg);
@@ -10671,7 +10671,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=152;
+<script>window.__moviesSv=153;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
