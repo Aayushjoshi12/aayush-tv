@@ -1065,6 +1065,12 @@ try{var saved=localStorage.getItem("aatv.kuResultQ.v1");if(saved)input.value=sav
 function esc(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){
  return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function dateOf(n){return String((n&&n.date)||"").slice(0,10);}
+function cleanHeading(t){t=String(t||"").trim();
+ if(/\b\w*[bcdfghjklmnpqrstvwxz]{4,}\w*\b/i.test(t.replace(/B\.?(E|Sc|Tech)\.?/gi,""))){
+  var s=t.match(/School of (Science|Engineering|Management|Arts|Education|Law|Medical Sciences)/i);
+  var d=t.match(/(Bachelor|Master) of (Science|Engineering|Business Administration|Arts|Education|Law|Technology|Pharmacy|Architecture)(\s*\([^)]*\))?/i);
+  return [s&&s[0],d&&d[0]].filter(Boolean).join(" — ");}
+ return t;}
 function chosen(){var v=sel.value;
  if(v==="all")return{all:true};
  if(/^\d+$/.test(v)&&byId[v])return{notice:byId[v]};
@@ -1167,7 +1173,7 @@ function render(d,q,c){
  out.innerHTML=d.matches.map(function(m){
   var l=label(m),h='<div class="rs-match"><div class="rs-status '+l[1]+'">'+l[0]+"</div>";
   if(m.repaired)h+="<p>⚠️ Your number was read from a scanned PDF where one digit was unclear — please verify it on the official PDF page below.</p>";
-  if(m.heading)h+="<p>"+esc(m.heading)+"</p>";
+  var hd=cleanHeading(m.heading);if(hd)h+="<p>"+esc(hd)+"</p>";
   h+="<p>"+esc(m.notice)+" · "+esc(String(m.date||"").slice(0,10))+"</p>";
   if(m.roll)h+="<p>Examination Roll No.: <b>"+esc(m.roll)+"</b>"+
     (m.reg?" · Registration No.: <b>"+esc(m.reg)+"</b>":"")+"</p>";
