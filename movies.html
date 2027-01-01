@@ -774,7 +774,7 @@ try{
   try{
    var pd=window.parent.document,ph=window.parent.location.hash||"";
    var inMovies=/^#movies(\?|$)/.test(ph)||!!pd.querySelector("#view-movies.active");
-   [".app-header",".app-footer",".app-bottom-nav",".app-more-sheet",".app-more-backdrop","#view-home"].forEach(function(sel){
+   [".app-footer",".app-bottom-nav",".app-more-sheet",".app-more-backdrop","#view-home"].forEach(function(sel){
     var el=pd.querySelector(sel);if(!el)return;
     if(inMovies)el.style.setProperty("display","none","important");
     else el.style.removeProperty("display");
@@ -10435,7 +10435,14 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=125;</script>
+<script>window.__moviesSv=126;
+/* suggest box lives inside the (now hidden) inner header in embed
+   mode: re-home it to body so recent/title suggestions still show
+   under the shell search box. */
+(function(){if(document.documentElement.classList.contains("embed")){
+ var b=document.getElementById("search-suggest");
+ if(b&&b.parentNode!==document.body)document.body.appendChild(b);}})();
+</script>
 <style id="movies-sv124">
 /* sv124 mobile: section nav visible in Movies (embed squeezed it
    to 139px: only Home+half Channels showed, rest hidden in scroll),
@@ -10569,6 +10576,16 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
  .card .poster::before{animation:none!important}
  .card:hover{transform:none!important}
  .card:hover .poster img{transform:none!important}}
+</style>
+<style id="movies-sv126">
+/* sv126: in embed mode the shell top pill is the ONE nav (same DOM,
+   never moves between sections), so the Movies inner header is
+   hidden; the shell search box proxies into #search here. Direct
+   movies.html (non-embed) keeps its own header/nav unchanged. */
+html.embed body>header,html.embed body>header:has(.search-row){display:none!important}
+html.embed #search-suggest{position:fixed!important;top:76px!important;right:clamp(18px,4vw,56px)!important;
+ left:auto!important;width:min(320px,92vw)!important;z-index:320!important}
+@media(max-width:900px){html.embed #search-suggest{top:136px!important;left:14px!important;right:14px!important;width:auto!important}}
 </style>
 </body>
 </html>

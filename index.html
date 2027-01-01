@@ -305,6 +305,7 @@ html body.app-shell .app-footer .foot-inner nav a{display:inline-flex!important;
  min-height:36px!important;margin:0 18px 8px 0!important;padding:0!important;color:#c9ccd4!important;
  text-decoration:none!important;background:transparent!important}
 html body.app-shell .app-footer .foot-inner nav a:hover{color:#fff!important;background:transparent!important}
+html{scrollbar-gutter:stable}
 html body.app-shell .app-bottom-nav{background:rgba(18,18,22,.88)!important;
  border:1px solid var(--home-line)!important;box-shadow:0 14px 36px rgba(0,0,0,.5)!important}
 html body.app-shell .app-bottom-nav a,html body.app-shell .app-bottom-nav button{color:#9a9ea9!important}
@@ -369,6 +370,37 @@ html body.app-shell .app-more-sheet a svg{color:#dcdde3!important}
 @media(prefers-reduced-motion:reduce){
  html body.app-shell .rd-banner-art{animation:none!important}
  html body.app-shell .app-header{transition:none!important}}
+</style>
+<style id="one-nav-sv126">
+/* sv126: ONE section-switching nav. The shell top pill is the only
+   switcher in every section incl. Movies (its inner header is
+   hidden in embed mode); the mobile bottom nav + More sheet are
+   removed everywhere, so switching never adds/removes/moves a nav.
+   Header padding is identical scrolled/unscrolled (no shrink jump);
+   only the glass background fades in. */
+html body.app-shell .app-bottom-nav,html body.app-shell .app-more-sheet,
+html body.app-shell .app-more-backdrop{display:none!important}
+html body.app-shell.app-in-movies .app-header,
+html body.app-shell:has(>#view-movies.active) .app-header{display:block!important}
+html body.app-shell .app-header{transition:background .25s ease,opacity .2s ease,visibility .2s!important}
+html body.app-shell.shell-scrolled .app-header{padding-top:14px!important;padding-bottom:14px!important}
+html body.app-shell .app-nav a{transition:background .25s ease,color .25s ease!important}
+/* Movies detail/player (inside the frame) owns the screen: fade the
+   shell nav out in place, fade back on close. Rect never changes. */
+html body.app-shell.shell-detail-open .app-header{opacity:0!important;visibility:hidden!important}
+html body.app-shell.shell-detail-open .app-header *{pointer-events:none!important}
+/* content fades, nav does not move */
+@keyframes shellViewFade{from{opacity:.35}to{opacity:1}}
+html body.app-shell .app-view.active{animation:shellViewFade .25s ease}
+@media(max-width:900px){
+ html body.app-shell.shell-scrolled .app-header{padding-top:10px!important;padding-bottom:12px!important}
+ html body.app-shell.app-in-section:not(.app-in-movies) .app-view.active{
+  margin-top:150px;height:calc(100dvh - 150px)}
+ html body.app-shell .app-home{padding-bottom:72px!important}
+ html body.app-shell .app-footer{padding-bottom:0!important}}
+@media(prefers-reduced-motion:reduce){
+ html body.app-shell .app-view.active{animation:none!important}
+ html body.app-shell .app-nav a{transition:none!important}}
 </style>
 </head>
 <body class="app-shell">
@@ -472,7 +504,7 @@ html body.app-shell .app-more-sheet a svg{color:#dcdde3!important}
 </main>
 
 <section class="app-view" id="view-channels" data-view="channels" aria-label="Channels"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="channels.html?embed=1&sv=41" title="Channels" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
-<section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=125" title="Movies" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
+<section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=126" title="Movies" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=47" title="TV Serials" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-latent" data-view="latent" aria-label="India's Got Latent"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="india.html?embed=1&sv=31" title="India's Got Latent" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-streams" data-view="streams" aria-label="Live Streams"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="streams.html?embed=1&sv=44" title="Live Streams" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
@@ -1132,7 +1164,7 @@ try{
 var VIEWS={
  home:{title:"Aayush TV — Live TV, Movies & Shows"},
  channels:{title:"Channels — Aayush TV",src:"channels.html?embed=1&sv=41"},
- movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=125"},
+ movies:{title:"Movies — Aayush TV",src:"movies.html?embed=1&sv=126"},
  serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=47"},
  latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=31"},
  live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=40"},
@@ -1233,9 +1265,9 @@ document.querySelectorAll(".app-frame").forEach(function(frame){
      with a cache-bust, so fixes actually reach the user. */
   try{
    var dv=frame.getAttribute("data-view")||(frame.closest(".app-view")||{}).dataset?.view;
-   if(dv==="movies"&&frame.contentWindow&&frame.contentWindow.__moviesSv!==125&&!frame.dataset.svRetried){
+   if(dv==="movies"&&frame.contentWindow&&frame.contentWindow.__moviesSv!==126&&!frame.dataset.svRetried){
     frame.dataset.svRetried="1";
-    frame.contentWindow.location.replace(new URL("movies.html?embed=1&sv=125&cb="+Date.now(),location.href).href);
+    frame.contentWindow.location.replace(new URL("movies.html?embed=1&sv=126&cb="+Date.now(),location.href).href);
     return;
    }
   }catch(e){}
@@ -1593,5 +1625,58 @@ window.addEventListener("resize",function(){if(!drop.hidden)flipDrop();});
 })();
 </script>
 <!-- Cloudflare Web Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "3d7a0b4226e745fab89606bb180bae6d"}'></script><!-- End Cloudflare Web Analytics -->
+<script id="one-nav-sv126-js">
+/* sv126: shell search doubles as the Movies search while in Movies
+   (same box, same place; typing proxies into the frame's own search
+   so live results/suggest logic is unchanged), and the shell nav
+   fades out only while a Movies detail/player is open. */
+(function(){
+"use strict";
+var wrap=document.getElementById("gsWrap"),input=document.getElementById("gsInput"),
+    drop=document.getElementById("gsDrop"),toggle=document.getElementById("gsToggle");
+if(!wrap||!input)return;
+var PLACEHOLDER=input.getAttribute("placeholder")||"";
+function inMovies(){return window.__aayushCurrentView==="movies"||
+ document.body.classList.contains("app-in-movies");}
+function frameSearch(){
+ var f=document.querySelector("#view-movies iframe");
+ try{return f&&f.contentDocument?f.contentDocument.getElementById("search"):null;}
+ catch(e){return null;}}
+function proxy(){
+ var s=frameSearch();if(!s)return;
+ if(s.value!==input.value){s.value=input.value;
+  try{s.dispatchEvent(new s.ownerDocument.defaultView.Event("input",{bubbles:true}));}catch(e){}}}
+wrap.addEventListener("input",function(e){
+ if(!inMovies()||e.target!==input)return;
+ e.stopPropagation();if(drop)drop.hidden=true;proxy();},true);
+wrap.addEventListener("keydown",function(e){
+ if(!inMovies()||e.target!==input)return;
+ if(e.key==="Enter"){e.stopPropagation();proxy();
+  var s=frameSearch();if(s)try{s.dispatchEvent(new s.ownerDocument.defaultView.KeyboardEvent("keydown",{key:"Enter",bubbles:true}));}catch(_){}
+  wrap.classList.remove("open");
+  if(toggle)toggle.setAttribute("aria-expanded","false");input.blur();}
+ else if(e.key==="Escape"&&input.value){e.stopPropagation();
+  input.value="";proxy();}},true);
+function syncMode(){
+ var m=inMovies();
+ input.placeholder=m?"Search 31,000+ movies & series\u2026":PLACEHOLDER;
+ if(m){var s=frameSearch();
+  if(s&&document.activeElement!==input)input.value=s.value||"";}
+ else if(drop&&document.activeElement!==input){/* keep global value */}
+}
+window.addEventListener("hashchange",function(){setTimeout(syncMode,0);});
+/* detail/player open inside Movies frame -> fade shell nav out */
+setInterval(function(){
+ var open=false;
+ if(inMovies()){
+  var f=document.querySelector("#view-movies iframe");
+  try{var d=f&&f.contentDocument;
+   open=!!(d&&d.querySelector("#detail-wrap.open"));}catch(e){}
+ }
+ document.body.classList.toggle("shell-detail-open",open);
+},300);
+syncMode();
+})();
+</script>
 </body>
 </html>
