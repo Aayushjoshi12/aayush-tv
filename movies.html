@@ -1212,6 +1212,14 @@ function makeCard(item, onTap) {
   if (item.siteName && item.siteName !== "Server 8" && item.onlyServer !== "holly") {
     card.appendChild(el("span", "site", item.siteName));
   }
+  /* sv150 hover/focus warm (200ms intent): player libs + origins +
+     server resolve caches warm before tap, so detail->Play starts
+     ahead. Fire-and-forget, deduped per title, no iframe/ads. */
+  let warmT = null;
+  const warm = () => { clearTimeout(warmT); warmT = setTimeout(() => { try { warmCard(item); } catch {} }, 200); };
+  card.addEventListener("pointerenter", warm);
+  card.addEventListener("focusin", warm);
+  card.addEventListener("pointerleave", () => clearTimeout(warmT));
   card.addEventListener("click", () => onTap(item, card));
   card.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") { e.preventDefault(); onTap(item, card); }
@@ -2261,6 +2269,7 @@ function openMoviesMod(item, cardEl) {
       };
       if (known) startWarm(known);
       else if (watchPrefetch && watchPrefetch.promise) watchPrefetch.promise.then(startWarm).catch(() => {});
+      try { prefetchWatch(); } catch {} // sv150: re-warm ALL servers for picked episode, not only Server 2
     }
     if (epsSection) {
       const sel = epsSection.querySelector(".d-eps-selected");
@@ -2869,7 +2878,7 @@ async function waitForHls(ms) {
   } catch { /* keep waiting below */ }
   const deadline = Date.now() + (ms || 6000);
   while (!window.Hls && Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 25)); // sv150
   }
   return !!window.Hls;
 }
@@ -2962,6 +2971,29 @@ async function fetchNexusText(tmdb, type, season, episode, signal, timeoutMs) {
     });
   });
 }
+const _warmCardSeen = new Set();
+function warmCard(item) {
+  if (!item || !item.title) return;
+  const key = (item.tmdb || item.title) + "|" + (item.year || "");
+  loadPlayerLibs();
+  ["https://minter.balenshah.tech","https://aayush-tv-minter.aayushjoshi592.workers.dev","https://embed.vidrift.net","https://cinesrc.st","https://nxsha.space"].forEach((o) => {
+    if (document.querySelector('link[rel="preconnect"][href="' + o + '"]')) return;
+    const l = document.createElement("link"); l.rel = "preconnect"; l.href = o; document.head.appendChild(l);
+  });
+  if (_warmCardSeen.has(key)) return;
+  _warmCardSeen.add(key);
+  if (_warmCardSeen.size > 80) _warmCardSeen.clear();
+  const tmdb = /^\d+$/.test(String(item.tmdb || "")) ? String(item.tmdb) : "";
+  if (!tmdb) { resolveTmdbId(decodeEntities(item.title), item.year || "", isSeries(item)).catch(() => null); return; }
+  const series = isSeries(item);
+  const se = series ? "&season=1&episode=1" : "";
+  // Warm the two fastest direct resolves + Server 4 copy probe in
+  // server caches; detail prefetch then hits warm answers.
+  fetch("https://minter.balenshah.tech/api/xpass?tmdb=" + tmdb + se).catch(() => {});
+  fetch("https://minter.balenshah.tech/api/cinejoy?server=Solara&tmdb=" + tmdb + se).catch(() => {});
+  const s4 = series ? "https://embed.vidrift.net/embed/tv/" + tmdb + "/1/1" : "https://embed.vidrift.net/embed/movie/" + tmdb;
+  fetch(MOVIE_RESOLVER + "?embedcheck=" + encodeURIComponent(s4)).catch(() => {});
+}
 function prefetchWatch() {
   // Snapshot everything the async steps need: reading the live
   // globals after an await let a slow title A overwrite title B's
@@ -3053,6 +3085,7 @@ function prefetchWatch() {
       cj11: fetchCinejoy("Nebula", tmdb).catch(() => null),
       cj12: fetchCinejoy("Solara", tmdb).catch(() => null),
       cj13: fetchCinejoy("Polaris", tmdb).catch(() => null),
+      cine9: fetchCinejoy("xpass", tmdb).catch(() => null), // sv150: Server 9 was NOT prefetched, Play resolved it from zero
     };
   }).catch(() => {});
 }
@@ -3202,12 +3235,16 @@ async function cinemetaMeta(title, year, isSeries) {
 // and the Watch TMDB lookup both fetch the same meta for a
 // title — one fetch serves both instead of two.
 const cinemetaMetaCache = {};
+const cinemetaMetaInflight = {}; // sv150: detail + prefetch fetched same meta twice concurrently
 async function cinemetaMetaCached(title, year, isSeries) {
   const k = (title || "") + "|" + (year || "") + "|" + (isSeries ? "s" : "m");
   if (cinemetaMetaCache[k]) return cinemetaMetaCache[k];
-  const m = await cinemetaMeta(title, year, isSeries);
-  if (m) cinemetaMetaCache[k] = m;
-  return m;
+  if (!cinemetaMetaInflight[k]) {
+    cinemetaMetaInflight[k] = cinemetaMeta(title, year, isSeries)
+      .then((m) => { if (m) cinemetaMetaCache[k] = m; return m; })
+      .finally(() => { delete cinemetaMetaInflight[k]; });
+  }
+  return cinemetaMetaInflight[k];
 }
 
 // Poster fallback: the modlist sites host their own cover images,
@@ -4630,6 +4667,27 @@ function raceLabel(id) {
 // Same resolution logic as renderDirectPlayer / renderNexusPlayer /
 // renderNetMirrorPlayer, just returning the answer instead of
 // playing it. Returns null when the source has no copy.
+/* sv150: a detail prefetch still in flight at Play must not be
+   waited out serially — after 500ms a fresh parallel resolve joins
+   (server caches make it cheap) and first valid answer wins. */
+/* sv150: level 0 is manifest order, often HIGHEST first — first
+   segment was the largest. Parse BANDWIDTH order, start lowest. */
+function lowestLevelIndex(text) {
+  try {
+    const bw = [...String(text || "").matchAll(/#EXT-X-STREAM-INF:[^\n]*BANDWIDTH=(\d+)/g)].map((m) => +m[1]);
+    if (bw.length < 2) return 0;
+    return bw.indexOf(Math.min(...bw));
+  } catch { return 0; }
+}
+function racePrefetchVsFresh(prefetch, freshFn, valid) {
+  if (!prefetch) return Promise.resolve().then(freshFn).catch(() => null);
+  return new Promise((resolve) => {
+    let done = false, left = 2;
+    const take = (v) => { if (done) return; if (valid(v)) { done = true; resolve(v); return; } if (--left === 0) resolve(null); };
+    Promise.resolve(prefetch).then(take).catch(() => take(null));
+    setTimeout(() => { if (!done) Promise.resolve().then(freshFn).then(take).catch(() => take(null)); else left--; }, 500);
+  });
+}
 async function raceResolve(id, tmdb, gen, signal) {
   if (!tmdb) return null; // id-based native checked, nothing to resolve without an id
   const type = currentIsSeries ? "tv" : "movie";
@@ -4639,18 +4697,17 @@ async function raceResolve(id, tmdb, gen, signal) {
     // Use the detail-panel prefetch like the other natives —
     // Server 6 used to re-resolve from zero at race time while
     // Servers 2/3/7 reused prefetched answers, so it started late.
-    let text = "";
-    if (nativePrefetchFresh(tmdb) && watchNativePrefetch.nova) {
-      text = (await watchNativePrefetch.nova) || "";
-    }
-    if (!text.startsWith("#EXTM3U")) text = await fetchAstraManifest(tmdb, signal);
+    let text = (await racePrefetchVsFresh(
+      nativePrefetchFresh(tmdb) && watchNativePrefetch.nova ? watchNativePrefetch.nova : null,
+      () => fetchAstraManifest(tmdb, signal),
+      (t) => typeof t === "string" && t.startsWith("#EXTM3U"))) || "";
     if (stale() || !text.startsWith("#EXTM3U")) return null;
     return { kind: "hls", text };
   }
   if (id === "direct") {
     // The probe already resolved Titan-first (directWatchText);
     // without a probe, resolve the same way here.
-    const text = probes ? await probes.direct : await directWatchText(tmdb, signal);
+    const text = (await racePrefetchVsFresh(probes ? probes.direct : null, () => directWatchText(tmdb, signal), (t) => typeof t === "string" && t.startsWith("#EXTM3U"))) || ""; // sv150
     if (stale()) return null;
     return text.startsWith("#EXTM3U") ? { kind: "hls", text } : null;
   }
@@ -4664,15 +4721,10 @@ async function raceResolve(id, tmdb, gen, signal) {
       }
       return fetchNexusText(tmdb, type, currentWatchSeason, currentWatchEpisode, signal, 9000).catch(() => "");
     };
-    if (nativePrefetchFresh(tmdb)) {
-      text = (await watchNativePrefetch.skyflix) || ""; // prefetched with the detail panel, under 90s old
-    }
-    // Retry: a stale/failed/empty prefetch must not poison the race — fetch fresh.
-    if (!text.startsWith("#EXTM3U")) {
-      let mp4 = false;
-      try { const d = JSON.parse(text); mp4 = !!(d && d.kind === "mp4" && d.url); } catch { /* not JSON */ }
-      if (!mp4) text = await fetchSkyflix();
-    }
+    text = (await racePrefetchVsFresh(
+      nativePrefetchFresh(tmdb) ? watchNativePrefetch.skyflix : null,
+      fetchSkyflix,
+      (t) => typeof t === "string" && (t.startsWith("#EXTM3U") || t.includes('"mp4"') || t.includes('"sources"')))) || ""; // sv150
     if (stale()) return null;
     if (text.startsWith("#EXTM3U") && !nexusIdentityOk(text, tmdb, currentWatchSeason, currentWatchEpisode)) return null;
     if (text.startsWith("#EXTM3U")) return { kind: "hls", text };
@@ -4732,19 +4784,18 @@ async function raceResolve(id, tmdb, gen, signal) {
   }
   if (id.startsWith("cj") || id === "cine9") {
     const sd = WATCH_SOURCES.find((x) => x.id === id);
-    let ans = null;
-    if (nativePrefetchFresh(tmdb) && watchNativePrefetch[id]) ans = await watchNativePrefetch[id].catch(() => null);
-    if (!ans && sd) ans = await fetchCinejoy(sd.cj, tmdb, signal);
+    let ans = sd ? await racePrefetchVsFresh(
+      nativePrefetchFresh(tmdb) && watchNativePrefetch[id] ? watchNativePrefetch[id] : null,
+      () => fetchCinejoy(sd.cj, tmdb, signal),
+      (a) => !!(a && a.text)) : null; // sv150
     if (stale() || !ans) return null;
     return { kind: "hls", text: ans.text, tracks: ans.tracks, skip: ans.skip, cj: true };
   }
   if (id === "cinesrc") {
-    let text = "";
-    if (nativePrefetchFresh(tmdb)) {
-      text = (await watchNativePrefetch.cinesrc) || ""; // prefetched with the detail panel, under 90s old
-    }
-    // Retry: a stale/failed/empty prefetch must not poison the race — fetch fresh.
-    if (!text.startsWith("#EXTM3U")) text = await fetchCinesrcManifest(tmdb, signal);
+    let text = (await racePrefetchVsFresh(
+      nativePrefetchFresh(tmdb) ? watchNativePrefetch.cinesrc : null,
+      () => fetchCinesrcManifest(tmdb, signal),
+      (t) => typeof t === "string" && t.startsWith("#EXTM3U"))) || ""; // sv150
     if (stale()) return null;
     return text.startsWith("#EXTM3U") ? { kind: "hls", text } : null;
   }
@@ -4853,14 +4904,14 @@ async function raceNativePlayers(wrap, tmdb) {
     } else pendingWinner = null;
   };
   if (!s4Done) {
-    s4Timer = setTimeout(releaseS4, 1800); // sv132: S4 gold preference is a short window only, then plain FCFS
+    s4Timer = setTimeout(releaseS4, 900); // sv150: 1.8s hold delayed every non-S4 winner + other embeds; pictured native bypasses below
     const s4probe = watchProbes && watchProbes.embeds && watchProbes.embeds.vidrift;
     if (s4probe && typeof s4probe.then === "function") s4probe.then((v) => {
       if (!alive() || winner || s4Done) return;
       if (v === false) { releaseS4(); return; }
       if (v === true) { // copy exists: give Server 4 until the 8s race clock to load
         clearTimeout(s4Timer);
-        s4Timer = setTimeout(releaseS4, Math.max(0, raceStart + 3500 - Date.now())); // sv132: copy exists but slow load must not hold ready servers
+        s4Timer = setTimeout(releaseS4, Math.max(0, raceStart + 2000 - Date.now())); // sv150: copy exists, 2s max hold
       }
     }).catch(() => {});
   }
@@ -4873,9 +4924,9 @@ async function raceNativePlayers(wrap, tmdb) {
   // clock running) but no picture within 4s -> not a winner.
   const armNativeWin = (racer, video, onStall) => {
     let done = false, t0 = -1, frames = 0, playingAt = 0;
-    const finish = () => { if (done || racer.destroyed || !alive()) return; done = true; racer.settled = true; racer.pictureReady = true; markReady(racer); if (!winner) win(racer); else if (winner.iframe && winner.id !== "vidrift" && Date.now() - raceStart < 20000) rescueSwitch(winner, racer); else { try { video.pause(); } catch {} hideRacer(video); } }; // sv148: verified native rescues a merely-loaded embed until raceStart+20s (resolve caps 9-12s + picture); Server 4 never yanked on readiness alone — only its own wont-play signal (below) or progress lock decides
+    const finish = () => { if (done || racer.destroyed || !alive()) return; done = true; racer.settled = true; racer.pictureReady = true; markReady(racer); if (!winner) win(racer); else if (winner.iframe && winner.id !== "vidrift" && Date.now() - raceStart < 45000) rescueSwitch(winner, racer); /* sv150 rescue window 45s */ else { try { video.pause(); } catch {} hideRacer(video); } }; // sv148: verified native rescues a merely-loaded embed until raceStart+20s (resolve caps 9-12s + picture); Server 4 never yanked on readiness alone — only its own wont-play signal (below) or progress lock decides
     const check = () => {
-      if (done || racer.destroyed || !alive() || (winner && (!winner.iframe || Date.now() - raceStart > 25000))) return; // sv148: keep proving picture while any embed winner is provisional (incl. Server 4, for wont-play rescue pool)
+      if (done || racer.destroyed || !alive() || (winner && (!winner.iframe || Date.now() - raceStart > 45000))) return; // sv148: keep proving picture while any embed winner is provisional (incl. Server 4, for wont-play rescue pool)
       // Black frames are not picture (23 Dec retest: Server 8 won
       // on black frames, sound first). Require non-black pixels.
       const picture = atvPictureReady(video);
@@ -4891,7 +4942,7 @@ async function raceNativePlayers(wrap, tmdb) {
       // (Server 8 black intro), other stalls fail at 4s as before.
       const stallMs = video._atvFrameState === "black" ? 25000 : 4000;
       if (playingAt && Date.now() - playingAt > stallMs) { done = true; if (alive() && !winner) onStall(); return; }
-      setTimeout(check, 16);
+      setTimeout(check, 50); // sv150: canvas check 11 racers x60fps starved decode
     };
     if (typeof video.requestVideoFrameCallback === "function") {
       const onFrame = () => { frames++; if (!done && alive() && (!winner || (winner.iframe && winner.id !== "vidrift"))) video.requestVideoFrameCallback(onFrame); };
@@ -4997,7 +5048,13 @@ async function raceNativePlayers(wrap, tmdb) {
     // that the earliest loaded embed wins at once (FCFS). The old
     // 7s cap + preference list held early embeds back and then
     // handed the win to Server 7 regardless of load order.
-    const wait = 0; // FCFS fast: earliest loaded embed wins now, no native wait
+    /* sv150: a merely-loaded embed is NOT progress (CineSrc S5
+       sat loading 40s on Kainan/Warak while S8 had the copy).
+       Non-S4 embeds wait a 6s native grace from race start; a
+       verified native picture in that window wins, natives
+       settling releases the embed at once via maybeEmbedWinNow.
+       S4 exempt: gold + progress/wont-play truth signal. */
+    const wait = racer.id === "vidrift" ? 0 : Math.max(0, raceStart + 6000 - Date.now());
     racer.embedWinTimer = setTimeout(() => {
       racer.embedWinTimer = null;
       /* no nativePending block */
@@ -5079,7 +5136,7 @@ async function raceNativePlayers(wrap, tmdb) {
         // Embed leg joins at 8s from race start even while the
         // native manifest is still generating (19-24s fresh,
         // measured 23 Dec) — reveal stays skeleton-gated.
-        setTimeout(() => { const fb = hollyFallbackEmbedUrl(); if (alive() && !winner && fb) embedFallback(s.id, fb); }, 0); // manual parity: native gets 2.5s, then embed leg races (was 10s silent)
+        setTimeout(() => { const fb = hollyFallbackEmbedUrl(); if (alive() && !winner && fb) embedFallback(s.id, fb); }, 4000); // sv150: S8 native first, fallback embed must not crown itself
         const got = await fetchHolly(ctl.signal).catch(() => null);
         if (!alive() || (winner && !winner.iframe)) return; // sv149 Server 8 native is rescue pool behind provisional embed (proven copy Kainan2/Warak)
         // No catalogue copy: the fallback embed leg (started at
@@ -5099,10 +5156,10 @@ async function raceNativePlayers(wrap, tmdb) {
           // the embed leg race too instead of Server 8 sitting
           // silent until the race clock kills it. Native can
           // still win if it starts playing first.
-          setTimeout(() => { if (alive() && !winner) embedFallback(s.id, got.embed || hollyFallbackEmbedUrl()); }, 0); // manual parity: native gets 2.5s, then embed leg races (was 10s silent)
+          setTimeout(() => { if (alive() && !winner) embedFallback(s.id, got.embed || hollyFallbackEmbedUrl()); }, 4000); // sv150
           await waitForHls(1500); // manual parity: hls.js warmed at detail open, no 4s sequential wait
       if (window.Hls && Hls.isSupported()) {
-            const hls = new Hls({ ...HOLLY_HLS_CONFIG, startLevel: 0, capLevelToPlayerSize: false, maxBufferLength: 12, maxMaxBufferLength: 20, maxBufferSize: 20 * 1000 * 1000 });
+            const hls = new Hls({ ...HOLLY_HLS_CONFIG, startLevel: 0, capLevelToPlayerSize: false, maxBufferLength: 8, maxMaxBufferLength: 16, maxBufferSize: 12 * 1000 * 1000, startFragPrefetch: true, testBandwidth: false /* sv150: 10 racers must not starve winner */ });
             racer.hls = hls; video._atvHls = hls;
             // Play the prefetched manifest text: re-fetching it was
             // the 8-22s Server 8 delay (23 Dec).
@@ -5174,7 +5231,7 @@ async function raceNativePlayers(wrap, tmdb) {
         // probe-alive verdict (6s cap); unknown = fail, other
         // servers (incl. Server 9) keep racing. Other embeds
         // keep the 600ms grace as before.
-        const probeWait = s.id === "aura" ? 3000 : s.id === "vidrift" ? 1800 : 0; // Server 4 priority: wait for real copy verdict before it wins // S5 backend gets a real probe verdict, not instant exclusion; others win on load
+        const probeWait = s.id === "aura" ? 3000 : s.id === "vidrift" ? 600 : 0; // sv150: wont-play/progress signal is truth, probe wait was serial delay // Server 4 priority: wait for real copy verdict before it wins // S5 backend gets a real probe verdict, not instant exclusion; others win on load
         Promise.race([probe,new Promise(r=>setTimeout(()=>r(s.id === "aura" ? "unknown" : true),probeWait))]).then((v) => {
           if (!alive() || winner) return;
           if (v === false || (s.id === "aura" && v !== true)) { fail(s.id); return; } // S5 wins only on probe-alive backend, never error-page load
@@ -5262,7 +5319,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // sv144 proactive rescue (toRacer given) must not switch away
     // from a pictured embed: Server 4 never, others after 8s.
     // Error/stall rescue (toRacer null) still allowed.
-    if (toRacer && fromRacer.iframe && (fromRacer.id === "vidrift" || Date.now() - raceStart > 20000)) return; // sv148
+    if (toRacer && fromRacer.iframe && (fromRacer.id === "vidrift" || Date.now() - raceStart > 45000)) return; // sv150
     const next = (toRacer && toRacer.video && !toRacer.destroyed && !failed.has(toRacer.id)) ? toRacer : readyPool.find((r) => r !== fromRacer && r.video && r.pictureReady && !r.destroyed && !failed.has(r.id)); // sv147 destroyed target never shown
     const resumeAt = fromRacer.video ? (fromRacer.video.currentTime || 0) : Math.max(0, (Date.now() - (fromRacer.wonAt || Date.now())) / 1000);
     failed.add(fromRacer.id); watchTriedSources.add(fromRacer.id);
@@ -5306,7 +5363,7 @@ async function raceNativePlayers(wrap, tmdb) {
       if (nat && nat !== racer) { win(nat); return; }
     }
     if (!exactServerAllowed(racer.id)) { destroyRacer(racer); fail(racer.id); return; }
-    if (racer.id !== "vidrift" && !s4Done) {
+    if (racer.id !== "vidrift" && !s4Done && !(racer.video && racer.pictureReady)) { // sv150: verified picture = FCFS winner now, S4 preference only vs merely-loaded embeds
       // Ready before Server 4's verdict: hold as earliest pending
       // winner (natives are muted/hidden; other embeds are not
       // even loaded yet). releaseS4() crowns it if Server 4 has
@@ -5341,7 +5398,7 @@ async function raceNativePlayers(wrap, tmdb) {
     rescueTimer = setTimeout(() => {
       racers.forEach((r)=>{ if (r !== winner && r.video) destroyRacer(r); });
       if (provisionalEmbed) abortLosers();
-    }, provisionalEmbed ? Math.max(0, raceStart + 30000 - Date.now()) : 30000); // sv148 rescue pool kept 30s for wont-play/stall signal
+    }, provisionalEmbed ? Math.max(0, raceStart + 45000 - Date.now()) : 30000); // sv148 rescue pool kept 30s for wont-play/stall signal
     if (racer.iframe) {
       // An embed won the race: its iframe is already loaded, so
       // just show it. No subtitles / Skip Intro (cross-origin
@@ -5368,6 +5425,15 @@ async function raceNativePlayers(wrap, tmdb) {
       // its video is actually playing, so after 20s offer the next
       // server visibly instead of leaving a silent black box — but
       // never yank a player that may be playing fine.
+      /* sv150 unproven-embed watchdog: 12s after a non-S4 embed
+         wins with no progress signal, a buffering native (S8
+         first) takes over instead of CineSrc loading forever. */
+      if (racer.id !== "vidrift") setTimeout(() => {
+        if (!alive() || winner !== racer) return;
+        const nat = racers.find((r) => r.id === "holly" && r.video && !r.destroyed)
+          || racers.find((r) => r.video && r.pictureReady && !r.destroyed && !failed.has(r.id));
+        if (nat) rescueSwitch(racer, nat);
+      }, 12000);
       if (exactOnlyNow()) setTimeout(() => {
         if (!alive() || currentWatchSource !== racer.id || !racer.iframe.isConnected) return;
         exactDeadlineNote(wrap, racer.iframe);
@@ -5582,7 +5648,7 @@ async function raceNativePlayers(wrap, tmdb) {
       if (window.Hls && Hls.isSupported()) {
         // Hidden racers buffer only a little: six of them at 60s
         // starved the winner. The winner's cap is lifted in win().
-        const hls = new Hls({ startLevel: 0, capLevelToPlayerSize: false, manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 12, maxMaxBufferLength: 20, maxBufferSize: 20 * 1000 * 1000 });
+        const hls = new Hls({ startLevel: lowestLevelIndex(ans.text), capLevelToPlayerSize: false, manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 8, maxMaxBufferLength: 16, maxBufferSize: 12 * 1000 * 1000, startFragPrefetch: true, testBandwidth: false /* sv150: 10 racers must not starve winner */ });
         racer.hls = hls; video._atvHls = hls;
         hls.loadSource(racer.blobUrl);
         hls.attachMedia(video);
@@ -5989,7 +6055,7 @@ async function renderCinejoyPlayer(wrap, tmdb, src, manualPick) {
   const myGen = watchRenderGen;
   const loading = el("div", "watch-loading-note"); setPlayerStatus("Opening " + src.label + "…");
   wrap.appendChild(loading);
-  const ans = await fetchCinejoy(src.cj, tmdb);
+  const ans = await racePrefetchVsFresh((typeof nativePrefetchFresh === "function" && nativePrefetchFresh(tmdb) && watchNativePrefetch[src.id]) ? watchNativePrefetch[src.id] : null, () => fetchCinejoy(src.cj, tmdb), (a) => !!(a && a.text)); // sv150 manual S9-S13 reuse detail prefetch
   if (myGen !== watchRenderGen) return;
   if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
   if (!ans) {
@@ -7489,7 +7555,7 @@ async function hollyResolve(title, year, isSeries, season, episode, signal) {
               (isSeries ? "&season=" + (season || 1) + "&episode=" + (episode || 1)
                         : "&year=" + encodeURIComponent(year || ""))
             : d.hls;
-          const r = await fetchT(manUrl, 45000, signal); // manifest gen 15-23s measured
+          const r = await fetchT(manUrl, 20000, signal); // sv150: 45s x2 attempts held S8 rescue hostage
           const t = await r.text();
           if (t.startsWith("#EXTM3U")) {
             const segs = (t.match(/^https?:\/\//gm) || []).length;
@@ -7536,9 +7602,11 @@ async function fetchHolly(signal) {
   // re-resolve fresh past that — manual still races the embed
   // leg at 2.5s, so the refresh never makes the tap slower.
   if (watchHollyPrefetch && watchHollyPrefetch.key === key && Date.now() - watchHollyPrefetch.at < 90000) {
-    const got = await watchHollyPrefetch.promise.catch(() => null);
+    const got = await racePrefetchVsFresh(watchHollyPrefetch.promise,
+      () => hollyResolve(currentTitle, currentYear, currentIsSeries, currentWatchSeason, currentWatchEpisode, signal),
+      (g) => !!(g && (g.hls || g.embed))); // sv150: slow S8 prefetch must not gate Play/rescue
     if (got && !(got.at && Date.now() - got.at > 90000)) return got;
-    watchHollyPrefetch = null; // failed/stale prefetch: resolve fresh below
+    watchHollyPrefetch = null;
   }
   return hollyResolve(currentTitle, currentYear, currentIsSeries, currentWatchSeason, currentWatchEpisode, signal);
 }
@@ -10602,7 +10670,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=149;
+<script>window.__moviesSv=150;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
