@@ -123,12 +123,12 @@ function enhance(v){
        if(p[0]==="h"&&h){clearCues();try{h.subtitleDisplay=true;h.subtitleTrack=n;}catch(e){}}
        else{[].forEach.call(v.textTracks,function(t,i){if(t.kind==="subtitles"||t.kind==="captions")t.mode=i===n?"hidden":"disabled";});loadCues(n);}}));});
    }else if(openMenu==="lang"){menu.appendChild(el("h4",null,"Language"));var aud=[];
-     if(h&&h.audioTracks&&h.audioTracks.length)aud=h.audioTracks.map(function(t,i){return{v:"h:"+(t.id!=null?t.id:i),label:trackLabel(t,i,"Language"),cur:h.audioTrack===(t.id!=null?t.id:i)};});
+     if(h&&h.audioTracks&&h.audioTracks.length)aud=h.audioTracks.map(function(t,i){return{v:"h:"+i,label:trackLabel(t,i,"Language"),cur:h.audioTrack===i};}).sort(function(x,y){var r=function(l){l=String(l).toLowerCase();return /hindi/.test(l)?0:/english/.test(l)?1:2;};return r(x.label)-r(y.label);});
      else if(v.audioTracks&&v.audioTracks.length)aud=[].map.call(v.audioTracks,function(t,i){return{v:"n:"+i,label:trackLabel(t,i,"Language"),cur:!!t.enabled};});
-     if(!aud.length)menu.appendChild(opt("Original",true,null,true));
-     aud.forEach(function(o){menu.appendChild(opt(o.label,o.cur,function(){var p=o.v.split(":"),n=+p[1];
+     if(aud.length<2){menu.appendChild(opt(aud.length?aud[0].label:"Original",true,null,true));menu.appendChild(opt("Only language on this server — try another server",false,null,true));}
+     if(aud.length>1)aud.forEach(function(o){menu.appendChild(opt(o.label,o.cur,function(){var p=o.v.split(":"),n=+p[1];
        if(p[0]==="h"&&h){try{h.nextAudioTrack=n;}catch(e){try{h.audioTrack=n;}catch(e2){}}}
-       else if(v.audioTracks)[].forEach.call(v.audioTracks,function(t,i){t.enabled=i===n;});}));});
+       else if(v.audioTracks)[].forEach.call(v.audioTracks,function(t,i){t.enabled=i===n;});try{localStorage.setItem("atv-lang-pref",o.label.replace(/\s*\(.*$/,""));}catch(e){}}));});
    }else{menu.appendChild(el("h4",null,"Speed"));
      [0.5,0.75,1,1.25,1.5,2].forEach(function(x){menu.appendChild(opt(x===1?"Normal":x+"x",Math.abs((v.playbackRate||1)-x)<0.01,function(){v.playbackRate=x;}));});}
    menu.style.maxHeight=Math.max(140,wrap.clientHeight-112)+"px";menu.hidden=false;}

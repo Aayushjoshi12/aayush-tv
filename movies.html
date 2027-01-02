@@ -5811,6 +5811,7 @@ async function getWatchImdbId() {
 let trackUiVideo=null,trackUiHls=null,trackUiSig="";
 const LANG_NAMES={en:"English",eng:"English",hi:"Hindi",hin:"Hindi",ne:"Nepali",nep:"Nepali",ms:"Malay",und:"Unknown",ar:"Arabic",es:"Spanish",fr:"French",de:"German",pt:"Portuguese",it:"Italian",ru:"Russian",ja:"Japanese",ko:"Korean",zh:"Chinese",ur:"Urdu",bn:"Bengali",ta:"Tamil",te:"Telugu",ml:"Malayalam",kn:"Kannada",mr:"Marathi",pa:"Punjabi",gu:"Gujarati",nl:"Dutch",pl:"Polish",tr:"Turkish",th:"Thai",vi:"Vietnamese",id:"Indonesian",bg:"Bulgarian",ca:"Catalan",cs:"Czech",da:"Danish",el:"Greek",fi:"Finnish",he:"Hebrew",hr:"Croatian",az:"Azerbaijani",bs:"Bosnian"};
 function langName(code){const c=String(code||"").trim().toLowerCase();if(!c)return "";if(LANG_NAMES[c])return LANG_NAMES[c];const base=c.split("-")[0];if(LANG_NAMES[base])return LANG_NAMES[base]+(c.includes("-")?" ("+c.split("-").slice(1).join("-").toUpperCase()+")":"");try{return new Intl.DisplayNames(["en"],{type:"language"}).of(base)||code;}catch{return code;}}
+function langRank(label){const l=String(label||"").toLowerCase();return /hindi/.test(l)?0:/english/.test(l)?1:2;}
 function trackLabel(t,i,fb){const raw=String((t&&(t.name||t.label||t.lang||t.language))||"").trim();if(!raw)return fb+" "+(i+1);if(/^[a-z]{2,3}(-[a-z0-9]+)?$/i.test(raw))return langName(raw);return raw;}
 function resetTrackUI(){trackUiVideo=null;trackUiHls=null;trackUiSig="";document.querySelectorAll(".player-track").forEach(n=>n.classList.remove("show"));}
 window.resetTrackUI=resetTrackUI;
@@ -5826,10 +5827,11 @@ function refreshTrackUI(video){
  // Language: every audio rendition, even a single one on Server 10-13
  let audios=[];
  if(hls&&hls.audioTracks&&hls.audioTracks.length)
-   audios=hls.audioTracks.map((t,i)=>({v:"h:"+(t.id!=null?t.id:i),label:trackLabel(t,i,"Language")+(t.channels?(" "+t.channels+"ch"):"")}));
+   audios=hls.audioTracks.map((t,i)=>({v:"h:"+i,label:trackLabel(t,i,"Language")+(t.channels?(" "+t.channels+"ch"):"")})).sort((a,b)=>langRank(a.label)-langRank(b.label));
  else if(v.audioTracks&&v.audioTracks.length)
    audios=[...v.audioTracks].map((t,i)=>({v:"n:"+i,label:trackLabel(t,i,"Language")}));
  else if(cj) audios=[{v:"orig",label:"Original"}];
+ if(hls&&audios.length>1&&!v._atvLangPrefDone){v._atvLangPrefDone=true;try{const pref=localStorage.getItem("atv-lang-pref");const hit=pref&&audios.find(o=>o.label.toLowerCase().startsWith(pref.toLowerCase()));if(hit&&hit.v!=="h:"+hls.audioTrack)hls.nextAudioTrack=+hit.v.slice(2);}catch{}}
  const curAudio=!audios.length?"":hls&&hls.audioTracks&&hls.audioTracks.length?"h:"+hls.audioTrack:
    v.audioTracks&&v.audioTracks.length?"n:"+[...v.audioTracks].findIndex(t=>t.enabled):"orig";
  // Subtitles/captions: merge HLS renditions AND <track> captions (server + OpenSubs)
@@ -10797,7 +10799,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=166;
+<script>window.__moviesSv=167;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
@@ -11285,7 +11287,7 @@ function build(stage){
       curVideo.currentTime=+seek.value/1000*curVideo.duration;
     seeking=false;poke();});
   cc.addEventListener("click",function(){toggleMenu("cc");poke();});
-  lang.addEventListener("click",function(){toggleMenu("settings");poke();});
+  lang.addEventListener("click",function(){toggleMenu("lang");poke();});
   qual.addEventListener("click",function(){toggleMenu("quality");poke();});
   gear.addEventListener("click",function(){toggleMenu("settings");poke();});
   pip.addEventListener("click",function(){
@@ -11469,15 +11471,14 @@ function renderMenu(){
     c.list.forEach(function(o){
       menu.appendChild(opt(o.label,"",c.cur===o.v,function(){pickCaption(v,o.v);}));
     });
-  }else if(openMenu==="settings"){
+  }else if(openMenu==="settings"||openMenu==="lang"){
     var hls=hlsFor(v);
     var audios=[];
     if(hls&&hls.audioTracks&&hls.audioTracks.length)
       audios=hls.audioTracks.map(function(t,i){
         var lab="Language "+(i+1);
         try{lab=trackLabel(t,i,"Language");}catch(e){}
-        return {v:"h:"+(t.id!=null?t.id:i),label:lab,
-          cur:hls.audioTrack===(t.id!=null?t.id:i)};
+        return {v:"h:"+i,label:lab,cur:hls.audioTrack===i};
       });
     else if(v.audioTracks&&v.audioTracks.length)
       audios=[].map.call(v.audioTracks,function(t,i){
@@ -11485,20 +11486,23 @@ function renderMenu(){
         try{lab=trackLabel(t,i,"Language");}catch(e){}
         return {v:"n:"+i,label:lab,cur:!!t.enabled};
       });
+    audios.sort(function(a,b){return langRank(a.label)-langRank(b.label);});
     menu.appendChild(el("h4",null,"Language"));
-    if(!audios.length)menu.appendChild(opt("Original","",true,null,true));
-    if(audios.length){
+    if(audios.length<2){menu.appendChild(opt(audios.length?audios[0].label:"Original","only language on this server",true,null,true));
+      menu.appendChild(opt("Try another server for other languages","",false,null,true));}
+    if(audios.length>1){
       audios.forEach(function(o){
         menu.appendChild(opt(o.label,"",o.cur,function(){
           var p=o.v.split(":"),n=+p[1];
           if(p[0]==="h"&&hls){try{hls.nextAudioTrack=n;}catch(e){try{hls.audioTrack=n;}catch(e2){}}}
           else if(v.audioTracks)[].forEach.call(v.audioTracks,function(t,i){t.enabled=i===n;});
+          try{localStorage.setItem("atv-lang-pref",o.label.replace(/\s*\(.*$/,""));}catch(e){}
           try{trackUiSig="";refreshTrackUI(v);}catch(e){}
         }));
       });
     }
-    menu.appendChild(el("h4",null,"Speed"));
-    [0.5,0.75,1,1.25,1.5,2].forEach(function(x){
+    if(openMenu==="settings")menu.appendChild(el("h4",null,"Speed"));
+    if(openMenu==="settings")[0.5,0.75,1,1.25,1.5,2].forEach(function(x){
       menu.appendChild(opt(x===1?"Normal":x+"x","",
         Math.abs((v.playbackRate||1)-x)<0.01,
         function(){v.playbackRate=x;
