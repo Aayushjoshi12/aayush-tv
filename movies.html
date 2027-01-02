@@ -10747,7 +10747,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=157;
+<script>window.__moviesSv=158;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
@@ -11836,6 +11836,10 @@ body.nfx-lock .clean-filters-btn,body.nfx-lock [class*="back-to-top"],body.nfx-l
  .d-cast-av{width:54px;height:54px;flex-basis:54px}
 }
 @media(prefers-reduced-motion:reduce){#detail-panel.d-loading .d-hero::before{animation:none}}
+</style>
+<style id="movies-sv158">/* PC check: skeleton not full-width on desktop */
+@media(min-width:821px){#detail-panel.d-loading .d-hero::before{left:56px;right:auto;width:min(680px,52vw)}}
+.d-cast-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 </style>
 </body>
 </html>
