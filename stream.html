@@ -159,7 +159,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20270102g'; // sv189
+  var STREAM_BUILD = '20270102h'; // sv190 Adelaide: segmentProven tvapp heavy segment vs preroll heartbeat
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -3457,9 +3457,11 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         var progressing = racers.some(function(x){
           return !x.failed && !x.settled &&
             (x.resolving || x.type === 'native' || x.type === 'dash') &&
-            x.progressAt && Date.now() - x.progressAt < 3000; // sv189
+            (x.progressAt && Date.now() - x.progressAt < 3000 ||
+             (x.entry && x.entry.segmentProven && x.type === 'native')); // sv190 Adelaide tvapp 5MB segment mid-download
         });
-        if (progressing && elapsed < 12000) { armDeadline(Math.min(3000, 12000 - elapsed)); return; } // sv189 hard cap 12s (was 18: auto 16-18s)
+        var capMs = racers.some(function(x){return !x.failed&&!x.settled&&x.entry&&x.entry.segmentProven&&x.type==='native';}) ? 18000 : 12000; // sv190 segmentProven patience, others sv189 cap
+        if (progressing && elapsed < capMs) { armDeadline(Math.min(3000, capMs - elapsed)); return; }
         if (provisional) { if (promoteFallbackEmbed(true, true)) return; var pv2=provisional; provisional=null; pv2.provisional=false; promote(pv2); return; }
         // A fallback embed that actually loaded plays now,
         // before discarding it for an overflow race (force:
@@ -3700,7 +3702,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
             // No segmentProven rescue coming: finalize honestly.
             if (provisional === r) { var pv = provisional; provisional = null; pv.provisional = false; promote(pv); }
             else if (r.prerollHeld) { r.prerollHeld = false; onReady(r); }
-          } else if (Date.now() - r.prerollSince >= 10000 &&
+          } else if (Date.now() - r.prerollSince >= 18000 && // sv190 was 10000: preroll heartbeat locked before heavy segmentProven tvapp first frame
                      provisional === r && r.hbProofAt) {
             // P5 hard finalize at 10s: segmentProven still
             // pending-but-unready, provisional heartbeat-proven.
@@ -3884,7 +3886,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         if (window.Hls && Hls.isSupported()) {
           // Lean racer buffer (Movies): hidden racers must not
           // starve the winner; promoted winner is lifted to 60s.
-          var cfg = { maxBufferLength: 12, maxMaxBufferLength: 60, liveSyncDurationCount: 3, // sv188 lean racer, promote lifts to 60/5
+          var cfg = { maxBufferLength: (ans.strip?6:12), maxMaxBufferLength: 60, liveSyncDurationCount: (ans.strip?2:3), // sv190 strip/tvapp 5MB segs: fewer competing downloads, first frame sooner
                       manifestLoadingMaxRetry: 4, manifestLoadingRetryDelay: 500,
                       levelLoadingMaxRetry: 4, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 500 };
           if ((ans.strip || /tvapp-api\/stream\?/.test(ans.url)) && initStripLoader()) cfg.fLoader = StripLoader;
@@ -3904,6 +3906,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
           hls.attachMedia(v);
           hls.on(Hls.Events.MANIFEST_PARSED, function(){ r.progressAt = Date.now(); v.muted = true; v.play().catch(function(){}); });
           if (Hls.Events.FRAG_LOADED) hls.on(Hls.Events.FRAG_LOADED, function(){ r.loadErrs = 0; r.progressAt = Date.now(); });
+          if (Hls.Events.FRAG_LOADING) hls.on(Hls.Events.FRAG_LOADING, function(){ r.progressAt = Date.now(); }); // sv190 heavy segment in flight = progress
           hls.on(Hls.Events.ERROR, function(ev, data){
             if (!data) return;
             var codecBad = data.details === 'bufferIncompatibleCodecsError' || data.details === 'bufferAddCodecError';
