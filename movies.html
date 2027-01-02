@@ -3519,6 +3519,12 @@ function vidriftFrameUrl(direct) { return VIDRIFT_WRAP + encodeURIComponent(dire
    Live/vfwrap pattern). Auto-removes 3s after load so it never eats
    a pause/seek click; absorbs only an early first click. */
 function armS4Shield(frame){
+  /* sv168 stuck-touch fix: NO site-side shield over Server 4.
+     The wrapper page already carries its absorb-1 shield; this
+     second full-stage shield ate taps on top of it (double
+     shield = every other tap dead, player felt stuck/untouchable
+     on phone). One shield only, inside the wrapper. */
+  return;
   if(!frame||!frame.parentNode||frame._s4Shield)return;
   var sh=document.createElement("div");
   sh.className="s4-click-shield";
@@ -10799,7 +10805,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=167;
+<script>window.__moviesSv=168;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
