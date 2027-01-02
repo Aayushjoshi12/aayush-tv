@@ -159,7 +159,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20270102r'; // sv204 Girona exact direct auto, finished dup upcoming // sv201 ad-loop preroll never locks // sv200 manual-switch progress/promotion // sv199 aura kind/manual buttons + no-match-given guard // sv197 daddy/cdn/ppv-mirror/live-must-play // sv195 huri top6 + stale age-only // sv194 exact auto event-ref/segment only, stale max49 // sv193 Sydney channel-proof narrow + stale59 badge merge/stale/manual-ad rescue // sv191 Adelaide proxy/patience + Thunder identity (backend) Adelaide: segmentProven tvapp heavy segment vs preroll heartbeat
+  var STREAM_BUILD = '20270102s'; // sv205 Roma short-loop reject/rescue, manual exact tolerance // sv204 Girona exact direct auto, finished dup upcoming // sv201 ad-loop preroll never locks // sv200 manual-switch progress/promotion // sv199 aura kind/manual buttons + no-match-given guard // sv197 daddy/cdn/ppv-mirror/live-must-play // sv195 huri top6 + stale age-only // sv194 exact auto event-ref/segment only, stale max49 // sv193 Sydney channel-proof narrow + stale59 badge merge/stale/manual-ad rescue // sv191 Adelaide proxy/patience + Thunder identity (backend) Adelaide: segmentProven tvapp heavy segment vs preroll heartbeat
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -897,14 +897,31 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // `playing` with a non-zero currentTime — never on manifest
   // parse or iframe load, so an empty 0-second player or an
   // error frame can no longer claim to be playing.
+  // sv205 Roma: finite short direct = ad loop, never live.
+  function shortDirect(v){ try{ var d=v&&v.duration; return isFinite(d)&&d>0&&d<180; }catch(e){ return false; } }
+  var shortRescueAt=0;
+  function rescueShortDirect(el,force){
+    if(!force&&!shortDirect(el)||Date.now()-shortRescueAt<3000) return false;
+    shortRescueAt=Date.now();
+    var bad=currentEntry; if(bad) markDead(bad);
+    attemptLock=false; manualMode=false; raceAllowed=true; resetReconnect();
+    setStatus2('loading','That server was a short loop — trying exact servers…',null,true);
+    var left=(rankedSources||[]).filter(function(e){return !isDead(e);});
+    if(left.length>1&&startRace(rankedSources,{exclude:deadServers,retryAll:true})) return true;
+    if(left.length===1){ playSource(left[0],rankedSources.indexOf(left[0]),{fromRace:true}); return true; }
+    showTerminal(); return true;
+  }
   function bindVideoListeners(el){
   if (el.dataset.bound) return; el.dataset.bound = '1';
   el.addEventListener('playing', function(){
     if (!hlsActive && !nativeActive) return;
+    if (rescueShortDirect(el)) return; // sv205 promoted short loop rescues
     if (el.currentTime > 0) { if (!playedYet) playedAt = Date.now(); playedYet = true; lastNativeCt = el.currentTime; lastNativeAdvanceAt = Date.now(); clearWatchdog(); clearSlowStart(); if (!manualPending) abortRace(); lvSeekLiveEdge(el); setStatus2('playing', 'Playing.', 'ok', true); showUnmuteIfMuted(); rememberServer(currentEntry); }
   });
   el.addEventListener('timeupdate', function(){
+    if (rescueShortDirect(el)) return; // sv205 duration may settle late
     var ct = el.currentTime || 0;
+    if (lastNativeCt>5 && ct>0 && ct<lastNativeCt-3 && !el.seeking) { lastNativeCt=ct; if(rescueShortDirect(el,true)) return; } // ct-reset loop
     if (ct > lastNativeCt + 0.05) { lastNativeCt = ct; lastNativeAdvanceAt = Date.now(); }
   });
   el.addEventListener('waiting', function(){
@@ -2421,6 +2438,13 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       if (mp.done) return; mp.done = true;
       mp.cleanup();
       if (manualPending === mp) manualPending = null;
+      // sv205 incumbent was short loop: never rescue back to it.
+      if (shortDirect(video) && rankedSources && rankedSources.length>1) {
+        markDead(prev.entry); markDead(entry); attemptLock=false; manualMode=false; raceAllowed=true;
+        var _left=rankedSources.filter(function(e){return !isDead(e);});
+        if(_left.length>1&&startRace(rankedSources,{exclude:deadServers,retryAll:true})) return;
+        if(_left.length===1){ playSource(_left[0],rankedSources.indexOf(_left[0]),{fromRace:true}); return; }
+      }
       attemptLock = false; manualMode = true; // manualMode stays
       currentEntry = prev.entry; currentIdx = prev.idx; startIdx = prev.idx;
       lvHideSwitch(); renderSourceButtons(); syncSourcesUrl();
@@ -2533,6 +2557,8 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       var _lastCt = -1;
       var _checkNative = function(){
         if (mp.done) return;
+        if (shortDirect(v)) { mp.fail(); return; } // sv205 manual short loop: rescue incumbent/race, never promote
+        if (_lastCt>5 && v.currentTime>0 && v.currentTime<_lastCt-3) { mp.fail(); return; } // loop reset
         // sv200: 'playing' often fires at ct=0 on live HLS and
         // never re-fires — poll advance/readyState instead.
         if (!v.paused && v.readyState >= 3 && v.currentTime > 0 &&
@@ -2578,9 +2604,17 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
           hls.on(Hls.Events.MANIFEST_PARSED, function(){ mp.progress(10000); v.muted = true; v.play().catch(function(){}); });
           hls.on(Hls.Events.FRAG_LOADING, function(){ mp.progress(8000); });
           hls.on(Hls.Events.FRAG_BUFFERED, function(){ mp.progress(8000); _checkNative(); });
+          var _mpErrs=0, _mpT0=Date.now();
           hls.on(Hls.Events.ERROR, function(ev, data){
             if (!data || mp.done) return;
             var codecBad = data.details === 'bufferIncompatibleCodecsError' || data.details === 'bufferAddCodecError';
+            // sv205 manual exact parity with racer: transient frag
+            // errors must not kill exact direct (Roma tvapp/fx1).
+            if (!codecBad && /^(fragLoadError|fragLoadTimeOut|levelLoadError|levelLoadTimeOut|manifestLoadError|manifestLoadTimeOut)$/.test(data.details||'')) {
+              _mpErrs++; mp.progress(8000);
+              if (_mpErrs>=5 && Date.now()-_mpT0>((entry&&(entry.segmentProven||entry.exact))?18000:10000)) mp.fail();
+              return;
+            }
             if (codecBad || data.fatal) mp.fail();
           });
         } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
@@ -3936,7 +3970,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       v.addEventListener('playing', function(){
         /* Dead live manifest: finite seconds-long clip (ENDLIST)
            is not a live server — fail over, never win. */
-        if (isFinite(v.duration) && v.duration > 0 && v.duration < 180) { r.fail(); return; }
+        if (shortDirect(v)) { r.fail(); return; } // sv205
         if (!(v.currentTime > 0) || r.ready || r.picTimer) return;
         /* Picture gate (Movies-style): playing + clock can be
            black frames. Sample 32x18; win only on real picture
@@ -3946,6 +3980,9 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         var cv = document.createElement('canvas'); cv.width = 32; cv.height = 18;
         var cx = cv.getContext('2d', { willReadFrequently: true });
         r.picTimer = setInterval(function(){
+          if (shortDirect(v)) { clearInterval(r.picTimer); r.picTimer=null; r.fail(); return; } // sv205 late duration
+          if ((r.picMaxCt||0)>5 && v.currentTime>0 && v.currentTime<r.picMaxCt-3) { clearInterval(r.picTimer); r.picTimer=null; r.fail(); return; } // loop reset
+          r.picMaxCt=Math.max(r.picMaxCt||0,v.currentTime||0);
           if (gen !== raceGen || winner || r.failed || r.ready) { clearInterval(r.picTimer); r.picTimer = null; return; }
           var waited = Date.now() - r.picSince;
           try {
@@ -3961,6 +3998,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
           if ((v.currentTime || 0) > (r.picCt0 || 0)) r.progressAt = Date.now();
         }, 250);
       });
+      v.addEventListener('durationchange', function(){ if(shortDirect(v)&&!r.promoted) r.fail(); }); // sv205
       v.addEventListener('error', function(){
         if (r.promoted) handleFatal(); else r.fail();
       });
