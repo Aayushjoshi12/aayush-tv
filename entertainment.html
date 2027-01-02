@@ -2056,10 +2056,13 @@ document.addEventListener("click",function(e){
       });
   }
   document.getElementById("showGrid2").addEventListener("click", function(ev){
-    var btn = ev.target.closest(".ep-watch");
-    if (!btn || btn.disabled) return;
+    /* sv56: clicking anywhere on an episode row plays it and
+       playEpisode smooth-scrolls the player into view. */
     var row = ev.target.closest(".ep-row[data-guid]");
-    if (row) playEpisode(row.getAttribute("data-guid"), 1);
+    if (!row) return;
+    var btn = row.querySelector(".ep-watch");
+    if (btn && btn.disabled) return;
+    playEpisode(row.getAttribute("data-guid"), 1);
   });
   document.getElementById("loadMore").addEventListener("click", function(){
     if (!showState || !showState.hasMore || showState.loading) return; // guard BEFORE page advances

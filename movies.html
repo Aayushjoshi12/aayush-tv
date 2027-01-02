@@ -2302,7 +2302,11 @@ function openMoviesMod(item, cardEl) {
     epsSection.appendChild(el("div", "d-eps-body", "Loading episodes…"));
     return epsSection;
   };
-  const selectEpisode = (season, episode) => {
+  const selectEpisode  const selectEpisode = (season, episode, playNow) => {
+    const wrap0 = $("watch-wrap");
+    const alreadyPlayingThis = !!(playNow && wrap0 && wrap0.classList.contains("show")
+      && wrap0.querySelector(".player-shell")
+      && currentWatchSeason === season && currentWatchEpisode === episode);
     currentWatchSeason = season;
     currentWatchEpisode = episode;
     watchStartSeason = season;
@@ -2328,11 +2332,15 @@ function openMoviesMod(item, cardEl) {
     }
     if (epsSection) {
       const sel = epsSection.querySelector(".d-eps-selected");
-      if (sel) sel.textContent = "Selected: " + (season === 0 ? "Specials" : "Season " + season) + " · Episode " + episode + " — tap Play";
+      if (sel) sel.textContent = (playNow ? "Playing: " : "Selected: ") + (season === 0 ? "Specials" : "Season " + season) + " · Episode " + episode + (playNow ? "" : " — tap Play");
       epsSection.querySelectorAll(".d-ep-row").forEach((r) =>
         r.classList.toggle("active", +r.dataset.season === season && +r.dataset.episode === episode));
       epsSection.querySelectorAll(".d-season-pill").forEach((r) =>
         r.classList.toggle("active", +r.dataset.season === season));
+    }
+    if (playNow) {
+      if (alreadyPlayingThis) scrollToPlayback();
+      else { watchTitle(); scrollToPlayback(); }
     }
   };
   const renderEps = (m) => {
@@ -2463,7 +2471,7 @@ function openMoviesMod(item, cardEl) {
         });
         row.appendChild(eye);
         row.appendChild(el("span", "d-ep-check", "✓"));
-        row.addEventListener("click", () => selectEpisode(e.season, e.episode));
+        row.addEventListener("click", () => selectEpisode(e.season, e.episode, true)); // sv169: click = play + move to playback
         list.appendChild(row);
       });
       selectEpisode(sn, currentWatchEpisode && seasonEps.some((e) => e.episode === currentWatchEpisode)
@@ -3412,6 +3420,28 @@ async function applyPosterFallback(img, title, year, isSeries, onFail, imdb) {
   }
 }
 
+/* sv169: clicking an episode moves the user forward to
+   playback — smooth-scroll the player into the dialog
+   viewport (fixed-nav/safe offset) and focus it. */
+function scrollToPlayback() {
+  const sheet = $("detail-panel"), wrap = $("watch-wrap");
+  if (!sheet || !wrap || !wrap.classList.contains("show")) return false;
+  const go = (snap) => {
+    if (!$("detail-wrap").classList.contains("open")) return;
+    const pr = sheet.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+    if (snap && Math.abs(wr.top - pr.top - 14) <= 24) return;
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    sheet.scrollTo({ top: Math.max(0, sheet.scrollTop + (wr.top - pr.top) - 14), behavior: (snap || reduce) ? "auto" : "smooth" });
+  };
+  requestAnimationFrame(() => go(false));
+  setTimeout(() => go(false), 350);
+  setTimeout(() => go(true), 750); // snap if smooth scroll was interrupted/ignored
+  setTimeout(() => {
+    const stage = wrap.querySelector(".player-stage");
+    if (stage) { stage.tabIndex = -1; try { stage.focus({ preventScroll: true }); } catch {} }
+  }, 420);
+  return true;
+}
 function retryWatch() {
   /* Retry must re-race every server fresh, not replay cached
      failed probes/prefetches from the attempt that just failed. */
@@ -3834,6 +3864,7 @@ function renderWatchEpisodePicker(wrap) {
       currentWatchEpisode = nextEp.episode;
       watchTriedSources = new Set(); currentWatchSource = "direct";
       renderWatchPlayer();
+      scrollToPlayback(); // sv169
     });
     head.appendChild(nb);
   }
@@ -3852,6 +3883,7 @@ function renderWatchEpisodePicker(wrap) {
         watchTriedSources = new Set();
         currentWatchSource = "direct"; // episode change re-races all servers FCFS like a fresh Play (was: single previous server, sequential)
         renderWatchPlayer();
+        scrollToPlayback(); // sv169
       });
       pills.appendChild(b);
     });
@@ -3887,6 +3919,7 @@ function renderWatchEpisodePicker(wrap) {
         currentWatchEpisode = n;
         watchTriedSources = new Set(); currentWatchSource = "direct";
         renderWatchPlayer();
+        scrollToPlayback(); // sv169
       };
       go.addEventListener("click", doJump);
       inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") doJump(); });
@@ -3946,11 +3979,12 @@ function renderWatchEpisodePicker(wrap) {
     row.appendChild(eye);
     if (!genericEp) row.appendChild(el("span", "ep-big-num", String(e.episode)));
     row.addEventListener("click", () => {
-      if (e.episode === currentWatchEpisode) return;
+      if (e.episode === currentWatchEpisode) { scrollToPlayback(); return; } // sv169: already playing -> move to playback
       currentWatchEpisode = e.episode;
       watchTriedSources = new Set();
       currentWatchSource = "direct"; // episode change re-races all servers FCFS like a fresh Play
       renderWatchPlayer();
+      scrollToPlayback(); // sv169
     });
     list.appendChild(row);
   });
@@ -10805,7 +10839,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=168;
+<script>window.__moviesSv=169;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
