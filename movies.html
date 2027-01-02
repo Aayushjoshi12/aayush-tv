@@ -4270,9 +4270,9 @@ function atvPrefsGet() {
 }
 let atvPrefsLast = "";
 function atvPrefsSave(st) {
-  const prefs = { vol: st.vol, muted: st.muted, rate: st.rate,
+  const prefs = { ...atvPrefsGet(), vol: st.vol, muted: st.muted, rate: st.rate,
     qualityMode: st.qualityMode, qualityHeight: st.qualityHeight,
-    capLabel: st.capLabel || "" };
+    capLabel: st.capLabel || "" }; /* sv177 merge: keep subtitle size/position */
   const sig = JSON.stringify(prefs);
   if (sig === atvPrefsLast) return;
   atvPrefsLast = sig;
@@ -4753,7 +4753,7 @@ function renderServerPills(row) {
       watchFallbackNote = "";
       renderWatchPlayer();
     });
-    row.appendChild(b);
+    bar0.appendChild(b); /* sv177: arrow outside scroll row — it must not scroll/drag/hover with the pills */
   });
 }
 function buildPlayerShell(wrap) {
@@ -10832,9 +10832,9 @@ document.addEventListener('touchend',function(e){if(sx==null||!e.target.closest|
 <script>
 (function(){
  // drag + wheel horizontal scroll on server row, both directions
- document.addEventListener('wheel',function(e){var r=e.target.closest&&e.target.closest('.watch-srcs');if(!r)return;if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){r.scrollLeft+=e.deltaY;e.preventDefault();}},{passive:false});
+ document.addEventListener('wheel',function(e){if(e.target.closest&&e.target.closest('.servers-expand'))return;var r=e.target.closest&&e.target.closest('.watch-srcs');if(!r)return;var d=Math.abs(e.deltaY)>Math.abs(e.deltaX)?e.deltaY:e.deltaX;if(!d)return;var max=r.scrollWidth-r.clientWidth;if(max<=0)return;if((d>0&&r.scrollLeft>=max-1)||(d<0&&r.scrollLeft<=1))return;/* sv177: at row ends let page scroll vertically */r.scrollLeft+=d;e.preventDefault();},{passive:false});
  var drag=null;
- document.addEventListener('pointerdown',function(e){var r=e.target.closest&&e.target.closest('.watch-srcs');if(!r||e.pointerType==='touch')return;drag={r:r,x:e.clientX,l:r.scrollLeft,moved:false};});
+ document.addEventListener('pointerdown',function(e){if(e.target.closest&&e.target.closest('.servers-expand'))return;var r=e.target.closest&&e.target.closest('.watch-srcs');if(!r||e.pointerType==='touch')return;drag={r:r,x:e.clientX,l:r.scrollLeft,moved:false};});
  document.addEventListener('pointermove',function(e){if(!drag)return;var dx=e.clientX-drag.x;if(Math.abs(dx)>4)drag.moved=true;drag.r.scrollLeft=drag.l-dx;});
  document.addEventListener('pointerup',function(){setTimeout(function(){drag=null;},0);});
  document.addEventListener('click',function(e){if(drag&&drag.moved&&e.target.closest&&e.target.closest('.watch-srcs')){e.preventDefault();e.stopPropagation();}},true);
@@ -11771,7 +11771,40 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 }
 @media(prefers-reduced-motion:reduce){.atv-card-wrap{animation:none}.atv-switch-spin,.atv-switch-bar i{animation:none}}
 </style>
-<script>window.__moviesSv=176;
+
+<style id="movies-sv177">
+/* sv177 subtitle size/position + server-row arrow fix +
+   own right-click menu. Subtitle prefs live in browser
+   localStorage (atv-prefs-v1), applied to our cue renderer
+   and native ::cue (HLS subtitle renditions). */
+.atv-subset{margin:6px 2px 2px;padding:12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09)}
+.atv-subset h5{margin:0 0 10px;font-size:11px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:rgba(255,255,255,.6)}
+.atv-sub-preview{min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center;border-radius:9px;background:rgba(0,0,0,.55);padding:8px 10px;margin:0 0 12px;color:#fff;font-weight:700;line-height:1.35}
+.atv-sub-preview span{background:rgba(0,0,0,.72);padding:2px 10px;border-radius:6px}
+.atv-sub-row{display:flex;align-items:center;gap:10px;min-height:44px}
+.atv-sub-row label{flex:0 0 74px;font-size:13px;font-weight:650;color:#e8eaf0}
+.atv-sub-row input[type=range]{flex:1 1 auto;min-width:0;height:28px;accent-color:#fff;cursor:pointer}
+.atv-sub-val{flex:0 0 46px;text-align:right;font-size:12.5px;font-weight:700;color:rgba(255,255,255,.75)}
+.atv-sub-pos{display:flex;gap:6px;margin:4px 0 2px}
+.atv-sub-pos button{flex:1;min-height:44px;border-radius:9px;border:1px solid rgba(255,255,255,.16);background:transparent;color:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.atv-sub-pos button.atv-on{background:#fff;color:#000;border-color:#fff}
+.atv-sub-reset{width:100%;min-height:44px;margin-top:8px;border:0;border-radius:9px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.atv-sub-reset:hover{background:rgba(255,255,255,.18)}
+/* Server expand arrow: OUTSIDE the scrolling row (sv161 put it
+   inside .watch-srcs, so the arrow itself scrolled/dragged/
+   wheeled with the pills). Fixed at the bar's right edge. */
+html body #detail-panel:has(.player-shell) #watch-wrap .player-bar{position:relative!important}
+html body #detail-panel:has(.player-shell) #watch-wrap .player-bar .watch-srcs{padding-right:44px!important}
+.servers-expand{position:absolute!important;right:10px!important;top:26px!important;bottom:auto!important;z-index:6!important;touch-action:manipulation}
+html body #detail-panel:has(.player-shell) #watch-wrap .player-bar.servers-expanded .servers-expand{top:26px!important}
+/* own right-click menu on direct video */
+.atv-ctx{position:absolute;z-index:40;min-width:210px;padding:8px;border-radius:14px;background:rgba(14,14,20,.97);border:1px solid rgba(255,255,255,.16);box-shadow:0 18px 50px rgba(0,0,0,.65)}
+.atv-ctx[hidden]{display:none!important}
+html body #detail-panel:has(.player-shell) #watch-wrap .player-bar::before{content:"SERVERS";position:absolute;top:8px;left:10px;font-size:10.5px;font-weight:800;letter-spacing:1.8px;color:#8b8fa3;z-index:1;pointer-events:none}
+html body #detail-panel:has(.player-shell) #watch-wrap .player-bar .watch-srcs::before{content:none!important}
+.atv-ctx h4{margin:4px 8px 6px;font-size:11px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:rgba(255,255,255,.6)}
+</style>
+<script>window.__moviesSv=177;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
@@ -12082,14 +12115,14 @@ html body.hero-inview .clean-filters-btn{opacity:0!important;pointer-events:none
 .atv-opt .atv-check{flex:0 0 16px;text-align:center;color:#ff5c5c;font-weight:900}
 .atv-opt .atv-sub{margin-left:auto;font-size:11.5px;color:rgba(255,255,255,.55);font-weight:600;white-space:nowrap}
 .atv-opt[disabled]{opacity:.55;cursor:default}
-.player-media video::cue{background:rgba(0,0,0,.78);color:#fff;font-size:1em}
+.player-media video::cue{background:rgba(0,0,0,.78);color:#fff;font-size:calc(1em*var(--atv-sub-scale,1))}
 .atv-buffer{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#ff3b3b;animation:race-spin .75s linear infinite;z-index:13;pointer-events:none;display:none}
 .atv-buffer.atv-buffer-show{display:block}
 @media(prefers-reduced-motion:reduce){.atv-buffer{animation:none}}
-.atv-cues{position:absolute;left:50%;transform:translateX(-50%);bottom:104px;z-index:14;max-width:min(92%,900px);text-align:center;pointer-events:none;font-size:clamp(15px,2.2vw,24px);font-weight:700;line-height:1.35;color:#fff;text-shadow:0 2px 8px #000,0 0 3px #000;white-space:pre-line}
+.atv-cues{position:absolute;left:50%;transform:translateX(-50%);bottom:104px;z-index:14;max-width:min(92%,900px);text-align:center;pointer-events:none;font-size:calc(clamp(15px,2.2vw,24px)*var(--atv-sub-scale,1));font-weight:700;line-height:1.35;color:#fff;text-shadow:0 2px 8px #000,0 0 3px #000;white-space:pre-line}
 .atv-cues span{background:rgba(0,0,0,.72);padding:2px 10px;border-radius:6px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .atv-cues:empty{display:none}
-@media(max-width:640px){.atv-cues{bottom:96px;font-size:15px}}
+@media(max-width:640px){.atv-cues{font-size:calc(15px*var(--atv-sub-scale,1))}}
 @media(max-width:640px){
  .player-stage .atv-ctl{padding:20px 4px calc(4px + env(safe-area-inset-bottom))}
  .atv-btn{min-width:40px;min-height:44px;padding:6px 5px;font-size:11.5px}
@@ -12196,6 +12229,81 @@ function parseCues(text){var out=[],blocks=String(text||"").replace(/\r/g,"").sp
 function trackElFor(v,t,idx){var els=[].filter.call(v.querySelectorAll("track"),function(e){return e.kind==="subtitles"||e.kind==="captions";});return els.find(function(e){return e.label===t.label&&(e.srclang||"")===(t.language||"");})||els[idx]||null;}
 function clearCues(){cueList=[];cueUrl="";cueVideo=null;if(cueBox)cueBox.innerHTML="";}
 function loadCues(v,idx){var t=v.textTracks[idx];if(!t)return;var e=trackElFor(v,t,idx),url=e&&e.src;if(!url){clearCues();return;}if(cueVideo===v&&cueUrl===url)return;cueVideo=v;cueUrl=url;cueList=cueCache[url]||[];if(cueList.length){syncCues();return;}fetch(url).then(function(r){return r.ok?r.text():"";}).then(function(txt){if(cueUrl!==url)return;cueList=parseCues(txt);cueCache[url]=cueList;syncCues();}).catch(function(){});}
+/* sv177 subtitle size + position (Aayush 2027-01-02): saved
+   in browser localStorage atv-prefs-v1, applied live to our
+   cue box and native ::cue via --atv-sub-scale on the stage. */
+function subPrefs(){
+  var d={scale:1,pos:"bottom",bottom:104};
+  try{var p=JSON.parse(localStorage.getItem("atv-prefs-v1")||"{}")||{};
+    if(+p.subScale>=0.6&&+p.subScale<=1.8)d.scale=+p.subScale;
+    if(p.subPos==="top"||p.subPos==="middle"||p.subPos==="bottom")d.pos=p.subPos;
+    if(+p.subBottom>=48&&+p.subBottom<=360)d.bottom=+p.subBottom;
+  }catch(e){}
+  return d;
+}
+function subSave(patch){
+  try{var p=JSON.parse(localStorage.getItem("atv-prefs-v1")||"{}")||{};
+    Object.assign(p,patch);localStorage.setItem("atv-prefs-v1",JSON.stringify(p));}catch(e){}
+  applySubPrefs();
+}
+function applySubPrefs(){
+  var stage=ctl&&ctl.parentElement;if(!stage)return;
+  var d=subPrefs();
+  stage.style.setProperty("--atv-sub-scale",String(d.scale));
+  if(cueBox){
+    if(d.pos==="top"){cueBox.style.top="28px";cueBox.style.bottom="auto";}
+    else if(d.pos==="middle"){cueBox.style.top="46%";cueBox.style.bottom="auto";}
+    else{cueBox.style.top="auto";cueBox.style.bottom=d.bottom+"px";}
+  }
+}
+function subSettingsEl(v){
+  var d=subPrefs();
+  var box=el("div","atv-subset");
+  box.appendChild(el("h5",null,"Subtitle size &amp; position"));
+  var prev=el("div","atv-sub-preview",'<span>Subtitle preview</span>');
+  box.appendChild(prev);
+  function paintPrev(){
+    var cur=subPrefs();
+    prev.style.fontSize=(17*cur.scale)+"px";
+    prev.firstChild.textContent="Subtitle preview · "+Math.round(cur.scale*100)+"% · "+
+      (cur.pos==="bottom"?"Bottom":cur.pos==="middle"?"Middle":"Top");
+  }
+  function sliderRow(label,min,max,step,val,fmtVal,onInput){
+    var row=el("div","atv-sub-row");
+    var lab=el("label",null,label);row.appendChild(lab);
+    var inp=el("input");inp.type="range";inp.min=min;inp.max=max;inp.step=step;inp.value=val;
+    inp.setAttribute("aria-label",label);
+    var out=el("span","atv-sub-val",fmtVal(val));
+    inp.addEventListener("input",function(){
+      out.textContent=fmtVal(+inp.value);onInput(+inp.value);paintPrev();poke();});
+    inp.addEventListener("pointerdown",function(e){e.stopPropagation();});
+    row.appendChild(inp);row.appendChild(out);box.appendChild(row);
+    return inp;
+  }
+  sliderRow("Size",60,180,5,Math.round(d.scale*100),
+    function(x){return x+"%";},
+    function(x){subSave({subScale:x/100});});
+  var posRow=el("div","atv-sub-pos");
+  [["top","Top"],["middle","Middle"],["bottom","Bottom"]].forEach(function(p){
+    var b=el("button",d.pos===p[0]?"atv-on":"",p[1]);b.type="button";
+    b.setAttribute("aria-pressed",d.pos===p[0]?"true":"false");
+    b.addEventListener("click",function(){
+      subSave({subPos:p[0]});renderMenu();poke();});
+    posRow.appendChild(b);
+  });
+  box.appendChild(posRow);
+  if(d.pos==="bottom")
+    sliderRow("Height",48,360,4,d.bottom,
+      function(x){return x+"px";},
+      function(x){subSave({subBottom:x});});
+  var reset=el("button","atv-sub-reset","Reset subtitle size &amp; position");
+  reset.type="button";
+  reset.addEventListener("click",function(){
+    subSave({subScale:1,subPos:"bottom",subBottom:104});renderMenu();poke();});
+  box.appendChild(reset);
+  paintPrev();
+  return box;
+}
 function syncCues(){if(!cueBox)return;if(!curVideo||cueVideo!==curVideo||!cueList.length){if(cueBox.innerHTML)cueBox.innerHTML="";return;}var now=curVideo.currentTime,txt="";for(var i=0;i<cueList.length;i++){if(now>=cueList[i].a&&now<=cueList[i].b){txt=cueList[i].t;break;}if(cueList[i].a>now)break;}var html=txt?"<span></span>":"";if(cueBox.innerHTML!==html)cueBox.innerHTML=html;if(txt&&cueBox.firstChild&&cueBox.firstChild.textContent!==txt)cueBox.firstChild.textContent=txt;}
 function el(tag,cls,html){
   var n=document.createElement(tag);if(cls)n.className=cls;
@@ -12240,7 +12348,7 @@ function build(stage){
   ctl.appendChild(row);
   var menu=el("div","atv-menu");menu.hidden=true;ctl.appendChild(menu);
   var bufferEl=el("div","atv-buffer");bufferEl.setAttribute("aria-hidden","true");stage.appendChild(bufferEl);ctl._buffer=bufferEl;
-  cueBox=el("div","atv-cues");cueBox.setAttribute("aria-live","off");stage.appendChild(cueBox);
+  cueBox=el("div","atv-cues");cueBox.setAttribute("aria-live","off");stage.appendChild(cueBox);applySubPrefs();
   stage.appendChild(ctl);
   ctl._pause=pauseCard;
   ctl._seek=seek;ctl._time=time;ctl._play=play;ctl._mute=mute;ctl._vol=vol;
@@ -12311,6 +12419,46 @@ function build(stage){
     poke();sync();
   });
   document.addEventListener("fullscreenchange",function(){poke();sync();});
+  /* sv177 right-click on direct video: own clean menu (generic
+     labels only), keyboard accessible, Esc/outside closes.
+     Embed iframes keep their own menu (cross-origin, cannot
+     intercept) — direct servers are the ones we control. */
+  var ctx=el("div","atv-ctx");ctx.hidden=true;
+  ctx.setAttribute("role","menu");ctx.setAttribute("aria-label","Player menu");
+  stage.appendChild(ctx);ctl._ctx=ctx;
+  function closeCtx(){ctx.hidden=true;}
+  ctl._closeCtx=closeCtx;
+  stage.addEventListener("contextmenu",function(e){
+    if(!curVideo||ctl.classList.contains("atv-off"))return;
+    if(e.target.closest&&e.target.closest("input,select,textarea,.atv-menu,.atv-card-wrap"))return;
+    e.preventDefault();poke();
+    ctx.innerHTML="";
+    ctx.appendChild(el("h4",null,"Aayush TV"));
+    var items=[
+      [curVideo.paused?"Play":"Pause",function(){togglePlay();}],
+      ["Captions & subtitle settings",function(){openMenu="cc";renderMenu();}],
+      ["Language",function(){openMenu="lang";renderMenu();}],
+      ["Quality",function(){openMenu="quality";renderMenu();}],
+      ["Servers inside this server",function(){openMenu="servers";renderMenu();}],
+      [document.fullscreenElement?"Exit fullscreen":"Fullscreen",function(){toggleFs(stage);}]
+    ];
+    items.forEach(function(it){
+      var b=opt(it[0],"",false,function(){closeCtx();it[1]();poke();});
+      b.setAttribute("role","menuitem");ctx.appendChild(b);
+    });
+    ctx.hidden=false;
+    var r=stage.getBoundingClientRect();
+    var x=Math.min(e.clientX-r.left,Math.max(8,r.width-228));
+    var y=Math.min(e.clientY-r.top,Math.max(8,r.height-ctx.offsetHeight-8));
+    ctx.style.left=Math.max(8,x)+"px";ctx.style.top=Math.max(8,y)+"px";
+    var first=ctx.querySelector("button");if(first)first.focus();
+  });
+  stage.addEventListener("pointerdown",function(e){
+    if(!ctx.hidden&&!ctx.contains(e.target))closeCtx();
+  },true);
+  ctx.addEventListener("keydown",function(e){
+    if(e.key==="Escape"){closeCtx();poke();}
+  });
   return ctl;
 }
 function togglePlay(){
@@ -12338,7 +12486,7 @@ function poke(){
     if(curVideo&&!curVideo.paused&&!openMenu&&!seeking)ctl.classList.add("atv-hide");
   },2000);
 }
-function closeMenu(){openMenu=null;if(ctl)ctl._menu.hidden=true;}
+function closeMenu(){openMenu=null;if(ctl){ctl._menu.hidden=true;if(ctl._closeCtx)ctl._closeCtx();}}
 function toggleMenu(which){
   if(openMenu===which){closeMenu();return;}
   openMenu=which;renderMenu();
@@ -12475,6 +12623,7 @@ function renderMenu(){
     c.list.forEach(function(o){
       menu.appendChild(opt(o.label,"",c.cur===o.v,function(){pickCaption(v,o.v);}));
     });
+    menu.appendChild(subSettingsEl(v)); /* sv177 size/position */
   }else if(openMenu==="settings"||openMenu==="lang"){
     var hls=hlsFor(v);
     var audios=[];
@@ -12516,7 +12665,8 @@ function renderMenu(){
   /* Keep the menu inside the stage (mobile stage is short):
      cap its height so Language/Speed stay reachable by scroll. */
   var stage=ctl.parentElement;
-  if(stage)menu.style.maxHeight=Math.max(140,stage.clientHeight-112)+"px";
+  menu.style.width=openMenu==="cc"?"min(86vw,300px)":"";
+  if(stage)menu.style.maxHeight=Math.max(160,stage.clientHeight-72)+"px";
   menu.hidden=false;
 }
 function syncPause(v){
@@ -12932,7 +13082,8 @@ html body #detail-panel:has(.player-shell) #watch-wrap .player-hint{display:bloc
 (function(){
  function add(){
   document.querySelectorAll(".player-bar .watch-srcs").forEach(function(row){
-   if(row.querySelector(".servers-expand"))return;
+   var bar0=row.closest(".player-bar");
+   if(!bar0||bar0.querySelector(".servers-expand"))return;
    var b=document.createElement("button");b.type="button";b.className="servers-expand";b.textContent="›";
    b.setAttribute("aria-label","Show all servers");b.setAttribute("aria-expanded","false");
    b.addEventListener("click",function(e){e.stopPropagation();
