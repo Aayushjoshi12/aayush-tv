@@ -2849,7 +2849,7 @@ const WATCH_SOURCES = [
   // has no link yet or Chrome is closed (see renderCinesrcPlayer);
   // the race skips its embed iframe so the slow embed cannot win
   // the race on 'load' while the native is still resolving.
-  { id: "cinesrc", label: "Server 3", native: true, cinesrc: true, base: "https://cinesrc.st/embed", tvQuery: true, tvSuffix: "&color=FF1493&autoplay=true&autonext=true", movieSuffix: "" },
+  { id: "cinesrc", label: "Server 3", native: true, cinesrc: true, base: "https://cinesrc.st/embed", tvQuery: true, tvSuffix: "&color=FF1493&autoplay=true&autonext=true&continueprompt=false", movieSuffix: "?autoplay=true&continueprompt=false" },
   { id: "vidrift", label: "Server 4", native: true, cj: "vidrift" }, // sv170: embed popunders (google/MelBet taps) vs sandbox-message tradeoff unfixable in iframe -> direct HLS via minter api/vidrift, own player, no embed/ads/sandbox; embed-only titles honest no-copy on S4, other servers race
   // Skyflix's other three servers (21 Nov 2026): same /movie|tv/
   // pattern as Nexus, different backends — added so a title Nexus
@@ -4131,6 +4131,7 @@ function atvShowResumeDialog(pend) {
     atvResumeChoice = null;
     stage.querySelectorAll("iframe").forEach((f) => { f.style.pointerEvents = f.dataset.atvPe || ""; });
     document.querySelectorAll(".atv-resume-wrap").forEach((n) => n.remove());
+    try { if (window.parent && window.parent !== window) window.parent.document.querySelectorAll(".atv-resume-wrap").forEach((n) => n.remove()); } catch {}
     if (!choice) return;
     if (doResume) {
       /* Re-arm fresh: however long the prompt sat, the winner
@@ -4169,7 +4170,22 @@ function atvShowResumeDialog(pend) {
       (document.activeElement === resume ? start : resume).focus();
     }
   });
-  stage.appendChild(wrap);
+  /* sv180: card in TOP document (same-origin shell). Inside
+     the movies iframe it sat under the shell header/embed
+     stacking and mouse clicks were covered (Enter worked).
+     Fixed full-viewport in parent = nothing can cover it;
+     embed iframes also pointer-events none above. */
+  let topDoc = document;
+  try { if (window.parent && window.parent !== window && window.parent.document) topDoc = window.parent.document; } catch {}
+  if (topDoc !== document) {
+    topDoc.querySelectorAll(".atv-resume-wrap").forEach((n) => n.remove());
+    wrap.style.cssText = "position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.55);pointer-events:auto;font-family:system-ui,sans-serif";
+    card.style.cssText = "width:min(520px,100%);max-height:calc(100dvh - 32px);overflow-y:auto;background:rgba(18,18,20,.97);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:28px;box-shadow:0 24px 70px rgba(0,0,0,.65);color:#fff;box-sizing:border-box";
+    btns.style.cssText = "display:flex;gap:12px;flex-wrap:wrap";
+    resume.style.cssText = "flex:1;min-height:52px;border:0;border-radius:12px;background:#fff;color:#000;font:inherit;font-size:16px;font-weight:800;cursor:pointer;pointer-events:auto";
+    start.style.cssText = "flex:1;min-height:52px;border:1px solid rgba(255,255,255,.18);border-radius:12px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:16px;font-weight:800;cursor:pointer;pointer-events:auto";
+    topDoc.body.appendChild(wrap);
+  } else stage.appendChild(wrap);
   try { resume.focus({ preventScroll: true }); } catch {}
 }
 /* Hold the winner paused under the dialog (native). Embed
@@ -4779,7 +4795,7 @@ function renderServerPills(row) {
       currentWatchSource = s.id;
       watchTriedSources = new Set([s.id]);
       atvManualChain = { gen: (atvManualChain ? atvManualChain.gen + 1 : 1),
-        visited: new Set([s.id]), rescues: 0, at: Date.now() };
+        manualId: s.id, visited: new Set([s.id]), rescues: 0, at: Date.now() };
       watchManualPick = true;
       watchManualSource = s.id;
       watchFallbackNote = "";
@@ -5266,6 +5282,19 @@ function watchFallback() {
   // manual mode: a tapped server plays alone; switching is the
   // viewer's next tap. Auto (non-manual) flow is unchanged.
   const curSrc = WATCH_SOURCES.find((x) => x.id === currentWatchSource);
+  /* sv180 manual lock, central: a tapped server NEVER silently
+     becomes another server, whoever calls fallback (sv160 14s
+     watchdog had no embed proof and bounced manual S3 embed to
+     S4; callers clearing watchManualSource bypassed the old
+     guard). Chain manualId survives that clearing. Playing
+     stage = stay; otherwise honest fail in place once. */
+  const _mc = atvManualChain;
+  if (_mc && _mc.manualId === currentWatchSource && Date.now() - _mc.at < 180000) {
+    const _st = playerStageEl();
+    if (_st && _st.dataset.state === "playing") return;
+    if (!_mc.failed) { _mc.failed = true; atvManualHonestFail(raceLabel(currentWatchSource)); }
+    return;
+  }
   if (watchManualSource === currentWatchSource && curSrc && curSrc.base &&
       !curSrc.nm && !curSrc.nx && !curSrc.cinesrc && !curSrc.filix && !curSrc.holly && (!curSrc.native || curSrc.id === "astra")) return; // manual S6 stays (try-next clears manual first)
   watchTriedSources.add(currentWatchSource);
@@ -6024,7 +6053,7 @@ async function raceNativePlayers(wrap, tmdb) {
       if (!window.__atvProvenRetry.has(retryKey)) {
         window.__atvProvenRetry.add(retryKey);
         raceDebug();
-        currentWatchSource = provenId; watchManualSource = provenId; watchManualPick = true;
+        currentWatchSource = provenId; watchManualSource = provenId; watchManualPick = true; atvManualChain = { gen: (atvManualChain ? atvManualChain.gen + 1 : 1), manualId: provenId, visited: new Set([provenId]), rescues: 0, at: Date.now() };
         renderWatchPlayer();
         return;
       }
@@ -6216,7 +6245,7 @@ async function raceNativePlayers(wrap, tmdb) {
       const revealDelay = 0; // show winner immediately
       setTimeout(() => {
         if (!alive() || currentWatchSource !== racer.id || !racer.iframe.isConnected) return;
-        showRacer(racer.iframe);
+        showRacer(racer.iframe); if (atvResumeChoice) racer.iframe.style.pointerEvents = "none"; // sv180 our card owns clicks
         if (racer.id === "vidrift") armS4Shield(racer.iframe);
         playerPlaying();
       }, revealDelay);
@@ -9202,22 +9231,35 @@ async function atvProbeManifestAt(text, target) {
     if (!text || !text.startsWith("#EXTM3U")) return false;
     let variant = text, base = location.href;
     if (text.includes("#EXT-X-STREAM-INF")) {
+      /* sv180: prove EVERY variant lane (1080 truncated at
+         ~6min while another lane may be complete); best proven
+         lane wins, returned so caller can pin the master. */
       const lines = text.split("\n").map((l) => l.trim());
-      let best = "", bestH = -1;
+      const cands = [];
       for (let i = 0; i < lines.length; i++) {
         if (!lines[i].startsWith("#EXT-X-STREAM-INF")) continue;
         const url = lines.slice(i + 1).find((l) => l && !l.startsWith("#"));
         if (!url) continue;
         const h = +(lines[i].match(/RESOLUTION=\d+x(\d+)/) || [])[1] || 0;
-        const score = h && h <= 1080 ? h : (h ? 1080 - (h - 1080) / 10 : 1);
-        if (score > bestH) { bestH = score; best = url; }
+        cands.push({ url, score: h && h <= 1080 ? h : (h ? 1080 - (h - 1080) / 10 : 1) });
       }
-      if (!best) return false;
-      const vr = await fetchT(best, 3000);
-      if (!vr.ok) return false;
-      variant = await vr.text(); base = best;
-      if (!variant.startsWith("#EXTM3U")) return false;
+      cands.sort((a, b) => b.score - a.score);
+      for (const c of cands) {
+        try {
+          const vr = await fetchT(c.url, 3000);
+          if (!vr.ok) continue;
+          const vt = await vr.text();
+          if (!vt.startsWith("#EXTM3U")) continue;
+          if (await atvProbeVariantAt(vt, c.url, target)) return c.url;
+        } catch {}
+      }
+      return false;
     }
+    return atvProbeVariantAt(variant, base, target);
+  } catch { return false; }
+}
+async function atvProbeVariantAt(variant, base, target) {
+  try {
     const segs = []; let acc = 0, dur = 0;
     for (const line of variant.split("\n")) {
       const l = line.trim();
@@ -9254,8 +9296,15 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
      embed sibling under same Server 3 label (never silent S4). */
   if (text.startsWith("#EXTM3U")) {
     const tgt = atvPendingResume && atvPendingResume.t > 10 ? atvPendingResume.t : 0;
-    if (!(await atvProbeManifestAt(text, tgt))) text = "";
+    let proven = await atvProbeManifestAt(text, tgt);
+    if (!proven && manualPick) { // generating copy: one fresh mint, never stale prefetch twice
+      const fresh = await fetchCinesrcManifest(tmdb).catch(() => "");
+      if (fresh && fresh !== text && fresh.startsWith("#EXTM3U")) { text = fresh; proven = await atvProbeManifestAt(text, tgt); }
+    }
     if (myGen !== watchRenderGen) return;
+    if (!proven) text = "";
+    else if (typeof proven === "string" && text.includes("#EXT-X-STREAM-INF"))
+      text = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH=4000000\n" + proven + "\n";
   }
   if (!text.startsWith("#EXTM3U")) {
     if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
@@ -9269,8 +9318,13 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
     // keep the player itself working. No allow-popups, no
     // allow-top-navigation. (25 Nov 2026, same fix as VidRift.)
     f.sandbox = "allow-scripts allow-same-origin";
-    f.src = watchSourceUrl("cinesrc", tmdb);
+    f.src = watchSourceUrl("cinesrc", tmdb); // t=<resume>&continueprompt=false: seeks, no embed dialog
     f.title = "Watch " + currentTitle;
+    f.style.opacity = "1"; f.style.pointerEvents = "auto"; f.style.zIndex = "3";
+    f.addEventListener("load", () => {
+      if (myGen !== watchRenderGen || !f.isConnected || currentWatchSource !== "cinesrc") return;
+      playerPlaying(); setPlayerStatus("Playing on Server 3");
+    }, { once: true });
     wrap.appendChild(f);
     return;
   }
@@ -11967,7 +12021,7 @@ html body #detail-panel:has(.player-shell) #watch-wrap .player-bar .watch-srcs::
 .atv-switch-wrap{z-index:30!important;pointer-events:none!important}
 .atv-ctx h4{margin:4px 8px 6px;font-size:11px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:rgba(255,255,255,.6)}
 </style>
-<script>window.__moviesSv=179;
+<script>window.__moviesSv=180;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
