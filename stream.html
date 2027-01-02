@@ -159,7 +159,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20270102o'; // sv199 aura kind/manual buttons + no-match-given guard // sv197 daddy/cdn/ppv-mirror/live-must-play // sv195 huri top6 + stale age-only // sv194 exact auto event-ref/segment only, stale max49 // sv193 Sydney channel-proof narrow + stale59 badge merge/stale/manual-ad rescue // sv191 Adelaide proxy/patience + Thunder identity (backend) Adelaide: segmentProven tvapp heavy segment vs preroll heartbeat
+  var STREAM_BUILD = '20270102p'; // sv200 manual-switch progress/promotion // sv199 aura kind/manual buttons + no-match-given guard // sv197 daddy/cdn/ppv-mirror/live-must-play // sv195 huri top6 + stale age-only // sv194 exact auto event-ref/segment only, stale max49 // sv193 Sydney channel-proof narrow + stale59 badge merge/stale/manual-ad rescue // sv191 Adelaide proxy/patience + Thunder identity (backend) Adelaide: segmentProven tvapp heavy segment vs preroll heartbeat
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -2392,6 +2392,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     mp.cleanup = function(){
       if (mp.timer) clearTimeout(mp.timer);
       if (mp.loadTimer) clearTimeout(mp.loadTimer);
+      if (mp.pollTimer) clearInterval(mp.pollTimer);
       if (mp.hbHandler) window.removeEventListener('message', mp.hbHandler);
       try { if (mp.hls) mp.hls.destroy(); } catch (e) {}
       try { if (mp.shaka) mp.shaka.destroy(); } catch (e) {}
@@ -2424,6 +2425,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       if (mp.done) return; mp.done = true;
       if (mp.timer) clearTimeout(mp.timer);
       if (mp.loadTimer) clearTimeout(mp.loadTimer);
+      if (mp.pollTimer) clearInterval(mp.pollTimer);
       if (mp.hbHandler) window.removeEventListener('message', mp.hbHandler);
       destroyPlayers(); clearWatchdog(); clearIframeTimer(); clearSlowStart();
       disarmShield();
@@ -2453,6 +2455,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       if (mp.done) return; mp.done = true;
       if (mp.timer) clearTimeout(mp.timer);
       if (mp.loadTimer) clearTimeout(mp.loadTimer);
+      if (mp.pollTimer) clearInterval(mp.pollTimer);
       if (mp.hbHandler) window.removeEventListener('message', mp.hbHandler);
       destroyPlayers(); clearWatchdog(); clearIframeTimer(); clearSlowStart();
       try { video.pause(); } catch (e) {}
@@ -2511,9 +2514,20 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       v.style.cssText = 'position:absolute;width:320px;height:180px;opacity:0;pointer-events:none';
       document.querySelector('.wrap').appendChild(v);
       mp.videoEl = v;
-      v.addEventListener('playing', function(){
-        if (v.currentTime > 0) mp.promoteNative();
-      });
+      var _lastCt = -1;
+      var _checkNative = function(){
+        if (mp.done) return;
+        // sv200: 'playing' often fires at ct=0 on live HLS and
+        // never re-fires — poll advance/readyState instead.
+        if (!v.paused && v.readyState >= 3 && v.currentTime > 0 &&
+            (_lastCt < 0 || v.currentTime > _lastCt + 0.05 || v.currentTime > 1))
+          { mp.promoteNative(); return; }
+        if (v.currentTime > 0) _lastCt = v.currentTime;
+      };
+      v.addEventListener('playing', _checkNative);
+      v.addEventListener('timeupdate', _checkNative);
+      v.addEventListener('canplay', function(){ mp.progress(8000); _checkNative(); });
+      mp.pollTimer = setInterval(_checkNative, 700);
       v.addEventListener('error', function(){ if (!mp.done) mp.fail(); });
       if (ans.dash) {
         loadShaka().then(function(){
@@ -2545,7 +2559,9 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
           }
           var hls = new Hls(cfg); mp.hls = hls;
           hls.loadSource(ans.url); hls.attachMedia(v);
-          hls.on(Hls.Events.MANIFEST_PARSED, function(){ v.muted = true; v.play().catch(function(){}); });
+          hls.on(Hls.Events.MANIFEST_PARSED, function(){ mp.progress(10000); v.muted = true; v.play().catch(function(){}); });
+          hls.on(Hls.Events.FRAG_LOADING, function(){ mp.progress(8000); });
+          hls.on(Hls.Events.FRAG_BUFFERED, function(){ mp.progress(8000); _checkNative(); });
           hls.on(Hls.Events.ERROR, function(ev, data){
             if (!data || mp.done) return;
             var codecBad = data.details === 'bufferIncompatibleCodecsError' || data.details === 'bufferAddCodecError';
@@ -2573,8 +2589,12 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         if (ev.data.atv === 'player-error') { mp.fail(); return; }
         if (ev.data.atv !== 'heartbeat') return;
         var ct = +ev.data.ct || 0;
+        mp.progress(8000);
         if (ev.data.playing && ct > 0) {
-          if (ct > lastCt + 0.05) streak++; else streak = 1;
+          // sv200: EFL graphic/slate heartbeat ct can sit flat
+          // while playing — two playing heartbeats prove the
+          // player, ct advance is not required.
+          streak++;
           lastCt = ct;
           // sv192 manual ad lock: preroll heartbeat may be the
           // ad — never promote it over a segmentProven/non-
@@ -2587,6 +2607,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       window.addEventListener('message', mp.hbHandler);
       f.addEventListener('load', function(){
         if (mp.done || !f.dataset.srcSet) return;
+        mp.progress(10000);
         if (!trusted) mp.loadTimer = setTimeout(function(){ mp.promoteEmbed(url, false); }, 2000);
       });
       f.dataset.srcSet = '1';
@@ -2594,11 +2615,31 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     }
     var _adVsProven = entry && entry.prerollRisk && prev && prev.entry &&
       (prev.entry.segmentProven || !prev.entry.prerollRisk);
-    mp.timer = setTimeout(function(){ mp.fail(); },
-      _adVsProven ? 9000 : (entry && entry.segmentProven) ? 18000 : 12000); // sv192 ad challenger rescue 9s; sv191 segmentProven patience
+    // sv200: Girona/EFL manual taps failed inside a fixed 12s
+    // that included resolve+validate+embed load. Progress
+    // (resolve answered, iframe loaded, heartbeat, native frag)
+    // extends the deadline; hard cap 24s, ad-vs-proven stays 9s.
+    mp.deadline = Date.now() + (_adVsProven ? 9000 : (entry && entry.segmentProven) ? 18000 : 15000);
+    mp.hardCap = Date.now() + 24000;
+    mp.armTimer = function(){
+      if (mp.timer) clearTimeout(mp.timer);
+      mp.timer = setTimeout(function(){ mp.fail(); }, Math.max(250, mp.deadline - Date.now()));
+    };
+    mp.progress = function(ms){
+      if (mp.done || _adVsProven) return;
+      mp.deadline = Math.min(mp.hardCap, Math.max(mp.deadline, Date.now() + (ms || 8000)));
+      mp.armTimer();
+    };
+    mp.armTimer();
+    var _resolveTried = 0;
+    var _tryResolve = function(){
     raceResolveUrl(entry).then(function(ans){
       if (mp.done || manualPending !== mp) return;
+      if (!ans && _resolveTried++ < 1) { // sv200 one fresh retry, cache null already evicted
+        mp.progress(10000); setTimeout(_tryResolve, 600); return;
+      }
       if (!ans || ans.soon) { mp.fail(); return; }
+      mp.progress(12000);
       if (ans.iframe) {
         validatePlayerUrl(embedUrlWithAutoplay(ans.iframe)).then(function(ok){
           if (mp.done || manualPending !== mp) return;
@@ -2610,6 +2651,8 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       if (ans.dash || ans.url) { stageNative(ans); return; }
       mp.fail();
     }).catch(function(){ mp.fail(); });
+    };
+    _tryResolve();
   }
   function playSource(entry, idx, opts){
     if (!entry) return;
