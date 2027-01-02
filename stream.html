@@ -159,7 +159,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20270102e'; // sv187
+  var STREAM_BUILD = '20270102f'; // sv188
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -318,6 +318,10 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     var trustedPlayer = u.searchParams.get('player') === '1' &&
       /\/api\/sources$/.test(u.pathname);
     if (!trustedPlayer) return Promise.resolve(true);
+    // sv188: own player=1 always answers HTML (sv184 fallback);
+    // HEAD+GET validation added up to 8s before iframe src.
+    if (/^(minter\.balenshah\.tech|aayush-tv-minter\.aayushjoshi592\.workers\.dev)$/.test(u.hostname))
+      return Promise.resolve(true);
     var hit = playerUrlVerdicts[url];
     if (hit && Date.now() - hit.at < 60000) return hit.p;
     var check = function(r, isGet){
@@ -2117,10 +2121,29 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     list.slice(0,6).forEach(function(e){if(RESOLVABLE_KINDS[e.kind]||e.kind==='iframe')resolveSource(e).catch(function(){});});
   }
   function resolveSourceFresh(entry, prefetched){
-    var url = SOURCES_API + '?resolve=1&kind=' + encodeURIComponent(entry.kind) + '&ref=' + encodeURIComponent(entry.ref);
+    var qs = '?resolve=1&kind=' + encodeURIComponent(entry.kind) + '&ref=' + encodeURIComponent(entry.ref);
+    var url = SOURCES_API + qs;
+    // sv188: Worker+Azure resolve race, first good wins (one
+    // slow egress was the 12-15s auto picture).
+    var resolveLeg = function(base){
+      return fetchTimed(base + qs, {cache:'no-store'}, 8000)
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(j){ return (j && typeof j === 'object' && (j.url || j.kind || j.watchId || j.iframe || j.soon)) ? j : null; })
+        .catch(function(){ return null; });
+    };
+    var dual = prefetched ? Promise.resolve(prefetched)
+      : new Promise(function(res){
+          var left = 2, done = false;
+          [SOURCES_API, 'https://minter.balenshah.tech/api/sources'].forEach(function(base){
+            resolveLeg(base).then(function(j){
+              if (done) return;
+              if (j) { done = true; res(j); }
+              else if (--left <= 0) res(null);
+            });
+          });
+        });
     return Promise.race([
-      prefetched ? Promise.resolve(prefetched)
-        : fetchTimed(url, {cache:'no-store'}, 8000).then(function(r){ return r.ok ? r.json() : null; })
+      dual
             .then(function(j){ if (j && typeof j === 'object') { try { localStorage.setItem('aayush-resolve-v1:' + entry.kind + '|' + entry.ref, JSON.stringify({ at: Date.now(), ans: j })); } catch (e) {} } return j; })
             .catch(function(){ return null; }),
       new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); }) // round 7: the LiveTV resolve is a multi-hop chain that legitimately takes ~5s; the old 6s cap discarded successful resolves (player sat on "Getting the stream link…" while the resolver answered) — 12s still fails fast, well under the 30s watchdog
@@ -2491,7 +2514,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       loadHls().then(function(){
         if (mp.done) return;
         if (window.Hls && Hls.isSupported()) {
-          var cfg = { maxBufferLength: 60, maxMaxBufferLength: 600, liveSyncDurationCount: 5,
+          var cfg = { maxBufferLength: 12, maxMaxBufferLength: 60, liveSyncDurationCount: 3, // sv188 lean racer, promote lifts to 60/5
             manifestLoadingMaxRetry: 4, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 500 };
           if ((ans.strip || /tvapp-api\/stream\?/.test(ans.url)) && initStripLoader()) cfg.fLoader = StripLoader;
           if (ans.zico) { var zc = ans.zico;
@@ -2851,8 +2874,23 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       (aggSportName ? '&sport=' + encodeURIComponent(aggSportName) : '') +
       (aggStartTs ? '&startTs=' + aggStartTs : '');
     var bintvP = bintvLookup().catch(function(){ return null; });
+    var aggLeg = function(u){
+      return fetchTimed(u, {cache:'no-store'}, 8000)
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(j){ return (j && Array.isArray(j.sources) && j.sources.length) ? j : null; })
+        .catch(function(){ return null; });
+    };
     var aggP = Promise.race([
-      fetchTimed(url, {cache:'no-store'}, 8000).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }),
+      new Promise(function(res){
+        var left = 2, done = false, empty = null;
+        [url, url.replace(SOURCES_API, 'https://minter.balenshah.tech/api/sources')].forEach(function(u){
+          aggLeg(u).then(function(j){
+            if (done) return;
+            if (j) { done = true; res(j); }
+            else if (--left <= 0) res(empty);
+          });
+        });
+      }),
       new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); })
     ]).then(function(j){
       if (!j || !Array.isArray(j.sources)) return null;
@@ -3078,7 +3116,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   var deadServers = {};   // kind|ref -> 1, proven dead this page load (identity, not index)
   var RACE_MAX = 6;            // Movies-style: proven top servers only, not every duplicate
   var RACE_EMBED_MAX = 3;      // cap parallel hidden iframes (bandwidth)
-  var RACE_DEADLINE_MS = 10000; // sv184 P5 (was 15000) // race patience 15s // 18 Dec: 12s black wait before embed fallback
+  var RACE_DEADLINE_MS = 8000; // sv188 was 10000 // sv184 P5 (was 15000) // race patience 15s // 18 Dec: 12s black wait before embed fallback
   var EMBED_DWELL_DIRECT_MS = 0;    // known-good direct player only
   var EMBED_DWELL_WRAPPER_MS = 800; // known-good dembed id60 only
   // Embed load != playing (Yas pit embed loaded "Not allowed
@@ -3598,7 +3636,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         if (frameWrap) frameWrap.style.display = 'none';
         setStatus('Trying streaming servers…');
         if (!hasNativePending() && !promoteFallbackEmbed()) finishNoWinner();
-      }, 6000);
+      }, 4000); // sv188 heartbeat-proven provisional finalizes sooner
     }
     function segmentProvenPending(except){
       return racers.some(function(x){ return x !== except && !x.failed && !x.settled &&
@@ -3815,7 +3853,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         if (window.Hls && Hls.isSupported()) {
           // Lean racer buffer (Movies): hidden racers must not
           // starve the winner; promoted winner is lifted to 60s.
-          var cfg = { maxBufferLength: 60, maxMaxBufferLength: 600, liveSyncDurationCount: 5,
+          var cfg = { maxBufferLength: 12, maxMaxBufferLength: 60, liveSyncDurationCount: 3, // sv188 lean racer, promote lifts to 60/5
                       manifestLoadingMaxRetry: 4, manifestLoadingRetryDelay: 500,
                       levelLoadingMaxRetry: 4, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 500 };
           if ((ans.strip || /tvapp-api\/stream\?/.test(ans.url)) && initStripLoader()) cfg.fLoader = StripLoader;
