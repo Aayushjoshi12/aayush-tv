@@ -507,7 +507,7 @@ html body.app-shell .app-view.active{animation:shellViewFade .25s ease}
 <section class="app-view" id="view-movies" data-view="movies" aria-label="Movies"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="movies.html?embed=1&sv=181" title="Movies" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-serials" data-view="serials" aria-label="TV Serials"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="entertainment.html?embed=1&sv=56" title="TV Serials" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-latent" data-view="latent" aria-label="India's Got Latent"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="india.html?embed=1&sv=35" title="India's Got Latent" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
-<section class="app-view" id="view-streams" data-view="streams" aria-label="Live Streams"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="streams.html?embed=1&sv=47" title="Live Streams" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
+<section class="app-view" id="view-streams" data-view="streams" aria-label="Live Streams"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="streams.html?embed=1&sv=48" title="Live Streams" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-ku" data-view="ku" aria-label="KU Old Questions"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="ku.html?embed=1&sv=22" title="KU Old Questions" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 <section class="app-view" id="view-live" data-view="live" aria-label="Live Sports"><div class="app-shimmer" aria-hidden="true"><div class="sk bar"></div><div class="sk hero"></div><div class="sk row"></div></div><iframe class="app-frame" data-src="scoreboard.html?embed=1&sv=41" title="Live Sports" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></section>
 
@@ -842,6 +842,42 @@ function homeVisible(){
    orientation, qualifiers equal, unique best, ambiguous = none.
    Until the list answers, no Watch is shown (fail closed). */
 var aggList=null,aggListAt=0,aggListBusy=false,lastLiveGames=null,lastLiveAt=0;
+/* sv184 P1: client last-good guard (same rule as streams.html).
+   A collapsed list (<60% total, or live when last-good live>=3)
+   never replaces the list on screen; a genuinely smaller list
+   passes only fresh (<90s, not stale) + settled (two consecutive
+   fresh candidates within 10%, generatedAt advancing). */
+var aggLastGood=null,aggPendingGood=null,aggCollapsePrev=null;
+function aggCountList(matches){var live=0,servers=0;
+ (matches||[]).forEach(function(m){
+  if(String((m&&m.status)||"").toLowerCase()==="live")live++;
+  servers+=(m&&Array.isArray(m.sources))?m.sources.length:0;});
+ return{total:(matches||[]).length,live:live,servers:servers};}
+function aggAcceptList(r){
+ if(!r||!Array.isArray(r.matches)||!r.matches.length)return false;
+ var genAt=Date.parse(r.generatedAt||r.snapshotAt||r.fetchedAt||"");
+ var cand=aggCountList(r.matches);
+ var fresh=!isNaN(genAt)&&Date.now()-genAt<90000&&!r.stale;
+ if(!aggLastGood&&aggPendingGood&&Date.now()-aggPendingGood.at>=60000){
+  aggLastGood=aggPendingGood;aggPendingGood=null;}
+ var ref=aggLastGood||aggPendingGood;
+ var collapsed=!!(ref&&(cand.total<ref.total*0.6||
+  (ref.live>=3&&cand.live<ref.live*0.6)));
+ var settled=!!(fresh&&aggCollapsePrev&&!isNaN(genAt)&&
+  genAt>(aggCollapsePrev.genAt||0)&&
+  Math.abs(cand.total-aggCollapsePrev.total)<=Math.max(1,aggCollapsePrev.total*0.1));
+ if(collapsed&&!settled){
+  aggCollapsePrev={total:cand.total,live:cand.live,genAt:isNaN(genAt)?0:genAt};
+  return false; /* keep old aggList, do not bump aggListAt */}
+ aggCollapsePrev=null;
+ aggList=r.matches;aggListAt=Date.now();
+ var rec={matches:r.matches,total:cand.total,live:cand.live,
+  servers:cand.servers,at:Date.now(),genAt:isNaN(genAt)?0:genAt};
+ if(aggLastGood||settled){aggLastGood=rec;aggPendingGood=null;}
+ else if(aggPendingGood&&cand.total>=aggPendingGood.total*0.6){
+  aggLastGood=rec;aggPendingGood=null;}
+ else if(!aggPendingGood)aggPendingGood=rec;
+ return true;}
 function aggNorm(x){return String(x||"").toLowerCase().normalize("NFD")
  .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]+/g," ")
  .replace(/\s+/g," ").trim();}
@@ -922,12 +958,30 @@ function aggMatch(home,away,league,startTs){
 var sourcesListPromise=null,sourcesListAt=0;
 function fetchSourcesList(){
  /* One shared in-flight/cached promise for the sources list
-    (25 Dec 2026 Worker CPU trim): homepage previously called
-    this heavy endpoint from three places independently. */
+    (25 Dec 2026 Worker CPU trim). sv184 P1: freshest-wins race
+    of both legs with 1.5s grace — newest generatedAt, tie ->
+    larger total; first-valid-wins deleted. */
  if(sourcesListPromise&&Date.now()-sourcesListAt<10000)return sourcesListPromise;
  sourcesListAt=Date.now();
- sourcesListPromise=getJSON("https://aayush-tv-minter.aayushjoshi592.workers.dev/api/sources?list=1&limit=600",25000)
-  .catch(function(e){sourcesListPromise=null;throw e;});
+ var legs=["https://aayush-tv-minter.aayushjoshi592.workers.dev/api/sources?list=1&limit=600",
+  "https://minter.balenshah.tech/api/sources?list=1&limit=600"];
+ sourcesListPromise=new Promise(function(resolve,reject){
+  var best=null,bestGen=-1,settled=0,timer=null,done=false;
+  function finish(){if(done)return;done=true;
+   if(timer)clearTimeout(timer);
+   if(best)resolve(best);else reject(new Error("all legs failed"));}
+  legs.forEach(function(url){
+   getJSON(url,25000).then(function(j){
+    settled++;
+    if(j&&Array.isArray(j.matches)&&j.matches.length){
+     var gen=Date.parse(j.generatedAt||j.snapshotAt||j.fetchedAt||"");
+     if(isNaN(gen))gen=0;
+     if(!best||gen>bestGen||(gen===bestGen&&j.matches.length>best.matches.length)){
+      best=j;bestGen=gen;}}
+    if(settled>=legs.length)finish();
+    else if(best&&!timer)timer=setTimeout(finish,1500);
+   },function(){settled++;if(settled>=legs.length)finish();});});
+ }).catch(function(e){sourcesListPromise=null;throw e;});
  return sourcesListPromise;}
 /* Global search script is a separate IIFE: expose the shared
    helper or its loadLive throws ReferenceError (25 Dec 2026). */
@@ -937,8 +991,7 @@ function loadAggList(){
  aggListBusy=true;
  fetchSourcesList()
  .then(function(r){aggListBusy=false;
-  if(!r||!Array.isArray(r.matches))return;
-  aggList=r.matches;aggListAt=Date.now();
+  if(!aggAcceptList(r))return; /* collapsed: keep last good */
   /* List arrived after featured cards: re-render so Watch appears
      only on exact-list matches (key carries the Watch signature). */
   if(cardsKind==="featured"&&lastLiveGames)renderLive(lastLiveGames,lastLiveAt);
@@ -1068,8 +1121,9 @@ function renderLiveFallback(){
  fetchSourcesList().then(function(r){
   if(cardsKind==="featured"&&Date.now()-cardsWall<120000)return;
   if(!r||!Array.isArray(r.matches))return;
-  aggList=r.matches;aggListAt=Date.now();
-  var live=r.matches.filter(function(m){return m&&m.status==="live"&&aggShown(m)&&String(m.home).toLowerCase()!==String(m.away).toLowerCase();});
+  aggAcceptList(r); /* collapsed candidate never replaces list */
+  if(!aggList)return;
+  var live=aggList.filter(function(m){return m&&m.status==="live"&&aggShown(m)&&String(m.home).toLowerCase()!==String(m.away).toLowerCase();});
   /* drop abbreviated duplicates (SA vs ENG beside South Africa
      vs England, same league + start) */
   live=live.filter(function(m){
@@ -1168,7 +1222,7 @@ var VIEWS={
  serials:{title:"TV Serials — Aayush TV",src:"entertainment.html?embed=1&sv=56"},
  latent:{title:"India's Got Latent — Aayush TV",src:"india.html?embed=1&sv=35"},
  live:{title:"Live Sports — Aayush TV",src:"scoreboard.html?embed=1&sv=41"},
- streams:{title:"Live Streams — Aayush TV",src:"streams.html?embed=1&sv=47"},
+ streams:{title:"Live Streams — Aayush TV",src:"streams.html?embed=1&sv=48"},
  ku:{title:"KU Old Questions — Aayush TV",src:"ku.html?embed=1&sv=22"}
 };
 var MORE_VIEWS=["serials","latent","streams","ku"];
@@ -1270,9 +1324,9 @@ document.querySelectorAll(".app-frame").forEach(function(frame){
     frame.contentWindow.location.replace(new URL("movies.html?embed=1&sv=181&cb="+Date.now(),location.href).href);
     return;
    }
-   if(dv==="streams"&&frame.contentWindow&&frame.contentWindow.__streamsSv!==47&&!frame.dataset.svRetried){
+   if(dv==="streams"&&frame.contentWindow&&frame.contentWindow.__streamsSv!==48&&!frame.dataset.svRetried){
     frame.dataset.svRetried="1";
-    frame.contentWindow.location.replace(new URL("streams.html?embed=1&sv=47&cb="+Date.now(),location.href).href);
+    frame.contentWindow.location.replace(new URL("streams.html?embed=1&sv=48&cb="+Date.now(),location.href).href);
     return;
    }
   }catch(e){}

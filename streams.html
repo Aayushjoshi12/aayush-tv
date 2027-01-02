@@ -470,6 +470,30 @@ document.addEventListener("click",function(e){
   var aggServedAt = 0;   // servedAt of the accepted snapshot
   var aggStaleFlag = false;
   var aggEarlyRetryFor = 0; // snapshotAt already given an early re-probe
+  // sv184 P1/P2: client last-good guard + generatedAt age truth.
+  var aggGenAt = 0;        // generatedAt||snapshotAt||fetchedAt of accepted list
+  var aggAgeUnknown = false;
+  var aggLastGood = null;  // {matches,total,live,servers,at,genAt}
+  var aggPendingGood = null; // first list, unconfirmed for 60s
+  var aggCollapseStreak = 0, aggCollapsePrev = null, aggRejecting = false;
+  var aggStaleReprobes = 0;
+  function countList(matches){
+    var live = 0, servers = 0;
+    (matches || []).forEach(function(m){
+      if (String((m && m.status) || "").toLowerCase() === "live") live++;
+      servers += (m && Array.isArray(m.sources)) ? m.sources.length : 0;
+    });
+    return { total: (matches || []).length, live: live, servers: servers };
+  }
+  function scheduleReprobe(ms){
+    setTimeout(function(){ streamProbeAt = 0; probeStreams(); }, ms);
+  }
+  function srvCount(g){
+    if (!g || !g.sources || !g.sources.length) { if (g) g.count = 0; return 0; }
+    if (g.sources.length > 6) g.sources = stableSources(g.home, g.away, g.sources);
+    g.count = g.sources.length; // P8: one number for card/detail/player
+    return g.count;
+  }
   // Normalise one aggregator source entry to {kind, ref, quality}
   // (plus an optional `iframe` fallback URL for entries whose
   // direct form is resolved at click time). The aggregator's kinds:
@@ -1332,8 +1356,9 @@ document.addEventListener("click",function(e){
   function storeSources(g, force){
     try {
       if (!g || !g.home || !g.away || !g.sources || !g.sources.length) return;
+      srvCount(g);
       var key = "aayush-srcs-v2:" + norm(cleanDisplayName(g.home)) + "|" + norm(cleanDisplayName(g.away));
-      var body = JSON.stringify({ sources: g.sources,
+      var body = JSON.stringify({ sources: g.sources, count: g.count,
         startTs: (typeof g.startTs === "number" && g.startTs > 0) ? g.startTs : null,
         status: g.status || "", sport: ((g.sport || "") + " " + (g.league || "")).trim(), league: g.league || "", sportName: g.sport || "" });
       if (!force && lastStoredPayload[key] === body && Date.now() - (lastStoredAt[key] || 0) < 60000) return; // unchanged + fresh — skip both writes
@@ -1341,7 +1366,7 @@ document.addEventListener("click",function(e){
       lastStoredAt[key] = Date.now();
       pruneOldest(lastStoredAt, 400, function(k){ return lastStoredAt[k]; },
         function(k){ delete lastStoredPayload[k]; });
-      var payload = JSON.stringify({ ts: Date.now(), sources: g.sources,
+      var payload = JSON.stringify({ ts: Date.now(), sources: g.sources, count: g.count,
         startTs: (typeof g.startTs === "number" && g.startTs > 0) ? g.startTs : null,
         status: g.status || "", sport: ((g.sport || "") + " " + (g.league || "")).trim(), league: g.league || "", sportName: g.sport || "" });
       if (window.sessionStorage) { try { sessionStorage.setItem(key, payload); } catch (e) {} }
@@ -1733,7 +1758,7 @@ document.addEventListener("click",function(e){
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20270102b&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20270102c&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -1750,7 +1775,7 @@ document.addEventListener("click",function(e){
     // srv = opaque kind+ref identity of the tapped server. start is
     // only the label hint: a refresh between render and tap (or in
     // the player) must never remap the tap to a different source.
-    return "stream.html?v=20270102b&m=" + matchToken(g) + "&start=" + idx +
+    return "stream.html?v=20270102c&m=" + matchToken(g) + "&start=" + idx +
       (e ? "&srv=" + srvToken(e) : "") + q;
   }
   function lvMono(name){
@@ -1811,7 +1836,7 @@ document.addEventListener("click",function(e){
     else if (g.streamSoon && g.startUnknown)
       metaBits.push('<span class="lv-count">Start time TBC</span>');
     if (g.sources && g.sources.length)
-      metaBits.push('<span class="lv-srvcount">' + g.sources.length + (g.sources.length === 1 ? " server" : " servers") + '</span>');
+      metaBits.push('<span class="lv-srvcount">' + srvCount(g) + (srvCount(g) === 1 ? " server" : " servers") + '</span>');
     return '<div class="game lv-card" data-id="' + esc(g.id) + '"' + (g.streamSoon ? ' data-soon="1"' : "") + (direct ? ' data-direct="1"' : "") +
       (href ? ' tabindex="0" role="group" aria-label="' + esc(cleanDisplayName(dispHome) + " vs " + cleanDisplayName(dispAway)) + ' — press Enter to watch"' : "") + '>' +
       '<div class="g-league lv-card-top"><span class="lv-league">' + esc(leagueLine) + '</span>' + badge(g) + '</div>' +
@@ -1924,7 +1949,7 @@ document.addEventListener("click",function(e){
   // list is still settling, no numeric count is shown.
   var lastHeroTotal = 0, lastHeroLive = 0, lastSnapshotStale = false;
   function snapshotStale(){
-    return !!(aggSnapshotAt && Date.now() - aggSnapshotAt > 45000);
+    return !!(aggAgeUnknown || (aggGenAt && Date.now() - aggGenAt > 45000));
   }
   // Counts come from the UNFILTERED card list (the rendered
   // list may be search-filtered): hero = live, pill = live
@@ -1944,6 +1969,11 @@ document.addEventListener("click",function(e){
       hero.textContent = cardTotal
         ? "Updating streams — matches below are ready to watch…"
         : (streamProbeFailed ? "Stream check is slow — still trying…" : "Checking for streams…");
+      return;
+    }
+    if (aggRejecting) {
+      hero.textContent = "Updating — showing last good list" +
+        (aggGenAt ? " · stale " + Math.max(0, Math.round((Date.now() - aggGenAt) / 1000)) + "s" : " · age unknown");
       return;
     }
     if (lastSnapshotStale && lastHeroLive) {
@@ -2422,17 +2452,23 @@ document.addEventListener("click",function(e){
   }
   function lvFreshUpdate(){
     var el = $("lvFresh"); if (!el) return;
-    var at = aggServedAt || aggSnapshotAt;
-    if (!at) {
-      el.textContent = streamProbeFailed ? "Stream check is slow — still trying"
+    if (aggRejecting) {
+      el.textContent = "Updating — showing last good list · " +
+        (aggGenAt ? "stale " + Math.max(0, Math.round((Date.now() - aggGenAt) / 1000)) + "s"
+                  : "age unknown — refreshing") + " · auto-refresh 15s";
+      el.className = "lv-fresh stale"; return;
+    }
+    if (!aggGenAt) {
+      el.textContent = aggAgeUnknown ? "age unknown — refreshing"
+        : streamProbeFailed ? "Stream check is slow — still trying"
                                          : "Checking freshness…";
-      el.className = "lv-fresh" + (streamProbeFailed ? " stale" : "");
+      el.className = "lv-fresh" + ((aggAgeUnknown || streamProbeFailed) ? " stale" : "");
       return;
     }
-    var age = Math.max(0, Math.round((Date.now() - (aggSnapshotAt || at)) / 1000));
-    var when = new Date(at).toLocaleTimeString("en-GB",
+    var age = Math.max(0, Math.round((Date.now() - aggGenAt) / 1000));
+    var when = new Date(aggGenAt).toLocaleTimeString("en-GB",
       { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-    var stale = age > 45 || aggStaleFlag;
+    var stale = age > 45 || aggStaleFlag || aggAgeUnknown;
     el.textContent = "Updated " + when + " NPT · " +
       (stale ? "stale " + age + "s — refreshing" : age + "s ago") +
       " · auto-refresh 15s";
@@ -2485,6 +2521,7 @@ document.addEventListener("click",function(e){
     if (!modal || !body || !g) return;
     lvDetailCard = g;
     lvDetailFocus = document.activeElement;
+    try { prefetchCard(g); } catch (e) {} // P5: detail open prefetches like hover
     var placeholder = norm(g.home) && norm(g.home) === norm(g.away);
     var dispHome = placeholder ? (g.league || g.home) : g.home;
     var dispAway = placeholder ? "Live event" : g.away;
@@ -2508,7 +2545,7 @@ document.addEventListener("click",function(e){
           esc(lvCountdownText(g.startTs)) + '</span>' : "Starting soon") + '</div>' +
       '<div class="lv-detail-meta">' + esc(lvKickoffNpt(g.startTs)) +
         (g.sources && g.sources.length
-          ? ' · ' + g.sources.length + (g.sources.length === 1 ? " server" : " servers") +
+          ? ' · ' + srvCount(g) + (srvCount(g) === 1 ? " server" : " servers") +
             (g.startUnknown ? '' : ' · stream opens about 15 minutes before kickoff') : "") + '</div>' +
       '<button type="button" class="lv-remind' + (reminded ? " on" : "") +
         '" data-lv-remind="1" aria-pressed="' + (reminded ? "true" : "false") + '">' +
@@ -3370,13 +3407,10 @@ document.addEventListener("click",function(e){
       if (myProbe === probeGen && streamProbing && !streamProbed) { streamProbeFailed = true; renderStreams(); }
     }, 45000);
     function attempt(n){
-      // sv183 progressive merge fix: ONE full-list fetch (the
-      // limit-120 plus offset-page pair ran two aggregator builds
-      // and the rest-page merge could be lost/replaced, leaving
-      // only the BINTV fallback 59 upcoming / Live 0). Race the
-      // Worker and Azure legs; first valid full list wins.
-      // A stale snapshot is still data: accept + label stale,
-      // never throw it away into an Updating-forever loop.
+      // sv184 P1: freshest-wins race of Worker + Azure legs.
+      // Collect both with 1.5s grace after the first success;
+      // pick newest generatedAt, tie -> larger total. A fast
+      // collapsed leg can no longer beat the full list.
       var legs = [SOURCES_API + "?list=1&limit=600",
                   "https://minter.balenshah.tech/api/sources?list=1&limit=600"];
       var leg = function(url){
@@ -3386,10 +3420,26 @@ document.addEventListener("click",function(e){
         });
       };
       var race = new Promise(function(resolve, reject){
-        var failed = 0;
+        var best = null, bestGen = -1, settled = 0, timer = null, done = false;
+        function finish(){
+          if (done) return; done = true;
+          if (timer) clearTimeout(timer);
+          if (best) resolve(best); else reject(new Error("all legs failed"));
+        }
         legs.forEach(function(url){
-          leg(url).then(resolve, function(){
-            if (++failed >= legs.length) reject(new Error("all legs failed"));
+          leg(url).then(function(j){
+            settled++;
+            var gen = Date.parse(j.generatedAt || j.snapshotAt || j.fetchedAt || "");
+            if (isNaN(gen)) gen = 0;
+            if (!best || gen > bestGen ||
+                (gen === bestGen && j.matches.length > best.matches.length)) {
+              best = j; bestGen = gen;
+            }
+            if (settled >= legs.length) finish();
+            else if (!timer) timer = setTimeout(finish, 1500);
+          }, function(){
+            settled++;
+            if (settled >= legs.length) finish();
           });
         });
       });
@@ -3401,34 +3451,68 @@ document.addEventListener("click",function(e){
     attempt(0).then(function(j){
       streamProbing = false;
       if (myProbe !== probeGen) return;
-      var snapAt = Date.parse(j.snapshotAt || j.fetchedAt || "");
+      var genAt = Date.parse(j.generatedAt || j.snapshotAt || j.fetchedAt || "");
       var servedAt = Date.parse(j.servedAt || "");
       // Never go backwards: an older snapshot (stale edge) must
       // not replace a newer one already on screen.
-      if (!isNaN(snapAt) && aggSnapshotAt && snapAt < aggSnapshotAt - 5000) {
+      if (!isNaN(genAt) && aggGenAt && genAt < aggGenAt - 5000) {
         aggAnswered = true;
         renderStreams(); stampUpdated(); return;
       }
-      if (!isNaN(snapAt)) aggSnapshotAt = snapAt;
-      aggServedAt = isNaN(servedAt) ? Date.now() : servedAt;
+      // P1 last-good guard: a collapsed candidate (<60% of
+      // last-good total, or live when last-good live>=3) never
+      // renders. A genuinely smaller list is accepted only
+      // when fresh (<90s, not stale-flagged) AND settled: two
+      // consecutive fresh candidates within 10%, genAt advancing.
+      var cand = countList(j.matches);
+      var fresh = !isNaN(genAt) && Date.now() - genAt < 90000 && !j.stale;
+      if (!aggLastGood && aggPendingGood && Date.now() - aggPendingGood.at >= 60000) {
+        aggLastGood = aggPendingGood; aggPendingGood = null;
+      }
+      var refGood = aggLastGood || aggPendingGood;
+      var collapsed = !!(refGood && (cand.total < refGood.total * 0.6 ||
+        (refGood.live >= 3 && cand.live < refGood.live * 0.6)));
+      var settled = !!(fresh && aggCollapsePrev && !isNaN(genAt) &&
+        genAt > (aggCollapsePrev.genAt || 0) &&
+        Math.abs(cand.total - aggCollapsePrev.total) <= Math.max(1, aggCollapsePrev.total * 0.1));
+      if (collapsed && !settled) {
+        aggCollapseStreak++;
+        aggCollapsePrev = { total: cand.total, live: cand.live, genAt: isNaN(genAt) ? 0 : genAt };
+        aggRejecting = true;
+        aggAnswered = true; streamProbed = true;
+        renderStreams(); stampUpdated(); scheduleReprobe(5000); return;
+      }
+      aggCollapseStreak = 0; aggCollapsePrev = null; aggRejecting = false;
+      aggAgeUnknown = isNaN(genAt);
+      if (!isNaN(genAt)) { aggGenAt = genAt; aggSnapshotAt = genAt; }
+      aggServedAt = isNaN(servedAt) ? 0 : servedAt; // never served=now
       aggStaleFlag = !!j.stale;
       aggMatches = j.matches;
+      if (aggLastGood || settled) {
+        aggLastGood = { matches: j.matches, total: cand.total, live: cand.live,
+          servers: cand.servers, at: Date.now(), genAt: isNaN(genAt) ? 0 : genAt };
+        aggPendingGood = null;
+      } else if (aggPendingGood && cand.total >= aggPendingGood.total * 0.6) {
+        aggLastGood = { matches: j.matches, total: cand.total, live: cand.live,
+          servers: cand.servers, at: Date.now(), genAt: isNaN(genAt) ? 0 : genAt };
+        aggPendingGood = null;
+      } else if (!aggPendingGood) {
+        // First load: accept as today, but do not trust it as
+        // last-good until confirmed or 60s pass (above).
+        aggPendingGood = { matches: j.matches, total: cand.total, live: cand.live,
+          servers: cand.servers, at: Date.now(), genAt: isNaN(genAt) ? 0 : genAt };
+      }
       aggAnswered = true; fallbackShown = false;
       aggListComplete = true; // full list in one fetch (sv183)
       rebuildAggCards();
       streamProbed = true; streamProbeFailed = false; probeBust = false;
       renderStreams(); stampUpdated();
-      // SWR edge can serve a >90s snapshot on first load while
-      // revalidating behind it: footer said "stale — retrying"
-      // but nothing retried until the 45s poll (stale 146s).
-      // One early re-probe per stale snapshot picks up the
-      // revalidated copy; same URL, no cache-bust/CPU split.
-      var snapAgeMs = aggSnapshotAt ? Date.now() - aggSnapshotAt : 0;
-      if ((snapAgeMs > 45000 || aggStaleFlag) && aggEarlyRetryFor !== aggSnapshotAt) {
-        aggEarlyRetryFor = aggSnapshotAt;
-        streamProbeAt = Date.now() - 7000;
-        setTimeout(probeStreams, 8000);
-      }
+      // P2: while age>45 / stale / age-unknown, re-probe every
+      // 8s, max 4, then the normal 15s poll. P1 guard applies.
+      var snapAgeMs = aggGenAt ? Date.now() - aggGenAt : 0;
+      if (snapAgeMs > 45000 || aggStaleFlag || aggAgeUnknown) {
+        if (aggStaleReprobes < 4) { aggStaleReprobes++; scheduleReprobe(8000); }
+      } else aggStaleReprobes = 0;
     }).catch(function(){
       // Keep the previous snapshot whole; retry in 10s with
       // cache-bust (not the 45s poll).
@@ -3526,17 +3610,24 @@ document.addEventListener("click",function(e){
   function stampUpdated(){
     if (typeof lvFreshUpdate === "function") lvFreshUpdate();
     var el = $("updated"); if (!el) return;
-    if (!aggServedAt) {
-      el.textContent = fallbackShown
+    if (aggRejecting) {
+      el.textContent = "Updating — showing last good list · " +
+        (aggGenAt ? "stale " + Math.max(0, Math.round((Date.now() - aggGenAt) / 1000)) + "s"
+                  : "age unknown — refreshing");
+      return;
+    }
+    if (!aggGenAt) {
+      el.textContent = aggAgeUnknown ? "age unknown — refreshing"
+        : fallbackShown
         ? "Updating streams — showing matches found so far…"
         : "Updating streams…";
       return;
     }
-    var snapAge = aggSnapshotAt ? Math.max(0, Math.round((Date.now() - aggSnapshotAt) / 1000)) : 0;
-    el.textContent = "Updated " + new Date(aggServedAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " NPT" +
-      (snapAge > 45 ? " · stale " + snapAge + "s — retrying"
+    var snapAge = Math.max(0, Math.round((Date.now() - aggGenAt) / 1000));
+    el.textContent = "Updated " + new Date(aggGenAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " NPT" +
+      ((snapAge > 45 || aggStaleFlag || aggAgeUnknown) ? " · stale " + snapAge + "s — refreshing"
         : !listSettled() ? " · updating…"
-        : " · refreshes every 15s");
+        : " · " + snapAge + "s ago · refreshes every 15s");
   }
   function loadScoresCache(){
     try {
@@ -3673,10 +3764,32 @@ document.addEventListener("click",function(e){
     if (!g) aggCards.forEach(function(x){ if (String(x.id) === String(id)) g = x; });
     return g;
   }
+  function prefetchResolves(g){
+    // P5: fire resolve prefetches for the top 6, same URLs the
+    // player uses; player reads aayush-resolve-v1:<kind>|<ref>.
+    if (!g || !g.sources) return;
+    g.sources.slice(0, 6).forEach(function(e){
+      if (!e || !(RESOLVABLE_KINDS[e.kind] || e.kind === "iframe")) return;
+      var rk = "aayush-resolve-v1:" + e.kind + "|" + e.ref;
+      try {
+        var hit = JSON.parse(localStorage.getItem(rk) || "null");
+        if (hit && hit.at && Date.now() - hit.at < 60000) return;
+      } catch (err) {}
+      fetch(SOURCES_API + "?resolve=1&kind=" + encodeURIComponent(e.kind) +
+            "&ref=" + encodeURIComponent(e.ref))
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(ans){
+          if (!ans || typeof ans !== "object") return;
+          try { localStorage.setItem(rk, JSON.stringify({ at: Date.now(), ans: ans })); } catch (err) {}
+        }).catch(function(){});
+    });
+  }
   function prefetchCard(card){
     if (!card) return;
-    var g = findCard(card.getAttribute("data-id"));
+    var g = (card.getAttribute && card.getAttribute("data-id") != null)
+      ? findCard(card.getAttribute("data-id")) : card;
     if (!g || !g.home || !g.away) return;
+    prefetchResolves(g);
     var key = norm(cleanDisplayName(g.home)) + "|" + norm(cleanDisplayName(g.away));
     storeSources(g, true);
     if (Date.now() - (prefetchAt[key] || 0) < 60000) return;
@@ -3696,11 +3809,20 @@ document.addEventListener("click",function(e){
         // kind+ref. Replacing+resorting here meant a tapped
         // "Server 2" could store a different source at index 1.
         g.sources = stableSources(g.home, g.away, dedupeSources((g.sources || []).concat(fresh)));
+        srvCount(g);
         // Prefetch never changes list status (authoritative
         // snapshot only) — it just hands the player sources.
         storeSources(g, true);
+        prefetchResolves(g);
       }).catch(function(){});
   }
+  document.addEventListener("pointerdown", function(ev){
+    var a = ev.target && ev.target.closest ? ev.target.closest('a[href*="stream.html?"]') : null;
+    if (!a) return;
+    var card = a.closest ? a.closest(".game") : null;
+    if (card) prefetchCard(card);
+    else if (lvDetailCard) prefetchCard(lvDetailCard);
+  }, { passive: true });
   ["mouseover", "focusin", "touchstart"].forEach(function(type){
     document.addEventListener(type, function(ev){
       var card = ev.target && ev.target.closest ? ev.target.closest(".game") : null;
@@ -3740,6 +3862,19 @@ document.addEventListener("click",function(e){
               var ins = Math.max(0, Math.min(isNaN(start) ? g.sources.length : start, g.sources.length));
               g.sources = g.sources.slice();
               g.sources.splice(ins, 0, { kind: kind, ref: ref, quality: "" });
+              // P8: re-cap to 6 before store; tapped server
+              // replaces the worst proof>=3 slot, never grows to 7.
+              if (g.sources.length > 6) {
+                var worst = -1;
+                g.sources.forEach(function(e, i){
+                  if (i === ins) return;
+                  var wp = typeof e.proof === "number" ? e.proof : 9;
+                  if (wp >= 3 && (worst < 0 || wp >= (typeof g.sources[worst].proof === "number" ? g.sources[worst].proof : 9))) worst = i;
+                });
+                g.sources.splice(worst >= 0 ? worst : g.sources.length - 1, 1);
+              }
+              g.sources = stableSources(g.home, g.away, g.sources);
+              srvCount(g);
             }
           }
         }
@@ -3953,7 +4088,7 @@ document.addEventListener("click",function(e){
  if(none){setTimeout(function(){if(/Checking/.test(none.textContent)){none.innerHTML='Taking long to load streams. <button type="button" style="min-height:44px;padding:10px 18px;border-radius:999px" onclick="location.reload()">Retry</button>'}},12000)}
 })();
 </script>
-<style id="live-redesign-sv183">
+<style id="live-redesign-sv184">
 /* ===== Live Streams redesign (sv182): clean like Movies.
    Flat near-black, white primary, dark panels, no gradients/
    glow/emoji chrome. One nav: shell nav in embed (own rail/
@@ -4116,8 +4251,8 @@ html body .err{color:#ff9a9a!important;font-size:14px;text-align:center;margin:0
 html body .updated{color:var(--lv-faint)!important;font-size:12.5px;text-align:center;margin-top:26px}
 /* in-section player sheet: wide 16:9 stage, no black void */
 html body .player-modal{background:rgba(0,0,0,.82)!important;z-index:1100}
-html body .player-modal.open{display:flex!important;align-items:center;justify-content:center;padding:18px;box-sizing:border-box}
-html body .player-sheet{width:min(1500px,100%);max-height:calc(100dvh - 36px);display:flex;flex-direction:column;
+html body .player-modal.open{display:flex!important;align-items:center;justify-content:center;padding:12px;box-sizing:border-box}
+html body .player-sheet{width:min(1600px,100%);max-height:calc(100dvh - 36px);display:flex;flex-direction:column;
  background:var(--lv-bg);border:1px solid var(--lv-line);border-radius:18px;overflow:hidden}
 html body .player-bar{display:flex;align-items:center;gap:12px;padding:10px 14px!important;
  background:#101014!important;border-bottom:1px solid var(--lv-line2)!important;min-height:64px;box-sizing:border-box}
@@ -4129,7 +4264,7 @@ html body .player-newtab{display:inline-flex;align-items:center;min-height:44px;
  border-radius:999px;color:var(--lv-dim)!important;font-size:13.5px;font-weight:750;text-decoration:none;white-space:nowrap}
 html body .player-newtab:hover{color:#fff!important;background:var(--lv-panel2)}
 html body .player-frame{flex:none!important;width:100%;border:0;background:var(--lv-bg);display:block;
- height:min(calc((min(1500px,100vw - 36px)) * 9 / 16 + 215px),calc(100dvh - 100px))}
+ height:min(calc((min(1600px,100vw - 24px)) * 9 / 16 + 150px),calc(100dvh - 36px))}
 html body a:focus-visible,html body button:focus-visible,html body input:focus-visible,
 html body .game:focus-visible{outline:2px solid #fff!important;outline-offset:2px}
 html body .stream-search{position:relative!important;flex-wrap:nowrap!important}
@@ -4178,8 +4313,8 @@ html body .lv-hero-copy{display:flex;flex-direction:column;justify-content:cente
  html body .lv-skel .sk-line,html body .lv-skel .sk-pill,html body .live-dot{animation:none!important}
 }
 </style>
-<script>window.__streamsSv=47;</script>
-<style id="live-taxonomy-sv183">
+<script>window.__streamsSv=48;</script>
+<style id="live-taxonomy-sv184">
 /* Sport -> competition -> matches drill-down + upcoming detail */
 html body .lv-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:44px;margin:2px 0 8px}
 html body .lv-crumb{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;
