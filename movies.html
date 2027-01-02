@@ -4085,7 +4085,7 @@ function atvPictureReady(v) {
     return v._atvPicHits >= 2 && v.currentTime >= v._atvPlayT + 0.1;
   }
   v._atvPicHits = 0;
-  if (now - v._atvPlaySince > 18000 && v.currentTime >= v._atvPlayT + 15) return true; // absolute fallback: never stay black+muted forever
+  if (st !== "black" && now - v._atvPlaySince > 18000 && v.currentTime >= v._atvPlayT + 15) return true; // sv165: verified-black (audio-only/codec) never reveals+unmutes; stall watchdog rescues instead
   if (st === "unknown") {
     /* sv124: tainted canvas (no CORS) is not black proof.
        readyState>=3 + clock advancing 0.25s = presented frames
@@ -4972,8 +4972,19 @@ async function raceNativePlayers(wrap, tmdb) {
     }).catch(() => {});
   }
   const deferEmbed = (fn, id) => {
-    if (id && id !== "vidrift" && !s4Done) { s4Queue.push(fn); return; }
-    if (embedGateOpen) fn(); else deferredEmbeds.push(fn);
+    /* sv165: non-S4 embeds must not load hidden — a loaded embed
+       autoplays AUDIBLE at opacity:0 while backdrop/native race
+       is on screen (sound, no picture). Their win already waits
+       the 6s native grace, so loading at 5.5s loses nothing. */
+    const run = () => {
+      if (id && id !== "vidrift") {
+        const wait = Math.max(0, raceStart + 5500 - Date.now());
+        if (wait > 0) { setTimeout(() => { if (alive() && !winner) fn(); }, wait); return; }
+      }
+      fn();
+    };
+    if (id && id !== "vidrift" && !s4Done) { s4Queue.push(run); return; }
+    if (embedGateOpen) run(); else deferredEmbeds.push(run);
   };
   const embedGateTimer = setTimeout(() => { if (alive() && !winner) openEmbedGate(); }, 0); // FCFS parallel: embeds load from t0 like natives/manual
   // Frame-verified native win. onStall: 'playing' fired (audio
@@ -10786,7 +10797,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=164;
+<script>window.__moviesSv=165;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
@@ -11915,5 +11926,65 @@ html body #detail-panel:has(.player-shell) #watch-wrap .player-hint{display:bloc
 })();
 </script>
 
+
+<script id="movies-sv165-audio-picture-guard">
+/* sv165 audio-without-picture fix (Aayush phone: sound audible,
+   no video). Classes covered, layout untouched:
+   - hidden racer/pool <video> audible -> mute+pause at once;
+   - visible direct video playing+audible but never presented a
+     non-black frame (codec/audio-only) for 8s -> rescue switch;
+   - visible video stuck opacity:0 with real picture -> reveal;
+   - hidden embed iframe beside a visible winner -> blank/remove
+     (loser embed audio); only-hidden embed -> reveal it so its
+     sound has a picture. Dark scenes after real picture never
+     trigger rescue (saw-picture latch). */
+(function(){
+ var rescues=0,lastKey="";
+ function key(){try{return [window.currentWatchTmdb||"",window.currentWatchSeason||"",window.currentWatchEpisode||""].join("|")}catch(e){return ""}}
+ function vis(n){if(!n||!n.isConnected)return false;var cs=getComputedStyle(n);
+   if(cs.display==="none"||cs.visibility==="hidden"||cs.opacity==="0")return false;
+   var r=n.getBoundingClientRect();return r.width>=40&&r.height>=40;}
+ function rescue(why){
+   if(rescues>=2)return;rescues++;
+   try{watchManualSource=null;watchFallbackNote="Sound was playing without picture — switched to another server.";
+     playerPlayStartedAt=Date.now();watchFallback();}catch(e){}
+ }
+ function tick(){
+   var media=document.querySelector("#watch-wrap .player-media");if(!media)return;
+   var k=key();if(k!==lastKey){lastKey=k;rescues=0;}
+   var vids=[].slice.call(media.querySelectorAll("video"));
+   var frames=[].slice.call(media.querySelectorAll("iframe"));
+   var visVid=vids.filter(vis)[0],visFrame=frames.filter(vis)[0];
+   vids.forEach(function(v){
+     if(!vis(v)){ /* hidden must never be audible */
+       if(!v.muted)v.muted=true;
+       if(visVid||visFrame){try{v.pause();}catch(e){}}
+       /* stuck invisible but real picture + audible: reveal */
+       if(!visVid&&!visFrame&&!v.paused&&v.videoWidth>0&&typeof atvFrameState==="function"&&atvFrameState(v)==="picture"){
+         v.style.opacity="1";v.style.pointerEvents="";visVid=v;}
+     }
+   });
+   frames.forEach(function(f){
+     var src=f.getAttribute("src")||"";
+     if(!src||src==="about:blank")return;
+     if(!vis(f)&&(visVid||visFrame)){try{f.src="about:blank";}catch(e){}f.remove();}
+   });
+   if(!visVid&&!visFrame){
+     var hidden=frames.filter(function(f){var s=f.getAttribute("src")||"";return s&&s!=="about:blank";})[0];
+     if(hidden){if(!hidden._atvSeenAt)hidden._atvSeenAt=Date.now();
+       else if(Date.now()-hidden._atvSeenAt>3000){hidden.style.opacity="1";hidden.style.pointerEvents="";hidden.style.zIndex="3";}}
+   }
+   var v=visVid;if(!v)return;
+   var st=(typeof atvFrameState==="function")?atvFrameState(v):"unknown";
+   if(st==="picture")v._atvSawPicture=true;
+   var audible=!v.muted&&v.volume>0,advancing=!v.paused&&v.readyState>=2;
+   if(audible&&advancing&&!v._atvSawPicture&&(st==="black"||v.videoWidth===0)){
+     if(!v._atvBlackSince)v._atvBlackSince=Date.now();
+     else if(Date.now()-v._atvBlackSince>8000){v.muted=true;try{v.pause();}catch(e){}rescue("black");}
+   }else v._atvBlackSince=0;
+ }
+ setInterval(tick,500);tick();
+})();
+</script>
 </body>
 </html>
