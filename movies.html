@@ -4972,19 +4972,14 @@ async function raceNativePlayers(wrap, tmdb) {
     }).catch(() => {});
   }
   const deferEmbed = (fn, id) => {
-    /* sv165: non-S4 embeds must not load hidden — a loaded embed
-       autoplays AUDIBLE at opacity:0 while backdrop/native race
-       is on screen (sound, no picture). Their win already waits
-       the 6s native grace, so loading at 5.5s loses nothing. */
-    const run = () => {
-      if (id && id !== "vidrift") {
-        const wait = Math.max(0, raceStart + 5500 - Date.now());
-        if (wait > 0) { setTimeout(() => { if (alive() && !winner) fn(); }, wait); return; }
-      }
-      fn();
-    };
-    if (id && id !== "vidrift" && !s4Done) { s4Queue.push(run); return; }
-    if (embedGateOpen) run(); else deferredEmbeds.push(run);
+    /* sv166 (Aayush correction): the first server that actually
+       plays must SHOW at once — never hide/delay it. Every embed
+       loads at t0 in parallel with the natives (muted until proof
+       where we control the element). The earliest embed to load
+       is revealed immediately by embedWin below; only Server 4's
+       short gold window may hold a merely-loaded embed as pending
+       winner, and real playing proof bypasses even that. */
+    fn();
   };
   const embedGateTimer = setTimeout(() => { if (alive() && !winner) openEmbedGate(); }, 0); // FCFS parallel: embeds load from t0 like natives/manual
   // Frame-verified native win. onStall: 'playing' fired (audio
@@ -5115,13 +5110,12 @@ async function raceNativePlayers(wrap, tmdb) {
     // that the earliest loaded embed wins at once (FCFS). The old
     // 7s cap + preference list held early embeds back and then
     // handed the win to Server 7 regardless of load order.
-    /* sv150: a merely-loaded embed is NOT progress (CineSrc S5
-       sat loading 40s on Kainan/Warak while S8 had the copy).
-       Non-S4 embeds wait a 6s native grace from race start; a
-       verified native picture in that window wins, natives
-       settling releases the embed at once via maybeEmbedWinNow.
-       S4 exempt: gold + progress/wont-play truth signal. */
-    const wait = racer.id === "vidrift" ? 0 : Math.max(0, raceStart + 6000 - Date.now());
+    /* sv166: no native grace. Earliest loaded embed wins and is
+       revealed NOW (provisional: natives keep racing muted as the
+       rescue pool, so a black/wont-play embed is rescued, never
+       left sitting). Hiding a playing server behind a grace
+       period was the sv165 mistake Aayush called out. */
+    const wait = 0;
     racer.embedWinTimer = setTimeout(() => {
       racer.embedWinTimer = null;
       /* no nativePending block */
@@ -5203,7 +5197,7 @@ async function raceNativePlayers(wrap, tmdb) {
         // Embed leg joins at 8s from race start even while the
         // native manifest is still generating (19-24s fresh,
         // measured 23 Dec) — reveal stays skeleton-gated.
-        setTimeout(() => { const fb = hollyFallbackEmbedUrl(); if (alive() && !winner && fb) embedFallback(s.id, fb); }, 4000); // sv150: S8 native first, fallback embed must not crown itself
+        const fb0 = hollyFallbackEmbedUrl(); if (fb0) embedFallback(s.id, fb0); // sv166: S8 embed leg races from t0 like every other leg
         const got = await fetchHolly(ctl.signal).catch(() => null);
         if (!alive() || (winner && !winner.iframe)) return; // sv149 Server 8 native is rescue pool behind provisional embed (proven copy Kainan2/Warak)
         // No catalogue copy: the fallback embed leg (started at
@@ -5223,7 +5217,7 @@ async function raceNativePlayers(wrap, tmdb) {
           // the embed leg race too instead of Server 8 sitting
           // silent until the race clock kills it. Native can
           // still win if it starts playing first.
-          setTimeout(() => { if (alive() && !winner) embedFallback(s.id, got.embed || hollyFallbackEmbedUrl()); }, 4000); // sv150
+          if (!winner) embedFallback(s.id, got.embed || hollyFallbackEmbedUrl()); // sv166: no artificial embed delay
           await waitForHls(1500); // manual parity: hls.js warmed at detail open, no 4s sequential wait
       if (window.Hls && Hls.isSupported()) {
             const hls = new Hls({ ...HOLLY_HLS_CONFIG, startLevel: 0, capLevelToPlayerSize: false, maxBufferLength: 8, maxMaxBufferLength: 16, maxBufferSize: 12 * 1000 * 1000, startFragPrefetch: true, testBandwidth: false /* sv150: 10 racers must not starve winner */ });
@@ -5430,7 +5424,7 @@ async function raceNativePlayers(wrap, tmdb) {
       if (nat && nat !== racer) { win(nat); return; }
     }
     if (!exactServerAllowed(racer.id)) { destroyRacer(racer); fail(racer.id); return; }
-    if (racer.id !== "vidrift" && !s4Done && !(racer.video && racer.pictureReady)) { // sv150: verified picture = FCFS winner now, S4 preference only vs merely-loaded embeds
+    if (racer.id !== "vidrift" && !s4Done && !(racer.video && racer.pictureReady) && !racer.progressProof) { // sv166: verified picture OR real playing-progress proof = FCFS winner now, S4 preference only vs merely-loaded embeds
       // Ready before Server 4's verdict: hold as earliest pending
       // winner (natives are muted/hidden; other embeds are not
       // even loaded yet). releaseS4() crowns it if Server 4 has
@@ -5595,9 +5589,14 @@ async function raceNativePlayers(wrap, tmdb) {
     const d = e && e.data;
     if (!d || typeof d.type !== "string" || !alive()) return;
     if (d.tmdbId && String(d.tmdbId) !== String(tmdb)) return;
-    if (d.type === "vidrift:progress" && winner && winner.id === "vidrift") {
-      abortLosers();
-      racers.forEach((r) => { if (r !== winner && r.video) destroyRacer(r); });
+    if (d.type === "vidrift:progress") {
+      if (winner && winner.id === "vidrift") {
+        abortLosers();
+        racers.forEach((r) => { if (r !== winner && r.video) destroyRacer(r); });
+      } else if (!winner) { // sv166: Server 4 actually playing = show it now
+        const r4 = racers.find((r) => r.id === "vidrift" && r.iframe && !r.destroyed);
+        if (r4) { r4.progressProof = true; win(r4); }
+      }
       return;
     }
     if (d.type !== "vidrift:wont-play" && d.type !== "vidrift:unreleased") return;
@@ -5608,7 +5607,7 @@ async function raceNativePlayers(wrap, tmdb) {
   window.addEventListener("message", s4Msg);
   const vlMsg = (e) => { // sv154 progress proof via shieldwrap forward (S5/S7)
     const d = e.data || {};
-    if (d.type === "atv-embed-progress" && /^(play|playing|timeupdate|progress)$/.test(String(d.event||d.ev||"")) && winner && (winner.id === "aura" || winner.id === "filix")) { winner.progressProof = true; return; } // sv155 strict proof only
+    if (d.type === "atv-embed-progress" && /^(play|playing|timeupdate|progress)$/.test(String(d.event||d.ev||""))) { if (winner && (winner.id === "aura" || winner.id === "filix")) winner.progressProof = true; else if (!winner && pendingWinner && (pendingWinner.id === "aura" || pendingWinner.id === "filix")) { const p = pendingWinner; pendingWinner = null; p.progressProof = true; win(p); } return; } // sv166: actually playing = shown now, bypasses S4 hold
     if (!/vidlink\.pro$/.test(new URL(e.origin || "https://x").hostname)) return;
     const ev = d.event || d.type || "";
     if ((ev === "play" || ev === "timeupdate" || d.type === "PLAYER_EVENT") && winner && winner.id === "aura") winner.progressProof = true;
@@ -8056,6 +8055,7 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
   f7.style.opacity = "0"; f7.style.pointerEvents = "none";
   // sv118: known collision — embed would play the wrong show;
   // never even load it (native copy below can still win).
+  f7.addEventListener("load", () => { if (myGen === watchRenderGen && f7.isConnected && f7.style.opacity === "0") reveal7(); }, { once: true }); // sv166 manual tap: loaded server shows at once
   if (!filixEmbedBlocked(tmdb)) f7.src = shieldFrameUrl57(watchSourceUrl("filix", tmdb)); // sv154 unsandboxed shieldwrap, no sandbox/robot ad
   wrap.appendChild(f7);
   const reveal7 = () => {
@@ -10797,7 +10797,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=165;
+<script>window.__moviesSv=166;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
@@ -11927,8 +11927,9 @@ html body #detail-panel:has(.player-shell) #watch-wrap .player-hint{display:bloc
 </script>
 
 
-<script id="movies-sv165-audio-picture-guard">
-/* sv165 audio-without-picture fix (Aayush phone: sound audible,
+<script id="movies-sv166-first-plays-guard">
+/* sv166 first-plays-shown guard (Aayush: never hide the first
+   playing server). sv165 audio-without-picture classes kept:
    no video). Classes covered, layout untouched:
    - hidden racer/pool <video> audible -> mute+pause at once;
    - visible direct video playing+audible but never presented a
