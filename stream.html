@@ -159,7 +159,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20270102i'; // sv191 Adelaide proxy/patience + Thunder identity (backend) Adelaide: segmentProven tvapp heavy segment vs preroll heartbeat
+  var STREAM_BUILD = '20270102j'; // sv192 badge merge/stale/manual-ad rescue // sv191 Adelaide proxy/patience + Thunder identity (backend) Adelaide: segmentProven tvapp heavy segment vs preroll heartbeat
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -1787,6 +1787,16 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       iframeTimer = null;
       if (typeof myGen !== 'number' || myGen !== playGen || !iframeShown) return;
       var proven = lastHeartbeatPlaying && Date.now() - lastHeartbeatAdvanceAt < 5000;
+      // sv192 manual ad lock: preroll heartbeat = ad playing,
+      // not proof. With a segmentProven alternative listed,
+      // rescue at 8s instead of locking on the ad forever.
+      if (currentEntry && currentEntry.prerollRisk && Date.now() - shownAt >= 8000 &&
+          (rankedSources || []).some(function(e){ return e.segmentProven && !isDead(e) &&
+            !(e.kind === currentEntry.kind && String(e.ref) === String(currentEntry.ref)); })) {
+        markDead(currentEntry); attemptLock = false;
+        setStatus('Server ' + (currentIdx + 1) + ' is showing an ad — trying other servers…', 'err');
+        handleFatal(); return;
+      }
       if (proven) { iframeTimer = setTimeout(iframeTick, 9000); return; }
       if (trusted && document.hidden) { iframeTimer = setTimeout(iframeTick, 9000); return; }
       if (trusted && Date.now() - shownAt < 6000) { iframeTimer = setTimeout(iframeTick, 2000); return; }
@@ -2563,7 +2573,12 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         if (ev.data.playing && ct > 0) {
           if (ct > lastCt + 0.05) streak++; else streak = 1;
           lastCt = ct;
-          if (trusted && streak >= 2) mp.promoteEmbed(url, true);
+          // sv192 manual ad lock: preroll heartbeat may be the
+          // ad — never promote it over a segmentProven/non-
+          // preroll incumbent; mp.timer rescues back instead.
+          var adVsProven = entry && entry.prerollRisk && prev && prev.entry &&
+            (prev.entry.segmentProven || !prev.entry.prerollRisk);
+          if (trusted && streak >= 2 && !adVsProven) mp.promoteEmbed(url, true);
         } else { streak = 0; lastCt = ct; }
       };
       window.addEventListener('message', mp.hbHandler);
@@ -2574,7 +2589,10 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       f.dataset.srcSet = '1';
       f.src = embedUrlWithAutoplay(url);
     }
-    mp.timer = setTimeout(function(){ mp.fail(); }, (entry && entry.segmentProven) ? 18000 : 12000); // sv191 segmentProven manual patience
+    var _adVsProven = entry && entry.prerollRisk && prev && prev.entry &&
+      (prev.entry.segmentProven || !prev.entry.prerollRisk);
+    mp.timer = setTimeout(function(){ mp.fail(); },
+      _adVsProven ? 9000 : (entry && entry.segmentProven) ? 18000 : 12000); // sv192 ad challenger rescue 9s; sv191 segmentProven patience
     raceResolveUrl(entry).then(function(ans){
       if (mp.done || manualPending !== mp) return;
       if (!ans || ans.soon) { mp.fail(); return; }

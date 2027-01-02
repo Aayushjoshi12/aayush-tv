@@ -3475,7 +3475,7 @@ document.addEventListener("click",function(e){
       // collapsed leg can no longer beat the full list.
       // sv187: stale list (>60s) busts edge cache so refresh
       // actually resets age instead of re-serving the old body.
-      var bust = (aggGenAt && Date.now() - aggGenAt > 60000) ? "&_=" + Date.now() : "";
+      var bust = (aggGenAt && Date.now() - aggGenAt > 45000) // sv192 bust earlier, stale spike 93s ? "&_=" + Date.now() : "";
       var legs = [SOURCES_API + "?list=1&limit=600" + bust,
                   "https://minter.balenshah.tech/api/sources?list=1&limit=600" + bust];
       var leg = function(url){
@@ -3484,12 +3484,44 @@ document.addEventListener("click",function(e){
           return j;
         });
       };
+      // sv192: merge BOTH hosts' servers per fixture instead
+      // of first/freshest-wins whole list — Azure segment-
+      // proves a server Worker demotes manual-only (and vice
+      // versa), so whole-list wins flipped Watch/Try badges
+      // every poll. Union sources; an auto copy on either
+      // host clears manualOnly, proof takes the best.
+      function mergeLegs(base, other){
+        if (!other || !Array.isArray(other.matches)) return base;
+        var keyOf = function(m){
+          return [String(m.home||"").toLowerCase(), String(m.away||"").toLowerCase()].sort().join("|");
+        };
+        var byKey = {};
+        base.matches.forEach(function(m){ byKey[keyOf(m)] = m; });
+        other.matches.forEach(function(m){
+          var hit = byKey[keyOf(m)];
+          if (!hit) { base.matches.push(m); byKey[keyOf(m)] = m; return; }
+          var seen = {};
+          (hit.sources || []).forEach(function(x){ seen[x.kind + "|" + x.ref] = x; });
+          (m.sources || []).forEach(function(x){
+            var k = x.kind + "|" + x.ref, kept = seen[k];
+            if (!kept) { hit.sources.push(x); seen[k] = x; return; }
+            if (!x.manualOnly && !x.channel && x.auto !== false) {
+              delete kept.manualOnly; delete kept.channel; delete kept.auto; delete kept.unresolved;
+            }
+            if (typeof x.proof === "number" && (typeof kept.proof !== "number" || x.proof < kept.proof)) kept.proof = x.proof;
+            if (x.segmentProven) { kept.segmentProven = true; delete kept.prerollRisk; }
+          });
+          if (m.status === "live" && hit.status !== "live") hit.status = "live";
+        });
+        return base;
+      }
       var race = new Promise(function(resolve, reject){
-        var best = null, bestGen = -1, settled = 0, timer = null, done = false;
+        var best = null, bestGen = -1, settled = 0, timer = null, done = false, others = [];
         function finish(){
           if (done) return; done = true;
           if (timer) clearTimeout(timer);
-          if (best) resolve(best); else reject(new Error("all legs failed"));
+          if (best) { others.forEach(function(o){ mergeLegs(best, o); }); resolve(best); }
+          else reject(new Error("all legs failed"));
         }
         legs.forEach(function(url){
           leg(url).then(function(j){
@@ -3498,13 +3530,11 @@ document.addEventListener("click",function(e){
             if (isNaN(gen)) gen = 0;
             if (!best || gen > bestGen ||
                 (gen === bestGen && j.matches.length > best.matches.length)) {
+              if (best) others.push(best);
               best = j; bestGen = gen;
-            }
+            } else others.push(j);
             if (settled >= legs.length) finish();
-            // sv188: fresh leg (<30s) cannot be beaten meaningfully;
-            // skip 1.5s grace that delayed every poll/render.
-            else if (gen && Date.now() - gen < 30000 && j.matches.length >= 60) finish();
-            else if (!timer) timer = setTimeout(finish, 1500);
+            else if (!timer) timer = setTimeout(finish, 2000); // sv192 collect both hosts for merge
           }, function(){
             settled++;
             if (settled >= legs.length) finish();
@@ -3579,7 +3609,7 @@ document.addEventListener("click",function(e){
       // 8s, max 4, then the normal 15s poll. P1 guard applies.
       var snapAgeMs = aggGenAt ? Date.now() - aggGenAt : 0;
       if (snapAgeMs > 45000 || aggStaleFlag || aggAgeUnknown) {
-        if (aggStaleReprobes < 4) { aggStaleReprobes++; scheduleReprobe(8000); }
+        if (aggStaleReprobes < 12) { aggStaleReprobes++; scheduleReprobe(6000); } // sv192 keep reprobing while stale, cap 4 let age spike to 93s
       } else aggStaleReprobes = 0;
     }).catch(function(){
       // Keep the previous snapshot whole; retry in 10s with
@@ -4381,7 +4411,7 @@ html body .lv-hero-copy{display:flex;flex-direction:column;justify-content:cente
  html body .lv-skel .sk-line,html body .lv-skel .sk-pill,html body .live-dot{animation:none!important}
 }
 </style>
-<script>window.__streamsSv=55;</script>
+<script>window.__streamsSv=56;</script>
 <style id="live-taxonomy-sv184">
 /* Sport -> competition -> matches drill-down + upcoming detail */
 html body .lv-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:44px;margin:2px 0 8px}
