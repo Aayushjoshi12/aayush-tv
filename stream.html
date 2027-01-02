@@ -492,7 +492,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   function isAdShellHost(host, path){
     return /(^|\.)ondemand\.st$/.test(host) || /(^|\.)damitv\.st$/.test(host) ||
       host === 'offside.st' || /\.offside\.st$/.test(host) || host === 'hls.st' ||
-      host === 'frame.embedme.cfd' || host === 'streamer.st' ||
+      host === 'frame.embedme.cfd' || host === 'clappr.embedme.cfd' || host === 'streamer.st' || // sv199 aura
       /^[a-z0-9-]+\.ddns\.net$/.test(host) ||
       /(^|\.)matchora\.(pro|st)$/.test(host) ||
       /(^|\.)(rigiy\.st|trendy448\.st|kingdome\.top|streamec\.st)$/.test(host) ||
@@ -512,7 +512,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       }
       qq.set('player', '1'); qq.set('phost', host); qq.set('ppath', u.pathname);
       if (!qq.has('nopop')) qq.set('nopop', '1');
-      return 'https://minter.balenshah.tech/api/sources?' + qq.toString();
+      return (host === 'clappr.embedme.cfd' ? 'https://aayush-tv-minter.aayushjoshi592.workers.dev' : 'https://minter.balenshah.tech') + '/api/sources?' + qq.toString(); // sv199 aura via Worker until Azure deploy
     } catch (e) { return url; }
   }
   function parseSourcesParam(){
