@@ -3460,6 +3460,14 @@ document.addEventListener("click",function(e){
     setTimeout(function(){
       if (myProbe === probeGen && streamProbing && !streamProbed) { streamProbeFailed = true; renderStreams(); }
     }, 45000);
+    // sv189 watchdog: a probe hung behind player traffic must
+    // never lock refresh (stale 69-151s with player open).
+    setTimeout(function(){
+      if (myProbe === probeGen && streamProbing) {
+        probeGen++; streamProbing = false; streamProbeAt = 0;
+        probeStreams();
+      }
+    }, 20000);
     function attempt(n){
       // sv184 P1: freshest-wins race of Worker + Azure legs.
       // Collect both with 1.5s grace after the first success;
@@ -3471,7 +3479,7 @@ document.addEventListener("click",function(e){
       var legs = [SOURCES_API + "?list=1&limit=600" + bust,
                   "https://minter.balenshah.tech/api/sources?list=1&limit=600" + bust];
       var leg = function(url){
-        return fetchJson(url, 25000).then(function(j){
+        return fetchJson(url, 12000).then(function(j){ // sv189: player saturates connections; 25s legs queued refresh to 151s
           if (!j || !Array.isArray(j.matches) || !j.matches.length) throw new Error("bad list");
           return j;
         });
@@ -3504,7 +3512,7 @@ document.addEventListener("click",function(e){
         });
       });
       return race.catch(function(err){
-        if (n >= 1) throw err;
+        if (n >= 1 || aggMatches) throw err; // sv189: snapshot exists -> next 15s poll retries, no 55s probe lock
         return new Promise(function(res){ setTimeout(res, 5000); }).then(function(){ return attempt(n + 1); });
       });
     }
@@ -4373,7 +4381,7 @@ html body .lv-hero-copy{display:flex;flex-direction:column;justify-content:cente
  html body .lv-skel .sk-line,html body .lv-skel .sk-pill,html body .live-dot{animation:none!important}
 }
 </style>
-<script>window.__streamsSv=52;</script>
+<script>window.__streamsSv=53;</script>
 <style id="live-taxonomy-sv184">
 /* Sport -> competition -> matches drill-down + upcoming detail */
 html body .lv-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:44px;margin:2px 0 8px}

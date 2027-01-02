@@ -159,7 +159,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20270102f'; // sv188
+  var STREAM_BUILD = '20270102g'; // sv189
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -385,6 +385,11 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     if (e.segmentProven === true) out.segmentProven = true;
     if (e.channel === true || e.manualOnly === true || e.auto === false) { out.channel = true; out.manualOnly = true; out.auto = false; }
     if (e.prerollRisk === true) out.prerollRisk = true;
+    // sv189: shell/channel kinds proof>=2 are preroll-risk even
+    // from an older backend (Sydney FC in-stream ad channel won).
+    if (!out.segmentProven && typeof e.proof === 'number' && e.proof >= 2 &&
+        ['dami','huri','falcon','tap4','sf','fx2','offside','footybite','fx1','ppv','reed','pit','bintv','livetv','cdnlivetv','iframe'].indexOf(kind) >= 0)
+      out.prerollRisk = true;
     else if (typeof e.prerollRisk === 'number' && e.prerollRisk > 0) out.prerollRisk = e.prerollRisk;
     else if (typeof e.prerollRisk === 'string' && /^(high|medium|yes|true)$/i.test(e.prerollRisk)) out.prerollRisk = true;
     return out;
@@ -2126,7 +2131,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     // sv188: Worker+Azure resolve race, first good wins (one
     // slow egress was the 12-15s auto picture).
     var resolveLeg = function(base){
-      return fetchTimed(base + qs, {cache:'no-store'}, 8000)
+      return fetchTimed(base + qs, {cache:'no-store'}, 6000)
         .then(function(r){ return r.ok ? r.json() : null; })
         .then(function(j){ return (j && typeof j === 'object' && (j.url || j.kind || j.watchId || j.iframe || j.soon)) ? j : null; })
         .catch(function(){ return null; });
@@ -2146,7 +2151,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       dual
             .then(function(j){ if (j && typeof j === 'object') { try { localStorage.setItem('aayush-resolve-v1:' + entry.kind + '|' + entry.ref, JSON.stringify({ at: Date.now(), ans: j })); } catch (e) {} } return j; })
             .catch(function(){ return null; }),
-      new Promise(function(res){ setTimeout(function(){ res(null); }, 8000); }) // round 7: the LiveTV resolve is a multi-hop chain that legitimately takes ~5s; the old 6s cap discarded successful resolves (player sat on "Getting the stream link…" while the resolver answered) — 12s still fails fast, well under the 30s watchdog
+      new Promise(function(res){ setTimeout(function(){ res(null); }, 6000); }) // sv189 cap6 (was 8: auto 16-18s) round 7: the LiveTV resolve is a multi-hop chain that legitimately takes ~5s; the old 6s cap discarded successful resolves (player sat on "Getting the stream link…" while the resolver answered) — 12s still fails fast, well under the 30s watchdog
     ]).then(function(j){
       if (!j || typeof j !== 'object') return null;
       if (j.kind === 'hls' && typeof j.url === 'string' && j.url) return {kind: 'hls', url: j.url, strip: !!j.strip || /tvapp-api\/stream\?/.test(j.url)};
@@ -3200,7 +3205,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       // ids as hls (tvapp strip:true) for probe/other consumers.
       var api = isFb ? (FB_PROXY_API + '/playlist?id=' + encodeURIComponent(entry.ref))
                      : (TVAPP_API + '/stream?id=' + encodeURIComponent(entry.ref));
-      var probeMs = isFb ? 10000 : 8000;
+      var probeMs = isFb ? 6000 : 5000; // sv189
       return Promise.race([
         fetchTimed(api, null, probeMs),
         new Promise(function(res, rej){ setTimeout(function(){ rej(new Error('mint-timeout')); }, probeMs); })
@@ -3342,6 +3347,14 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     raceCleanup = function(){ racers.forEach(destroyRacer); clearTimeout(deadline); removeRaceList(); };
     function finishNoWinner(preserveFallback){
       if (gen !== raceGen || winner) return;
+      // sv189 Adelaide: every racer failed but the provisional
+      // embed is heartbeat-playing — promote it, never terminal
+      // over a playing picture.
+      if (provisional && !provisional.failed && provisional.hbProofAt &&
+          Date.now() - (provisional.hbLastAdvanceAt || 0) < 8000) {
+        var _pv = provisional; provisional = null; _pv.provisional = false;
+        promote(_pv); return;
+      }
       removeRaceList();
       var racedIdx = {};
       racers.forEach(function(x){
@@ -3358,6 +3371,18 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       var left = curList.filter(function(e){ return !isDead(e); });
       if (left.length > 1 && startRace(curList, { exclude: deadServers, rememberedIdx: opts.rememberedIdx })) return;
       if (left.length === 1) { var li = curList.indexOf(left[0]); playSource(left[0], li, { fromRace: true }); return; }
+      // sv189 Adelaide all-fail: one fresh-mint retry round for
+      // segment-proven servers (signed playlist may have rotated)
+      // before terminal. Manual tap still re-enables everything.
+      if (!opts._sv189Retried) {
+        var spDead = curList.filter(function(e){ return e.segmentProven && isDead(e) && !e.manualOnly; });
+        if (spDead.length) {
+          spDead.forEach(function(e){ delete deadServers[entryKey(e)]; });
+          resolveCache = {};
+          if (startRace(curList, { exclude: deadServers, rememberedIdx: opts.rememberedIdx, _sv189Retried: true })) return;
+          playSource(spDead[0], curList.indexOf(spDead[0]), { fromRace: true }); return;
+        }
+      }
       if (!advanceOrMint()) showTerminal();
     }
     function directRetryCandidate(){
@@ -3427,14 +3452,14 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
            are kept, only ads/verify are stripped elsewhere. */
         if (maybePromoteProvisional()) return;
         var elapsed = Date.now() - t0;
-        // P5: extend past 10s only while a native is resolving/
-        // loading WITH progress, hard cap 18s (was 25s).
+        // sv189: extend past 8s only while a native is resolving/
+        // loading WITH recent progress, hard cap 12s.
         var progressing = racers.some(function(x){
           return !x.failed && !x.settled &&
             (x.resolving || x.type === 'native' || x.type === 'dash') &&
-            x.progressAt && Date.now() - x.progressAt < 6000;
+            x.progressAt && Date.now() - x.progressAt < 3000; // sv189
         });
-        if (progressing && elapsed < 18000) { armDeadline(Math.min(4000, 18000 - elapsed)); return; }
+        if (progressing && elapsed < 12000) { armDeadline(Math.min(3000, 12000 - elapsed)); return; } // sv189 hard cap 12s (was 18: auto 16-18s)
         if (provisional) { if (promoteFallbackEmbed(true, true)) return; var pv2=provisional; provisional=null; pv2.provisional=false; promote(pv2); return; }
         // A fallback embed that actually loaded plays now,
         // before discarding it for an overflow race (force:
@@ -3654,7 +3679,10 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       // preroll server finalize.
       if (r.entry && r.entry.prerollRisk && !r.entry.segmentProven &&
           (segmentProvenPending(r) || racers.some(function(x){
-            return x !== r && !x.failed && x.entry && x.entry.segmentProven; }))) {
+            return x !== r && !x.failed && x.entry && x.entry.segmentProven; }) ||
+           (rankedSources || []).some(function(e){
+             return e.segmentProven && !e.manualOnly && !isDead(e); }) ||
+           (sourceClass(r.entry) === 'channel' && listHasEventSource(rankedSources)))) { // sv189 ad channel never locks while event/segment-proven exists
         if (r.type === 'embed' && isTrustedProxyEmbed(r.embedUrl) && !provisional) showProvisional(r);
         else r.prerollHeld = true;
         if (!r.prerollTimer) { r.prerollSince = Date.now();
@@ -3665,7 +3693,10 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
             x.entry && x.entry.segmentProven; })[0];
           if (sp) { if (provisional === r) { provisional = null; r.provisional = false; }
             r.failed = true; destroyRacer(r); promote(sp); return; }
-          if (!segmentProvenPending(r)) {
+          if (!segmentProvenPending(r) &&
+              !(rankedSources || []).some(function(e){
+                return e.segmentProven && !e.manualOnly && !isDead(e) &&
+                  !(e.kind === r.entry.kind && String(e.ref) === String(r.entry.ref)); })) {
             // No segmentProven rescue coming: finalize honestly.
             if (provisional === r) { var pv = provisional; provisional = null; pv.provisional = false; promote(pv); }
             else if (r.prerollHeld) { r.prerollHeld = false; onReady(r); }

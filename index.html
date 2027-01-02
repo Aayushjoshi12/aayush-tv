@@ -1324,7 +1324,7 @@ document.querySelectorAll(".app-frame").forEach(function(frame){
     frame.contentWindow.location.replace(new URL("movies.html?embed=1&sv=181&cb="+Date.now(),location.href).href);
     return;
    }
-   if(dv==="streams"&&frame.contentWindow&&frame.contentWindow.__streamsSv!==52&&!frame.dataset.svRetried){
+   if(dv==="streams"&&frame.contentWindow&&frame.contentWindow.__streamsSv!==53&&!frame.dataset.svRetried){
     frame.dataset.svRetried="1";
     frame.contentWindow.location.replace(new URL("streams.html?embed=1&sv=48&cb="+Date.now(),location.href).href);
     return;
