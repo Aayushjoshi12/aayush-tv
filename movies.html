@@ -3791,6 +3791,7 @@ let watchHls = null;
 let watchBlobUrl = null;
 let watchTriedSources = new Set(); // sources auto-fallback already tried in this Watch open
 let watchManualPick = false; // a server-button tap means "show me this server", even if its probe said dead
+let atvManualChain = null; // sv178 {gen, visited:Set, rescues} per manual switch — never loop S3<->S1
 let watchWatchdog = null;
 let watchAuraTimer = null; // Server 5 timeout fallback (30 Dec 2026)
 let watchNxLoader = null; // parallel MP4 loader (Server 2, 4 Dec 2026) — see nxStartMp4
@@ -4075,13 +4076,19 @@ function atvSeekRetry(target, play) {
       try { iframe.contentWindow.postMessage({ type: "atv-seek", time: Math.round(target) }, "*"); } catch {}
       if (tries > 2) return;
     }
-    if (++tries < 30) setTimeout(tick, 500);
+    if (++tries < 60) setTimeout(tick, 200); /* sv178 faster landing */
   };
   tick();
 }
 function atvShowResumeDialog(pend) {
   const stage = playerStageEl();
   if (!stage || !pend || atvResumeChoice) return;
+  /* sv178 singleton: a switch card / stale dialog under the
+     Resume card covered its buttons (mouse click did not land,
+     Enter worked). Remove every card wrap first; Resume is
+     the only dialog, topmost, pointer-events auto. */
+  document.querySelectorAll(".atv-card-wrap").forEach((n) => n.remove());
+  atvSwitchCardEl = null;
   atvResumeChoice = { key: pend.key, t: pend.t, dur: pend.dur };
   pend.paused = true; // hold winner under card until choice
   const wrap = document.createElement("div");
@@ -4142,11 +4149,15 @@ function atvShowResumeDialog(pend) {
       setPlayerStatus("Starting from the beginning");
     }
   };
-  resume.addEventListener("click", () => decide(true));
-  start.addEventListener("click", () => decide(false));
+  let decided = false;
+  const decideOnce = (r) => { if (decided) return; decided = true; decide(r); };
+  resume.addEventListener("click", (e) => { e.stopPropagation(); decideOnce(true); });
+  start.addEventListener("click", (e) => { e.stopPropagation(); decideOnce(false); });
+  wrap.addEventListener("pointerdown", (e) => e.stopPropagation());
+  wrap.addEventListener("click", (e) => e.stopPropagation());
   wrap.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); decide(true); }
-    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); decide(true); }
+    if (e.key === "Enter") { e.preventDefault(); decideOnce(true); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); decideOnce(true); }
     else if (e.key === "Tab") {
       e.preventDefault();
       (document.activeElement === resume ? start : resume).focus();
@@ -4168,7 +4179,7 @@ document.addEventListener("playing", (e) => {
 let atvSwitchCardEl = null, atvSwitchCardTimer = null;
 function atvShowSwitchCard(label, t, dur) {
   const stage = playerStageEl();
-  if (!stage || atvResumeChoice) return;
+  if (!stage || atvResumeChoice || document.querySelector(".atv-resume-wrap")) return;
   atvHideSwitchCard();
   const wrap = document.createElement("div");
   wrap.className = "atv-card-wrap atv-switch-wrap";
@@ -4199,6 +4210,19 @@ function atvShowSwitchCard(label, t, dur) {
   wrap.appendChild(card);
   stage.appendChild(wrap);
   atvSwitchCardEl = wrap;
+  /* sv178 speed: hide the card the moment picture plays, not
+     on the 1s tracker tick (ready picture sat covered ~1s). */
+  const hideOnPlay = (e) => {
+    if (e.target && e.target.tagName === "VIDEO" && stage.contains(e.target)) {
+      document.removeEventListener("playing", hideOnPlay, true);
+      document.removeEventListener("canplay", hideOnPlay, true);
+      atvHideSwitchCard();
+    }
+  };
+  document.addEventListener("playing", hideOnPlay, true);
+  document.addEventListener("canplay", hideOnPlay, true);
+  setTimeout(() => { document.removeEventListener("playing", hideOnPlay, true);
+    document.removeEventListener("canplay", hideOnPlay, true); }, 16000);
   /* Never trap the viewer behind the card: picture or 15s ends it. */
   atvSwitchCardTimer = setTimeout(atvHideSwitchCard, 15000);
 }
@@ -4747,13 +4771,15 @@ function renderServerPills(row) {
       if (cachedWatchdog) { clearTimeout(cachedWatchdog); cachedWatchdog = null; }
       playerPlayStartedAt = Date.now();
       currentWatchSource = s.id;
-      watchTriedSources = new Set();
+      watchTriedSources = new Set([s.id]);
+      atvManualChain = { gen: (atvManualChain ? atvManualChain.gen + 1 : 1),
+        visited: new Set([s.id]), rescues: 0, at: Date.now() };
       watchManualPick = true;
       watchManualSource = s.id;
       watchFallbackNote = "";
       renderWatchPlayer();
     });
-    bar0.appendChild(b); /* sv177: arrow outside scroll row — it must not scroll/drag/hover with the pills */
+    row.appendChild(b);
   });
 }
 function buildPlayerShell(wrap) {
@@ -5237,6 +5263,25 @@ function watchFallback() {
   if (watchManualSource === currentWatchSource && curSrc && curSrc.base &&
       !curSrc.nm && !curSrc.nx && !curSrc.cinesrc && !curSrc.filix && !curSrc.holly && (!curSrc.native || curSrc.id === "astra")) return; // manual S6 stays (try-next clears manual first)
   watchTriedSources.add(currentWatchSource);
+  /* sv178 loop guard (S4 -> tap S3 -> loading looped S3<->S1):
+     a manual switch chain may rescue ONCE to a server it has
+     not visited; a second failure ends honestly in place.
+     Stale watchdogs/fatal handlers from the previous server
+     re-entering fallback can no longer bounce the chain. */
+  const chain = atvManualChain;
+  if (chain && Date.now() - chain.at < 120000) {
+    chain.visited.add(currentWatchSource);
+    if (chain.rescues >= 1) {
+      const media0 = playerMediaEl();
+      if (media0 && !media0.querySelector(".no-copy-note")) {
+        media0.appendChild(el("div", "watch-note no-copy-note",
+          raceLabel(currentWatchSource) + " couldn't play this title — tap another server below."));
+      }
+      if (window.atvHideSwitchCard) window.atvHideSwitchCard();
+      playerError(); setPlayerStatus(raceLabel(currentWatchSource) + " couldn't play this title");
+      return;
+    }
+  }
   /* sv124: auto switch cycle deadline — sequential fallback
      renders each waited 8-15s, so a no-copy series took ~1min
      to fail honestly. Auto cycle ends by 15s (series) / 20s
@@ -5258,7 +5303,8 @@ function watchFallback() {
   const idx = WATCH_SOURCES.findIndex((x) => x.id === currentWatchSource);
   for (let i = 1; i <= WATCH_SOURCES.length; i++) {
     const next = WATCH_SOURCES[(idx + i) % WATCH_SOURCES.length];
-    if (next && !next.dead && exactServerAllowed(next.id) && !watchTriedSources.has(next.id) && watchEmbedAlive[next.id] !== false) { // parallel probe already said no copy: skip instantly
+    if (next && !next.dead && exactServerAllowed(next.id) && !watchTriedSources.has(next.id) &&
+        !(chain && chain.visited.has(next.id)) && watchEmbedAlive[next.id] !== false) { // parallel probe already said no copy: skip instantly
       // A tapped server that cannot play jumps to the next one —
       // say so under the player instead of silently switching
       // (5 Dec 2026: Server 1/8 taps looked ignored).
@@ -5267,6 +5313,7 @@ function watchFallback() {
           " couldn't play this title — switched to " + raceLabel(next.id) + ".";
         watchManualSource = null;
       }
+      if (chain) { chain.rescues++; chain.visited.add(next.id); }
       currentWatchSource = next.id;
       renderWatchPlayer();
       return;
@@ -6915,6 +6962,28 @@ function atvAttachLanes(video, ans, outerLabel) {
   video._atvLaneIdx = 0;
   video._atvLaneOuter = outerLabel || "Server";
   video._atvLaneTried = new Set([0]);
+  /* sv178 speed: warm every other lane's playlist in idle time
+     so lane1->2 does not pay a proxy round-trip on click. */
+  const warm = () => { (video._atvLanes || []).slice(1).forEach((l) => {
+    if (l.playlist) atvLanePlaylist(l.playlist).catch(() => {}); }); };
+  if (window.requestIdleCallback) requestIdleCallback(warm, { timeout: 4000 });
+  else setTimeout(warm, 2500);
+}
+const atvLanePlaylistCache = new Map();
+function atvLanePlaylist(url) {
+  const hit = atvLanePlaylistCache.get(url);
+  if (hit && Date.now() - hit.at < 8 * 60 * 1000) return hit.promise;
+  const promise = (async () => {
+    const r = await fetchT(url, 8000);
+    const text = await r.text();
+    if (!r.ok || !text.startsWith("#EXTM3U")) throw new Error("lane playlist");
+    return text;
+  })();
+  atvLanePlaylistCache.set(url, { at: Date.now(), promise });
+  promise.catch(() => atvLanePlaylistCache.delete(url));
+  if (atvLanePlaylistCache.size > 24)
+    atvLanePlaylistCache.delete(atvLanePlaylistCache.keys().next().value);
+  return promise;
 }
 function atvLaneAbsText(text, playlistUrl) {
   const baseUrl = new URL(playlistUrl);
@@ -6952,9 +7021,7 @@ async function atvSwitchLane(video, idx, auto) {
   state.audioLabel = audioLabel; state.capLabel = capLabel;
   let text = "";
   try {
-    const r = await fetchT(lane.playlist, 8000);
-    text = await r.text();
-    if (!r.ok || !text.startsWith("#EXTM3U")) throw new Error("lane playlist");
+    text = await atvLanePlaylist(lane.playlist); // sv178 cached/prefetched
   } catch {
     if (auto) return atvLaneFailover(video);
     if (typeof setPlayerStatus === "function") setPlayerStatus(lane.label + " could not load — staying on " + lanes[prevIdx].label);
@@ -7015,11 +7082,23 @@ async function atvSwitchLane(video, idx, auto) {
   if (hls && window.Hls) {
     video._atvHls = hls;
     try { hls.config.startPosition = state.t > 1 ? state.t : -1; } catch {}
+    /* sv178: start at the previous quality height instead of
+       ABR-reset low + AutoHigh rebuffer 400ms later. */
+    try {
+      if (qualityHeight && hls.levels && hls.levels.length) {
+        let bi = -1, bd = 1e9;
+        hls.levels.forEach((l, i) => { const d = Math.abs((l.height || 0) - qualityHeight);
+          if (d < bd) { bd = d; bi = i; } });
+        if (bi >= 0) hls.config.startLevel = bi;
+      }
+      hls.config.startFragPrefetch = true;
+      hls.config.maxBufferLength = Math.min(hls.config.maxBufferLength || 30, 30);
+    } catch {}
     try { hls.once(Hls.Events.MANIFEST_PARSED, () => { onReady();
       /* sv174: ABR estimate resets on lane switch and sat at
          Auto·360p; re-force Auto-highest once levels exist. */
       if (qualityMode !== "manual" && window.atvHlsAutoHigh)
-        setTimeout(() => window.atvHlsAutoHigh(hls), 400); }); } catch {}
+        window.atvHlsAutoHigh(hls); }); } catch {} /* sv178 no 400ms wait */
     try { hls.loadSource(blob); hls.attachMedia(video); } catch { video.src = blob; }
   } else {
     video.src = blob;
@@ -7406,7 +7485,7 @@ async function renderDirectPlayer(wrap, tmdb) {
   // without a fatal error), fall back to the next source instead
   // of buffering forever. Cleared on first 'playing' and whenever
   // the player is re-rendered.
-  watchWatchdog = setTimeout(() => { watchFallback(); }, 20000); // 30 Dec: nexus proxy segments slow first byte, 8s killed working S2
+  watchWatchdog = setTimeout(() => { if (myGen === watchRenderGen && video.isConnected && !atvRecentlyAdvancing(video)) watchFallback(); }, 20000); // sv178 stale S1 watchdog must not fire during S3
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
@@ -9133,7 +9212,7 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
   // 404 from some IPs — verified 1 Dec 2026, same URL flipping
   // 404/200 within seconds — and the player below retries through
   // that; the embed proves the content plays once a fetch lands.)
-  watchWatchdog = setTimeout(() => { if (myGen === watchRenderGen && video.isConnected) watchFallback(); }, 8000); // race-clock parity; gen-guarded switch cleanup
+  watchWatchdog = setTimeout(() => { if (myGen === watchRenderGen && video.isConnected && currentWatchSource === "cinesrc" && !atvRecentlyAdvancing(video)) watchFallback(); }, 8000); // sv178 gen+source+advancing guard
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
@@ -9154,14 +9233,14 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
     watchHls.attachMedia(video);
     watchHls.on(Hls.Events.MANIFEST_PARSED, () => { if (window.atvHlsAutoHigh) window.atvHlsAutoHigh(watchHls); video.play().catch(() => {}); });
     watchHls.on(Hls.Events.ERROR, (_, data) => {
-      if (!data.fatal) return;
+      if (!data.fatal || myGen !== watchRenderGen || !video.isConnected) return; // sv178 stale fatal must not bounce manual chain
       watchFallback();
     });
   } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
     video.src = watchBlobUrl;
-    video.addEventListener("error", () => { if (video.isConnected) watchFallback(); }, { once: true });
+    video.addEventListener("error", () => { if (video.isConnected && myGen === watchRenderGen) watchFallback(); }, { once: true });
     video.play().catch(() => {});
-  } else {
+  } else if (myGen === watchRenderGen) {
     watchFallback();
   }
 }
@@ -11802,9 +11881,12 @@ html body #detail-panel:has(.player-shell) #watch-wrap .player-bar.servers-expan
 .atv-ctx[hidden]{display:none!important}
 html body #detail-panel:has(.player-shell) #watch-wrap .player-bar::before{content:"SERVERS";position:absolute;top:8px;left:10px;font-size:10.5px;font-weight:800;letter-spacing:1.8px;color:#8b8fa3;z-index:1;pointer-events:none}
 html body #detail-panel:has(.player-shell) #watch-wrap .player-bar .watch-srcs::before{content:none!important}
+.atv-resume-wrap{z-index:60!important;pointer-events:auto!important}
+.atv-resume-wrap .atv-card,.atv-resume-wrap .atv-card-btn{pointer-events:auto!important;position:relative;z-index:1}
+.atv-switch-wrap{z-index:30!important;pointer-events:none!important}
 .atv-ctx h4{margin:4px 8px 6px;font-size:11px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:rgba(255,255,255,.6)}
 </style>
-<script>window.__moviesSv=177;
+<script>window.__moviesSv=178;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
@@ -13090,7 +13172,7 @@ html body #detail-panel:has(.player-shell) #watch-wrap .player-hint{display:bloc
      var bar=row.closest(".player-bar");var open=bar.classList.toggle("servers-expanded");
      b.textContent=open?"‹":"›";b.setAttribute("aria-expanded",open?"true":"false");
      b.setAttribute("aria-label",open?"Collapse servers":"Show all servers");});
-   row.appendChild(b);
+   bar0.appendChild(b); /* sv178: arrow outside scroll row — must not scroll/drag/hover with pills */
   });
  }
  new MutationObserver(add).observe(document.documentElement,{subtree:true,childList:true});
