@@ -10747,7 +10747,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=161;
+<script>window.__moviesSv=162;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
@@ -12008,5 +12008,69 @@ html body #detail-panel:has(.player-shell) #watch-wrap .player-hint{display:bloc
  add();
 })();
 </script>
+
+<style id="movies-sv162">
+/* sv162 portrait player (LOTR phone): sv160 flex stage filled the
+   portrait height, so the 16/9 picture was a small strip between
+   huge black above/below and servers+hint fell off the bottom;
+   logo art + h2 duplicated/cropped the title at top. Portrait now:
+   clean header (ONE title + close) -> true 16/9 video at top ->
+   compact servers + hint directly below -> detail fills below.
+   Compact servers (sv161) + switch watchdog (sv160) untouched. */
+@media(max-width:820px) and (orientation:portrait){
+ html body #detail-panel:has(.player-shell){display:flex!important;flex-direction:column!important;height:100dvh!important;max-height:100dvh!important;overflow-y:auto!important;overflow-x:hidden!important;background:#0a0a0c!important;padding:0 0 calc(20px + env(safe-area-inset-bottom))!important}
+ html body #detail-panel:has(.player-shell) .d-hero,
+ html body #detail-panel:has(.player-shell) .d-hero-inner,
+ html body #detail-panel:has(.player-shell) .d-main{display:contents!important}
+ html body #detail-panel:has(.player-shell) .d-hero-bg,
+ html body #detail-panel:has(.player-shell) .d-logo,
+ html body #detail-panel:has(.player-shell) .d-poster,
+ html body #detail-panel:has(.player-shell) .desc,
+ html body #detail-panel:has(.player-shell) .d-back,
+ html body #detail-panel:has(.player-shell) .d-close,
+ html body #detail-panel:has(.player-shell) #watch-wrap .player-top,
+ html body #detail-panel:has(.player-shell) .atv-pause-title{display:none!important}
+ html body #detail-panel:has(.player-shell) .d-hero::before,
+ html body #detail-panel:has(.player-shell) .d-hero::after{display:none!important;content:none!important}
+ /* header: one title, fully wrapped, close reserved at right */
+ html body #detail-panel:has(.player-shell) h2#detail-title{order:1!important;position:static!important;width:auto!important;height:auto!important;clip:auto!important;overflow:visible!important;white-space:normal!important;text-overflow:clip!important;font-size:19px!important;line-height:1.25!important;font-weight:800!important;margin:0!important;padding:calc(14px + env(safe-area-inset-top)) 68px 12px 16px!important;min-height:calc(58px + env(safe-area-inset-top))!important;box-sizing:border-box!important;color:#fff!important;text-shadow:none!important}
+ /* video directly under header, exact 16/9, no tall black stage */
+ html body #detail-panel:has(.player-shell) #watch-wrap{order:2!important;margin:0!important;width:100%!important;flex:0 0 auto!important}
+ html body #detail-panel:has(.player-shell) #watch-wrap .player-shell{display:flex!important;flex-direction:column!important;width:100vw!important;min-height:0!important;margin:0!important}
+ html body #detail-panel:has(.player-shell) #watch-wrap .player-stage{position:relative!important;flex:0 0 auto!important;width:100vw!important;height:auto!important;min-height:0!important;max-height:none!important;aspect-ratio:16/9!important;border-radius:0!important;border:0!important;background:#000!important;overflow:visible!important}
+ html body #detail-panel:has(.player-shell) #watch-wrap .player-media{position:absolute!important;inset:0!important;display:block!important;overflow:hidden!important;background:#000!important}
+ html body #detail-panel:has(.player-shell) #watch-wrap .player-media iframe,
+ html body #detail-panel:has(.player-shell) #watch-wrap .player-media video,
+ html body #detail-panel:has(.player-shell) #watch-wrap .player-media .clean-wrap{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-height:100%!important;aspect-ratio:auto!important;object-fit:contain!important;background:#000!important}
+ /* close sits in the header, not over the picture */
+ html body #detail-panel:has(.player-shell) #watch-wrap .player-close-x{position:absolute!important;top:-54px!important;left:auto!important;right:12px!important;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;z-index:90!important;border-radius:50%!important;background:rgba(20,20,26,.92)!important;border:1px solid rgba(255,255,255,.35)!important;color:#fff!important;font-size:18px!important}
+ html body #detail-panel:has(.player-shell) .atv-pause{bottom:84px!important;left:12px!important;max-width:92%!important}
+ html body #detail-panel:has(.player-shell) .atv-cues{bottom:84px!important}
+ /* servers + hint directly below video, always visible */
+ html body #detail-panel:has(.player-shell) #watch-wrap .player-hint{display:block!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;font-size:12.5px!important;line-height:1.5!important;text-align:left!important;color:rgba(255,255,255,.72)!important;padding:6px 16px 10px!important;margin:0!important}
+ /* detail fills below instead of black void */
+ html body #detail-panel:has(.player-shell) .d-meta2:not(:empty){order:3!important;display:block!important;padding:8px 16px 0!important;margin:0!important;font-size:13.5px!important}
+ html body #detail-panel:has(.player-shell) .d-genres:not(:empty){order:4!important;display:block!important;color:#c9ccd6!important;opacity:1!important;padding:4px 16px 0!important;margin:0!important}
+ html body #detail-panel:has(.player-shell) .d-director:not(:empty){order:5!important;display:block!important;color:#c9ccd6!important;opacity:1!important;padding:4px 16px 0!important;margin:0!important}
+ html body #detail-panel:has(.player-shell) .d-overview-wrap:has(.d-overview:not(:empty)){order:6!important;display:block!important;padding:6px 16px 0!important}
+ html body #detail-panel:has(.player-shell) .d-overview{display:block!important;font-size:14.5px!important;line-height:1.6!important;color:#eef0f6!important;opacity:1!important;text-shadow:none!important}
+ html body #detail-panel:has(.player-shell) .d-cast:not(:empty){display:block!important;order:7!important;padding:10px 16px 0!important;margin:0!important}
+ html body #detail-panel:has(.player-shell) .d-trailers:not(:empty){order:8!important;display:block!important;padding:10px 16px 0!important}
+ html body #detail-panel:has(.player-shell) .d-facts:not(:empty){order:9!important;display:block!important;margin:14px 16px 0!important}
+ html body #detail-panel:has(.player-shell) .d-eps{order:10!important;display:block!important;padding:12px 16px 0!important}
+ html body #detail-panel:has(.player-shell) .d-actions{order:11!important;position:static!important;display:flex!important;flex-wrap:wrap!important;gap:10px!important;padding:16px!important;margin:0!important;background:none!important}
+ html body #detail-panel:has(.player-shell) #dl-note{order:12!important;padding:0 16px!important}
+}
+@media(min-width:821px){
+ /* PC: same no-tall-black stage; dialog fits content */
+ html body #detail-panel:has(.player-shell){height:auto!important;max-height:calc(100dvh - 24px)!important}
+ html body #detail-panel:has(.player-shell) .d-logo{display:none!important}
+ html body #detail-panel:has(.player-shell) #watch-wrap .player-shell{width:min(1280px,calc(100vw - 48px),calc((100dvh - 260px)*16/9))!important;min-height:0!important;margin:0 auto!important}
+ html body #detail-panel:has(.player-shell) #watch-wrap .player-stage{flex:0 0 auto!important;width:100%!important;height:auto!important;aspect-ratio:16/9!important}
+ html body #detail-panel:has(.player-shell) #watch-wrap .player-media iframe,
+ html body #detail-panel:has(.player-shell) #watch-wrap .player-media video,
+ html body #detail-panel:has(.player-shell) #watch-wrap .player-media .clean-wrap{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;aspect-ratio:auto!important}
+}
+</style>
 </body>
 </html>
