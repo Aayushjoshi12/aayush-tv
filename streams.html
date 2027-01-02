@@ -563,10 +563,10 @@ document.addEventListener("click",function(e){
     if (e.key && Array.isArray(e.key) && e.key.length === 2) out.key = [String(e.key[0]), String(e.key[1])];
     if (typeof e.proof === "number") out.proof = e.proof;
     if (typeof e.native === "boolean") out.native = e.native;
-    if (e.segmentProven === true) out.segmentProven = true;
+    if (e.segmentProven === true) { out.segmentProven = true; delete out.prerollRisk; } // sv201 segmentProven direct, no ad shell
     if (e.programmeProven === true) out.programmeProven = true; // sv197 schedule-proven CDN
     if ((e.channel === true || e.manualOnly === true || e.auto === false) && !out.programmeProven && !out.segmentProven) { out.channel = true; out.manualOnly = true; out.auto = false; }
-    if (e.prerollRisk === true) out.prerollRisk = true;
+    if (e.prerollRisk === true && !out.segmentProven) out.prerollRisk = true; // sv201
     else if (typeof e.prerollRisk === "number" && e.prerollRisk > 0) out.prerollRisk = e.prerollRisk;
     else if (typeof e.prerollRisk === "string" && /^(high|medium|yes|true)$/i.test(e.prerollRisk)) out.prerollRisk = true;
     return out;
