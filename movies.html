@@ -4087,8 +4087,13 @@ function atvShowResumeDialog(pend) {
      Resume card covered its buttons (mouse click did not land,
      Enter worked). Remove every card wrap first; Resume is
      the only dialog, topmost, pointer-events auto. */
-  document.querySelectorAll(".atv-card-wrap").forEach((n) => n.remove());
+  document.querySelectorAll(".atv-card-wrap,.atv-ctx").forEach((n) => n.remove());
   atvSwitchCardEl = null;
+  /* sv179: race winner may be Server 3 embed with its OWN resume
+     dialog inside the iframe (duplicate nested dialog). Our card
+     is the only dialog: iframe gets pointer-events none while
+     choice is open so nothing under it can cover/steal clicks. */
+  stage.querySelectorAll("iframe").forEach((f) => { f.dataset.atvPe = f.style.pointerEvents || ""; f.style.pointerEvents = "none"; });
   atvResumeChoice = { key: pend.key, t: pend.t, dur: pend.dur };
   pend.paused = true; // hold winner under card until choice
   const wrap = document.createElement("div");
@@ -4124,7 +4129,8 @@ function atvShowResumeDialog(pend) {
   const decide = (doResume) => {
     const choice = atvResumeChoice;
     atvResumeChoice = null;
-    wrap.remove();
+    stage.querySelectorAll("iframe").forEach((f) => { f.style.pointerEvents = f.dataset.atvPe || ""; });
+    document.querySelectorAll(".atv-resume-wrap").forEach((n) => n.remove());
     if (!choice) return;
     if (doResume) {
       /* Re-arm fresh: however long the prompt sat, the winner
@@ -7491,7 +7497,7 @@ async function renderDirectPlayer(wrap, tmdb) {
   }, { once: true });
   await waitForHls(1500); // manual parity: hls.js warmed at detail open, no 4s sequential wait
       if (window.Hls && Hls.isSupported()) {
-    watchHls = new Hls({ abrEwmaDefaultEstimate: 20000000, capLevelToPlayerSize: false, manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 1, fragLoadingMaxRetry: 1, maxBufferLength: 60 });
+    watchHls = new Hls({ startPosition: seekTo > 10 ? seekTo : -1, abrEwmaDefaultEstimate: 20000000, capLevelToPlayerSize: false, manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 2, fragLoadingMaxRetry: 3, maxBufferLength: 60 });
     video._atvHls = watchHls; watchHls.loadSource(watchBlobUrl);
     watchHls.attachMedia(video);
     watchHls.on(Hls.Events.MANIFEST_PARSED, () => { if (window.atvHlsAutoHigh) window.atvHlsAutoHigh(watchHls); video.play().catch(() => {}); });
@@ -8502,6 +8508,21 @@ async function renderNexusPlayer(wrap, tmdb, manualPick) {
   }
   if (myGen !== watchRenderGen) return; // a newer render took over: never append
   sources = sources.filter((src) => !src.manifest || nexusIdentityOk(src.manifest, tmdb, currentWatchSeason, currentWatchEpisode));
+  /* sv179: segment-prove manual S2 copies at resume target;
+     top copy black/audio-only >10s was unproven/stale. Prefer
+     proven <=1080 (fast picture), keep others as menu copies. */
+  if (manualPick && sources.length) {
+    const tgt2 = atvPendingResume && atvPendingResume.t > 10 ? atvPendingResume.t : 0;
+    const ranked = [...sources].sort((a, b) => ((b.quality <= 1080 ? b.quality : 1080) - (a.quality <= 1080 ? a.quality : 1080)));
+    let proven = null;
+    for (const cand of ranked.slice(0, 3)) {
+      if (cand.manifest && await atvProbeManifestAt(cand.manifest, tgt2)) { proven = cand; break; }
+      if (cand.kind === "mp4" && cand.url) { proven = cand; break; }
+    }
+    if (myGen !== watchRenderGen) return;
+    if (!proven) sources = [];
+    else sources = [proven, ...sources.filter((x) => x !== proven)];
+  }
   if (!sources.length) {
     if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
     if (manualPick) {
@@ -8538,11 +8559,11 @@ async function renderNexusPlayer(wrap, tmdb, manualPick) {
   // fall back to the next source instead of buffering forever.
   // Cleared on first 'playing' and whenever the player is
   // re-rendered.
-  watchWatchdog = setTimeout(() => { watchFallback(); }, 20000); // 30 Dec: nexus proxy segments slow first byte, 8s killed working S2
+  watchWatchdog = setTimeout(() => { if (myGen !== watchRenderGen || !video.isConnected || currentWatchSource !== "skyflix") return; if (manualPick) atvManualHonestFail("Server 2"); else watchFallback(); }, manualPick ? 10000 : 20000); // sv179 manual: picture fast or honest fail once
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
-  nxLoadSource(sources[0], video, 0, false, (ok) => { if (!ok && video.isConnected) watchFallback(); });
+  nxLoadSource(sources[0], video, atvPendingResume && atvPendingResume.t > 10 ? atvPendingResume.t : 0, false, (ok) => { if (!ok && video.isConnected && myGen === watchRenderGen) { if (manualPick) atvManualHonestFail("Server 2"); else watchFallback(); } });
   nxArmStallRecovery(video);
   nxAttachQualityMenu(wrap, video, sources);
   if (usedPrefetch) {
@@ -9169,6 +9190,57 @@ async function renderFilixPlayer(wrap, tmdb, manualPick) {
 // CineSrc embed itself instead of the next server — the embed
 // still plays, just slowly. (A probe-dead title skips the embed
 // too, unless the user tapped Server 3 by hand.)
+
+/* sv179 segment proof at target: S3 Dark Knight master/variant
+   answered and segment 0 played, but segments past ~6min 404
+   (generating/truncated copy) — resume seek to 19min sat black
+   then watchdog silently fell back to S4. S2 resolver legs can
+   also hand stale manifests. Prove the actual segment at the
+   resume target (Range) before a manual server is shown. */
+async function atvProbeManifestAt(text, target) {
+  try {
+    if (!text || !text.startsWith("#EXTM3U")) return false;
+    let variant = text, base = location.href;
+    if (text.includes("#EXT-X-STREAM-INF")) {
+      const lines = text.split("\n").map((l) => l.trim());
+      let best = "", bestH = -1;
+      for (let i = 0; i < lines.length; i++) {
+        if (!lines[i].startsWith("#EXT-X-STREAM-INF")) continue;
+        const url = lines.slice(i + 1).find((l) => l && !l.startsWith("#"));
+        if (!url) continue;
+        const h = +(lines[i].match(/RESOLUTION=\d+x(\d+)/) || [])[1] || 0;
+        const score = h && h <= 1080 ? h : (h ? 1080 - (h - 1080) / 10 : 1);
+        if (score > bestH) { bestH = score; best = url; }
+      }
+      if (!best) return false;
+      const vr = await fetchT(best, 3000);
+      if (!vr.ok) return false;
+      variant = await vr.text(); base = best;
+      if (!variant.startsWith("#EXTM3U")) return false;
+    }
+    const segs = []; let acc = 0, dur = 0;
+    for (const line of variant.split("\n")) {
+      const l = line.trim();
+      if (l.startsWith("#EXTINF:")) dur = parseFloat(l.slice(8)) || 0;
+      else if (l && !l.startsWith("#")) { segs.push({ url: l, at: acc }); acc += dur; }
+    }
+    if (!segs.length) return false;
+    const want = target > 10 ? target : Math.min(acc * 0.5, 1200);
+    const seg = segs.reduce((a, b) => Math.abs(b.at - want) < Math.abs(a.at - want) ? b : a);
+    const u = new URL(seg.url, base).href;
+    const r = await fetch(u, { headers: { Range: "bytes=0-65535" }, signal: AbortSignal.timeout(3000) });
+    if (r.body) { try { await r.body.cancel(); } catch {} }
+    return r.ok || r.status === 206;
+  } catch { return false; }
+}
+function atvManualHonestFail(label) {
+  const media = playerMediaEl(); if (!media) return;
+  media.querySelectorAll("iframe,video").forEach((n) => { try { n.src = "about:blank"; } catch {} n.remove(); });
+  if (!media.querySelector(".no-copy-note"))
+    media.appendChild(el("div", "watch-note no-copy-note", label + " couldn't play this title — tap another server below."));
+  if (window.atvHideSwitchCard) window.atvHideSwitchCard();
+  playerError(); setPlayerStatus(label + " couldn't play this title");
+}
 async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
   const myGen = watchRenderGen;
   const type = currentIsSeries ? "tv" : "movie";
@@ -9178,6 +9250,13 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
   const resolveDeadline = Date.now() + MANUAL_RESOLVE_CAP_MS;
   text = await racePrefetchFresh(nativePrefetchFresh(tmdb) ? watchNativePrefetch.cinesrc : null, () => fetchCinesrcManifest(tmdb), resolveDeadline);
   if (myGen !== watchRenderGen) return; // a newer render took over: never append
+  /* sv179: native copy segment-proven at resume target, else
+     embed sibling under same Server 3 label (never silent S4). */
+  if (text.startsWith("#EXTM3U")) {
+    const tgt = atvPendingResume && atvPendingResume.t > 10 ? atvPendingResume.t : 0;
+    if (!(await atvProbeManifestAt(text, tgt))) text = "";
+    if (myGen !== watchRenderGen) return;
+  }
   if (!text.startsWith("#EXTM3U")) {
     if (loading && loading.parentNode) loading.parentNode.removeChild(loading);
     if (watchEmbedAlive["cinesrc"] === false && !manualPick) { watchFallback(); return; }
@@ -9212,7 +9291,7 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
   // 404 from some IPs — verified 1 Dec 2026, same URL flipping
   // 404/200 within seconds — and the player below retries through
   // that; the embed proves the content plays once a fetch lands.)
-  watchWatchdog = setTimeout(() => { if (myGen === watchRenderGen && video.isConnected && currentWatchSource === "cinesrc" && !atvRecentlyAdvancing(video)) watchFallback(); }, 8000); // sv178 gen+source+advancing guard
+  watchWatchdog = setTimeout(() => { if (myGen === watchRenderGen && video.isConnected && currentWatchSource === "cinesrc" && !atvRecentlyAdvancing(video)) { if (manualPick) atvManualHonestFail("Server 3"); else watchFallback(); } }, 8000); // sv179 manual honest fail once, no silent fallback
   video.addEventListener("playing", () => {
     if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; }
   }, { once: true });
@@ -9228,13 +9307,14 @@ async function renderCinesrcPlayer(wrap, tmdb, manualPick) {
     // config did. The CineSrc embed plays the same files by
     // retrying; this matches that patience. Falls back via the
     // watchdog / fatal-error handler if nothing lands in 30s.
-    watchHls = new Hls({ abrEwmaDefaultEstimate: 20000000, capLevelToPlayerSize: false, manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 4, levelLoadingRetryDelay: 1000, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 1000, maxBufferLength: 60 });
+    const s3Tgt = atvPendingResume && atvPendingResume.t > 10 ? atvPendingResume.t : -1;
+    watchHls = new Hls({ startPosition: s3Tgt, abrEwmaDefaultEstimate: 20000000, capLevelToPlayerSize: false, manifestLoadingMaxRetry: 1, manifestLoadingRetryDelay: 500, levelLoadingMaxRetry: 4, levelLoadingRetryDelay: 1000, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 1000, maxBufferLength: 60 });
     video._atvHls = watchHls; watchHls.loadSource(watchBlobUrl);
     watchHls.attachMedia(video);
     watchHls.on(Hls.Events.MANIFEST_PARSED, () => { if (window.atvHlsAutoHigh) window.atvHlsAutoHigh(watchHls); video.play().catch(() => {}); });
     watchHls.on(Hls.Events.ERROR, (_, data) => {
-      if (!data.fatal || myGen !== watchRenderGen || !video.isConnected) return; // sv178 stale fatal must not bounce manual chain
-      watchFallback();
+      if (!data.fatal || myGen !== watchRenderGen || !video.isConnected) return;
+      if (manualPick) atvManualHonestFail("Server 3"); else watchFallback();
     });
   } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
     video.src = watchBlobUrl;
@@ -11881,12 +11961,13 @@ html body #detail-panel:has(.player-shell) #watch-wrap .player-bar.servers-expan
 .atv-ctx[hidden]{display:none!important}
 html body #detail-panel:has(.player-shell) #watch-wrap .player-bar::before{content:"SERVERS";position:absolute;top:8px;left:10px;font-size:10.5px;font-weight:800;letter-spacing:1.8px;color:#8b8fa3;z-index:1;pointer-events:none}
 html body #detail-panel:has(.player-shell) #watch-wrap .player-bar .watch-srcs::before{content:none!important}
-.atv-resume-wrap{z-index:60!important;pointer-events:auto!important}
+.atv-resume-wrap{z-index:999!important;pointer-events:auto!important}
+.atv-resume-wrap .atv-card{position:relative;z-index:1000}
 .atv-resume-wrap .atv-card,.atv-resume-wrap .atv-card-btn{pointer-events:auto!important;position:relative;z-index:1}
 .atv-switch-wrap{z-index:30!important;pointer-events:none!important}
 .atv-ctx h4{margin:4px 8px 6px;font-size:11px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:rgba(255,255,255,.6)}
 </style>
-<script>window.__moviesSv=178;
+<script>window.__moviesSv=179;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
