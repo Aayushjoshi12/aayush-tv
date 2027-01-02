@@ -539,6 +539,10 @@ document.addEventListener("click",function(e){
     if (e.key && Array.isArray(e.key) && e.key.length === 2) out.key = [String(e.key[0]), String(e.key[1])];
     if (typeof e.proof === "number") out.proof = e.proof;
     if (typeof e.native === "boolean") out.native = e.native;
+    if (e.segmentProven === true) out.segmentProven = true;
+    if (e.prerollRisk === true) out.prerollRisk = true;
+    else if (typeof e.prerollRisk === "number" && e.prerollRisk > 0) out.prerollRisk = e.prerollRisk;
+    else if (typeof e.prerollRisk === "string" && /^(high|medium|yes|true)$/i.test(e.prerollRisk)) out.prerollRisk = true;
     return out;
   }
   // Rank of one source entry — mirrors the aggregator's order so
@@ -567,7 +571,8 @@ document.addEventListener("click",function(e){
     // byRank + stream.html sourceOrder. Proof-less (legacy/browser
     // leg) counts as tier 9, never jumps ahead of proven embeds.
     var proof = typeof e.proof === 'number' ? e.proof : 9;
-    return proof * 100 + (e.native ? 0 : 40) + sourceRankKind(e);
+    return proof * 100 + (e.native ? 0 : 40) + sourceRankKind(e)
+      + (e.segmentProven ? -50 : 0) + (e.prerollRisk ? 80 : 0);
   }
   function sourceRankKind(e){
     switch (e.kind) {
@@ -638,6 +643,9 @@ document.addEventListener("click",function(e){
       if (!kept.quality && e.quality) kept.quality = cleanQuality(e.quality);
       if (typeof e.proof === "number" && (typeof kept.proof !== "number" || e.proof < kept.proof)) kept.proof = e.proof;
       if (e.native === true) kept.native = true;
+      if (e.segmentProven === true) kept.segmentProven = true;
+      if (e.prerollRisk && !kept.prerollRisk) kept.prerollRisk = e.prerollRisk;
+      if (e.segmentProven === true) delete kept.prerollRisk;
     });
     return out;
   }
@@ -1036,9 +1044,19 @@ document.addEventListener("click",function(e){
     if (!ranked.length || m.status === "finished" || m.status === "FT") return null;
     var nowSec = Math.floor(Date.now() / 1000);
     var startTs = (typeof m.startTs === "number" && m.startTs > 0) ? m.startTs : null;
+    var logos = (m.logos && typeof m.logos === "object") ? m.logos : {};
+    var score = (m.score && typeof m.score === "object") ? m.score : {};
     var card = { id: "agg-" + norm(cleanDisplayName(m.home)) + "|" + norm(cleanDisplayName(m.away)), league: cleanDisplayName(m.league || ""), sport: m.sport || "", home: cleanDisplayName(m.home), away: cleanDisplayName(m.away),
-      homeLogo: m.homeLogo || m.homeImg || m.homeImage || "", awayLogo: m.awayLogo || m.awayImg || m.awayImage || "",
-      homeScore: null, awayScore: null, status: "live", startTs: startTs, sources: ranked,
+      competition: cleanDisplayName(m.competition || ""), format: cleanDisplayName(m.format || ""),
+      session: cleanDisplayName(m.session || ""), bigScore: (typeof m.bigScore === "number" ? m.bigScore : 0),
+      startUnknown: !!(m.startUnknown || !startTs),
+      poster: m.poster || "",
+      homeLogo: m.homeLogo || logos.home || m.homeImg || m.homeImage || "", awayLogo: m.awayLogo || logos.away || m.awayImg || m.awayImage || "",
+      homeScore: (m.homeScore != null ? m.homeScore : (score.home != null ? score.home : null)),
+      awayScore: (m.awayScore != null ? m.awayScore : (score.away != null ? score.away : null)),
+      minute: (typeof m.minute === "number" ? m.minute : (typeof score.minute === "number" ? score.minute : null)),
+      _minuteAt: Date.now(),
+      status: "live", startTs: startTs, sources: ranked,
       tvappId: null, fbId: null };
     ranked.forEach(function(s){
       if (s.kind === "tvapp" && !card.tvappId) card.tvappId = s.ref;
@@ -1063,6 +1081,13 @@ document.addEventListener("click",function(e){
       return card;
     }
     // Upcoming within 24h (7 Dec 2026, matches aggregator window).
+    // startUnknown (sv183): keep the match, never invent a
+    // countdown/kickoff for it.
+    if (card.startUnknown && m.status !== "live") {
+      card.status = "upcoming"; card.streamAvailable = false; card.streamSoon = true;
+      card.openAt = null;
+      return card;
+    }
     if (!startTs || startTs <= nowSec || startTs > nowSec + 24 * 3600) return null;
     card.status = "upcoming"; card.streamAvailable = false; card.streamSoon = true;
     card.openAt = startTs - 900;
@@ -1374,7 +1399,7 @@ document.addEventListener("click",function(e){
   var bintvSettled = false;  // first BINTV browser fetch settled (ok or fail-open)
   var fallbackShown = false; // grace/failure fallback: BINTV-only list, labelled updating
   var fallbackTimer = null;
-  function listSettled(){ return aggAnswered && bintvSettled; }
+  function listSettled(){ return aggAnswered; } // sv183: BINTV merge leg must not hold counts/hero hostage (Updating forever, Live 0)
   var streamProbeFailed = false; // first probe failed / is taking too long — show that, not "Checking…" forever
   var probeGen = 0;
   var fetchedAt = 0;
@@ -1708,7 +1733,7 @@ document.addEventListener("click",function(e){
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20270102a&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20270102b&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -1725,7 +1750,7 @@ document.addEventListener("click",function(e){
     // srv = opaque kind+ref identity of the tapped server. start is
     // only the label hint: a refresh between render and tap (or in
     // the player) must never remap the tap to a different source.
-    return "stream.html?v=20270102a&m=" + matchToken(g) + "&start=" + idx +
+    return "stream.html?v=20270102b&m=" + matchToken(g) + "&start=" + idx +
       (e ? "&srv=" + srvToken(e) : "") + q;
   }
   function lvMono(name){
@@ -1776,10 +1801,15 @@ document.addEventListener("click",function(e){
         (hasScore ? '<span class="lv-team-score">' + esc(score == null ? "–" : score) + '</span>' : "") + '</div>';
     }
     var sportLabel = g.sport ? cleanDisplayName(g.sport) : "";
-    var leagueLine = [cleanDisplayName(g.league || ""), sportLabel].filter(Boolean).join(" · ");
+    var leagueLine = [lvLeagueName(g), sportLabel].filter(Boolean).join(" · ");
     var metaBits = [clockHtml(g)];
-    if (g.streamSoon && g.startTs)
+    if (g.minute != null && !g.streamSoon)
+      metaBits.push('<span class="lv-minute" data-minute="' + (+g.minute) + '" data-minute-at="' + (g._minuteAt || Date.now()) + '">' + esc(lvMinuteText(g)) + '</span>');
+    if (g.session) metaBits.push('<span class="lv-session">' + esc(g.session) + '</span>');
+    if (g.streamSoon && g.startTs && !g.startUnknown)
       metaBits.push('<span class="lv-count" data-countdown="' + (+g.startTs) + '">' + esc(lvCountdownText(g.startTs)) + '</span>');
+    else if (g.streamSoon && g.startUnknown)
+      metaBits.push('<span class="lv-count">Start time TBC</span>');
     if (g.sources && g.sources.length)
       metaBits.push('<span class="lv-srvcount">' + g.sources.length + (g.sources.length === 1 ? " server" : " servers") + '</span>');
     return '<div class="game lv-card" data-id="' + esc(g.id) + '"' + (g.streamSoon ? ' data-soon="1"' : "") + (direct ? ' data-direct="1"' : "") +
@@ -1788,6 +1818,9 @@ document.addEventListener("click",function(e){
       '<div class="lv-teams">' + teamRow(dispHome, g.homeLogo, hs) + teamRow(dispAway, g.awayLogo, as, " away") + '</div>' +
       '<div class="lv-meta">' + metaBits.join('<span class="lv-dot" aria-hidden="true">·</span>') + '</div>' +
       (href ? '<a class="watch-inline" rel="noopener" href="' + href + '">' + label + '</a>' : "") +
+      (g.streamSoon ? '<button type="button" class="lv-remind-card' + (lvIsReminded(g) ? " on" : "") +
+        '" data-lv-remind-card="' + esc(g.id) + '" aria-pressed="' + (lvIsReminded(g) ? "true" : "false") + '">' +
+        (lvIsReminded(g) ? "Reminder on" : "Remind me") + '</button>' : "") +
       (extra ? '<div class="watch-extras" aria-label="More servers">' + extra + '</div>' : "") +
     '</div>';
   }
@@ -1891,7 +1924,7 @@ document.addEventListener("click",function(e){
   // list is still settling, no numeric count is shown.
   var lastHeroTotal = 0, lastHeroLive = 0, lastSnapshotStale = false;
   function snapshotStale(){
-    return !!(aggSnapshotAt && Date.now() - aggSnapshotAt > 90000);
+    return !!(aggSnapshotAt && Date.now() - aggSnapshotAt > 45000);
   }
   // Counts come from the UNFILTERED card list (the rendered
   // list may be search-filtered): hero = live, pill = live
@@ -2011,7 +2044,7 @@ document.addEventListener("click",function(e){
     }
   }
 
-  /* ===== Live redesign (sv182): sport/status filters, featured
+  /* ===== Live redesign (sv182, sv183 fixes): sport/status filters, featured
      live match, freshness pill, grouped live-first list.
      Presentation/filtering only — identity, sources, race and
      player handoff above are untouched. ===== */
@@ -2040,7 +2073,7 @@ document.addEventListener("click",function(e){
     if (/golf/.test(t)) return "golf";
     if (/handball/.test(t)) return "handball";
     if (isFootballCard(g) ||
-        /premier league|la liga|bundesliga|serie a|ligue 1|champions league|europa league|fa cup|world cup/.test(t))
+        /premier league|la liga|laliga|bundesliga|serie [abc]\b|ligue [12]\b|champions league|europa league|fa cup|world cup|a league|a-league|premiership|eredivisie|primeira liga|super lig|mls\b/.test(t))
       return "football";
     return "other";
   }
@@ -2057,18 +2090,24 @@ document.addEventListener("click",function(e){
     "fighting", "darts", "golf", "other"];
   function lvLeagueName(g){
     var sport = lvSportKey(g);
-    var raw = cleanDisplayName(g.league || "").replace(/\s+/g, " ").trim();
-    var t = norm(raw + " " + (g.home || "") + " " + (g.away || ""));
+    // Backend competition is authoritative when present; else
+    // the raw league only — never home/away (a team name must
+    // not pull a match into Premier League etc, sv183).
+    var raw = cleanDisplayName(g.competition || g.league || "").replace(/\s+/g, " ").trim()
+      .replace(/\s+streams?$/i, "").trim();
+    var t = norm(raw);
+    var fmt = norm(g.format || "");
     if (sport === "cricket") {
-      if (/indian premier|\bipl\b/.test(t)) return "IPL";
-      if (/big bash|\bbbl\b/.test(t)) return "BBL";
-      if (/nepal premier|\bnpl\b/.test(t)) return "NPL";
-      if (/pakistan super|\bpsl\b/.test(t)) return "PSL";
-      if (/caribbean premier|\bcpl\b/.test(t)) return "CPL";
-      if (/ashes|test championship|\btest\b|sheffield shield|county championship|ranji/.test(t)) return "Test";
-      if (/one day|\bodi\b|one-day/.test(t)) return "ODI";
-      if (/t20|twenty20/.test(t)) return "T20";
+      if (/indian premier|^ipl$/.test(t)) return "IPL";
+      if (/big bash|^bbl$|australian big bash/.test(t)) return "BBL";
+      if (/nepal premier|^npl$/.test(t)) return "NPL";
+      if (/pakistan super|^psl$/.test(t)) return "PSL";
+      if (/caribbean premier|^cpl$/.test(t)) return "CPL";
+      if (/ashes|test championship|sheffield shield|county championship|ranji/.test(t) || fmt === "test") return "Test";
       if (/world cup/.test(t)) return "World Cup";
+      if (/one day|^odi$|one-day/.test(t) || fmt === "odi") return "ODI";
+      if (/t20|twenty20/.test(t) || fmt === "t20") return "T20";
+      if (/^test\b|\btest (match|series|international)\b/.test(t)) return "Test";
     }
     if (sport === "f1") {
       var gp = raw.match(/([A-Za-z ]+Grand Prix)/i);
@@ -2079,24 +2118,27 @@ document.addEventListener("click",function(e){
       return raw || "Grand Prix";
     }
     if (sport === "football") {
-      if (/champions league|\bucl\b/.test(t)) return "Champions League";
-      if (/europa league/.test(t)) return "Europa League";
-      if (/conference league/.test(t)) return "Conference League";
-      if (/premier league/.test(t) && !/indian|nepal|pakistan|australian/.test(t)) return "Premier League";
-      if (/la liga|primera division/.test(t)) return "La Liga";
-      if (/bundesliga/.test(t)) return "Bundesliga";
-      if (/serie a/.test(t)) return "Serie A";
-      if (/ligue 1/.test(t)) return "Ligue 1";
-      if (/fa cup/.test(t)) return "FA Cup";
-      if (/world cup/.test(t)) return "World Cup";
-      if (/euro(pa)? championship|\beuro\b/.test(t)) return "Euro";
-      if (/copa america/.test(t)) return "Copa America";
-      if (/indian super|\bisl\b/.test(t)) return "Indian Super League";
-      if (/a league/.test(t)) return "A-League";
-      if (/mls|major league soccer/.test(t)) return "MLS";
+      // Exact-ish canonical leagues only: Tanzanian/Israeli/
+      // Scottish Premier League are their own competitions,
+      // La Liga 2 is not La Liga, Serie C is not Serie A.
+      if (/^(uefa )?champions league$|^ucl$/.test(t)) return "Champions League";
+      if (/^(uefa )?europa league$/.test(t)) return "Europa League";
+      if (/^(uefa )?conference league$/.test(t)) return "Conference League";
+      if (/^(english )?premier league$|^epl$/.test(t)) return "Premier League";
+      if (/^(spanish )?la ?liga( ea sports| santander)?$|^primera division$/.test(t)) return "La Liga";
+      if (/la ?liga 2|segunda division/.test(t)) return "La Liga 2";
+      if (/^(german )?bundesliga$/.test(t)) return "Bundesliga";
+      if (/^(italian )?serie a$/.test(t)) return "Serie A";
+      if (/^(french )?ligue 1$/.test(t)) return "Ligue 1";
+      if (/^fa cup$/.test(t)) return "FA Cup";
+      if (/^world cup$|fifa world cup/.test(t)) return "World Cup";
+      if (/^(uefa )?euro(pa)? championship$|^euro$/.test(t)) return "Euro";
+      if (/^copa america$/.test(t)) return "Copa America";
+      if (/^indian super league$|^isl$/.test(t)) return "Indian Super League";
+      if (/^(australian |australia )?a league( men| women)?$/.test(t)) return "A-League";
+      if (/^mls$|major league soccer/.test(t)) return "MLS";
     }
     if (!raw) return "Other competitions";
-    // Strip season/year noise so one competition is one section.
     var name = raw
       .replace(/\b(19|20)\d{2}\s*[-/]\s*\d{2,4}\b/g, "")
       .replace(/\b(19|20)\d{2}\b/g, "")
@@ -2117,6 +2159,7 @@ document.addEventListener("click",function(e){
     LV_LEAGUE_FAME.forEach(function(pair){ if (pair[0].test(league)) score = Math.max(score, pair[1]); });
     var teams = norm((g.home || "") + " " + (g.away || ""));
     if (LV_TEAM_FAME.test(teams)) score += 25;
+    if (typeof g.bigScore === "number") score += g.bigScore;
     score += Math.min(10, (g.sources || []).length);
     return score;
   }
@@ -2127,8 +2170,8 @@ document.addEventListener("click",function(e){
   function lvMatchSort(a, b){
     var la = lvIsLiveCard(a) ? 0 : 1, lb = lvIsLiveCard(b) ? 0 : 1;
     if (la !== lb) return la - lb;
-    if (la === 0) return lvFame(b) - lvFame(a) ||
-      (a.startTs || 0) - (b.startTs || 0);
+    if (la === 0) return ((b.bigScore || 0) - (a.bigScore || 0)) ||
+      lvFame(b) - lvFame(a) || (a.startTs || 0) - (b.startTs || 0);
     return (a.startTs || 9999999999) - (b.startTs || 9999999999) ||
       lvFame(b) - lvFame(a);
   }
@@ -2326,7 +2369,7 @@ document.addEventListener("click",function(e){
       .sort(lvMatchSort);
     if (live.length) return live[0];
     var soon = (cards || []).filter(function(g){ return g.streamSoon && streamHref(g); })
-      .sort(lvMatchSort);
+      .sort(function(a, b){ return ((b.bigScore || 0) - (a.bigScore || 0)) || lvMatchSort(a, b); });
     return soon.length ? soon[0] : null;
   }
   function renderFeatured(cards){
@@ -2364,13 +2407,17 @@ document.addEventListener("click",function(e){
           esc(cleanDisplayName(dispAway)) + '</span>' + lvCrest(dispAway, g.awayLogo) + '</span>' +
       '</div>' +
       '<div class="lv-meta">' + clockHtml(g) +
-        (g.streamSoon && g.startTs
+        (g.streamSoon && g.startTs && !g.startUnknown
           ? '<span class="lv-dot" aria-hidden="true">·</span><span class="lv-count" data-countdown="' +
-            (+g.startTs) + '">' + esc(lvCountdownText(g.startTs)) + '</span>' : "") +
+            (+g.startTs) + '">' + esc(lvCountdownText(g.startTs)) + '</span>'
+          : (g.streamSoon && g.startUnknown ? '<span class="lv-dot" aria-hidden="true">·</span><span class="lv-count">Start time TBC</span>' : "")) +
       '</div>' +
       '<a class="watch-inline" rel="noopener" href="' + href + '">' +
         '<span class="w-play" aria-hidden="true">▶</span><span class="w-main">' +
         (g.streamSoon ? "Watch" : "Watch live") + '</span></a>' +
+      (g.streamSoon ? '<button type="button" class="lv-remind-card' + (lvIsReminded(g) ? " on" : "") +
+        '" data-lv-remind-card="' + esc(g.id) + '" aria-pressed="' + (lvIsReminded(g) ? "true" : "false") + '">' +
+        (lvIsReminded(g) ? "Reminder on" : "Remind me") + '</button>' : "") +
       '</div>';
   }
   function lvFreshUpdate(){
@@ -2385,10 +2432,10 @@ document.addEventListener("click",function(e){
     var age = Math.max(0, Math.round((Date.now() - (aggSnapshotAt || at)) / 1000));
     var when = new Date(at).toLocaleTimeString("en-GB",
       { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-    var stale = age > 90 || aggStaleFlag;
+    var stale = age > 45 || aggStaleFlag;
     el.textContent = "Updated " + when + " NPT · " +
       (stale ? "stale " + age + "s — refreshing" : age + "s ago") +
-      " · auto-refresh 45s";
+      " · auto-refresh 15s";
     el.className = "lv-fresh" + (stale ? " stale" : " fresh");
   }
   function renderLiveChrome(cards){
@@ -2418,9 +2465,15 @@ document.addEventListener("click",function(e){
     catch (e) { return {}; }
   }
   function lvRemindKey(g){ return norm(g.home) + "|" + norm(g.away) + "|" + (g.startTs || 0); }
+  function lvIsReminded(g){ try { return !!lvReminders()[lvRemindKey(g)]; } catch (e) { return false; } }
+  function lvMinuteText(g){
+    if (g.minute == null) return "";
+    var mins = (+g.minute) + Math.floor((Date.now() - (g._minuteAt || Date.now())) / 60000);
+    return mins + "'";
+  }
   var lvDetailCard = null, lvDetailFocus = null;
   function lvKickoffNpt(ts){
-    if (!ts) return "Kickoff time to be confirmed";
+    if (!ts) return "Start time to be confirmed";
     try {
       return new Date(ts * 1000).toLocaleString("en-GB", {
         timeZone: "Asia/Kathmandu", weekday: "short", day: "numeric",
@@ -2450,12 +2503,13 @@ document.addEventListener("click",function(e){
           esc(cleanDisplayName(dispAway)) + '</span>' + lvCrest(dispAway, g.awayLogo) + '</span>' +
       '</div>' +
       '<div class="lv-detail-count">' +
-        (g.startTs ? '<span data-countdown="' + (+g.startTs) + '">' +
+        (g.startUnknown ? "Start time TBC"
+          : g.startTs ? '<span data-countdown="' + (+g.startTs) + '">' +
           esc(lvCountdownText(g.startTs)) + '</span>' : "Starting soon") + '</div>' +
       '<div class="lv-detail-meta">' + esc(lvKickoffNpt(g.startTs)) +
         (g.sources && g.sources.length
           ? ' · ' + g.sources.length + (g.sources.length === 1 ? " server" : " servers") +
-            ' · stream opens about 15 minutes before kickoff' : "") + '</div>' +
+            (g.startUnknown ? '' : ' · stream opens about 15 minutes before kickoff') : "") + '</div>' +
       '<button type="button" class="lv-remind' + (reminded ? " on" : "") +
         '" data-lv-remind="1" aria-pressed="' + (reminded ? "true" : "false") + '">' +
         (reminded ? "Reminder on — tap to turn off" : "Remind me when it starts") + '</button>' +
@@ -2486,8 +2540,8 @@ document.addEventListener("click",function(e){
     }
     lvDetailFocus = null;
   }
-  function lvToggleRemind(){
-    var g = lvDetailCard; if (!g) return;
+  function lvToggleRemindFor(g, reopen){
+    if (!g) return;
     var all = lvReminders(), key = lvRemindKey(g);
     if (all[key]) {
       delete all[key];
@@ -2495,12 +2549,14 @@ document.addEventListener("click",function(e){
       all[key] = { home: g.home, away: g.away, startTs: g.startTs || 0,
                    league: lvLeagueName(g), at: Date.now() };
       if (window.Notification && Notification.permission === "default") {
-        try { Notification.requestPermission().then(function(){ lvOpenDetail(g); }); } catch (e) {}
+        try { Notification.requestPermission().then(function(){ if (reopen) lvOpenDetail(g); }); } catch (e) {}
       }
     }
     try { localStorage.setItem(LV_REMIND_KEY, JSON.stringify(all)); } catch (e) {}
-    lvOpenDetail(g); // re-render toggle state honestly
+    if (reopen) lvOpenDetail(g); // re-render toggle state honestly
+    lastStreamsKey = ""; lvFeaturedSig = ""; renderStreams();
   }
+  function lvToggleRemind(){ lvToggleRemindFor(lvDetailCard, true); }
   function lvCheckReminders(){
     var all = lvReminders(), keys = Object.keys(all);
     if (!keys.length) return;
@@ -2676,7 +2732,9 @@ document.addEventListener("click",function(e){
         g.homeScore, g.awayScore, g.period, g.currentPeriodName,
         /^\d+\s*:\s*\d+/.test(String(g.clock || "")) ? "" : (g.clock || ""),
         g.cricket ? ((g.cricket.isBreak ? 1 : 0) + ":" + (g.cricket.overStr || "")) : "",
-        g.status, isHalfTimeCard(g) ? 1 : 0, g.startTs || 0,
+        g.status, isHalfTimeCard(g) ? 1 : 0, g.startTs || 0, g.bigScore || 0,
+        g.minute == null ? "" : g.minute, g.startUnknown ? 1 : 0,
+        g.competition || "", g.session || "", lvIsReminded(g) ? 1 : 0,
         g.streamAvailable, g.streamSoon, g.openAt,
         (g.sources || []).map(function(s){ return s.kind + ":" + s.ref + ":" + (s.quality || "") + ":" + (typeof s.proof === "number" ? s.proof : "") + ":" + (s.native ? 1 : 0) + ":" + (s.iframe || ""); }).join(",")
       ].join("|"); }).join("\n")].join("\n");
@@ -2802,6 +2860,12 @@ document.addEventListener("click",function(e){
   document.addEventListener("click", function(ev){
     var t = ev.target && ev.target.closest ? ev.target : null;
     if (!t) return;
+    var remindBtn = t.closest("[data-lv-remind-card]");
+    if (remindBtn) {
+      var rg = findCard(remindBtn.getAttribute("data-lv-remind-card"));
+      if (rg) lvToggleRemindFor(rg, false);
+      return;
+    }
     var chip = t.closest(".lv-chip");
     if (chip) {
       var f = chip.getAttribute("data-filter") || "all";
@@ -3297,29 +3361,41 @@ document.addEventListener("click",function(e){
           fallbackShown = true; streamProbed = true;
           rebuildAggCards(); renderStreams(); stampUpdated();
         }
-      }, 12000);
+      }, 4000); // sv183: show found matches fast, labelled updating
     }
-    if (streamProbing || now - streamProbeAt < 45000) return;
+    if (streamProbing || now - streamProbeAt < 15000) return; // poll 15s
     streamProbing = true; streamProbeAt = now;
     var myProbe = ++probeGen;
     setTimeout(function(){
       if (myProbe === probeGen && streamProbing && !streamProbed) { streamProbeFailed = true; renderStreams(); }
     }, 45000);
     function attempt(n){
-      // Cache-bust every retry: a stale CDN edge snapshot
-      // (291s) must not answer again. 15s timeout covers the
-      // ~4.5-5.3s aggregator rebuild + ESPN cross-check.
-      var url = SOURCES_API + "?list=1&limit=120"; // no _r bust: _r split edge key, every retry rebuilt+bypass-store (29 Dec); same url = fresh60/SWR120 edge. First page only; rest merged below
-      return fetchJson(url, 25000).then(function(j){
-        if (!j || !Array.isArray(j.matches)) throw new Error("bad list");
-        // Snapshot that did not advance and is >90s old is a
-        // stale edge: treat as failure so retry cache-busts.
-        var sa = Date.parse(j.snapshotAt || j.fetchedAt || "");
-        if (!isNaN(sa) && Date.now() - sa > 100000 && aggSnapshotAt && sa <= aggSnapshotAt) throw new Error("stale snapshot"); // >180s = past fresh60+SWR120; retry same url, no _r
-        return j;
-      }).catch(function(err){
+      // sv183 progressive merge fix: ONE full-list fetch (the
+      // limit-120 plus offset-page pair ran two aggregator builds
+      // and the rest-page merge could be lost/replaced, leaving
+      // only the BINTV fallback 59 upcoming / Live 0). Race the
+      // Worker and Azure legs; first valid full list wins.
+      // A stale snapshot is still data: accept + label stale,
+      // never throw it away into an Updating-forever loop.
+      var legs = [SOURCES_API + "?list=1&limit=600",
+                  "https://minter.balenshah.tech/api/sources?list=1&limit=600"];
+      var leg = function(url){
+        return fetchJson(url, 25000).then(function(j){
+          if (!j || !Array.isArray(j.matches) || !j.matches.length) throw new Error("bad list");
+          return j;
+        });
+      };
+      var race = new Promise(function(resolve, reject){
+        var failed = 0;
+        legs.forEach(function(url){
+          leg(url).then(resolve, function(){
+            if (++failed >= legs.length) reject(new Error("all legs failed"));
+          });
+        });
+      });
+      return race.catch(function(err){
         if (n >= 1) throw err;
-        return new Promise(function(res){ setTimeout(res, 10000); }).then(function(){ return attempt(n + 1); });
+        return new Promise(function(res){ setTimeout(res, 5000); }).then(function(){ return attempt(n + 1); });
       });
     }
     attempt(0).then(function(j){
@@ -3338,18 +3414,7 @@ document.addEventListener("click",function(e){
       aggStaleFlag = !!j.stale;
       aggMatches = j.matches;
       aggAnswered = true; fallbackShown = false;
-      // Background: fetch remaining matches (offset page) and merge.
-      if (j.total && j.total > j.matches.length) {
-        aggListComplete = false;
-        fetchJson(SOURCES_API + "?list=1&limit=600&offset=120", 25000).then(function(rest){
-          if (myProbe !== probeGen || !rest || !Array.isArray(rest.matches)) return;
-          aggMatches = aggMatches.concat(rest.matches);
-          aggListComplete = true;
-          rebuildAggCards(); renderStreams();
-        }).catch(function(){ aggListComplete = true; });
-      } else {
-        aggListComplete = true;
-      }
+      aggListComplete = true; // full list in one fetch (sv183)
       rebuildAggCards();
       streamProbed = true; streamProbeFailed = false; probeBust = false;
       renderStreams(); stampUpdated();
@@ -3359,9 +3424,9 @@ document.addEventListener("click",function(e){
       // One early re-probe per stale snapshot picks up the
       // revalidated copy; same URL, no cache-bust/CPU split.
       var snapAgeMs = aggSnapshotAt ? Date.now() - aggSnapshotAt : 0;
-      if ((snapAgeMs > 90000 || aggStaleFlag) && aggEarlyRetryFor !== aggSnapshotAt) {
+      if ((snapAgeMs > 45000 || aggStaleFlag) && aggEarlyRetryFor !== aggSnapshotAt) {
         aggEarlyRetryFor = aggSnapshotAt;
-        streamProbeAt = Date.now() - 38000;
+        streamProbeAt = Date.now() - 7000;
         setTimeout(probeStreams, 8000);
       }
     }).catch(function(){
@@ -3369,8 +3434,8 @@ document.addEventListener("click",function(e){
       // cache-bust (not the 45s poll).
       streamProbing = false;
       probeBust = true;
-      streamProbeAt = Date.now() - 35000;
-      setTimeout(function(){ probeStreams(); }, 10000);
+      streamProbeAt = Date.now() - 10000;
+      setTimeout(function(){ probeStreams(); }, 5000);
       if (!streamProbed) streamProbeFailed = true;
       // Aggregator failed before ever answering: release the
       // BINTV-only fallback now (labelled updating, no counts)
@@ -3469,9 +3534,9 @@ document.addEventListener("click",function(e){
     }
     var snapAge = aggSnapshotAt ? Math.max(0, Math.round((Date.now() - aggSnapshotAt) / 1000)) : 0;
     el.textContent = "Updated " + new Date(aggServedAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " NPT" +
-      (snapAge > 90 ? " · stale " + snapAge + "s — retrying"
+      (snapAge > 45 ? " · stale " + snapAge + "s — retrying"
         : !listSettled() ? " · updating…"
-        : " · refreshes every 45s");
+        : " · refreshes every 15s");
   }
   function loadScoresCache(){
     try {
@@ -3541,6 +3606,10 @@ document.addEventListener("click",function(e){
     document.querySelectorAll("[data-countdown]").forEach(function(el){
       el.textContent = lvCountdownText(+el.getAttribute("data-countdown"));
     });
+    document.querySelectorAll("[data-minute]").forEach(function(el){
+      var base = +el.getAttribute("data-minute"), at = +el.getAttribute("data-minute-at") || Date.now();
+      el.textContent = (base + Math.floor((Date.now() - at) / 60000)) + "'";
+    });
     // Snapshot crossing 90s old downgrades the hero wording
     // even when no render happens (outage).
     if (snapshotStale() !== lastSnapshotStale) updateHeroCounts(lastHeroTotal, lastHeroLive);
@@ -3586,9 +3655,11 @@ document.addEventListener("click",function(e){
   loadScoresCache();
   refreshFeed(); probeStreams(); // parallel: list must not wait on scores
   setInterval(refreshFeed, FEED_MS);
-  setInterval(probeStreams, 45000);
+  setInterval(probeStreams, 15000); // poll 15s (sv183)
   setInterval(tick, 1000);
-  document.addEventListener("visibilitychange", function(){ if (!document.hidden) { refreshFeed(); probeStreams(); } });
+  document.addEventListener("visibilitychange", function(){ if (!document.hidden) { streamProbeAt = 0; refreshFeed(); probeStreams(); } });
+  window.addEventListener("pageshow", function(){ streamProbeAt = 0; probeStreams(); });
+  window.addEventListener("focus", function(){ if (!document.hidden) probeStreams(); });
   // Prefetch on hover/focus/touch (Movies-style, 6 Dec 2026):
   // single-match aggregator takes ~6s serially; start it while
   // mouse/finger is on the card, hand player fresh stored list.
@@ -3882,7 +3953,7 @@ document.addEventListener("click",function(e){
  if(none){setTimeout(function(){if(/Checking/.test(none.textContent)){none.innerHTML='Taking long to load streams. <button type="button" style="min-height:44px;padding:10px 18px;border-radius:999px" onclick="location.reload()">Retry</button>'}},12000)}
 })();
 </script>
-<style id="live-redesign-sv182">
+<style id="live-redesign-sv183">
 /* ===== Live Streams redesign (sv182): clean like Movies.
    Flat near-black, white primary, dark panels, no gradients/
    glow/emoji chrome. One nav: shell nav in embed (own rail/
@@ -4107,8 +4178,8 @@ html body .lv-hero-copy{display:flex;flex-direction:column;justify-content:cente
  html body .lv-skel .sk-line,html body .lv-skel .sk-pill,html body .live-dot{animation:none!important}
 }
 </style>
-<script>window.__streamsSv=46;</script>
-<style id="live-taxonomy-sv182">
+<script>window.__streamsSv=47;</script>
+<style id="live-taxonomy-sv183">
 /* Sport -> competition -> matches drill-down + upcoming detail */
 html body .lv-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:44px;margin:2px 0 8px}
 html body .lv-crumb{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;
@@ -4153,6 +4224,8 @@ html body .lv-detail-meta{color:var(--lv-dim);font-size:14.5px;line-height:1.6}
 html body .lv-remind{display:flex;align-items:center;justify-content:center;width:100%;min-height:54px;
  margin-top:22px;border:0;border-radius:999px;background:#fff;color:#000;font:inherit;
  font-size:16px;font-weight:830;cursor:pointer;padding:12px 18px}
+html body .lv-remind-card{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;margin-top:8px;border-radius:999px;border:1px solid var(--lv-line);background:transparent;color:#fff;font-weight:750;cursor:pointer}
+html body .lv-remind-card.on{background:var(--lv-panel3)}
 html body .lv-remind.on{background:var(--lv-panel3);color:#fff;border:1px solid var(--lv-line)}
 html body .lv-detail-note{color:var(--lv-faint);font-size:13.5px;line-height:1.55;text-align:center;margin:12px 0 0}
 html body .lv-detail-player{display:flex;align-items:center;justify-content:center;min-height:48px;
