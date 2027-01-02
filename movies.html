@@ -3817,6 +3817,7 @@ function stopWatchPlayer() {
   if (typeof cachedWatchdog !== "undefined" && cachedWatchdog) { clearTimeout(cachedWatchdog); cachedWatchdog = null; }
   if (typeof stopPlayerElapsed === "function") stopPlayerElapsed();
   abortRace();
+  if (window.__atvPoolCleanup) { const f = window.__atvPoolCleanup; window.__atvPoolCleanup = null; try { f(); } catch {} }
 }
 // Series episode picker: seasons + episodes from the Cinemeta
 // meta (videos[]), stashed by resolveTmdbId. Shown above the
@@ -4333,16 +4334,18 @@ function buildPlayerShell(wrap) {
     else if (v && vis(v) && v.readyState >= 2) { playerPlaying(); } // paused-but-ready: show controls, never black skeleton
     else if (v && vis(v) && !v.paused) setTimeout(maybePlaying, 200);
   });
-  new MutationObserver(() => {
+  const shellObs = new MutationObserver(() => {
+    if (!media.isConnected) { shellObs.disconnect(); return; }
     if (stage.dataset.state !== "loading") return;
     const note = media.querySelector(".watch-note");
     if (note && /could not|has no (correct )?copy|No verified|No server/.test(note.textContent)) playerError();
-  }).observe(media, { childList: true });
+  });
+  shellObs.observe(media, { childList: true });
   // Poll while loading too (30 Dec late): iframe load / video
   // playing events do not always reach this gate (capture path,
   // autoplay rejected = paused with frames ready), and with no
   // event the skeleton sat black forever after a server switch.
-  setInterval(() => { if (stage.dataset.state === "loading" && media.isConnected) maybePlaying(); }, 350);
+  const shellIv = setInterval(() => { if (!media.isConnected) { clearInterval(shellIv); shellObs.disconnect(); return; } if (stage.dataset.state === "loading" && !document.hidden) maybePlaying(); }, 350); // perf: per-Play shell poller must die with its shell (was accumulating forever)
   media.addEventListener("playing", maybePlaying, true);
   media.addEventListener("canplay", maybePlaying, true);
   media.addEventListener("timeupdate", maybePlaying, true);
@@ -4898,7 +4901,7 @@ async function raceResolve(id, tmdb, gen, signal) {
       () => fetchCinejoy(sd.cj, tmdb, signal),
       (a) => !!(a && a.text)) : null; // sv150
     if (stale() || !ans) return null;
-    return { kind: "hls", text: ans.text, tracks: ans.tracks, skip: ans.skip, cj: true };
+    return { kind: "hls", text: ans.text, tracks: ans.tracks, skip: ans.skip, cj: true, lanes: ans.lanes || null };
   }
   if (id === "cinesrc") {
     let text = (await racePrefetchVsFresh(
@@ -5038,10 +5041,10 @@ async function raceNativePlayers(wrap, tmdb) {
   // Frame-verified native win. onStall: 'playing' fired (audio
   // clock running) but no picture within 4s -> not a winner.
   const armNativeWin = (racer, video, onStall) => {
-    let done = false, t0 = -1, frames = 0, playingAt = 0;
+    let done = false, t0 = -1, frames = 0, playingAt = 0; const armAt = Date.now();
     const finish = () => { if (done || racer.destroyed || !alive()) return; done = true; racer.settled = true; racer.pictureReady = true; markReady(racer); if (!winner) win(racer); else if (winner.iframe && winner.id !== "vidrift" && Date.now() - raceStart < 45000) rescueSwitch(winner, racer); /* sv150 rescue window 45s */ else { try { video.pause(); } catch {} hideRacer(video); } }; // sv148: verified native rescues a merely-loaded embed until raceStart+20s (resolve caps 9-12s + picture); Server 4 never yanked on readiness alone — only its own wont-play signal (below) or progress lock decides
     const check = () => {
-      if (done || racer.destroyed || !alive() || (winner && (!winner.iframe || Date.now() - raceStart > 45000))) return; // sv148: keep proving picture while any embed winner is provisional (incl. Server 4, for wont-play rescue pool)
+      if (done || racer.destroyed || !alive() || !video.isConnected || Date.now() - armAt > 30000 || (winner && (!winner.iframe || Date.now() - raceStart > 45000))) return; // perf: hard deadline even if playing never fires (was 20fps canvas loop forever per racer)
       // Black frames are not picture (23 Dec retest: Server 8 won
       // on black frames, sound first). Require non-black pixels.
       const picture = atvPictureReady(video);
@@ -5057,10 +5060,10 @@ async function raceNativePlayers(wrap, tmdb) {
       // (Server 8 black intro), other stalls fail at 4s as before.
       const stallMs = video._atvFrameState === "black" ? 25000 : 4000;
       if (playingAt && Date.now() - playingAt > stallMs) { done = true; if (alive() && !winner) onStall(); return; }
-      setTimeout(check, 50); // sv150: canvas check 11 racers x60fps starved decode
+      setTimeout(check, 120); // perf: canvas sampling 8fps/racer is enough for picture proof
     };
     if (typeof video.requestVideoFrameCallback === "function") {
-      const onFrame = () => { frames++; if (!done && alive() && (!winner || (winner.iframe && winner.id !== "vidrift"))) video.requestVideoFrameCallback(onFrame); };
+      const onFrame = () => { frames++; if (!done && alive() && video.isConnected && Date.now() - armAt < 30000 && (!winner || (winner.iframe && winner.id !== "vidrift"))) video.requestVideoFrameCallback(onFrame); };
       video.requestVideoFrameCallback(onFrame);
     }
     video.addEventListener("playing", () => { if (!playingAt) playingAt = Date.now(); check(); });
@@ -5076,7 +5079,7 @@ async function raceNativePlayers(wrap, tmdb) {
      (title/season/episode/tmdb/resolved/failed/winner) so a
      sample audit can see per-server truth without guessing. */
   const resolvedCopies = new Map();
-  const raceDebug = (winnerId) => { try { window.__atvRaceDebug = { title: currentTitle, season: currentWatchSeason, episode: currentWatchEpisode, tmdb: tmdb || null, resolved: [...resolvedCopies.keys()], failed: [...failed], winner: winnerId || (winner && winner.id) || null, at: Date.now() }; } catch {} };
+  const raceDebug = (winnerId) => { try { window.__atvRaceDebug = { title: currentTitle, season: currentWatchSeason, episode: currentWatchEpisode, tmdb: tmdb || null, resolved: [...resolvedCopies.keys()], failed: [...failed], winner: winnerId || (winner && winner.id) || null, durations: Object.fromEntries(racers.filter((r)=>r.durationSec).map((r)=>[r.id, Math.round(r.durationSec) + (r.shortCopy ? ' short' : '')])), at: Date.now() }; } catch {} };
   const markResolved = (id) => { if (!resolvedCopies.has(id)) resolvedCopies.set(id, Date.now()); raceDebug(); };
   let winner = null;
   /* sv124 FCFS rescue pool: ready servers in the order they
@@ -5084,10 +5087,39 @@ async function raceNativePlayers(wrap, tmdb) {
      Winner failure/stall switches to the earliest ready one,
      never sequential list order, never endless black. */
   const readyPool = [];
+  /* sv172 duration sanity: a truncated/generating copy (Server 8
+     Panchayat S5E1 snapshot 13:40 vs full 36:43) must never
+     displace a playing full-length server. Short = demoted,
+     never hard-failed (short beats black if nothing else). */
+  const expectedRuntimeSec = () => {
+    try {
+      if (currentWatchMetaTitle !== currentTitle || !currentWatchMeta) return 0;
+      const parse = (r) => { const m = String(r || "").match(/(\d+)\s*(?:h|hr)[^0-9]*(\d+)?/i);
+        if (m) return (+m[1]) * 3600 + (+(m[2] || 0)) * 60;
+        const n = parseInt(String(r || "").replace(/\D/g, ""), 10); return n > 0 ? n * 60 : 0; };
+      const vids = currentWatchMeta.videos || [];
+      const ep = vids.find((v) => +v.season === +currentWatchSeason && +v.episode === +currentWatchEpisode);
+      return parse(ep && ep.runtime) || parse(currentWatchMeta.runtime) || 0;
+    } catch { return 0; }
+  };
+  const markDuration = (racer, sec, ended) => {
+    if (!racer || !(sec > 0) || !isFinite(sec)) return;
+    racer.durationSec = Math.max(racer.durationSec || 0, sec);
+    if (ended) racer.playlistEnded = true;
+    const exp = expectedRuntimeSec();
+    racer.shortCopy = !!(exp && racer.durationSec < 0.65 * exp);
+    raceDebug();
+  };
+  const captureDuration = (racer, video) => {
+    if (!racer || !video || video._atvDurBound) return; video._atvDurBound = true;
+    const upd = () => markDuration(racer, video.duration, false);
+    video.addEventListener("loadedmetadata", upd);
+    video.addEventListener("durationchange", upd);
+  };
   const markReady = (racer) => {
     if (!racer.readyAt) racer.readyAt = Date.now();
     if (!readyPool.includes(racer)) readyPool.push(racer);
-    readyPool.sort((a,b)=>(a.readyAt||0)-(b.readyAt||0));
+    readyPool.sort((a,b)=>((a.shortCopy?1:0)-(b.shortCopy?1:0))||((a.readyAt||0)-(b.readyAt||0)));
   };
   const destroyRacer = (r) => {
     r.destroyed = true;
@@ -5274,7 +5306,8 @@ async function raceNativePlayers(wrap, tmdb) {
           hideRacer(video);
           wrap.appendChild(video);
           const racer = { id: s.id, iframe: null, video, hls: null, blobUrl: null };
-          racers.push(racer);
+          racers.push(racer); captureDuration(racer, video);
+          if (got.durationSec) markDuration(racer, got.durationSec, got.playlistEnded);
           armNativeWin(racer, video, () => embedFallback(s.id, got.embed || hollyFallbackEmbedUrl()));
           video.addEventListener("error", () => { if (alive() && !winner) embedFallback(s.id, got.embed || hollyFallbackEmbedUrl()); }, { once: true });
           // Cold playlist can take 13-20s (23 Dec): after 6s let
@@ -5454,7 +5487,7 @@ async function raceNativePlayers(wrap, tmdb) {
       if (Math.abs((v.currentTime||0) - lastT) > 0.05) { lastT = v.currentTime; lastAdvance = Date.now(); return; }
       // Stall: intended playing (not user-paused) but clock frozen 6s
       if (Date.now() - lastAdvance > 8000) { // sv147: frozen clock 8s = stall at any readyState (decoder stall had readyState>=3)
-        clearInterval(iv); rescueSwitch(racer, null);
+        clearInterval(iv); if (!atvLaneFailover(racer.video)) rescueSwitch(racer, null); else armWinnerWatchdog(racer);
       }
     }, 1000);
     racer._watchdogIv = iv;
@@ -5465,6 +5498,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // from a pictured embed: Server 4 never, others after 8s.
     // Error/stall rescue (toRacer null) still allowed.
     if (toRacer && fromRacer.iframe && (fromRacer.id === "vidrift" || Date.now() - raceStart > 45000)) return; // sv150
+    if (toRacer && toRacer.shortCopy && !fromRacer.shortCopy && Date.now() - raceStart < 30000) return; // sv172 playing lock: short copy never yanks a playing/full server (last-resort after 30s unproven)
     const next = (toRacer && toRacer.video && !toRacer.destroyed && !failed.has(toRacer.id)) ? toRacer : readyPool.find((r) => r !== fromRacer && r.video && r.pictureReady && !r.destroyed && !failed.has(r.id)); // sv147 destroyed target never shown
     const resumeAt = fromRacer.video ? (fromRacer.video.currentTime || 0) : Math.max(0, (Date.now() - (fromRacer.wonAt || Date.now())) / 1000);
     failed.add(fromRacer.id); watchTriedSources.add(fromRacer.id);
@@ -5484,7 +5518,7 @@ async function raceNativePlayers(wrap, tmdb) {
       document.querySelectorAll("#watch-wrap .wsrc").forEach((b)=>b.classList.toggle("active", b.textContent === raceLabel(next.id)));
       loadWatchSubtitles(next.video); attachSkipButtons(next.video, next.video._atvSkip); ensureTrackUI(next.video);
       armWinnerWatchdog(next);
-      next.video.addEventListener("error", () => { if (alive() && winner === next) rescueSwitch(next, null); }, { once:true });
+      next.video.addEventListener("error", () => { if (alive() && winner === next && !atvLaneFailover(next.video)) rescueSwitch(next, null); });
       return;
     }
     const readyEmbed = readyPool.find((r) => r !== fromRacer && r.iframe && !r.destroyed && !failed.has(r.id)); // sv147
@@ -5519,6 +5553,11 @@ async function raceNativePlayers(wrap, tmdb) {
     }
     if (racer.id === "vidrift") { s4Done = true; if (s4Timer) { clearTimeout(s4Timer); s4Timer = null; } pendingWinner = null; }
     winner = racer; racer.wonAt = Date.now();
+    /* perf: win() nulls raceCleanupFn (S4 wont-play signal uses
+       that), which left the rescue pool's HLS/decoders alive
+       after close/switch until the 30-45s rescue timer. Keep a
+       separate pool-cleanup hook stopWatchPlayer() calls. */
+    window.__atvPoolCleanup = () => { try { if (rescueTimer) clearTimeout(rescueTimer); } catch {} racers.forEach((r) => { if (r !== winner) destroyRacer(r); }); if (window.__atvRaceMsgCleanup) { try { window.__atvRaceMsgCleanup(); } catch {} window.__atvRaceMsgCleanup = null; } };
     setWatchServerStatus(racer.id, 0);
     clearTimeout(timer);
     clearTimeout(embedGateTimer); deferredEmbeds.length = 0;
@@ -5541,6 +5580,7 @@ async function raceNativePlayers(wrap, tmdb) {
     });
     if (rescueTimer) clearTimeout(rescueTimer);
     rescueTimer = setTimeout(() => {
+      window.__atvPoolCleanup = null;
       racers.forEach((r)=>{ if (r !== winner && r.video) destroyRacer(r); });
       if (provisionalEmbed) abortLosers();
     }, provisionalEmbed ? Math.max(0, raceStart + 45000 - Date.now()) : 30000); // sv148 rescue pool kept 30s for wont-play/stall signal
@@ -5575,10 +5615,10 @@ async function raceNativePlayers(wrap, tmdb) {
          first) takes over instead of CineSrc loading forever. */
       if (racer.id !== "vidrift") { const checkUnproven = () => {
         if (!alive() || winner !== racer || racer.progressProof) return;
-        const nat = racers.find((r) => r.id === "holly" && r.video && !r.destroyed)
-          || racers.find((r) => r.id === "cinesrc" && r.video && !r.destroyed)
-          || racers.find((r) => r.video && r.pictureReady && !r.destroyed && !failed.has(r.id))
-          || racers.find((r) => r.video && !r.destroyed && !failed.has(r.id));
+        const nat = racers.find((r) => r.video && r.pictureReady && !r.shortCopy && !r.destroyed && !failed.has(r.id))
+          || racers.find((r) => (r.id === "cinesrc" || r.id === "holly") && r.video && !r.shortCopy && !r.destroyed)
+          || racers.find((r) => r.video && !r.shortCopy && !r.destroyed && !failed.has(r.id))
+          || (Date.now() - raceStart > 30000 ? racers.find((r) => r.video && !r.destroyed && !failed.has(r.id)) : null); // sv172 short copy only as 30s last resort
         if (nat) rescueSwitch(racer, nat);
         else if (nativePending.size && Date.now() - raceStart < 45000) {
           // sv155: natives (S3/S8 proven copies) still resolving: re-arm,
@@ -5635,10 +5675,10 @@ async function raceNativePlayers(wrap, tmdb) {
     }
     // A later fatal error on the winner falls back as usual.
     armWinnerWatchdog(racer);
-    racer.video.addEventListener("error", () => { if (alive() && winner === racer) rescueSwitch(racer, null); }, { once: true });
+    racer.video.addEventListener("error", () => { if (alive() && winner === racer && !atvLaneFailover(racer.video)) rescueSwitch(racer, null); });
     if (racer.hls) {
       racer.hls.on(Hls.Events.ERROR, (_, data) => {
-        if (data.fatal && alive() && winner === racer) rescueSwitch(racer, null);
+        if (data.fatal && alive() && winner === racer && !atvLaneFailover(racer.video)) rescueSwitch(racer, null);
       });
     }
   };
@@ -5703,6 +5743,7 @@ async function raceNativePlayers(wrap, tmdb) {
   };
   window.addEventListener("message", vlMsg);
   const _prevCleanup = raceCleanupFn;
+  window.__atvRaceMsgCleanup = () => { window.removeEventListener("message", s4Msg); window.removeEventListener("message", vlMsg); };
   raceCleanupFn = () => { window.removeEventListener("message", s4Msg); window.removeEventListener("message", vlMsg); if (_prevCleanup) _prevCleanup(); };
 
   // 15s race clock: if
@@ -5774,9 +5815,9 @@ async function raceNativePlayers(wrap, tmdb) {
       video.title = "Watch " + currentTitle;
       hideRacer(video); // renders under skeleton; display:none ran audio clock with no frames
       wrap.appendChild(video);
-      if (ans.cj) { video._atvCj = true; video._atvSkip = ans.skip || null; }
+      if (ans.cj) { video._atvCj = true; video._atvSkip = ans.skip || null; atvAttachLanes(video, ans, raceLabel(id)); }
       const racer = { id, video, hls: null, blobUrl: null, manifestText: null, mp4Url: null, mp4Label: null, nxLoader: null };
-      racers.push(racer);
+      racers.push(racer); captureDuration(racer, video);
       // Stall timeout (23 Dec): a native that resolved but never
       // reaches 'playing' (dead segments, codec) used to hang in
       // nativePending forever, so embeds waited for the cap and
@@ -6252,7 +6293,17 @@ async function fetchCinejoy(server, tmdb, signal) {
       lang: c.language || "en", kind: c.type || "subtitles",
     })).filter((t) => { const k = t.lang + "|" + t.url; if (seenCap.has(k)) return false; seenCap.add(k); return true; })
       .sort((a, b) => (/^en/i.test(a.lang) ? 0 : /^hi/i.test(a.lang) ? 1 : 2) - (/^en/i.test(b.lang) ? 0 : /^hi/i.test(b.lang) ? 1 : 2));
-    return { text, tracks, skip: d.skip || null, cj: true };
+    const mapTracks = (caps) => { const seen = new Set(); return (caps || []).filter((c) => c && c.url).map((c) => ({
+      url: new URL(c.url, base).href, label: c.label || langName(c.language) || "Subtitles",
+      lang: c.language || "en", kind: c.type || "subtitles",
+    })).filter((t) => { const k = t.lang + "|" + t.url; if (seen.has(k)) return false; seen.add(k); return true; }); };
+    const lanes = Array.isArray(d.lanes) ? d.lanes.filter((l) => l && l.playlist).map((l, i) => ({
+      id: l.id || ("lane-" + (i + 1)), label: l.label || ("Server · " + (i + 1)),
+      playlist: new URL(l.playlist, base).href,
+      qualities: l.qualities || [], audios: l.audios || [],
+      tracks: mapTracks(l.captions && l.captions.length ? l.captions : d.captions),
+    })) : null;
+    return { text, tracks, skip: d.skip || null, cj: true, lanes: lanes && lanes.length ? lanes : null };
   };
   return await new Promise((resolve) => {
     let left = 2, done = false;
@@ -6267,6 +6318,123 @@ async function fetchCinejoy(server, tmdb, signal) {
     });
   });
 }
+
+/* sv172 internal servers: a direct server can itself carry
+   several lanes/copies (Server 4 proved 3-4). Generic labels
+   only; switch inside the player keeping position/state, and
+   auto-failover to the next internal lane on error/stall
+   before giving up to another outer server. General: any
+   resolver answer carrying lanes[] gets the same picker. */
+function atvAttachLanes(video, ans, outerLabel) {
+  if (!video || !ans || !Array.isArray(ans.lanes) || !ans.lanes.length) return;
+  video._atvLanes = ans.lanes; video._atvLaneIdx = 0;
+  video._atvLaneOuter = outerLabel || "Server";
+  video._atvLaneTried = new Set([0]);
+}
+function atvLaneAbsText(text, playlistUrl) {
+  const baseUrl = new URL(playlistUrl);
+  return text.split("\n").map((l) => {
+    const t = l.trim();
+    if (!t || t.startsWith("#")) return l.replace(/URI="([^"]+)"/g, (m, u) => {
+      try { return 'URI="' + new URL(u, baseUrl).href + '"'; } catch { return m; } });
+    try { return new URL(t, baseUrl).href; } catch { return l; }
+  }).join("\n");
+}
+async function atvSwitchLane(video, idx, auto) {
+  const lanes = video && video._atvLanes;
+  if (!lanes || !lanes[idx] || idx === video._atvLaneIdx) return false;
+  const prevIdx = video._atvLaneIdx || 0;
+  const lane = lanes[idx];
+  const state = { t: video.currentTime || 0, paused: video.paused, rate: video.playbackRate || 1,
+    vol: video.volume, muted: video.muted };
+  const hls0 = video._atvHls || (typeof watchHls !== "undefined" ? watchHls : null);
+  let audioLabel = "", qualityMode = "auto", qualityHeight = 0, capLabel = "";
+  try { if (hls0 && hls0.audioTracks && hls0.audioTracks[hls0.audioTrack]) audioLabel = hls0.audioTracks[hls0.audioTrack].name || ""; } catch {}
+  try { if (hls0) { qualityMode = hls0._atvQualityMode || "auto";
+    const lv = hls0.levels && hls0.levels[hls0.currentLevel]; if (lv) qualityHeight = lv.height || 0; } } catch {}
+  try { for (const t of video.textTracks) if ((t.kind === "subtitles" || t.kind === "captions") && t.mode !== "disabled") capLabel = t.label || ""; } catch {}
+  let text = "";
+  try {
+    const r = await fetchT(lane.playlist, 8000);
+    text = await r.text();
+    if (!r.ok || !text.startsWith("#EXTM3U")) throw new Error("lane playlist");
+  } catch {
+    if (auto) return atvLaneFailover(video);
+    if (typeof setPlayerStatus === "function") setPlayerStatus(lane.label + " could not load — staying on " + lanes[prevIdx].label);
+    return false;
+  }
+  video._atvLaneIdx = idx;
+  (video._atvLaneTried = video._atvLaneTried || new Set()).add(idx);
+  // swap caption track elements for this lane's
+  [...video.querySelectorAll("track")].forEach((tr) => tr.remove());
+  (lane.tracks || []).forEach((t) => {
+    const tr = document.createElement("track");
+    tr.kind = t.kind === "captions" ? "captions" : "subtitles";
+    tr.label = t.label; tr.srclang = (t.lang || "en").slice(0, 5).toLowerCase(); tr.src = t.url;
+    video.appendChild(tr);
+  });
+  const blob = URL.createObjectURL(new Blob([atvLaneAbsText(text, lane.playlist)], { type: "application/vnd.apple.mpegurl" }));
+  const restore = () => {
+    try { if (state.t > 1 && isFinite(video.duration) && video.duration > state.t) video.currentTime = state.t; } catch {}
+    video.playbackRate = state.rate; video.volume = state.vol; video.muted = state.muted;
+    const hls = video._atvHls;
+    try {
+      if (hls && audioLabel && hls.audioTracks) {
+        const ai = hls.audioTracks.findIndex((t) => (t.name || "").toLowerCase() === audioLabel.toLowerCase());
+        if (ai >= 0) hls.nextAudioTrack = ai;
+      }
+      if (hls && qualityMode === "manual" && qualityHeight && hls.levels) {
+        let bi = -1, bd = 1e9;
+        hls.levels.forEach((l, i) => { const d = Math.abs((l.height || 0) - qualityHeight); if (d < bd) { bd = d; bi = i; } });
+        if (bi >= 0 && window.atvHlsPickQuality) window.atvHlsPickQuality(hls, bi);
+      } else if (hls && window.atvHlsAutoHigh) window.atvHlsAutoHigh(hls);
+    } catch {}
+    try {
+      for (const t of video.textTracks) {
+        if (t.kind !== "subtitles" && t.kind !== "captions") continue;
+        t.mode = capLabel && t.label === capLabel ? "hidden" : "disabled";
+      }
+    } catch {}
+    try { trackUiSig = ""; refreshTrackUI(video); } catch {}
+    if (!state.paused) video.play().catch(() => {});
+    if (window.atvCtlTick) window.atvCtlTick();
+  };
+  let restored = false;
+  const once = () => { if (!restored) { restored = true; restore(); } };
+  video.addEventListener("loadedmetadata", once, { once: true });
+  const hls = video._atvHls || (typeof watchHls !== "undefined" && watchHls && watchHls.media === video ? watchHls : null);
+  if (hls && window.Hls) {
+    video._atvHls = hls;
+    try { hls.loadSource(blob); hls.attachMedia(video); } catch { video.src = blob; }
+    hls.once(Hls.Events.MANIFEST_PARSED, once);
+  } else {
+    video.src = blob;
+  }
+  if (typeof setPlayerStatus === "function")
+    setPlayerStatus((auto ? "Switched inside " : "Now on ") + lane.label);
+  // Honest watchdog: no picture progress in 12s -> next lane,
+  // or back to the previous lane on a manual pick.
+  const startT = state.t;
+  setTimeout(() => {
+    if (!video.isConnected || video._atvLaneIdx !== idx) return;
+    const progressed = video.readyState >= 3 && (state.paused || Math.abs((video.currentTime || 0) - startT) > 0.2 || video.currentTime > 1);
+    if (progressed) return;
+    if (!atvLaneFailover(video) && !auto && prevIdx !== idx) atvSwitchLane(video, prevIdx, true);
+  }, 12000);
+  return true;
+}
+function atvLaneFailover(video) {
+  const lanes = video && video._atvLanes;
+  if (!lanes || lanes.length < 2) return false;
+  const tried = video._atvLaneTried || new Set([video._atvLaneIdx || 0]);
+  for (let i = 0; i < lanes.length; i++) {
+    if (!tried.has(i)) { atvSwitchLane(video, i, true); return true; }
+  }
+  return false;
+}
+window.atvSwitchLane = atvSwitchLane;
+window.atvLaneFailover = atvLaneFailover;
+
 async function renderCinejoyPlayer(wrap, tmdb, src, manualPick) {
   const myGen = watchRenderGen;
   const loading = el("div", "watch-loading-note"); setPlayerStatus("Opening " + src.label + "…");
@@ -6281,7 +6449,7 @@ async function renderCinejoyPlayer(wrap, tmdb, src, manualPick) {
   const video = document.createElement("video");
   video.controls = true; video.playsInline = true; video.preload = "metadata";
   video.muted = true; video.title = "Watch " + currentTitle;
-  video._atvCj = true; video._atvSkip = ans.skip || null;
+  video._atvCj = true; video._atvSkip = ans.skip || null; atvAttachLanes(video, ans, src.label);
   wrap.appendChild(video);
   (ans.tracks || []).forEach((t) => {
     const tr = document.createElement("track");
@@ -6290,7 +6458,7 @@ async function renderCinejoyPlayer(wrap, tmdb, src, manualPick) {
     video.appendChild(tr);
   });
   loadWatchSubtitles(video); attachSkipButtons(video, ans.skip); ensureTrackUI(video);
-  watchWatchdog = setTimeout(() => { if (myGen === watchRenderGen && video.isConnected && !manualPick) watchFallback(); }, 8000);
+  watchWatchdog = setTimeout(() => { if (myGen === watchRenderGen && video.isConnected && !atvLaneFailover(video) && !manualPick) watchFallback(); }, 8000);
   video.addEventListener("playing", () => { if (watchWatchdog) { clearTimeout(watchWatchdog); watchWatchdog = null; } }, { once: true });
   watchBlobUrl = URL.createObjectURL(new Blob([ans.text], { type: "application/vnd.apple.mpegurl" }));
   await waitForHls(1500);
@@ -6298,7 +6466,7 @@ async function renderCinejoyPlayer(wrap, tmdb, src, manualPick) {
     watchHls = new Hls({ abrEwmaDefaultEstimate: 20000000, capLevelToPlayerSize: false, manifestLoadingMaxRetry: 1, levelLoadingMaxRetry: 4, fragLoadingMaxRetry: 6, maxBufferLength: 60 });
     video._atvHls = watchHls; watchHls.loadSource(watchBlobUrl); watchHls.attachMedia(video);
     watchHls.on(Hls.Events.MANIFEST_PARSED, () => { if (window.atvHlsAutoHigh) window.atvHlsAutoHigh(watchHls); trackUiSig=""; refreshTrackUI(video); video.play().catch(() => {}); });
-    watchHls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal && !manualPick) watchFallback(); });
+    watchHls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal && !atvLaneFailover(video) && !manualPick) watchFallback(); });
   } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
     video.src = watchBlobUrl; video.play().catch(() => {});
   } else if (!manualPick) watchFallback();
@@ -7755,7 +7923,7 @@ async function hollyResolve(title, year, isSeries, season, episode, signal) {
     if (!titleMatches(gotTitle, title)) return null;
     if (title === currentTitle && isCamItem({ quality: d.quality })) { window._currentCamCopy = true; window._currentExactOnly = true; }
     if (d.kind === "hls" && d.hls) {
-      let manifestText = "";
+      let manifestText = "", manifestDur = 0, manifestEnded = false;
       // Picture proof, not just #EXTM3U (29 Dec): a warming
       // session first answers a 1-segment playlist with ENDLIST
       // (Dark Knight measured), which played black/ended at once
@@ -7776,11 +7944,11 @@ async function hollyResolve(title, year, isSeries, season, episode, signal) {
           if (t.startsWith("#EXTM3U")) {
             const segs = (t.match(/^https?:\/\//gm) || []).length;
             const dur = [...t.matchAll(/#EXTINF:([\d.]+)/g)].reduce((a, m) => a + parseFloat(m[1]), 0);
-            if (segs >= 30 && dur >= 300) manifestText = absolutizeManifest(t, manUrl);
+            if (segs >= 30 && dur >= 300) { manifestText = absolutizeManifest(t, manUrl); manifestDur = dur; manifestEnded = t.includes("#EXT-X-ENDLIST"); }
           }
         } catch { /* dead manifest: fall through to next base */ }
       }
-      if (manifestText) return { kind: "hls", hls: d.hls, embed: d.embed || "", manifestText, at: Date.now() };
+      if (manifestText) return { kind: "hls", hls: d.hls, embed: d.embed || "", manifestText, durationSec: manifestDur, playlistEnded: manifestEnded, at: Date.now() };
       // Dead manifest + dead catalogue embed (Harry Potter S1E1,
       // 29 Dec: manifest 502 nohost, play page 404) must not be
       // returned as the Server 8 copy: it blocked the working
@@ -10889,7 +11057,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=171;
+<script>window.__moviesSv=172;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
@@ -11185,7 +11353,7 @@ html body.hero-inview .clean-filters-btn{opacity:0!important;pointer-events:none
 .atv-seek{flex:1 1 auto;min-width:0;height:22px;margin:0;accent-color:#ff3b3b;cursor:pointer;background:transparent}
 .atv-time{flex:0 0 auto;font-size:12px;font-weight:700;color:rgba(255,255,255,.92);font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:0 1px 4px rgba(0,0,0,.8)}
 .atv-row{display:flex;align-items:center;gap:2px;flex-wrap:nowrap}
-.atv-btn{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:42px;min-height:42px;padding:6px 8px;border:0;border-radius:10px;background:transparent;color:#fff;font-size:12.5px;font-weight:800;cursor:pointer;line-height:1}
+.atv-btn{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:44px;min-height:44px;padding:6px 8px;border:0;border-radius:10px;background:transparent;color:#fff;font-size:12.5px;font-weight:800;cursor:pointer;line-height:1}
 .atv-btn:hover,.atv-btn:focus-visible{background:rgba(255,255,255,.16);outline:none}
 .atv-btn svg{width:22px;height:22px;flex:0 0 auto}
 .atv-btn .atv-blab{white-space:nowrap}
@@ -11195,26 +11363,29 @@ html body.hero-inview .clean-filters-btn{opacity:0!important;pointer-events:none
 .atv-menu{position:absolute;right:10px;bottom:calc(100% + 2px);z-index:16;min-width:190px;max-width:min(78vw,280px);max-height:min(52dvh,340px);overflow-y:auto;padding:8px;border-radius:14px;background:rgba(14,14,20,.96);border:1px solid rgba(255,255,255,.16);box-shadow:0 18px 50px rgba(0,0,0,.65)}
 .atv-menu[hidden]{display:none!important}
 .atv-menu h4{margin:4px 8px 6px;font-size:11px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:rgba(255,255,255,.6)}
-.atv-opt{display:flex;align-items:center;gap:8px;width:100%;min-height:42px;padding:8px 10px;border:0;border-radius:9px;background:transparent;color:#fff;font-size:14px;font-weight:650;text-align:left;cursor:pointer}
+.atv-opt{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 10px;border:0;border-radius:9px;background:transparent;color:#fff;font-size:14px;font-weight:650;text-align:left;cursor:pointer}
 .atv-opt:hover,.atv-opt:focus-visible{background:rgba(255,255,255,.12);outline:none}
 .atv-opt .atv-check{flex:0 0 16px;text-align:center;color:#ff5c5c;font-weight:900}
 .atv-opt .atv-sub{margin-left:auto;font-size:11.5px;color:rgba(255,255,255,.55);font-weight:600;white-space:nowrap}
 .atv-opt[disabled]{opacity:.55;cursor:default}
 .player-media video::cue{background:rgba(0,0,0,.78);color:#fff;font-size:1em}
+.atv-buffer{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#ff3b3b;animation:race-spin .75s linear infinite;z-index:13;pointer-events:none;display:none}
+.atv-buffer.atv-buffer-show{display:block}
+@media(prefers-reduced-motion:reduce){.atv-buffer{animation:none}}
 .atv-cues{position:absolute;left:50%;transform:translateX(-50%);bottom:104px;z-index:14;max-width:min(92%,900px);text-align:center;pointer-events:none;font-size:clamp(15px,2.2vw,24px);font-weight:700;line-height:1.35;color:#fff;text-shadow:0 2px 8px #000,0 0 3px #000;white-space:pre-line}
 .atv-cues span{background:rgba(0,0,0,.72);padding:2px 10px;border-radius:6px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .atv-cues:empty{display:none}
 @media(max-width:640px){.atv-cues{bottom:96px;font-size:15px}}
 @media(max-width:640px){
  .player-stage .atv-ctl{padding:20px 4px calc(4px + env(safe-area-inset-bottom))}
- .atv-btn{min-width:38px;min-height:42px;padding:6px 5px;font-size:11.5px}
+ .atv-btn{min-width:40px;min-height:44px;padding:6px 5px;font-size:11.5px}
  .atv-btn svg{width:20px;height:20px}
- .atv-vol{flex-basis:52px;min-width:36px}
+ .atv-vol{display:none} .atv-pip{display:none}
  .atv-time{font-size:11px}
  .atv-hide-sm{display:none!important}
  .atv-menu{right:6px;min-width:176px}
 }
-@media(max-width:400px){.atv-vol{flex-basis:40px;min-width:30px}.atv-btn .atv-blab{display:none}.atv-btn.atv-keep-lab .atv-blab{display:inline}}
+@media(max-width:400px){.atv-btn .atv-blab{display:none}.atv-btn.atv-keep-lab .atv-blab{display:inline}}
 </style>
 <script id="movies-sv135-direct-player-js">
 /* sv135 direct-link player: quality/captions/settings overlay +
@@ -11295,6 +11466,7 @@ var ICON={
  cc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10.5 10.2a2.3 2.3 0 1 0 0 3.6M17.5 10.2a2.3 2.3 0 1 0 0 3.6"/></svg>',
  globe:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>',
  gear:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L14.9 3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.4 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4-2-1.6zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg>',
+ servers:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>',
  pip:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg>',
  fs:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9V4h5v2H6v3H4zm11-5h5v5h-2V6h-3V4zM4 15h2v3h3v2H4v-5zm14 0h2v5h-5v-2h3v-3z"/></svg>'
 };
@@ -11341,6 +11513,7 @@ function build(stage){
   var vol=el("input","atv-vol");vol.type="range";vol.min="0";vol.max="100";vol.value="100";
   vol.setAttribute("aria-label","Volume");
   var spacer=el("span","atv-spacer");
+  var srv=btn("atv-srv atv-keep-lab",ICON.servers,'<span class="atv-slab">Servers</span>',"Servers inside this server");
   var cc=btn("atv-cc",ICON.cc,"","Captions");
   var qual=btn("atv-qual atv-keep-lab","",'<span class="atv-qlab">Auto</span>',"Quality");
   qual.querySelector(".atv-blab").classList.add("atv-qlab-wrap");
@@ -11349,14 +11522,15 @@ function build(stage){
   var pip=btn("atv-pip",ICON.pip,"","Picture in picture");
   if(!document.pictureInPictureEnabled)pip.style.display="none";
   var fs=btn("atv-fs",ICON.fs,"","Fullscreen");
-  [play,back,fwd,mute,vol,spacer,cc,lang,qual,gear,pip,fs].forEach(function(n){row.appendChild(n);});
+  [play,back,fwd,mute,vol,spacer,srv,cc,lang,qual,gear,pip,fs].forEach(function(n){row.appendChild(n);});
   ctl.appendChild(row);
   var menu=el("div","atv-menu");menu.hidden=true;ctl.appendChild(menu);
+  var bufferEl=el("div","atv-buffer");bufferEl.setAttribute("aria-hidden","true");stage.appendChild(bufferEl);ctl._buffer=bufferEl;
   cueBox=el("div","atv-cues");cueBox.setAttribute("aria-live","off");stage.appendChild(cueBox);
   stage.appendChild(ctl);
   ctl._pause=pauseCard;
   ctl._seek=seek;ctl._time=time;ctl._play=play;ctl._mute=mute;ctl._vol=vol;
-  ctl._cc=cc;ctl._qual=qual;ctl._menu=menu;
+  ctl._cc=cc;ctl._qual=qual;ctl._menu=menu;ctl._srv=srv;
   play.addEventListener("click",function(){togglePlay();poke();});
   back.addEventListener("click",function(){if(curVideo)curVideo.currentTime=Math.max(0,curVideo.currentTime-10);poke();});
   fwd.addEventListener("click",function(){if(curVideo&&isFinite(curVideo.duration))curVideo.currentTime=Math.min(curVideo.duration,curVideo.currentTime+10);poke();});
@@ -11376,6 +11550,7 @@ function build(stage){
     if(curVideo&&isFinite(curVideo.duration)&&curVideo.duration>0)
       curVideo.currentTime=+seek.value/1000*curVideo.duration;
     seeking=false;poke();});
+  srv.addEventListener("click",function(){toggleMenu("servers");poke();});
   cc.addEventListener("click",function(){toggleMenu("cc");poke();});
   lang.addEventListener("click",function(){toggleMenu("lang");poke();});
   qual.addEventListener("click",function(){toggleMenu("quality");poke();});
@@ -11391,9 +11566,20 @@ function build(stage){
   ctl.addEventListener("pointerdown",function(e){e.stopPropagation();poke();});
   ctl.addEventListener("click",function(e){e.stopPropagation();});
   stage.addEventListener("pointermove",poke);
+  var lastTap=0,lastTapPaused=null;
   stage.addEventListener("pointerdown",function(e){
     poke();
-    if(e.target===curVideo){togglePlay();}
+    if(e.target===curVideo){
+      var now=Date.now(),r=stage.getBoundingClientRect(),x=(e.clientX-r.left)/Math.max(1,r.width);
+      if(now-lastTap<320&&(x<0.4||x>0.6)){
+        /* double-tap side: seek 10s, undo first tap's toggle */
+        if(curVideo){curVideo.currentTime=Math.max(0,Math.min(isFinite(curVideo.duration)?curVideo.duration:1e9,curVideo.currentTime+(x<0.4?-10:10)));
+          if(lastTapPaused===false)curVideo.play().catch(function(){});else if(lastTapPaused===true)curVideo.pause();}
+        lastTap=0;sync();return;
+      }
+      lastTap=now;lastTapPaused=curVideo?curVideo.paused:null;
+      togglePlay();
+    }
     else if(openMenu&&!ctl.contains(e.target))closeMenu();
   });
   stage.addEventListener("keydown",function(e){
@@ -11406,6 +11592,7 @@ function build(stage){
     else if(k==="ArrowDown")curVideo.volume=Math.max(0,curVideo.volume-.1);
     else if(k==="m")curVideo.muted=!curVideo.muted;
     else if(k==="f")toggleFs(stage);
+    else if(k==="Escape"&&openMenu)closeMenu();
     else return;
     poke();sync();
   });
@@ -11538,7 +11725,20 @@ function renderMenu(){
   if(!ctl||!curVideo||!openMenu)return;
   var menu=ctl._menu,v=curVideo;
   menu.innerHTML="";
-  if(openMenu==="quality"){
+  if(openMenu==="servers"){
+    var lanes=v._atvLanes||[];
+    menu.appendChild(el("h4",null,"Servers inside "+(v._atvLaneOuter||"this server")));
+    if(lanes.length<2)
+      menu.appendChild(opt(lanes.length?lanes[0].label:(v._atvLaneOuter||"Server"),"only server inside",true,null,true));
+    lanes.forEach(function(l,i){
+      var sub=[(l.qualities&&l.qualities.length?l.qualities[0]+"p":""),
+        (l.audios&&l.audios.length?l.audios.join(" · "):"")].filter(Boolean).join(" · ");
+      menu.appendChild(opt(/^Server ·/.test(l.label)?(v._atvLaneOuter||"Server")+" · "+(i+1):l.label,sub,(v._atvLaneIdx||0)===i,function(){
+        v._atvLaneTried=new Set([v._atvLaneIdx||0]);
+        if(window.atvSwitchLane)window.atvSwitchLane(v,i,false);
+      }));
+    });
+  }else if(openMenu==="quality"){
     var q=qualityOptions(v);
     menu.appendChild(el("h4",null,"Quality"));
     q.list.forEach(function(o){
@@ -11641,6 +11841,9 @@ function syncPause(v){
     var ovEl=document.querySelector("#detail-panel .d-overview");
     var ov=ovEl?ovEl.textContent.trim().replace(/\s+/g," "):"";
     if(ov.length>260){var cut=ov.slice(0,260),sp=cut.lastIndexOf(" ");ov=(sp>120?cut.slice(0,sp):cut)+"…";}
+    var _psig=title+"|"+metaParts.join("|")+"|"+genres+"|"+ov;
+    if(card._atvPauseSig===_psig){card.classList.add("atv-pause-show");return;}
+    card._atvPauseSig=_psig;
     card.querySelector(".atv-pause-title").textContent=title;
     var mEl=card.querySelector(".atv-pause-meta");
     mEl.textContent=metaParts.join("  ·  ");mEl.style.display=metaParts.length?"":"none";
@@ -11655,21 +11858,28 @@ function syncPause(v){
 function sync(){
   if(!ctl||!curVideo)return;
   var v=curVideo;
-  ctl._play.innerHTML=v.paused?ICON.play:ICON.pause;
-  ctl._mute.innerHTML=(v.muted||!v.volume)?ICON.mute:ICON.vol;
+  var _pi=v.paused?ICON.play:ICON.pause; if(ctl._play._atvIcon!==_pi){ctl._play._atvIcon=_pi;ctl._play.innerHTML=_pi;}
+  var _mi=(v.muted||!v.volume)?ICON.mute:ICON.vol; if(ctl._mute._atvIcon!==_mi){ctl._mute._atvIcon=_mi;ctl._mute.innerHTML=_mi;}
   if(document.activeElement!==ctl._vol)
     ctl._vol.value=String(Math.round((v.muted?0:v.volume)*100));
   var dur=isFinite(v.duration)?v.duration:0;
   if(!seeking){
     ctl._seek.value=dur?String(Math.round(v.currentTime/dur*1000)):"0";
-    ctl._time.textContent=fmt(v.currentTime)+" / "+fmt(dur);
+    var _tt=fmt(v.currentTime)+" / "+fmt(dur); if(ctl._time.textContent!==_tt)ctl._time.textContent=_tt;
   }
   var q=qualityOptions(v);
   var qlab=ctl._qual.querySelector(".atv-qlab");
-  if(qlab)qlab.textContent=q.nx?(q.cur==="auto"?"Auto":q.cur+"p"):(q.btn||"Auto");
+  if(qlab){var _ql=q.nx?(q.cur==="auto"?"Auto":q.cur+"p"):(q.btn||"Auto");if(qlab.textContent!==_ql)qlab.textContent=_ql;}
   var c=captionOptions(v);
   ctl._cc.classList.toggle("atv-on",c.cur!=="off");
-  var sig=JSON.stringify([q.cur,q.btn,c.cur,c.list.length,v.playbackRate,
+  var lanes=v._atvLanes||[];
+  if(ctl._srv){
+    ctl._srv.style.display=lanes.length?"":"none";
+    var slab=ctl._srv.querySelector(".atv-slab");
+    if(slab)slab.textContent=lanes.length>1?(/^Server ·/.test(lanes[v._atvLaneIdx||0].label)?(v._atvLaneOuter||"Server").replace("Server ","S")+" · "+((v._atvLaneIdx||0)+1):lanes[v._atvLaneIdx||0].label.replace("Server ","S")):"Servers";
+    ctl._srv.classList.toggle("atv-on",lanes.length>1);
+  }
+  var sig=JSON.stringify([q.cur,q.btn,c.cur,c.list.length,v.playbackRate,v._atvLaneIdx||0,(v._atvLanes||[]).length,
     hlsFor(v)?hlsFor(v).currentLevel:-1]);
   if(openMenu&&sig!==lastSig){lastSig=sig;renderMenu();}
   else lastSig=sig;
@@ -11688,6 +11898,7 @@ function visibleVideo(stage){
   return null;
 }
 function tick(){
+  if(document.hidden)return; /* perf: no control sync while tab hidden */
   var stage=document.querySelector("#watch-wrap .player-stage");
   if(!stage){curVideo=null;return;}
   if(!ctl||!ctl.isConnected||ctl.parentElement!==stage){build(stage);curVideo=null;lastSig="";}
@@ -11715,6 +11926,7 @@ function tick(){
   ctl.classList.remove("atv-off");
   if(cueVideo!==v){for(var ci=0;ci<v.textTracks.length;ci++){var ct=v.textTracks[ci];if((ct.kind==="subtitles"||ct.kind==="captions")&&ct.mode==="showing"){ct.mode="hidden";loadCues(v,ci);break;}}}
   syncCues();
+  if(ctl._buffer)ctl._buffer.classList.toggle("atv-buffer-show",!!(v&&!v.paused&&!v.ended&&v.readyState<3));
   sync();
 }
 window.atvCtlTick=tick;
@@ -11935,8 +12147,9 @@ html body #hero .hero-dots{left:50%!important;right:auto!important;transform:tra
   var srv=active?active.dataset.server||"":"";
   if(stage.dataset.server!==srv)stage.dataset.server=srv;
  }
- new MutationObserver(tag).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:["class","style"]});
- tag();setInterval(tag,700);
+ var tagQueued=false;
+ new MutationObserver(function(){if(tagQueued||document.hidden)return;tagQueued=true;requestAnimationFrame(function(){tagQueued=false;tag();});}).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:["class","style"]});
+ tag();setInterval(function(){if(!document.hidden)tag();},700);
 })();
 </script>
 
@@ -12045,6 +12258,7 @@ html body #detail-panel:has(.player-shell) #watch-wrap .player-hint{display:bloc
      playerPlayStartedAt=Date.now();watchFallback();}catch(e){}
  }
  function tick(){
+   if(document.hidden)return; /* perf: guard resumes on return */
    var media=document.querySelector("#watch-wrap .player-media");if(!media)return;
    var k=key();if(k!==lastKey){lastKey=k;rescues=0;}
    var vids=[].slice.call(media.querySelectorAll("video"));
