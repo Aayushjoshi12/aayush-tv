@@ -552,11 +552,11 @@ document.addEventListener("click",function(e){
        (dlhd/thedaddy/dembed) shows a robot/Turnstile check instead
        of playing. Drop it even from retained/handoff lists; a
        native source carrying it only as fallback keeps playing. */
-    if (/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dembed\.st\/premiumtv\/|zicotvgo\.sbs\//i.test(ref)) return null;
+    if (/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dlstreams\.(pk|com)\/stream\/|dembed\.st\/premiumtv\/|zicotvgo\.sbs\//i.test(ref)) return null;
     if (!ref) return null;
     var out = {kind: kind, ref: ref, quality: cleanQuality(e.quality)};
     /* cdnlivetv: no iframe fallback — same provider-capped playlist behind unsandboxed ad scripts (18 Dec 2026). */
-    if (kind !== "cdnlivetv" && typeof e.iframe === "string" && e.iframe.trim() && !/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dembed\.st\/premiumtv\/|zicotvgo\.sbs\//i.test(e.iframe)) out.iframe = e.iframe.trim();
+    if (kind !== "cdnlivetv" && typeof e.iframe === "string" && e.iframe.trim() && !/dlhd\.st\/stream\/|thedaddy\.[a-z]+\/stream\/|dlstreams\.(pk|com)\/stream\/|dembed\.st\/premiumtv\/|zicotvgo\.sbs\//i.test(e.iframe)) out.iframe = e.iframe.trim();
     // DASH ClearKey pair: stream.html's normaliseSource/playDash
     // consume entry.key, but it was dropped here, so a handed-off
     // DASH source arrived keyless and could not decrypt.
@@ -564,7 +564,8 @@ document.addEventListener("click",function(e){
     if (typeof e.proof === "number") out.proof = e.proof;
     if (typeof e.native === "boolean") out.native = e.native;
     if (e.segmentProven === true) out.segmentProven = true;
-    if (e.channel === true || e.manualOnly === true || e.auto === false) { out.channel = true; out.manualOnly = true; out.auto = false; }
+    if (e.programmeProven === true) out.programmeProven = true; // sv197 schedule-proven CDN
+    if ((e.channel === true || e.manualOnly === true || e.auto === false) && !out.programmeProven && !out.segmentProven) { out.channel = true; out.manualOnly = true; out.auto = false; }
     if (e.prerollRisk === true) out.prerollRisk = true;
     else if (typeof e.prerollRisk === "number" && e.prerollRisk > 0) out.prerollRisk = e.prerollRisk;
     else if (typeof e.prerollRisk === "string" && /^(high|medium|yes|true)$/i.test(e.prerollRisk)) out.prerollRisk = true;
@@ -577,7 +578,7 @@ document.addEventListener("click",function(e){
   // iframe, unknown iframe, gated last-resort iframe. Must match
   // the RANK table in api/sources.js.
   function isChannelSource(e){
-    if (!e || e.manualOnly || e.channel || e.auto === false) return true;
+    if (!e || ((e.manualOnly || e.channel || e.auto === false) && !e.programmeProven && !e.segmentProven)) return true; // sv197
     if (e.kind === "iframe")
       return !/youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(String(e.ref || ""));
     return !(e.kind === "tvapp" || e.kind === "footybite" || e.kind === "sf" ||
@@ -1830,7 +1831,7 @@ document.addEventListener("click",function(e){
   function lvAllManualOnly(g){
     // sv194: segment-proven = exact auto, never Try unverified
     return !!(g && g.sources && g.sources.length && g.sources.every(function(x){
-      return x && !x.segmentProven && (x.manualOnly || x.channel || x.auto === false); }));
+      return x && !x.segmentProven && !x.programmeProven && (x.manualOnly || x.channel || x.auto === false); }));
   }
   function lvWatchLabel(g){
     // sv187: manual-only/unverified servers must not promise
@@ -2722,6 +2723,12 @@ document.addEventListener("click",function(e){
     // the DOM, and every Watch-live card sits above the first
     // upcoming card, so the header count is the top-of-list count.
     cards = dedupeCards(cards);
+    // sv197 listed-live-must-play: live card with only manual/
+    // unverified servers is not listed (backend gates too;
+    // this covers stale/merged snapshots). Upcoming stays.
+    cards = cards.filter(function(g){
+      return !(g && lvIsLiveCard(g) && lvAllManualOnly(g));
+    });
     cards.sort(cardSort);
     tryMhMaJump(cards);
     // Only live/soon cards need the player handoff pre-stored;
@@ -3511,6 +3518,7 @@ document.addEventListener("click",function(e){
             }
             if (typeof x.proof === "number" && (typeof kept.proof !== "number" || x.proof < kept.proof)) kept.proof = x.proof;
             if (x.segmentProven) { kept.segmentProven = true; delete kept.prerollRisk; delete kept.manualOnly; delete kept.channel; delete kept.auto; delete kept.unresolved; } // sv195 huri top6 reserve + stale age-only; sv194 segment clears demotion
+            if (x.programmeProven) { kept.programmeProven = true; delete kept.manualOnly; delete kept.channel; delete kept.auto; delete kept.unresolved; } // sv197 schedule-proven clears demotion
           });
           if (m.status === "live" && hit.status !== "live") hit.status = "live";
         });
@@ -4412,7 +4420,7 @@ html body .lv-hero-copy{display:flex;flex-direction:column;justify-content:cente
  html body .lv-skel .sk-line,html body .lv-skel .sk-pill,html body .live-dot{animation:none!important}
 }
 </style>
-<script>window.__streamsSv=59;</script>
+<script>window.__streamsSv=60;</script>
 <style id="live-taxonomy-sv184">
 /* Sport -> competition -> matches drill-down + upcoming detail */
 html body .lv-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:44px;margin:2px 0 8px}
