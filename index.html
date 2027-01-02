@@ -1265,7 +1265,7 @@ document.querySelectorAll(".app-frame").forEach(function(frame){
      with a cache-bust, so fixes actually reach the user. */
   try{
    var dv=frame.getAttribute("data-view")||(frame.closest(".app-view")||{}).dataset?.view;
-   if(dv==="movies"&&frame.contentWindow&&frame.contentWindow.__moviesSv!==162&&!frame.dataset.svRetried){
+   if(dv==="movies"&&frame.contentWindow&&frame.contentWindow.__moviesSv!==163&&!frame.dataset.svRetried){
     frame.dataset.svRetried="1";
     frame.contentWindow.location.replace(new URL("movies.html?embed=1&sv=163&cb="+Date.now(),location.href).href);
     return;
