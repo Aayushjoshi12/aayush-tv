@@ -1090,6 +1090,9 @@ document.addEventListener("click",function(e){
     ranked.sort(function(a, b){ return sourceRank(a) - sourceRank(b); });
     ranked = stableSources(m.home, m.away, ranked);
     if (!ranked.length || m.status === "finished" || m.status === "FT") return null;
+    // sv187: generic programme row (D3 vs Live event / home=away)
+    // is not a fixture card, whatever a stale backend sends.
+    if (norm(m.home) === norm(m.away) || norm(m.home) === "live event" || norm(m.away) === "live event") return null;
     var nowSec = Math.floor(Date.now() / 1000);
     var startTs = (typeof m.startTs === "number" && m.startTs > 0) ? m.startTs : null;
     var logos = (m.logos && typeof m.logos === "object") ? m.logos : {};
@@ -1782,7 +1785,7 @@ document.addEventListener("click",function(e){
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20270102c&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20270102e&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -1799,7 +1802,7 @@ document.addEventListener("click",function(e){
     // srv = opaque kind+ref identity of the tapped server. start is
     // only the label hint: a refresh between render and tap (or in
     // the player) must never remap the tap to a different source.
-    return "stream.html?v=20270102c&m=" + matchToken(g) + "&start=" + idx +
+    return "stream.html?v=20270102e&m=" + matchToken(g) + "&start=" + idx +
       (e ? "&srv=" + srvToken(e) : "") + q;
   }
   function lvMono(name){
@@ -1824,12 +1827,23 @@ document.addEventListener("click",function(e){
     if (d < 86400) return "Starts in " + Math.floor(d / 3600) + "h " + String(Math.floor(d % 3600 / 60)).padStart(2, "0") + "m";
     return "Starts in " + Math.floor(d / 86400) + "d " + Math.floor(d % 86400 / 3600) + "h";
   }
+  function lvAllManualOnly(g){
+    return !!(g && g.sources && g.sources.length && g.sources.every(function(x){
+      return x && (x.manualOnly || x.channel || x.auto === false); }));
+  }
+  function lvWatchLabel(g){
+    // sv187: manual-only/unverified servers must not promise
+    // auto "Watch live" — honest try label.
+    if (!g.streamSoon && lvAllManualOnly(g)) return "Try unverified server";
+    return g.streamSoon ? "Watch" : "Watch live";
+  }
   function streamCardHtml(g){
     var href = streamHref(g);
     var q1 = (g.sources && g.sources[0]) ? cleanQuality(g.sources[0].quality) : "";
     var label = '<span class="w-play" aria-hidden="true">▶</span><span class="w-main">' +
-      (g.streamSoon ? "Watch" : "Watch live") + '</span><span class="w-meta">Server 1' +
-      (g.streamSoon ? " — opens " + esc(openTime(g) || "soon") : (q1 ? " · " + esc(q1) : "")) + '</span>';
+      lvWatchLabel(g) + '</span><span class="w-meta">Server 1' +
+      (g.streamSoon ? " — opens " + esc(openTime(g) || "soon")
+        : (lvAllManualOnly(g) ? " · unverified" : (q1 ? " · " + esc(q1) : ""))) + '</span>';
     var direct = g.streamAvailable && !g.streamSoon && String(g.id).indexOf("tv-") === 0;
     var extra = "";
     if (href && g.sources && g.sources.length > 1) {
@@ -2012,12 +2026,15 @@ document.addEventListener("click",function(e){
         (aggGenAt ? " · stale " + Math.max(0, Math.round((Date.now() - aggGenAt) / 1000)) + "s" : " · age unknown");
       return;
     }
-    if (lastSnapshotStale && lastHeroLive) {
-      hero.textContent = lastHeroLive + " live stream" + (lastHeroLive === 1 ? "" : "s") +
+    // sv187: hero and count pill read the SAME settled live
+    // number — current-vs-settled mismatch read as wrong score.
+    var heroLive = settledTotal ? settledLive : lastHeroLive;
+    if (lastSnapshotStale && heroLive) {
+      hero.textContent = heroLive + " live stream" + (heroLive === 1 ? "" : "s") +
         " at last update — checking again…";
       return;
     }
-    hero.textContent = lastHeroLive ? (lastHeroLive + " live stream" + (lastHeroLive === 1 ? "" : "s") + " right now — tap Watch to play.")
+    hero.textContent = heroLive ? (heroLive + " live stream" + (heroLive === 1 ? "" : "s") + " right now — tap Watch to play.")
       : streamProbed ? "No live streams right now — matches opening soon are listed below."
       : streamProbeFailed ? "Stream check is slow — still trying…"
       : "Checking for streams…";
@@ -2451,7 +2468,8 @@ document.addEventListener("click",function(e){
       return;
     }
     var sig = [g.id, g.home, g.away, g.homeScore, g.awayScore, g.status,
-      g.streamSoon ? 1 : 0, g.startTs || 0,
+      g.streamSoon ? 1 : 0, g.startTs || 0, g.league || "", g.minute == null ? "" : g.minute,
+      lvAllManualOnly(g) ? 1 : 0,
       (g.sources || []).length].join("|");
     if (sig === lvFeaturedSig) return;
     lvFeaturedSig = sig;
@@ -2480,7 +2498,7 @@ document.addEventListener("click",function(e){
       '</div>' +
       '<a class="watch-inline" rel="noopener" href="' + href + '">' +
         '<span class="w-play" aria-hidden="true">▶</span><span class="w-main">' +
-        (g.streamSoon ? "Watch" : "Watch live") + '</span></a>' +
+        lvWatchLabel(g) + '</span></a>' +
       (g.streamSoon ? '<button type="button" class="lv-remind-card' + (lvIsReminded(g) ? " on" : "") +
         '" data-lv-remind-card="' + esc(g.id) + '" aria-pressed="' + (lvIsReminded(g) ? "true" : "false") + '">' +
         (lvIsReminded(g) ? "Reminder on" : "Remind me") + '</button>' : "") +
@@ -3447,8 +3465,11 @@ document.addEventListener("click",function(e){
       // Collect both with 1.5s grace after the first success;
       // pick newest generatedAt, tie -> larger total. A fast
       // collapsed leg can no longer beat the full list.
-      var legs = [SOURCES_API + "?list=1&limit=600",
-                  "https://minter.balenshah.tech/api/sources?list=1&limit=600"];
+      // sv187: stale list (>60s) busts edge cache so refresh
+      // actually resets age instead of re-serving the old body.
+      var bust = (aggGenAt && Date.now() - aggGenAt > 60000) ? "&_=" + Date.now() : "";
+      var legs = [SOURCES_API + "?list=1&limit=600" + bust,
+                  "https://minter.balenshah.tech/api/sources?list=1&limit=600" + bust];
       var leg = function(url){
         return fetchJson(url, 25000).then(function(j){
           if (!j || !Array.isArray(j.matches) || !j.matches.length) throw new Error("bad list");
@@ -4349,7 +4370,7 @@ html body .lv-hero-copy{display:flex;flex-direction:column;justify-content:cente
  html body .lv-skel .sk-line,html body .lv-skel .sk-pill,html body .live-dot{animation:none!important}
 }
 </style>
-<script>window.__streamsSv=50;</script>
+<script>window.__streamsSv=51;</script>
 <style id="live-taxonomy-sv184">
 /* Sport -> competition -> matches drill-down + upcoming detail */
 html body .lv-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:44px;margin:2px 0 8px}
