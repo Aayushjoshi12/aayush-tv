@@ -77,15 +77,33 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
 </head>
 <body>
 <div class="wrap">
-  <a class="brand" href="index.html"><span>▶</span> Aayush TV</a>
+  <div class="lvp-head">
+    <a class="brand" href="index.html"><span>▶</span> Aayush TV</a>
+    <a class="back-link" href="index.html#streams">‹ Live Streams</a>
+  </div>
   <h1 id="title">Live Stream</h1>
   <p class="sub" id="sub">Loading…</p>
   <div id="scoreBar" class="scorebar" style="display:none" aria-live="off"></div>
-  <video id="v" controls autoplay muted playsinline aria-label="Live stream player"></video>
+  <div class="lvp-stage" id="lvpStage">
+    <video id="v" controls autoplay muted playsinline aria-label="Live stream player"></video>
+    <div class="lvp-switch" id="lvSwitch" hidden aria-live="polite">
+      <div class="lvp-switch-card">
+        <div class="lvp-switch-row">
+          <span class="lvp-switch-spin" aria-hidden="true"></span>
+          <span><span class="lvp-switch-head" id="lvSwitchHead">Finding the fastest server</span>
+          <span class="lvp-switch-sub" id="lvSwitchSub">Trying servers in parallel — first picture plays.</span></span>
+        </div>
+        <div class="lvp-switch-bar" aria-hidden="true"><i></i></div>
+        <div id="lvRaceSlot"></div>
+      </div>
+    </div>
+  </div>
   <p class="status" id="status" role="status" aria-live="polite">Finding the best stream…</p>
-  <p class="sub" id="altSrc" aria-live="polite"></p>
+  <div class="lvp-servers">
+    <span class="lvp-label" id="lvServersLabel">Servers</span>
+    <p class="sub" id="altSrc" aria-live="polite" aria-labelledby="lvServersLabel"></p>
+  </div>
   <p class="sub" id="iframeHelp" aria-live="polite"></p>
-  <p class="sub back-link"><a href="index.html">← Back to Aayush TV</a></p>
 </div>
 <script>
 (function(){
@@ -141,7 +159,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20261229b';
+  var STREAM_BUILD = '20270102a';
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -791,7 +809,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   if (el.dataset.bound) return; el.dataset.bound = '1';
   el.addEventListener('playing', function(){
     if (!hlsActive && !nativeActive) return;
-    if (el.currentTime > 0) { if (!playedYet) playedAt = Date.now(); playedYet = true; clearWatchdog(); clearSlowStart(); abortRace(); setStatus('Playing.', 'ok'); showUnmuteIfMuted(); rememberServer(currentEntry); }
+    if (el.currentTime > 0) { if (!playedYet) playedAt = Date.now(); playedYet = true; clearWatchdog(); clearSlowStart(); abortRace(); lvSeekLiveEdge(el); setStatus('Playing.', 'ok'); showUnmuteIfMuted(); rememberServer(currentEntry); }
   });
   el.addEventListener('waiting', function(){
     if (!hlsActive) return;
@@ -1219,7 +1237,41 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       }).catch(function(){}).then(function(){ scoreFetching = false; });
   }
   if (name) startScore();
-  function setStatus(msg, cls){ statusEl.textContent = msg; statusEl.className = 'status' + (cls ? ' ' + cls : ''); }
+  /* Live redesign (sv182): Movies-style switching card over the
+     stage while servers race / a manual switch loads — never a
+     bare black box. First real picture (Playing / embed opened /
+     tap-to-play) hides it; a playing server is never covered. */
+  var lvSwitchEl = document.getElementById('lvSwitch');
+  function lvShowSwitch(head, sub){
+    if (!lvSwitchEl) return;
+    var h = document.getElementById('lvSwitchHead');
+    var u = document.getElementById('lvSwitchSub');
+    if (h && head) h.textContent = head;
+    if (u && sub) u.textContent = sub;
+    lvSwitchEl.hidden = false;
+  }
+  function lvHideSwitch(){ if (lvSwitchEl) lvSwitchEl.hidden = true; }
+  var lvEdgeGen = -1;
+  function lvSeekLiveEdge(el){
+    // Manual switch / first play lands at the live edge, not
+    // minutes behind: seek once per attempt when the seekable
+    // window proves we are well behind it.
+    try {
+      if (!el || lvEdgeGen === playGen) return;
+      if (!el.seekable || !el.seekable.length) return;
+      var end = el.seekable.end(el.seekable.length - 1);
+      if (isFinite(end) && end - el.currentTime > 10) {
+        lvEdgeGen = playGen;
+        el.currentTime = Math.max(0, end - 2);
+      }
+    } catch (e) {}
+  }
+  function setStatus(msg, cls){
+    statusEl.textContent = msg;
+    statusEl.className = 'status' + (cls ? ' ' + cls : '');
+    if (/Playing\.|ready in .*Playing|Stream opened|Tap the player|Tap play|Starting stream|playing — checking/i.test(msg)) lvHideSwitch();
+    else if (cls === 'err' && /could not play|No server|has finished|not available right now/i.test(msg)) lvHideSwitch();
+  }
   // One-tap source switch: when the 1080p TVApp stream buffers, offer the
   // lighter 720p Footybite stream of the same match (and vice versa for
   // quality). Looks the other minter up by team names, no session minted.
@@ -1657,13 +1709,21 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     altEl.innerHTML = '';
     list.forEach(function(entry, i){
       var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'lvp-pill';
       b.textContent = sourceLabel(entry, i);
       // Highlight by identity, not index: the ranked list can
-      // re-order between fetches, and an index then greys out the
-      // wrong server (seen live: Server 4 greyed out while Server
-      // 2/3 played).
-      if (currentEntry && entry.kind === currentEntry.kind && String(entry.ref) === String(currentEntry.ref)) { b.textContent='↻ '+b.textContent; b.setAttribute('aria-current', 'true'); b.style.opacity = '0.85'; }
-      b.style.marginRight = '6px';
+      // re-order between fetches, and an index then marks the
+      // wrong server (seen live: Server 4 marked while Server
+      // 2/3 played). Active pill = the server actually playing;
+      // it stays locked until the viewer taps another.
+      if (currentEntry && entry.kind === currentEntry.kind && String(entry.ref) === String(currentEntry.ref)) {
+        b.classList.add('active');
+        b.setAttribute('aria-current', 'true');
+        b.setAttribute('aria-pressed', 'true');
+      } else {
+        b.setAttribute('aria-pressed', 'false');
+      }
       b.onclick = function(){ deadServers={};pendingEmbeds=[];playSource(entry, i, {manual: true}); syncSourcesUrl(); };
       altEl.appendChild(b);
     });
@@ -2197,6 +2257,10 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       failCurrentSource();
     }, 25000); // manual/auto parity: race patience is 25s, manual tap on the proven winner must not be killed at 12s
     renderSourceButtons();
+    if (opts.manual) lvShowSwitch('Switching to Server ' + (currentIdx + 1),
+      'Loading this server at the live edge — it stays on this server.');
+    else if (opts.reconnect) lvShowSwitch('Reconnecting Server ' + (currentIdx + 1),
+      'Same server, back to the live edge.');
     setStatus(opts.reconnect ? ('Reconnecting Server ' + (currentIdx + 1) + '…') : 'Getting the stream link…');
     if (!opts.manual && matchNotStarted() && entry.kind !== 'hls' && entry.kind !== 'dash') { showSoonAndRetry(opts.manual); return; }
     // MANUAL/AUTO PARITY (29 Dec Vegas: auto picture, manual Server
@@ -2583,7 +2647,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // playback continues muted and this button appears.
   var unmuteBtn = document.createElement('button');
   unmuteBtn.textContent = '🔊 Tap to unmute';
-  unmuteBtn.style.cssText = 'display:none;background:#1d2735;color:#e8eaf0;border:1px solid #2b3a4d;border-radius:8px;padding:8px 14px;font-size:15px;cursor:pointer;margin-top:8px';
+  unmuteBtn.className = 'lvp-unmute'; unmuteBtn.style.cssText = 'display:none';
   unmuteBtn.onclick = function(){
     video.muted = false;
     video.play().then(function(){ unmuteBtn.style.display = 'none'; })
@@ -2814,10 +2878,12 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     var embedCount = 0;
     activeList = list;
     renderSourceButtons();
+    lvShowSwitch('Finding the fastest server',
+      'Trying ' + racersWanted.length + ' servers in parallel — first picture plays.');
     setStatus('Trying streaming servers…');
     // Movies-style status list: one row per racer, spinner -> ✓/✕.
     var raceListEl = document.createElement('div'); raceListEl.className = 'race-list'; raceListEl.id = 'raceList';
-    raceListEl.innerHTML = '<div class="race-title">Fetching Stream</div><div class="race-sub">Trying streaming servers…</div>';
+    raceListEl.innerHTML = '';
     var raceRows = {};
     racersWanted.forEach(function(item){
       var row = document.createElement('div'); row.className = 'race-row';
@@ -2826,8 +2892,12 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       row.appendChild(mark); row.appendChild(label); raceListEl.appendChild(row);
       raceRows[item.idx] = mark;
     });
-    var statusAnchor = document.getElementById('status');
-    if (statusAnchor && statusAnchor.parentNode) statusAnchor.parentNode.insertBefore(raceListEl, statusAnchor.nextSibling);
+    var raceSlot = document.getElementById('lvRaceSlot');
+    if (raceSlot) raceSlot.appendChild(raceListEl);
+    else {
+      var statusAnchor = document.getElementById('status');
+      if (statusAnchor && statusAnchor.parentNode) statusAnchor.parentNode.insertBefore(raceListEl, statusAnchor.nextSibling);
+    }
     function setRaceRow(idx, cls, text){ var m = raceRows[idx]; if (m) { m.className = 'race-st ' + cls; m.textContent = text; } }
     raceRemap = function(newList){
       racers.forEach(function(r){
@@ -3588,5 +3658,114 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
 (function(){function s(){document.documentElement.classList.toggle("perf-hidden",document.hidden);}document.addEventListener("visibilitychange",s,{passive:true});s();})();
 </script>
 <!-- Cloudflare Web Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "3d7a0b4226e745fab89606bb180bae6d"}'></script><!-- End Cloudflare Web Analytics -->
+<style id="live-player-sv182">
+/* ===== Live player redesign (sv182): wide 16:9 stage, clean
+   score bar, compact horizontal server pills, Movies-style
+   switching card. Race/identity/shield logic untouched. ===== */
+:root{--lv-bg:#0b0b0f;--lv-panel:#141419;--lv-panel2:#1e1e26;--lv-panel3:#26262f;
+ --lv-line:rgba(255,255,255,.12);--lv-line2:rgba(255,255,255,.08);
+ --lv-text:#f5f5f7;--lv-dim:#b8bcc6;--lv-faint:#8f94a3;--lv-live:#ff3b3b;--lv-ok:#22c55e}
+html body{background:var(--lv-bg)!important;background-image:none!important;color:var(--lv-text);
+ font-family:Inter,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;margin:0}
+html body .wrap{max-width:1500px;margin:0 auto;box-sizing:border-box;
+ padding:clamp(14px,2.5vw,30px) clamp(14px,3vw,44px) 48px}
+html.embed body .wrap{padding:14px clamp(12px,2.5vw,28px) 36px}
+html body .lvp-head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px}
+html.embed .lvp-head{display:none!important}
+html body .brand{display:inline-flex;align-items:center;min-height:44px;font-size:21px;font-weight:800;letter-spacing:-.3px;text-decoration:none;color:#fff}
+html body .brand span{display:inline-flex;width:32px;height:32px;border-radius:50%;background:#fff;color:#000;
+ align-items:center;justify-content:center;font-size:13px;margin-right:8px;flex:0 0 auto;
+ -webkit-text-fill-color:#000}
+html body .back-link{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;
+ border:1px solid var(--lv-line);background:var(--lv-panel2);color:#fff;text-decoration:none;
+ font-size:14px;font-weight:750;white-space:nowrap}
+html body .back-link:hover{background:var(--lv-panel3)}
+html body h1#title{font-size:clamp(24px,3.4vw,38px);font-weight:800;letter-spacing:-.8px;
+ line-height:1.15;color:#fff;margin:0 0 6px;overflow-wrap:anywhere}
+html body .sub{color:var(--lv-faint);font-size:14px;margin:0 0 12px}
+html body .scorebar{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;
+ background:var(--lv-panel)!important;border:1px solid var(--lv-line2)!important;border-radius:14px!important;
+ padding:13px 16px;margin:0 0 14px;font-size:15.5px;font-weight:700;color:#fff;box-shadow:none!important}
+html body .scorebar .sb-score{font-size:25px;font-weight:850}
+html body .scorebar .sb-live{background:var(--lv-live);color:#fff;font-size:11.5px;font-weight:850;
+ letter-spacing:.6px;padding:5px 10px;border-radius:999px}
+html body .scorebar .sb-clock{color:#b7f0c9;font-weight:800}
+html body .scorebar .sb-league{color:var(--lv-faint);font-size:13px;font-weight:650}
+/* stage: true 16:9, capped by viewport height, centred — no void */
+html body .lvp-stage{position:relative;margin:0 auto;background:#000;border-radius:16px;overflow:hidden;
+ width:min(100%,calc((100dvh - 235px) * 16 / 9));min-width:min(100%,320px);aspect-ratio:16/9}
+html body .lvp-stage>video#v{position:absolute;inset:0;width:100%!important;height:100%!important;
+ max-height:none!important;object-fit:contain;background:#000;border-radius:0;display:block}
+html body .lvp-stage>div:not(.lvp-switch){position:absolute!important;inset:0!important;
+ width:100%!important;height:100%!important}
+html body .lvp-stage iframe:not([aria-hidden="true"]){width:100%!important;height:100%!important;
+ aspect-ratio:auto!important;border:0;border-radius:0!important;background:#000;display:block}
+/* switching card (Movies pattern) */
+html body .lvp-switch{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;
+ padding:16px;background:linear-gradient(180deg,rgba(24,24,32,.92),rgba(0,0,0,.72));pointer-events:none;box-sizing:border-box}
+html body .lvp-switch[hidden]{display:none!important}
+html body .lvp-switch-card{width:min(430px,100%);max-height:100%;overflow-y:auto;text-align:left;
+ background:rgba(18,18,20,.94);border:1px solid rgba(255,255,255,.09);border-radius:18px;
+ padding:24px;box-shadow:0 24px 70px rgba(0,0,0,.65);color:#fff;box-sizing:border-box}
+html body .lvp-switch-row{display:flex;align-items:center;gap:14px;margin:0 0 16px}
+html body .lvp-switch-spin{flex:0 0 auto;width:34px;height:34px;border-radius:50%;
+ border:3px solid rgba(255,255,255,.18);border-top-color:#fff;animation:race-spin .75s linear infinite}
+html body .lvp-switch-head{display:block;font-size:19px;font-weight:750;line-height:1.25;color:#fff}
+html body .lvp-switch-sub{display:block;font-size:14px;color:#b3b3b3;margin-top:3px;line-height:1.45}
+html body .lvp-switch-bar{height:4px;border-radius:999px;background:#3a3a3a;overflow:hidden}
+html body .lvp-switch-bar i{display:block;height:100%;width:38%;background:#fff;border-radius:999px;
+ animation:lvpSwitchSlide 1.15s ease-in-out infinite}
+@keyframes lvpSwitchSlide{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+html body .race-list{background:transparent!important;border:0!important;border-radius:0!important;
+ padding:12px 0 0!important;margin:0!important}
+html body .race-row{display:flex;align-items:center;gap:10px;padding:6px 2px;font-size:14px;color:#d8dae0}
+html body .race-st{width:20px;text-align:center;font-weight:850;flex:0 0 auto}
+html body .race-trying{display:inline-block;width:13px;height:13px;border:2px solid #3a3a44;
+ border-top-color:#fff;border-radius:50%;animation:race-spin .8s linear infinite}
+html body .race-fail{color:#f87171}html body .race-ok{color:var(--lv-ok)}
+/* status + servers */
+html body .status{margin:14px 2px 0;font-size:14.5px;font-weight:650;color:var(--lv-dim);min-height:22px}
+html body .status.err{color:#ff9a9a}html body .status.ok{color:#b7f0c9}
+html body .lvp-servers{margin-top:16px}
+html body .lvp-label{display:block;font-size:11px;font-weight:850;letter-spacing:1.8px;
+ text-transform:uppercase;color:var(--lv-faint);margin:0 2px 9px}
+html body #altSrc{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;overflow-y:hidden;
+ margin:0;padding:2px 2px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;
+ -webkit-mask-image:linear-gradient(90deg,#000 94%,transparent);mask-image:linear-gradient(90deg,#000 94%,transparent)}
+html body #altSrc::-webkit-scrollbar{display:none}
+html body #altSrc button.lvp-pill{flex:0 0 auto;min-height:44px;padding:0 16px;margin:0!important;
+ border-radius:999px!important;border:1px solid var(--lv-line)!important;background:var(--lv-panel2)!important;
+ color:#fff!important;font:inherit;font-size:14px;font-weight:750;cursor:pointer;white-space:nowrap}
+html body #altSrc button.lvp-pill:hover{background:var(--lv-panel3)!important}
+html body #altSrc button.lvp-pill.active{background:#fff!important;color:#000!important;border-color:#fff!important}
+html body #altSrc button.lvp-pill.active::before{content:"● ";color:var(--lv-live);font-size:11px;vertical-align:1px}
+html body #iframeHelp{margin:10px 0 0}
+html body #iframeHelp button,html body .lvp-unmute{min-height:44px;padding:0 18px;margin-top:8px;
+ border-radius:999px!important;border:0!important;background:#fff!important;color:#000!important;
+ font:inherit;font-size:14.5px;font-weight:800;cursor:pointer}
+html body a:focus-visible,html body button:focus-visible,html body video:focus-visible{
+ outline:2px solid #fff!important;outline-offset:2px}
+@media(max-width:820px){
+ html body .lvp-stage{width:100%;border-radius:12px}
+ html body .lvp-switch{padding:8px}
+ html body .lvp-switch-card{padding:13px 15px;border-radius:14px}
+ html body .lvp-switch-row{margin:0 0 9px;gap:11px}
+ html body .race-list{padding:7px 0 0!important}
+ html body .race-row{padding:1.5px 2px;font-size:12.5px;line-height:1.3}
+ html body .lvp-switch-head{font-size:16.5px}
+ html body .lvp-switch-sub{font-size:12.5px}
+ html body .lvp-switch-spin{width:28px;height:28px}
+ html body .scorebar{font-size:14.5px;padding:11px 13px}
+ html body .scorebar .sb-score{font-size:21px}
+}
+@media(max-height:500px) and (orientation:landscape){
+ html body .lvp-stage{width:min(100%,calc((100dvh - 150px) * 16 / 9))}
+ html body h1#title{font-size:20px}
+}
+@media(prefers-reduced-motion:reduce){
+ html body .lvp-switch-spin,html body .lvp-switch-bar i,html body .race-trying{animation:none!important}
+}
+</style>
+<script>window.__streamSv=46;</script>
 </body>
 </html>

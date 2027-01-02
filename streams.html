@@ -337,7 +337,7 @@ document.addEventListener("click",function(e){
 }catch(_){}})();</script>
 </head>
 <body>
-<h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">📺 Live Streams — Aayush TV</h1>
+<h1 style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Live Streams — Aayush TV</h1>
 <button type="button" class="rail-fab" aria-label="Open menu" aria-expanded="false" title="Menu"><span class="rail-dots" aria-hidden="true">&#8942;</span></button>
 <aside class="side-rail" aria-label="Sections">
   <a class="rail-logo" href="index.html" title="Aayush TV"><span class="rail-brand">&#9654;</span><span class="rail-label rail-brand-text">Aayush TV</span></a>
@@ -371,37 +371,61 @@ document.addEventListener("click",function(e){
   <div class="nav-overlay" id="navOverlay"></div>
 
 
-<main>
-  <div class="hero">
-    <h2>📺 Live <em>Streams</em></h2>
-    <p><span class="live-dot"></span><span id="heroLine" role="status" aria-live="polite">Checking for streams…</span></p>
+<main class="lv-main">
+  <div class="hero lv-hero">
+    <div class="lv-hero-copy">
+      <p class="lv-kicker"><span class="live-dot" aria-hidden="true"></span>Live now</p>
+      <h2>Live <em>Streams</em></h2>
+      <p class="lv-hero-line"><span id="heroLine" role="status" aria-live="polite">Checking for streams…</span></p>
+      <div class="lv-hero-meta">
+        <span class="lv-fresh" id="lvFresh" role="status">Checking freshness…</span>
+        <button class="lv-refresh" id="lvRefresh" type="button">Refresh</button>
+      </div>
+    </div>
+    <div class="lv-featured" id="lvFeatured" aria-live="off"></div>
   </div>
 
   <p class="err" id="err" role="alert" aria-live="assertive"></p>
 
   <section id="streamsSec">
-    <h3>📺 Live Streams <span class="count" id="streamsCount"></span></h3>
-    <div class="sub">Matches with a stream — live now, or opening soon. Tap Watch to play here. Scores update every 5 seconds and the stream list every 45 seconds.</div>
-    <div class="stream-search" id="streamSearchWrap">
-      <span class="ss-icon">🔍</span>
-      <input id="streamSearch" type="search" placeholder="Search teams, leagues…" autocomplete="off" aria-label="Search streams" aria-controls="streamDrop" aria-expanded="false" aria-haspopup="listbox" aria-autocomplete="list">
-      <button id="streamSearchClear" class="ss-clear" type="button" aria-label="Clear search" style="display:none">×</button>
-      <div class="sr-drop" id="streamDrop" style="display:none" role="listbox" aria-live="polite" aria-label="Search results"></div>
+    <div class="lv-toolbar">
+      <h3>Matches <span class="count" id="streamsCount"></span></h3>
+      <div class="stream-search" id="streamSearchWrap">
+        <span class="ss-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></span>
+        <input id="streamSearch" type="search" placeholder="Search teams, leagues…" autocomplete="off" aria-label="Search streams" aria-controls="streamDrop" aria-expanded="false" aria-haspopup="listbox" aria-autocomplete="list">
+        <button id="streamSearchClear" class="ss-clear" type="button" aria-label="Clear search" style="display:none">×</button>
+        <div class="sr-drop" id="streamDrop" style="display:none" role="listbox" aria-live="polite" aria-label="Search results"></div>
+      </div>
     </div>
+    <div class="sub lv-sub">Live matches first, then matches opening soon. Tap Watch to play here — no new tab. Scores update every 5 seconds, the stream list every 45 seconds.</div>
+    <div class="lv-filters" id="sportFilters" role="group" aria-label="Sports"></div>
+    <nav class="lv-crumbs" id="lvCrumbs" aria-label="Breadcrumb"></nav>
     <div class="none" id="streamsNone" role="status" aria-live="polite">Checking for streams…</div>
-    <div class="games" id="streamsGames"></div>
+    <div class="games" id="streamsGames" aria-busy="true"></div>
   </section>
 
   <p class="updated" id="updated" aria-live="off"></p>
 </main>
 
-<div class="player-modal" id="playerModal" role="dialog" aria-modal="true" aria-label="Stream player" hidden>
+<div class="lv-detail-modal" id="lvDetailModal" role="dialog" aria-modal="true" aria-label="Match details" hidden>
+ <div class="lv-detail-sheet">
   <div class="player-bar">
+    <button class="player-close" id="lvDetailClose" type="button" aria-label="Back to matches">‹ Matches</button>
+    <span class="player-title" id="lvDetailTitle">Match</span>
+  </div>
+  <div class="lv-detail-body" id="lvDetailBody"></div>
+ </div>
+</div>
+
+<div class="player-modal" id="playerModal" role="dialog" aria-modal="true" aria-label="Stream player" hidden>
+ <div class="player-sheet">
+  <div class="player-bar">
+    <button class="player-close" id="playerClose" type="button" aria-label="Back to matches">‹ Matches</button>
     <span class="player-title" id="playerTitle">Live stream</span>
-    <a class="player-newtab" id="playerNewTab" href="#" target="_blank" rel="noopener">Open in new tab ↗</a>
-    <button class="player-close" id="playerClose" type="button">✕ Close</button>
+    <a class="player-newtab" id="playerNewTab" href="#" target="_blank" rel="noopener">New tab ↗</a>
   </div>
   <iframe class="player-frame" id="playerFrame" title="Stream player" allow="fullscreen *; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+ </div>
 </div>
 
 <footer>
@@ -935,7 +959,8 @@ document.addEventListener("click",function(e){
   function cardSort(a, b){
     var rank = function(g){
       if (g.streamAvailable && !g.streamSoon && streamHref(g)) return 0;
-      if (g.streamSoon) return 1;
+      if (String(g.status || "").toLowerCase() === "live" && !g.streamSoon) return 0;
+      if (g.streamSoon || String(g.status || "").toLowerCase() === "upcoming") return 1;
       return 2;
     };
     var d = rank(a) - rank(b);
@@ -1012,6 +1037,7 @@ document.addEventListener("click",function(e){
     var nowSec = Math.floor(Date.now() / 1000);
     var startTs = (typeof m.startTs === "number" && m.startTs > 0) ? m.startTs : null;
     var card = { id: "agg-" + norm(cleanDisplayName(m.home)) + "|" + norm(cleanDisplayName(m.away)), league: cleanDisplayName(m.league || ""), sport: m.sport || "", home: cleanDisplayName(m.home), away: cleanDisplayName(m.away),
+      homeLogo: m.homeLogo || m.homeImg || m.homeImage || "", awayLogo: m.awayLogo || m.awayImg || m.awayImage || "",
       homeScore: null, awayScore: null, status: "live", startTs: startTs, sources: ranked,
       tvappId: null, fbId: null };
     ranked.forEach(function(s){
@@ -1682,7 +1708,7 @@ document.addEventListener("click",function(e){
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20261229c&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20270102a&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -1699,8 +1725,30 @@ document.addEventListener("click",function(e){
     // srv = opaque kind+ref identity of the tapped server. start is
     // only the label hint: a refresh between render and tap (or in
     // the player) must never remap the tap to a different source.
-    return "stream.html?v=20261229c&m=" + matchToken(g) + "&start=" + idx +
+    return "stream.html?v=20270102a&m=" + matchToken(g) + "&start=" + idx +
       (e ? "&srv=" + srvToken(e) : "") + q;
+  }
+  function lvMono(name){
+    var words = cleanDisplayName(name || "").replace(/[^A-Za-z0-9 ]+/g, " ").split(/\s+/)
+      .filter(function(w){ return w && !/^(fc|sc|cf|ac|the|de|club)$/i.test(w); });
+    if (!words.length) return "?";
+    if (words.length === 1) return words[0].slice(0, 3).toUpperCase();
+    return (words[0][0] + words[1][0]).toUpperCase();
+  }
+  function lvCrest(name, logo){
+    var mono = '<span class="lv-mono" aria-hidden="true">' + esc(lvMono(name)) + '</span>';
+    if (logo && /^https:\/\//i.test(String(logo)))
+      return '<span class="lv-crest">' + mono + '<img class="lv-logo" src="' + esc(logo) +
+        '" alt="" loading="lazy" decoding="async" onerror="this.remove()"></span>';
+    return '<span class="lv-crest">' + mono + '</span>';
+  }
+  function lvCountdownText(ts){
+    var d = Math.floor((+ts || 0) - Date.now() / 1000);
+    if (!ts || d <= 0) return "Starting soon";
+    if (d < 60) return "Starts in " + d + "s";
+    if (d < 3600) return "Starts in " + Math.floor(d / 60) + "m " + String(d % 60).padStart(2, "0") + "s";
+    if (d < 86400) return "Starts in " + Math.floor(d / 3600) + "h " + String(Math.floor(d % 3600 / 60)).padStart(2, "0") + "m";
+    return "Starts in " + Math.floor(d / 86400) + "d " + Math.floor(d % 86400 / 3600) + "h";
   }
   function streamCardHtml(g){
     var href = streamHref(g);
@@ -1709,28 +1757,38 @@ document.addEventListener("click",function(e){
       (g.streamSoon ? "Watch" : "Watch live") + '</span><span class="w-meta">Server 1' +
       (g.streamSoon ? " — opens " + esc(openTime(g) || "soon") : (q1 ? " · " + esc(q1) : "")) + '</span>';
     var direct = g.streamAvailable && !g.streamSoon && String(g.id).indexOf("tv-") === 0;
-    // Extra sources (Server 2, Server 3, … — the primary Watch link
-    // is Server 1): one small button per source after the first.
     var extra = "";
     if (href && g.sources && g.sources.length > 1) {
       extra = g.sources.slice(1).map(function(s, i){
         var n = i + 2;
         var meta = (cleanQuality(s.quality) ? cleanQuality(s.quality) : "") + (isChannelSource(s) ? (cleanQuality(s.quality) ? " · " : "") + "Channel" : "");
-        return '<a class="watch-extra" target="_blank" rel="noopener" href="' + esc(extraSourceHref(g, i + 1)) + '"><span class="w-srv">Server ' + n + '</span>' + (meta ? '<span class="w-meta">' + esc(meta) + '</span>' : "") + '</a>';
+        return '<a class="watch-extra" rel="noopener" href="' + esc(extraSourceHref(g, i + 1)) + '"><span class="w-srv">Server ' + n + '</span>' + (meta ? '<span class="w-meta">' + esc(meta) + '</span>' : "") + '</a>';
       }).join("");
     }
-    // Placeholder league-event card ("ILT T20 vs ILT T20"):
-    // show the competition, not the same name twice.
     var placeholder = norm(g.home) && norm(g.home) === norm(g.away);
     var dispHome = placeholder ? (g.league || g.home) : g.home;
     var dispAway = placeholder ? "Live event" : g.away;
-    return '<div class="game" data-id="' + esc(g.id) + '"' + (g.streamSoon ? ' data-soon="1"' : "") + (direct ? ' data-direct="1"' : "") +
+    var hs = g.homeScore, as = g.awayScore;
+    var hasScore = hs != null || as != null;
+    function teamRow(name, logo, score, cls){
+      return '<div class="lv-team' + (cls || "") + '">' + lvCrest(name, logo) +
+        '<span class="g-team">' + esc(cleanDisplayName(name)) + '</span>' +
+        (hasScore ? '<span class="lv-team-score">' + esc(score == null ? "–" : score) + '</span>' : "") + '</div>';
+    }
+    var sportLabel = g.sport ? cleanDisplayName(g.sport) : "";
+    var leagueLine = [cleanDisplayName(g.league || ""), sportLabel].filter(Boolean).join(" · ");
+    var metaBits = [clockHtml(g)];
+    if (g.streamSoon && g.startTs)
+      metaBits.push('<span class="lv-count" data-countdown="' + (+g.startTs) + '">' + esc(lvCountdownText(g.startTs)) + '</span>');
+    if (g.sources && g.sources.length)
+      metaBits.push('<span class="lv-srvcount">' + g.sources.length + (g.sources.length === 1 ? " server" : " servers") + '</span>');
+    return '<div class="game lv-card" data-id="' + esc(g.id) + '"' + (g.streamSoon ? ' data-soon="1"' : "") + (direct ? ' data-direct="1"' : "") +
       (href ? ' tabindex="0" role="group" aria-label="' + esc(cleanDisplayName(dispHome) + " vs " + cleanDisplayName(dispAway)) + ' — press Enter to watch"' : "") + '>' +
-      '<div class="g-league"><span>' + esc(cleanDisplayName(g.league || "")) + '</span>' + badge(g) + '</div>' +
-      '<div class="g-main"><span class="g-team">' + esc(cleanDisplayName(dispHome)) + '</span>' + scoreHtml(g) + '<span class="g-team away">' + esc(cleanDisplayName(dispAway)) + '</span></div>' +
-      clockHtml(g) +
-      (href ? '<a class="watch-inline" target="_blank" rel="noopener" href="' + href + '">' + label + '</a>' : "") +
-      (extra ? '<div class="watch-extras">' + extra + '</div>' : "") +
+      '<div class="g-league lv-card-top"><span class="lv-league">' + esc(leagueLine) + '</span>' + badge(g) + '</div>' +
+      '<div class="lv-teams">' + teamRow(dispHome, g.homeLogo, hs) + teamRow(dispAway, g.awayLogo, as, " away") + '</div>' +
+      '<div class="lv-meta">' + metaBits.join('<span class="lv-dot" aria-hidden="true">·</span>') + '</div>' +
+      (href ? '<a class="watch-inline" rel="noopener" href="' + href + '">' + label + '</a>' : "") +
+      (extra ? '<div class="watch-extras" aria-label="More servers">' + extra + '</div>' : "") +
     '</div>';
   }
   // Normalise a team/title string the same way the minters do
@@ -1952,6 +2010,518 @@ document.addEventListener("click",function(e){
       }
     }
   }
+
+  /* ===== Live redesign (sv182): sport/status filters, featured
+     live match, freshness pill, grouped live-first list.
+     Presentation/filtering only — identity, sources, race and
+     player handoff above are untouched. ===== */
+  var lvFilter = "all"; // all | live | upcoming | <sportKey>
+  var lvView = { sport: null, league: null }; // drill-down state
+  var lvFilterSig = "", lvFeaturedSig = "";
+  function lvText(g){
+    return norm((g.sport || "") + " " + (g.league || "") + " " +
+      (g.home || "") + " " + (g.away || ""));
+  }
+  function lvSportKey(g){
+    var t = lvText(g);
+    if (/\b(formula 1|formula one|grand prix|f1)\b/.test(t) ||
+        /motorsport|motor racing/.test(norm(g.sport || ""))) return "f1";
+    if (/volley/.test(t)) return "volleyball";
+    if (isCricketCard(g) || /cricket/.test(norm(g.sport || ""))) return "cricket";
+    var fam = sportFamily(g.sport || "");
+    if (fam) return fam;
+    if (/basket/.test(t)) return "basketball";
+    if (/tennis/.test(t)) return "tennis";
+    if (/hockey/.test(t)) return "hockey";
+    if (/rugby/.test(t)) return "rugby";
+    if (/baseball|mlb/.test(t)) return "baseball";
+    if (/darts/.test(t)) return "darts";
+    if (/boxing|mma|ufc|fighting/.test(t)) return "fighting";
+    if (/golf/.test(t)) return "golf";
+    if (/handball/.test(t)) return "handball";
+    if (isFootballCard(g) ||
+        /premier league|la liga|bundesliga|serie a|ligue 1|champions league|europa league|fa cup|world cup/.test(t))
+      return "football";
+    return "other";
+  }
+  function lvSportLabel(key){
+    return { football: "Football", cricket: "Cricket", volleyball: "Volleyball",
+      f1: "F1", basketball: "Basketball", tennis: "Tennis", hockey: "Hockey",
+      handball: "Handball", rugby: "Rugby", baseball: "Baseball",
+      darts: "Darts", fighting: "Fighting", golf: "Golf",
+      "american-football": "American Football", other: "Other sports" }[key] ||
+      key.replace(/-/g, " ").replace(/\b\w/g, function(c){ return c.toUpperCase(); });
+  }
+  var LV_SPORT_ORDER = ["football", "cricket", "volleyball", "f1", "basketball",
+    "tennis", "hockey", "rugby", "baseball", "american-football", "handball",
+    "fighting", "darts", "golf", "other"];
+  function lvLeagueName(g){
+    var sport = lvSportKey(g);
+    var raw = cleanDisplayName(g.league || "").replace(/\s+/g, " ").trim();
+    var t = norm(raw + " " + (g.home || "") + " " + (g.away || ""));
+    if (sport === "cricket") {
+      if (/indian premier|\bipl\b/.test(t)) return "IPL";
+      if (/big bash|\bbbl\b/.test(t)) return "BBL";
+      if (/nepal premier|\bnpl\b/.test(t)) return "NPL";
+      if (/pakistan super|\bpsl\b/.test(t)) return "PSL";
+      if (/caribbean premier|\bcpl\b/.test(t)) return "CPL";
+      if (/ashes|test championship|\btest\b|sheffield shield|county championship|ranji/.test(t)) return "Test";
+      if (/one day|\bodi\b|one-day/.test(t)) return "ODI";
+      if (/t20|twenty20/.test(t)) return "T20";
+      if (/world cup/.test(t)) return "World Cup";
+    }
+    if (sport === "f1") {
+      var gp = raw.match(/([A-Za-z ]+Grand Prix)/i);
+      if (gp) return gp[1].trim();
+      if (/qualifying/.test(t)) return "Qualifying";
+      if (/sprint/.test(t)) return "Sprint";
+      if (/practice/.test(t)) return "Practice";
+      return raw || "Grand Prix";
+    }
+    if (sport === "football") {
+      if (/champions league|\bucl\b/.test(t)) return "Champions League";
+      if (/europa league/.test(t)) return "Europa League";
+      if (/conference league/.test(t)) return "Conference League";
+      if (/premier league/.test(t) && !/indian|nepal|pakistan|australian/.test(t)) return "Premier League";
+      if (/la liga|primera division/.test(t)) return "La Liga";
+      if (/bundesliga/.test(t)) return "Bundesliga";
+      if (/serie a/.test(t)) return "Serie A";
+      if (/ligue 1/.test(t)) return "Ligue 1";
+      if (/fa cup/.test(t)) return "FA Cup";
+      if (/world cup/.test(t)) return "World Cup";
+      if (/euro(pa)? championship|\beuro\b/.test(t)) return "Euro";
+      if (/copa america/.test(t)) return "Copa America";
+      if (/indian super|\bisl\b/.test(t)) return "Indian Super League";
+      if (/a league/.test(t)) return "A-League";
+      if (/mls|major league soccer/.test(t)) return "MLS";
+    }
+    if (!raw) return "Other competitions";
+    // Strip season/year noise so one competition is one section.
+    var name = raw
+      .replace(/\b(19|20)\d{2}\s*[-/]\s*\d{2,4}\b/g, "")
+      .replace(/\b(19|20)\d{2}\b/g, "")
+      .replace(/\s*[-–—:]\s*$/, "").replace(/\s+/g, " ").trim();
+    return name || "Other competitions";
+  }
+  function lvLeagueKey(g){ return norm(lvLeagueName(g)); }
+  var LV_LEAGUE_FAME = [
+    [/champions league/, 100], [/world cup/, 98], [/premier league/, 96],
+    [/la liga/, 92], [/\bipl\b/, 92], [/\bnpl\b/, 90], [/test|ashes/, 88],
+    [/bundesliga/, 86], [/serie a/, 84], [/ligue 1/, 80], [/europa league/, 78],
+    [/\bbbl\b/, 76], [/\bpsl\b/, 74], [/grand prix/, 88], [/nba/, 84],
+    [/fa cup/, 72], [/\bodi\b/, 70], [/t20/, 66], [/euro/, 82]
+  ];
+  var LV_TEAM_FAME = /barcelona|real madrid|manchester united|manchester city|arsenal|liverpool|chelsea|bayern|paris saint|juventus|inter milan|ac milan|atletico|tottenham|dortmund|nepal|india|australia|england|pakistan|sri lanka|bangladesh|new zealand|south africa|lakers|celtics|warriors|ver st?p?appen|norris|leclerc|hamilton/;
+  function lvFame(g){
+    var league = norm(lvLeagueName(g)), score = 0;
+    LV_LEAGUE_FAME.forEach(function(pair){ if (pair[0].test(league)) score = Math.max(score, pair[1]); });
+    var teams = norm((g.home || "") + " " + (g.away || ""));
+    if (LV_TEAM_FAME.test(teams)) score += 25;
+    score += Math.min(10, (g.sources || []).length);
+    return score;
+  }
+  function lvIsLiveCard(g){
+    return !g.streamSoon && (g.streamAvailable ||
+      String(g.status || "").toLowerCase() === "live");
+  }
+  function lvMatchSort(a, b){
+    var la = lvIsLiveCard(a) ? 0 : 1, lb = lvIsLiveCard(b) ? 0 : 1;
+    if (la !== lb) return la - lb;
+    if (la === 0) return lvFame(b) - lvFame(a) ||
+      (a.startTs || 0) - (b.startTs || 0);
+    return (a.startTs || 9999999999) - (b.startTs || 9999999999) ||
+      lvFame(b) - lvFame(a);
+  }
+  function lvTree(cards){
+    var sports = {};
+    (cards || []).forEach(function(g){
+      var sk = lvSportKey(g), lk = lvLeagueKey(g);
+      var sp = sports[sk] || (sports[sk] =
+        { key: sk, live: 0, upcoming: 0, total: 0, leagues: {} });
+      var lg = sp.leagues[lk] || (sp.leagues[lk] =
+        { key: lk, name: lvLeagueName(g), live: 0, upcoming: 0, total: 0, fame: 0, matches: [] });
+      var live = lvIsLiveCard(g);
+      sp.total++; lg.total++;
+      if (live) { sp.live++; lg.live++; } else if (g.streamSoon) { sp.upcoming++; lg.upcoming++; }
+      lg.fame = Math.max(lg.fame, lvFame(g));
+      lg.matches.push(g);
+    });
+    Object.keys(sports).forEach(function(sk){
+      var sp = sports[sk];
+      sp.leagueList = Object.keys(sp.leagues).map(function(k){ return sp.leagues[k]; })
+        .sort(function(a, b){
+          return (b.live - a.live) || (b.fame - a.fame) || (b.total - a.total) ||
+            (a.name < b.name ? -1 : 1);
+        });
+      sp.leagueList.forEach(function(lg){ lg.matches.sort(lvMatchSort); });
+    });
+    return sports;
+  }
+  function lvSportKeysSorted(tree){
+    return Object.keys(tree).sort(function(a, b){
+      var oa = LV_SPORT_ORDER.indexOf(a), ob = LV_SPORT_ORDER.indexOf(b);
+      if (oa < 0) oa = 99; if (ob < 0) ob = 99;
+      return oa - ob || tree[b].live - tree[a].live || tree[b].total - tree[a].total;
+    });
+  }
+  function lvCountsText(live, upcoming){
+    var bits = [];
+    if (live) bits.push(live + " live");
+    if (upcoming) bits.push(upcoming + " upcoming");
+    return bits.join(" · ") || "No matches";
+  }
+  function lvLeagueRow(sportKey, lg){
+    return '<button type="button" class="lv-league-row" data-lv-sport="' + esc(sportKey) +
+      '" data-lv-league="' + esc(lg.key) + '">' +
+      '<span class="lv-league-main"><span class="lv-league-name">' + esc(lg.name) + '</span>' +
+      '<span class="lv-league-counts">' + esc(lvCountsText(lg.live, lg.upcoming)) + '</span></span>' +
+      (lg.live ? '<span class="badge live">● LIVE</span>' : "") +
+      '<span class="lv-chev" aria-hidden="true">›</span></button>';
+  }
+  function lvGo(sport, league){
+    lvView = { sport: sport || null, league: league || null };
+    lvFilter = sport || (league ? lvFilter : "all");
+    if (!sport && !league) lvFilter = "all";
+    renderLimit = 12;
+    lastStreamsKey = "";
+    renderStreams();
+    var sec = $("streamsSec");
+    if (sec && sec.scrollIntoView) {
+      try { sec.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (e) {}
+    }
+  }
+  function lvFilterMatch(g){
+    if (lvFilter === "all") return true;
+    if (lvFilter === "live") return lvIsLiveCard(g);
+    if (lvFilter === "upcoming") return !!g.streamSoon;
+    return lvSportKey(g) === lvFilter;
+  }
+  function renderSportFilters(cards){
+    var box = $("sportFilters"); if (!box) return;
+    var tree = lvTree(cards || []);
+    var liveN = 0, upN = 0;
+    (cards || []).forEach(function(g){
+      if (lvIsLiveCard(g)) liveN++;
+      if (g.streamSoon) upN++;
+    });
+    if (lvView.sport && !tree[lvView.sport] && cards && cards.length) {
+      lvView = { sport: null, league: null }; lvFilter = "all";
+    }
+    var chips = [["all", "All sports", (cards || []).length],
+                 ["live", "Live now", liveN]];
+    lvSportKeysSorted(tree).forEach(function(k){
+      chips.push([k, lvSportLabel(k), tree[k].total]);
+    });
+    if (upN) chips.push(["upcoming", "Coming up", upN]);
+    var active = lvView.sport || lvFilter;
+    var sig = chips.map(function(c){ return c.join(":"); }).join("|") + "#" + active;
+    if (sig === lvFilterSig) return;
+    var hadFocus = box.contains(document.activeElement);
+    lvFilterSig = sig;
+    box.innerHTML = chips.map(function(c){
+      var on = active === c[0];
+      return '<button type="button" class="lv-chip' + (on ? " active" : "") +
+        '" data-filter="' + esc(c[0]) + '" aria-pressed="' + (on ? "true" : "false") + '">' +
+        esc(c[1]) + '<span class="lv-chip-n">' + c[2] + '</span></button>';
+    }).join("");
+    if (hadFocus) {
+      var btn = box.querySelector('[data-filter="' + active + '"]');
+      if (btn) { try { btn.focus({ preventScroll: true }); } catch (e) { btn.focus(); } }
+    }
+  }
+  function lvCrumbsHtml(cards, searching, query){
+    var tree = lvTree(cards || []);
+    var parts = [];
+    if (searching) {
+      parts.push('<button type="button" class="lv-crumb" data-lv-home="1">‹ Live Streams</button>');
+      parts.push('<span class="lv-crumb-sep" aria-hidden="true">/</span>');
+      parts.push('<span class="lv-crumb-now" aria-current="page">Search: ' + esc(query) + '</span>');
+      return parts.join("");
+    }
+    if (!lvView.sport && lvFilter !== "live" && lvFilter !== "upcoming") {
+      return '<span class="lv-crumb-now" aria-current="page">Live Streams</span>' +
+        '<span class="lv-crumb-hint">Pick a sport, then a competition</span>';
+    }
+    parts.push('<button type="button" class="lv-crumb" data-lv-home="1">‹ Live Streams</button>');
+    if (lvFilter === "live" && !lvView.sport) {
+      parts.push('<span class="lv-crumb-sep" aria-hidden="true">/</span>');
+      parts.push('<span class="lv-crumb-now" aria-current="page">Live now</span>');
+      return parts.join("");
+    }
+    if (lvFilter === "upcoming" && !lvView.sport) {
+      parts.push('<span class="lv-crumb-sep" aria-hidden="true">/</span>');
+      parts.push('<span class="lv-crumb-now" aria-current="page">Coming up</span>');
+      return parts.join("");
+    }
+    var sp = tree[lvView.sport];
+    parts.push('<span class="lv-crumb-sep" aria-hidden="true">/</span>');
+    if (lvView.league) {
+      parts.push('<button type="button" class="lv-crumb" data-lv-sport="' +
+        esc(lvView.sport) + '">' + esc(lvSportLabel(lvView.sport)) + '</button>');
+      var lg = sp && sp.leagues[lvView.league];
+      parts.push('<span class="lv-crumb-sep" aria-hidden="true">/</span>');
+      parts.push('<span class="lv-crumb-now" aria-current="page">' +
+        esc(lg ? lg.name : lvView.league) + '</span>');
+      if (lg) parts.push('<span class="lv-crumb-hint">' +
+        esc(lvCountsText(lg.live, lg.upcoming)) + '</span>');
+    } else {
+      parts.push('<span class="lv-crumb-now" aria-current="page">' +
+        esc(lvSportLabel(lvView.sport)) + '</span>');
+      if (sp) parts.push('<span class="lv-crumb-hint">' +
+        esc(lvCountsText(sp.live, sp.upcoming)) + ' · ' +
+        sp.leagueList.length + ' competitions</span>');
+    }
+    return parts.join("");
+  }
+  function lvHomeHtml(cards){
+    var tree = lvTree(cards);
+    var html = "";
+    var live = cards.filter(lvIsLiveCard).sort(lvMatchSort);
+    if (live.length) {
+      html += '<h4 class="lv-group"><span class="live-dot" aria-hidden="true"></span>Live now' +
+        '<span class="lv-group-n">' + live.length + '</span></h4>';
+      html += live.slice(0, 6).map(streamCardHtml).join("");
+      if (live.length > 6)
+        html += '<button type="button" class="lv-more" data-lv-live="1">All ' +
+          live.length + ' live matches</button>';
+    }
+    lvSportKeysSorted(tree).forEach(function(sk){
+      var sp = tree[sk];
+      html += '<div class="lv-sport-sec"><div class="lv-sport-head">' +
+        '<h4 class="lv-sport-title">' + esc(lvSportLabel(sk)) + '</h4>' +
+        '<span class="lv-sport-counts">' + esc(lvCountsText(sp.live, sp.upcoming)) + '</span>' +
+        '<button type="button" class="lv-sport-all" data-lv-sport="' + esc(sk) +
+        '">All competitions ›</button></div>';
+      html += '<div class="lv-league-list">' +
+        sp.leagueList.slice(0, 8).map(function(lg){ return lvLeagueRow(sk, lg); }).join("") +
+        '</div>';
+      if (sp.leagueList.length > 8)
+        html += '<button type="button" class="lv-more lv-more-sec" data-lv-sport="' + esc(sk) +
+          '">All ' + sp.leagueList.length + ' ' + esc(lvSportLabel(sk)) + ' competitions</button>';
+      html += '</div>';
+    });
+    return html;
+  }
+  function lvSportHtml(cards, sportKey){
+    var tree = lvTree(cards);
+    var sp = tree[sportKey];
+    if (!sp) return "";
+    var html = "";
+    var live = cards.filter(function(g){
+      return lvSportKey(g) === sportKey && lvIsLiveCard(g);
+    }).sort(lvMatchSort);
+    if (live.length) {
+      html += '<h4 class="lv-group"><span class="live-dot" aria-hidden="true"></span>' +
+        esc(lvSportLabel(sportKey)) + ' live now<span class="lv-group-n">' + live.length + '</span></h4>';
+      html += live.slice(0, 6).map(streamCardHtml).join("");
+    }
+    html += '<h4 class="lv-group">Competitions<span class="lv-group-n">' +
+      sp.leagueList.length + '</span></h4>';
+    html += '<div class="lv-league-list lv-league-list-wide">' +
+      sp.leagueList.map(function(lg){ return lvLeagueRow(sportKey, lg); }).join("") + '</div>';
+    return html;
+  }
+  function lvFeaturedCard(cards){
+    var live = (cards || []).filter(function(g){ return lvIsLiveCard(g) && streamHref(g); })
+      .sort(lvMatchSort);
+    if (live.length) return live[0];
+    var soon = (cards || []).filter(function(g){ return g.streamSoon && streamHref(g); })
+      .sort(lvMatchSort);
+    return soon.length ? soon[0] : null;
+  }
+  function renderFeatured(cards){
+    var box = $("lvFeatured"); if (!box) return;
+    var g = lvFeaturedCard(cards);
+    if (!g) {
+      if (lvFeaturedSig !== "none") {
+        lvFeaturedSig = "none";
+        box.innerHTML = '<div class="lv-featured-empty">' +
+          (listSettled() ? "No live match right now — coming-up matches are below."
+                         : "Finding the best live match…") + '</div>';
+      }
+      return;
+    }
+    var sig = [g.id, g.home, g.away, g.homeScore, g.awayScore, g.status,
+      g.streamSoon ? 1 : 0, g.startTs || 0,
+      (g.sources || []).length].join("|");
+    if (sig === lvFeaturedSig) return;
+    lvFeaturedSig = sig;
+    var href = streamHref(g);
+    var placeholder = norm(g.home) && norm(g.home) === norm(g.away);
+    var dispHome = placeholder ? (g.league || g.home) : g.home;
+    var dispAway = placeholder ? "Live event" : g.away;
+    box.innerHTML =
+      '<div class="game lv-featured-game" data-id="' + esc(g.id) + '"' + (g.streamSoon ? ' data-soon="1"' : "") + ' tabindex="0" role="group" aria-label="' +
+        esc(cleanDisplayName(dispHome) + " vs " + cleanDisplayName(dispAway)) + ' — featured match, press Enter to watch">' +
+      '<div class="g-league lv-card-top"><span class="lv-league">' +
+        esc([cleanDisplayName(g.league || ""), g.sport ? cleanDisplayName(g.sport) : ""].filter(Boolean).join(" · ")) +
+        '</span>' + badge(g) + '</div>' +
+      '<div class="lv-featured-teams">' +
+        '<span class="lv-featured-team">' + lvCrest(dispHome, g.homeLogo) +
+          '<span class="g-team">' + esc(cleanDisplayName(dispHome)) + '</span></span>' +
+        scoreHtml(g) +
+        '<span class="lv-featured-team away"><span class="g-team away">' +
+          esc(cleanDisplayName(dispAway)) + '</span>' + lvCrest(dispAway, g.awayLogo) + '</span>' +
+      '</div>' +
+      '<div class="lv-meta">' + clockHtml(g) +
+        (g.streamSoon && g.startTs
+          ? '<span class="lv-dot" aria-hidden="true">·</span><span class="lv-count" data-countdown="' +
+            (+g.startTs) + '">' + esc(lvCountdownText(g.startTs)) + '</span>' : "") +
+      '</div>' +
+      '<a class="watch-inline" rel="noopener" href="' + href + '">' +
+        '<span class="w-play" aria-hidden="true">▶</span><span class="w-main">' +
+        (g.streamSoon ? "Watch" : "Watch live") + '</span></a>' +
+      '</div>';
+  }
+  function lvFreshUpdate(){
+    var el = $("lvFresh"); if (!el) return;
+    var at = aggServedAt || aggSnapshotAt;
+    if (!at) {
+      el.textContent = streamProbeFailed ? "Stream check is slow — still trying"
+                                         : "Checking freshness…";
+      el.className = "lv-fresh" + (streamProbeFailed ? " stale" : "");
+      return;
+    }
+    var age = Math.max(0, Math.round((Date.now() - (aggSnapshotAt || at)) / 1000));
+    var when = new Date(at).toLocaleTimeString("en-GB",
+      { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    var stale = age > 90 || aggStaleFlag;
+    el.textContent = "Updated " + when + " NPT · " +
+      (stale ? "stale " + age + "s — refreshing" : age + "s ago") +
+      " · auto-refresh 45s";
+    el.className = "lv-fresh" + (stale ? " stale" : " fresh");
+  }
+  function renderLiveChrome(cards){
+    renderSportFilters(cards || []);
+    renderFeatured(cards || []);
+    lvFreshUpdate();
+  }
+  function lvSkeletonHtml(){
+    var card = '<div class="lv-skel" aria-hidden="true"><div class="sk-line w40"></div>' +
+      '<div class="sk-line w80"></div><div class="sk-line w65"></div><div class="sk-pill"></div></div>';
+    return card + card + card + card;
+  }
+  function lvGroupOf(g){
+    if (lvIsLiveCard(g)) return "live";
+    if (g.streamSoon) return "upcoming";
+    return "more";
+  }
+
+  /* Upcoming match detail + remind (sv182): tapping an upcoming
+     match opens detail/countdown/remind in-section; the player
+     stays one explicit tap away. Reminders are stored locally
+     and checked every second while this page is open; a browser
+     notification fires only if permission was granted. */
+  var LV_REMIND_KEY = "lv-reminders-v1";
+  function lvReminders(){
+    try { return JSON.parse(localStorage.getItem(LV_REMIND_KEY) || "{}") || {}; }
+    catch (e) { return {}; }
+  }
+  function lvRemindKey(g){ return norm(g.home) + "|" + norm(g.away) + "|" + (g.startTs || 0); }
+  var lvDetailCard = null, lvDetailFocus = null;
+  function lvKickoffNpt(ts){
+    if (!ts) return "Kickoff time to be confirmed";
+    try {
+      return new Date(ts * 1000).toLocaleString("en-GB", {
+        timeZone: "Asia/Kathmandu", weekday: "short", day: "numeric",
+        month: "short", hour: "2-digit", minute: "2-digit" }) + " NPT";
+    } catch (e) { return kickoff(ts); }
+  }
+  function lvOpenDetail(g){
+    var modal = $("lvDetailModal"), body = $("lvDetailBody");
+    if (!modal || !body || !g) return;
+    lvDetailCard = g;
+    lvDetailFocus = document.activeElement;
+    var placeholder = norm(g.home) && norm(g.home) === norm(g.away);
+    var dispHome = placeholder ? (g.league || g.home) : g.home;
+    var dispAway = placeholder ? "Live event" : g.away;
+    $("lvDetailTitle").textContent =
+      cleanDisplayName(dispHome) + " vs " + cleanDisplayName(dispAway);
+    var reminded = !!lvReminders()[lvRemindKey(g)];
+    var href = streamHref(g);
+    body.innerHTML =
+      '<div class="lv-detail-league">' +
+        esc(lvSportLabel(lvSportKey(g)) + " · " + lvLeagueName(g)) + '</div>' +
+      '<div class="lv-detail-teams">' +
+        '<span class="lv-featured-team">' + lvCrest(dispHome, g.homeLogo) +
+          '<span class="g-team">' + esc(cleanDisplayName(dispHome)) + '</span></span>' +
+        '<span class="lv-detail-vs">vs</span>' +
+        '<span class="lv-featured-team away"><span class="g-team away">' +
+          esc(cleanDisplayName(dispAway)) + '</span>' + lvCrest(dispAway, g.awayLogo) + '</span>' +
+      '</div>' +
+      '<div class="lv-detail-count">' +
+        (g.startTs ? '<span data-countdown="' + (+g.startTs) + '">' +
+          esc(lvCountdownText(g.startTs)) + '</span>' : "Starting soon") + '</div>' +
+      '<div class="lv-detail-meta">' + esc(lvKickoffNpt(g.startTs)) +
+        (g.sources && g.sources.length
+          ? ' · ' + g.sources.length + (g.sources.length === 1 ? " server" : " servers") +
+            ' · stream opens about 15 minutes before kickoff' : "") + '</div>' +
+      '<button type="button" class="lv-remind' + (reminded ? " on" : "") +
+        '" data-lv-remind="1" aria-pressed="' + (reminded ? "true" : "false") + '">' +
+        (reminded ? "Reminder on — tap to turn off" : "Remind me when it starts") + '</button>' +
+      '<p class="lv-detail-note" id="lvDetailNote">' +
+        (reminded
+          ? "We will alert you here when it goes live" +
+            (window.Notification && Notification.permission === "granted"
+              ? ", and with a browser notification." : " while this page is open.")
+          : "Reminder works while this page is open; allow notifications for a browser alert too.") +
+      '</p>' +
+      (href ? '<a class="lv-detail-player" data-lv-player="1" rel="noopener" href="' + href +
+        '">Open player now</a>' : "");
+    modal.hidden = false;
+    modal.classList.add("open");
+    document.body.style.overflow = "hidden";
+    var closeBtn = $("lvDetailClose");
+    if (closeBtn) closeBtn.focus();
+  }
+  function lvCloseDetail(){
+    var modal = $("lvDetailModal");
+    if (!modal || !modal.classList.contains("open")) return;
+    modal.classList.remove("open");
+    modal.hidden = true;
+    document.body.style.overflow = "";
+    lvDetailCard = null;
+    if (lvDetailFocus && lvDetailFocus.focus) {
+      try { lvDetailFocus.focus({ preventScroll: true }); } catch (e) { lvDetailFocus.focus(); }
+    }
+    lvDetailFocus = null;
+  }
+  function lvToggleRemind(){
+    var g = lvDetailCard; if (!g) return;
+    var all = lvReminders(), key = lvRemindKey(g);
+    if (all[key]) {
+      delete all[key];
+    } else {
+      all[key] = { home: g.home, away: g.away, startTs: g.startTs || 0,
+                   league: lvLeagueName(g), at: Date.now() };
+      if (window.Notification && Notification.permission === "default") {
+        try { Notification.requestPermission().then(function(){ lvOpenDetail(g); }); } catch (e) {}
+      }
+    }
+    try { localStorage.setItem(LV_REMIND_KEY, JSON.stringify(all)); } catch (e) {}
+    lvOpenDetail(g); // re-render toggle state honestly
+  }
+  function lvCheckReminders(){
+    var all = lvReminders(), keys = Object.keys(all);
+    if (!keys.length) return;
+    var now = Math.floor(Date.now() / 1000), changed = false;
+    keys.forEach(function(key){
+      var r = all[key];
+      if (!r || !r.startTs) return;
+      if (now < r.startTs) return;
+      // Started: alert once, then drop the reminder.
+      delete all[key]; changed = true;
+      var msg = cleanDisplayName(r.home) + " vs " + cleanDisplayName(r.away) + " is starting now.";
+      var hero = $("heroLine");
+      if (hero) hero.textContent = msg + " Tap Watch to play.";
+      if (window.Notification && Notification.permission === "granted") {
+        try { new Notification("Live Streams — match starting", { body: msg }); } catch (e) {}
+      }
+    });
+    if (changed) {
+      try { localStorage.setItem(LV_REMIND_KEY, JSON.stringify(all)); } catch (e) {}
+    }
+  }
   function renderStreams(){
     // Hold the partial BINTV-only list back until the
     // aggregator answers (or the grace/failure fallback in
@@ -1962,10 +2532,12 @@ document.addEventListener("click",function(e){
       lastCards = aggCards.slice(); // search can still use what is known
       lastStreamsKey = "";
       var g0 = $("streamsGames"), n0 = $("streamsNone");
-      if (g0) g0.innerHTML = "";
-      if (n0) { n0.style.display = ""; n0.textContent = streamProbeFailed
-        ? "Couldn't check for streams yet — still trying, check back in a moment."
+      if (g0 && !g0.querySelector(".game")) g0.innerHTML = lvSkeletonHtml();
+      if (g0) g0.setAttribute("aria-busy", "true");
+      if (n0) { n0.style.display = ""; n0.innerHTML = streamProbeFailed
+        ? 'Couldn\'t check for streams yet — still trying. <button type="button" class="lv-retry" data-lv-retry="1">Retry now</button>'
         : "Checking for streams…"; }
+      renderLiveChrome(lastCards || []);
       updateHeroCounts(0, 0);
       return;
     }
@@ -2061,8 +2633,25 @@ document.addEventListener("click",function(e){
     // early call.
     var query = (typeof ssQuery === "string") ? ssQuery.trim() : "";
     var searching = query.length >= 2;
-    var visible = searching
-      ? cards.filter(function(g){ return ssMatches(g, query); }) : cards;
+    // Drill-down: home = sport sections, sport = competitions,
+    // league = matches. Search always searches across all.
+    var lvMode = searching ? "search"
+      : lvView.league ? "league"
+      : lvView.sport ? "sport"
+      : (lvFilter === "live" || lvFilter === "upcoming") ? lvFilter
+      : "home";
+    var visible;
+    if (lvMode === "search")
+      visible = cards.filter(function(g){ return ssMatches(g, query); }).sort(lvMatchSort);
+    else if (lvMode === "league")
+      visible = cards.filter(function(g){
+        return lvSportKey(g) === lvView.sport && lvLeagueKey(g) === lvView.league;
+      }).sort(lvMatchSort);
+    else if (lvMode === "live")
+      visible = cards.filter(lvIsLiveCard).sort(lvMatchSort);
+    else if (lvMode === "upcoming")
+      visible = cards.filter(function(g){ return !!g.streamSoon; }).sort(lvMatchSort);
+    else visible = cards.slice();
     var liveTotal = cards.filter(function(g){
       return g.streamAvailable && !g.streamSoon && streamHref(g);
     }).length;
@@ -2076,9 +2665,13 @@ document.addEventListener("click",function(e){
     // >120s plain "Live") so those flips still re-render.
     var feedAgeSec = fetchedAt ? Math.floor((Date.now() - fetchedAt) / 1000) : 0;
     var clockMode = !fetchedAt ? 0 : feedAgeSec > 120 ? 2 : feedAgeSec > 60 ? 1 : 0;
-    var shown = visible.slice(0, searching ? Math.max(renderLimit,50) : renderLimit);
+    var shown = (lvMode === "home" || lvMode === "sport")
+      ? visible : visible.slice(0, searching ? Math.max(renderLimit,50) : renderLimit);
+    var feat0 = lvFeaturedCard(cards);
     var skey = [streamProbed, streamProbeFailed, listSettled(), fallbackShown,
-      searching ? query : "", clockMode, shown.length, visible.length,
+      searching ? query : "", lvMode, lvView.sport || "", lvView.league || "",
+      clockMode, shown.length, visible.length,
+      feat0 ? [feat0.id, feat0.homeScore, feat0.awayScore, feat0.status].join(":") : "",
       shown.map(function(g){ return [g.id, g.home, g.away, g.league, g.sport, g.sportId,
         g.homeScore, g.awayScore, g.period, g.currentPeriodName,
         /^\d+\s*:\s*\d+/.test(String(g.clock || "")) ? "" : (g.clock || ""),
@@ -2088,6 +2681,7 @@ document.addEventListener("click",function(e){
         (g.sources || []).map(function(s){ return s.kind + ":" + s.ref + ":" + (s.quality || "") + ":" + (typeof s.proof === "number" ? s.proof : "") + ":" + (s.native ? 1 : 0) + ":" + (s.iframe || ""); }).join(",")
       ].join("|"); }).join("\n")].join("\n");
     if (skey === lastStreamsKey) {
+      renderLiveChrome(cards);
       updateHeroCounts(cards.length, liveTotal);
       ssRefreshOpenDrop();
       return;
@@ -2108,10 +2702,44 @@ document.addEventListener("click",function(e){
         }
       }
     }
+    games.removeAttribute("aria-busy");
+    var crumbs = $("lvCrumbs");
+    if (crumbs) crumbs.innerHTML = lvCrumbsHtml(cards, searching, query);
     if (visible.length) {
-      games.innerHTML = shown.map(streamCardHtml).join("") +
+      var grouped = "";
+      if (lvMode === "home") grouped = lvHomeHtml(cards);
+      else if (lvMode === "sport") grouped = lvSportHtml(cards, lvView.sport);
+      else {
+        var lastGroup = "";
+        shown.forEach(function(g){
+          var grp, grpLabel;
+          if (lvMode === "search") {
+            grp = lvSportKey(g) + "|" + lvLeagueKey(g);
+            grpLabel = lvSportLabel(lvSportKey(g)) + " · " + lvLeagueName(g);
+          } else if (lvMode === "league") {
+            grp = lvGroupOf(g);
+            grpLabel = grp === "live" ? "Live now" : grp === "upcoming" ? "Coming up" : "More matches";
+          } else {
+            grp = lvSportKey(g);
+            grpLabel = lvSportLabel(grp);
+          }
+          if (grp !== lastGroup) {
+            lastGroup = grp;
+            var grpN = visible.filter(function(x){
+              if (lvMode === "search") return lvSportKey(x) + "|" + lvLeagueKey(x) === grp;
+              if (lvMode === "league") return lvGroupOf(x) === grp;
+              return lvSportKey(x) === grp;
+            }).length;
+            grouped += '<h4 class="lv-group">' +
+              (grpLabel === "Live now" ? '<span class="live-dot" aria-hidden="true"></span>' : "") +
+              esc(grpLabel) + '<span class="lv-group-n">' + grpN + '</span></h4>';
+          }
+          grouped += streamCardHtml(g);
+        });
+      }
+      games.innerHTML = grouped +
         (shown.length < visible.length
-          ? '<button type="button" id="streamsMore" style="display:block;width:100%;padding:14px;margin:8px 0;background:#12162a;border:1px solid #262d42;border-radius:14px;color:#fff;font:inherit;cursor:pointer">Show more matches (' + (visible.length - shown.length) + ' more)</button>'
+          ? '<button type="button" id="streamsMore" class="lv-more">Show more matches (' + (visible.length - shown.length) + ' more)</button>'
           : "");
       var moreBtn = $("streamsMore");
       if (moreBtn) moreBtn.addEventListener("click", function(){
@@ -2126,7 +2754,7 @@ document.addEventListener("click",function(e){
         var tgt = nb || games.querySelector(".game:last-of-type");
         if (tgt) { try { tgt.focus({ preventScroll: true }); } catch (e) { tgt.focus(); } }
       });
-      clockEls = Array.prototype.slice.call(games.querySelectorAll(".js-clock"));
+      clockEls = Array.prototype.slice.call(document.querySelectorAll(".js-clock"));
       none.style.display = "none";
     } else {
       games.innerHTML = "";
@@ -2134,13 +2762,25 @@ document.addEventListener("click",function(e){
       // "No streams" only once BOTH legs have settled — the
       // aggregator answering empty while the browser leg is
       // still in flight used to flash a false empty state.
-      none.textContent = !listSettled()
-        ? (streamProbeFailed ? "Couldn't check for streams yet — still trying, check back in a moment."
-           : "Checking for streams…")
-        : searching && cards.length ? 'No streams match "' + query + '" — try another team or league.'
-        : streamProbed ? "No streams right now — check back soon."
-        : streamProbeFailed ? "Couldn't check for streams yet — still trying, check back in a moment."
-        : "Checking for streams…";
+      if (!listSettled()) {
+        none.innerHTML = streamProbeFailed
+          ? 'Couldn\'t check for streams yet — still trying. <button type="button" class="lv-retry" data-lv-retry="1">Retry now</button>'
+          : "Checking for streams…";
+        if (!games.querySelector(".game")) games.innerHTML = lvSkeletonHtml();
+      } else if ((searching || lvFilter !== "all" || lvView.sport) && cards.length) {
+        none.innerHTML = esc(searching
+          ? 'No streams match "' + query + '"' + (lvFilter !== "all" ? " in this filter" : "") + "."
+          : "No matches in this filter right now.") +
+          ' <button type="button" class="lv-retry" data-lv-clear="1">Show all matches</button>';
+      } else if (streamProbed) {
+        none.innerHTML = 'No streams right now — check back soon. ' +
+          '<button type="button" class="lv-retry" data-lv-retry="1">Refresh</button>';
+      } else if (streamProbeFailed) {
+        none.innerHTML = 'Couldn\'t check for streams yet — still trying. ' +
+          '<button type="button" class="lv-retry" data-lv-retry="1">Retry now</button>';
+      } else {
+        none.textContent = "Checking for streams…";
+      }
     }
     if (focusCardId != null) {
       var cards2 = games.querySelectorAll(".game"), target = null;
@@ -2153,9 +2793,67 @@ document.addEventListener("click",function(e){
         try { tel.focus({ preventScroll: true }); } catch (e) { tel.focus(); }
       }
     }
+    renderLiveChrome(cards);
     updateHeroCounts(cards.length, liveTotal);
     ssRefreshOpenDrop();
   }
+  // Filter chips / retry / clear / refresh (delegated: chips and
+  // empty-state buttons are rebuilt on data change).
+  document.addEventListener("click", function(ev){
+    var t = ev.target && ev.target.closest ? ev.target : null;
+    if (!t) return;
+    var chip = t.closest(".lv-chip");
+    if (chip) {
+      var f = chip.getAttribute("data-filter") || "all";
+      if (f === "all") lvGo(null, null);
+      else if (f === "live" || f === "upcoming") {
+        lvView = { sport: null, league: null }; lvFilter = f;
+        renderLimit = 12; lastStreamsKey = ""; renderStreams();
+      } else lvGo(f, null);
+      return;
+    }
+    var leagueRow = t.closest("[data-lv-league]");
+    if (leagueRow) {
+      lvGo(leagueRow.getAttribute("data-lv-sport"),
+           leagueRow.getAttribute("data-lv-league"));
+      return;
+    }
+    if (t.closest("[data-lv-home]")) { lvGo(null, null); return; }
+    if (t.closest("[data-lv-live]")) {
+      lvView = { sport: null, league: null }; lvFilter = "live";
+      renderLimit = 24; lastStreamsKey = ""; renderStreams();
+      return;
+    }
+    var sportBtn = t.closest("[data-lv-sport]");
+    if (sportBtn) { lvGo(sportBtn.getAttribute("data-lv-sport"), null); return; }
+    if (t.closest("[data-lv-clear]")) {
+      lvFilter = "all"; lvView = { sport: null, league: null }; ssQuery = "";
+      var inp = $("streamSearch"); if (inp) inp.value = "";
+      var clr = $("streamSearchClear"); if (clr) clr.style.display = "none";
+      renderLimit = 12; lastStreamsKey = ""; renderStreams();
+      return;
+    }
+    if (t.closest("[data-lv-retry]") || t.closest("#lvRefresh")) {
+      streamProbeAt = 0;
+      probeStreams(); refreshFeed(); renderStreams();
+    }
+  });
+  window.addEventListener("online", function(){
+    streamProbeAt = 0; probeStreams(); refreshFeed();
+  });
+  // Horizontal wheel over server/filter rows (Movies pattern):
+  // at the row ends, page scroll continues vertically.
+  document.addEventListener("wheel", function(ev){
+    var r = ev.target && ev.target.closest
+      ? ev.target.closest(".watch-extras, .lv-filters") : null;
+    if (!r) return;
+    var d = Math.abs(ev.deltaY) > Math.abs(ev.deltaX) ? ev.deltaY : ev.deltaX;
+    if (!d) return;
+    var max = r.scrollWidth - r.clientWidth;
+    if (max <= 0) return;
+    if ((d > 0 && r.scrollLeft >= max - 1) || (d < 0 && r.scrollLeft <= 1)) return;
+    r.scrollLeft += d; ev.preventDefault();
+  }, { passive: false });
   // Search bar (1xBet-style): type a team or league, get a
   // dropdown of matches like 1xBet's own search — league, teams,
   // live score and clock on each row. The stream cards answer
@@ -2284,7 +2982,7 @@ document.addEventListener("click",function(e){
   function ssRowHtml(r, i){
     var g = r.g;
     var tag = r.stream ? '<span class="sr-watch">▶ Watch</span>' : '<span class="sr-detail">Scoreboard ›</span>';
-    return '<a class="sr-row" role="option" id="ss-row-' + i + '" aria-selected="' + (i === ssSel ? "true" : "false") + '" data-i="' + i + '" href="' + esc(r.href) + '" target="_blank" rel="noopener">' +
+    return '<a class="sr-row" role="option" id="ss-row-' + i + '" aria-selected="' + (i === ssSel ? "true" : "false") + '" data-i="' + i + '" href="' + esc(r.href) + '" rel="noopener">' +
       '<div class="g-league"><span>' + esc(cleanDisplayName(g.league || "")) + '</span><span>' + badge(g) + ' ' + tag + '</span></div>' +
       '<div class="g-main"><span class="g-team">' + esc(cleanDisplayName(g.home)) + '</span>' + scoreHtml(g) + '<span class="g-team away">' + esc(cleanDisplayName(g.away)) + '</span></div>' +
       clockHtml(g) +
@@ -2761,6 +3459,7 @@ document.addEventListener("click",function(e){
   var scoresStale = false;
   var lastTopSig = null;
   function stampUpdated(){
+    if (typeof lvFreshUpdate === "function") lvFreshUpdate();
     var el = $("updated"); if (!el) return;
     if (!aggServedAt) {
       el.textContent = fallbackShown
@@ -2837,6 +3536,11 @@ document.addEventListener("click",function(e){
   function tick(){
     if (document.hidden) return;
     stampUpdated();
+    lvFreshUpdate();
+    lvCheckReminders();
+    document.querySelectorAll("[data-countdown]").forEach(function(el){
+      el.textContent = lvCountdownText(+el.getAttribute("data-countdown"));
+    });
     // Snapshot crossing 90s old downgrades the hero wording
     // even when no render happens (outage).
     if (snapshotStale() !== lastSnapshotStale) updateHeroCounts(lastHeroTotal, lastHeroLive);
@@ -2856,7 +3560,7 @@ document.addEventListener("click",function(e){
           liveExpired(g.startTs, (g.sport || "") + " " + (g.league || ""))) expiryFlip = true;
     });
     if (halfFlip || expiryFlip) renderStreams();
-    if (!clockEls.length) clockEls = Array.prototype.slice.call(document.querySelectorAll(".js-clock"));
+    clockEls = Array.prototype.slice.call(document.querySelectorAll(".js-clock"));
     clockEls.forEach(function(el){
       if (!el.isConnected) return;
       var ko = parseInt(el.getAttribute("data-kickoff") || "0", 10);
@@ -3011,6 +3715,15 @@ document.addEventListener("click",function(e){
         ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
     var a = ev.target && ev.target.closest ? ev.target.closest('a[href*="stream.html?"]') : null;
     if (!a || a.id === "playerNewTab") return;
+    var soonCard = a.closest ? a.closest(".game[data-soon]") : null;
+    if (!a.hasAttribute("data-lv-player")) {
+      var sg = soonCard ? findCard(soonCard.getAttribute("data-id")) : null;
+      if (!sg && a.classList && a.classList.contains("sr-row")) {
+        var row = ssRows[parseInt(a.getAttribute("data-i") || "-1", 10)];
+        if (row && row.g && row.g.streamSoon) sg = row.g;
+      }
+      if (sg && sg.streamSoon) { ev.preventDefault(); lvOpenDetail(sg); return; }
+    }
     ev.preventDefault();
     var card = a.closest ? a.closest(".game") : null;
     var g = card ? findCard(card.getAttribute("data-id")) : null;
@@ -3032,6 +3745,18 @@ document.addEventListener("click",function(e){
     var a = card.querySelector("a.watch-inline");
     if (a) a.click(); // store + modal intercept run as for a Watch tap
   });
+  var lvDetailCloseBtn = $("lvDetailClose"), lvDetailModalEl = $("lvDetailModal");
+  if (lvDetailCloseBtn) lvDetailCloseBtn.addEventListener("click", lvCloseDetail);
+  if (lvDetailModalEl) lvDetailModalEl.addEventListener("click", function(ev){
+    if (ev.target === lvDetailModalEl) lvCloseDetail();
+    if (ev.target && ev.target.closest && ev.target.closest("[data-lv-remind]")) lvToggleRemind();
+  });
+  document.addEventListener("keydown", function(ev){
+    if (ev.key === "Escape" && lvDetailModalEl && lvDetailModalEl.classList.contains("open")) {
+      ev.preventDefault(); ev.stopPropagation();
+      lvCloseDetail();
+    }
+  }, true);
   var playerCloseBtn = $("playerClose"), playerModalEl = $("playerModal");
   if (playerCloseBtn) playerCloseBtn.addEventListener("click", closePlayer);
   if (playerModalEl) playerModalEl.addEventListener("click", function(ev){
@@ -3157,5 +3882,291 @@ document.addEventListener("click",function(e){
  if(none){setTimeout(function(){if(/Checking/.test(none.textContent)){none.innerHTML='Taking long to load streams. <button type="button" style="min-height:44px;padding:10px 18px;border-radius:999px" onclick="location.reload()">Retry</button>'}},12000)}
 })();
 </script>
+<style id="live-redesign-sv182">
+/* ===== Live Streams redesign (sv182): clean like Movies.
+   Flat near-black, white primary, dark panels, no gradients/
+   glow/emoji chrome. One nav: shell nav in embed (own rail/
+   header/footer hidden), rail only standalone. Backend,
+   identity, sources and player handoff untouched. ===== */
+:root{--lv-bg:#0b0b0f;--lv-panel:#141419;--lv-panel2:#1e1e26;--lv-panel3:#26262f;
+ --lv-line:rgba(255,255,255,.12);--lv-line2:rgba(255,255,255,.08);
+ --lv-text:#f5f5f7;--lv-dim:#b8bcc6;--lv-faint:#8f94a3;--lv-live:#ff3b3b;--lv-ok:#22c55e;--lv-amber:#ffc531}
+html body{background:var(--lv-bg)!important;background-image:none!important;color:var(--lv-text);
+ font-family:Inter,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+html.embed body{padding-left:0!important}
+html.embed .side-rail,html.embed .rail-fab,html.embed header,html.embed footer,
+html.embed .nav-overlay{display:none!important}
+html body main.lv-main,html.embed main.lv-main{max-width:1440px!important;margin:0 auto!important;
+ padding:clamp(14px,2.5vw,32px) clamp(14px,3vw,44px) 64px!important;box-sizing:border-box}
+/* hero / live-now */
+html body .lv-hero{display:grid!important;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);
+ gap:clamp(16px,3vw,40px);align-items:stretch;text-align:left!important;
+ background:linear-gradient(180deg,#15151c,var(--lv-bg))!important;
+ border:1px solid var(--lv-line2)!important;border-radius:20px!important;
+ padding:clamp(20px,3.5vw,44px)!important;margin:0 0 22px!important;overflow:hidden}
+html body .lv-kicker{display:flex;align-items:center;gap:8px;margin:0 0 10px;
+ font-size:12px;font-weight:800;letter-spacing:1.8px;text-transform:uppercase;color:var(--lv-dim)}
+html body .lv-hero h2{font-size:clamp(38px,5vw,60px)!important;font-weight:800!important;
+ letter-spacing:-1.8px!important;line-height:1.02!important;color:#fff!important;margin:0}
+html body .lv-hero h2 em{font-style:normal;background:none!important;
+ -webkit-text-fill-color:#fff!important;color:#fff!important}
+html body .lv-hero-line{color:var(--lv-dim)!important;font-size:16px!important;
+ line-height:1.55!important;margin:14px 0 0!important;max-width:520px}
+html body .lv-hero-meta{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:20px}
+html body .lv-fresh{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;
+ border:1px solid var(--lv-line);border-radius:999px;background:rgba(255,255,255,.05);
+ color:var(--lv-dim);font-size:13px;font-weight:650}
+html body .lv-fresh.fresh{color:#b7f0c9;border-color:rgba(34,197,94,.4)}
+html body .lv-fresh.stale{color:#ffe1a1;border-color:rgba(255,197,49,.5)}
+html body .lv-refresh{min-height:44px;padding:0 18px;border-radius:999px;cursor:pointer;
+ border:1px solid var(--lv-line);background:var(--lv-panel2);color:#fff;
+ font:inherit;font-size:14px;font-weight:700}
+html body .lv-refresh:hover{background:var(--lv-panel3)}
+html body .lv-featured{min-width:0}
+html body .lv-featured-empty{border:1px dashed var(--lv-line);border-radius:16px;
+ padding:26px 20px;color:var(--lv-dim);font-size:15px;line-height:1.55;text-align:center}
+html body .lv-featured-game{background:var(--lv-panel)!important;border:1px solid var(--lv-line)!important;
+ border-radius:16px!important;padding:20px!important;cursor:pointer;content-visibility:visible}
+html body .lv-featured-teams{display:flex;align-items:center;gap:12px;margin:16px 0 6px}
+html body .lv-featured-team{flex:1;min-width:0;display:flex;align-items:center;gap:10px}
+html body .lv-featured-team.away{justify-content:flex-end;text-align:right}
+html body .lv-featured-team .g-team{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;font-size:18px!important;font-weight:750!important;
+ line-height:1.25;color:#fff;overflow-wrap:anywhere}
+html body .lv-featured-teams .g-score{font-size:34px!important;font-weight:850!important;color:#fff;white-space:nowrap}
+html body .lv-featured-teams .g-score .vs{font-size:14px;color:var(--lv-faint);font-weight:700}
+/* toolbar / search / filters */
+html body #streamsSec{margin-top:0!important}
+html body .lv-toolbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+html body #streamsSec h3{display:flex!important;align-items:center;gap:10px;margin:0!important;
+ font-size:24px!important;font-weight:800!important;letter-spacing:-.5px;color:#fff}
+html body #streamsSec h3 .count{font-size:12.5px;font-weight:700;color:var(--lv-dim);
+ background:var(--lv-panel2);border:1px solid var(--lv-line2);padding:5px 11px;border-radius:999px}
+html body .lv-sub{display:block!important;color:var(--lv-faint)!important;font-size:13.5px!important;
+ line-height:1.55;margin:8px 0 14px!important}
+html body .stream-search{flex:1 1 320px;max-width:560px;margin-left:auto;margin-bottom:0!important;
+ display:flex;align-items:center;gap:8px;background:var(--lv-panel2)!important;
+ border:1px solid var(--lv-line)!important;border-radius:999px!important;padding:0 6px 0 16px!important;min-height:52px}
+html body .stream-search:focus-within{border-color:rgba(255,255,255,.5)!important;box-shadow:none!important}
+html body .stream-search .ss-icon{display:inline-flex;color:var(--lv-faint);flex:0 0 auto}
+html body .stream-search input{flex:1;min-width:0;background:transparent!important;border:0!important;
+ outline:none;color:#fff!important;font-size:15px;font-family:inherit;padding:12px 0;min-height:44px}
+html body .stream-search input::placeholder{color:var(--lv-faint)}
+html body .ss-clear{width:44px;height:44px;min-height:44px;border-radius:50%;border:0;cursor:pointer;
+ background:rgba(255,255,255,.1);color:#fff;font-size:19px;flex:0 0 auto}
+html body .sr-drop{background:#17171f!important;border:1px solid var(--lv-line)!important;
+ border-radius:16px!important;box-shadow:0 24px 60px rgba(0,0,0,.6)!important;z-index:80}
+html body .sr-row{padding:13px 16px!important;border-bottom:1px solid var(--lv-line2)!important;min-height:44px}
+html body .sr-row:hover,html body .sr-row[aria-selected="true"]{background:#20202a!important}
+html body .lv-filters{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:2px 2px 12px;
+ scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;
+ -webkit-mask-image:linear-gradient(90deg,#000 94%,transparent);mask-image:linear-gradient(90deg,#000 94%,transparent)}
+html body .lv-filters::-webkit-scrollbar{display:none}
+html body .lv-chip{flex:0 0 auto;display:inline-flex;align-items:center;gap:8px;min-height:44px;
+ padding:0 16px;border-radius:999px;border:1px solid var(--lv-line);background:var(--lv-panel2);
+ color:var(--lv-text);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+html body .lv-chip:hover{border-color:rgba(255,255,255,.4)}
+html body .lv-chip.active{background:#fff!important;color:#000!important;border-color:#fff}
+html body .lv-chip-n{font-size:12px;font-weight:800;opacity:.65}
+/* grouped grid + cards */
+html body .games{display:grid!important;grid-template-columns:1fr;gap:14px!important;contain:none}
+@media(min-width:760px){html body .games{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1320px){html body .games{grid-template-columns:repeat(3,minmax(0,1fr))}}
+html body .lv-group{grid-column:1/-1;display:flex;align-items:center;gap:9px;margin:14px 2px 0;
+ font-size:19px;font-weight:800;letter-spacing:-.3px;color:#fff}
+html body .lv-group:first-child{margin-top:2px}
+html body .lv-group-n{font-size:12.5px;font-weight:750;color:var(--lv-dim);
+ background:var(--lv-panel2);border:1px solid var(--lv-line2);padding:4px 10px;border-radius:999px}
+html body .game.lv-card{display:flex;flex-direction:column;background:var(--lv-panel)!important;
+ background-image:none!important;border:1px solid var(--lv-line2)!important;border-radius:16px!important;
+ padding:18px!important;cursor:pointer;box-shadow:none!important;min-width:0;
+ content-visibility:auto;contain-intrinsic-size:auto 230px}
+html body .game.lv-card:hover{border-color:rgba(255,255,255,.3)!important;transform:none!important}
+html body .lv-card-top{display:flex;justify-content:space-between;align-items:center;gap:10px;
+ font-size:12.5px;font-weight:650;color:var(--lv-faint)}
+html body .lv-league{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html body .badge{flex:0 0 auto;font-size:11px;font-weight:850;letter-spacing:.6px;
+ padding:5px 10px;border-radius:999px;white-space:nowrap}
+html body .badge.live{background:var(--lv-live)!important;color:#fff!important}
+html body .badge.ht{background:rgba(255,197,49,.16)!important;color:var(--lv-amber)!important}
+html body .badge.up{background:rgba(255,255,255,.09)!important;color:var(--lv-dim)!important}
+html body .badge.ft{background:var(--lv-panel3)!important;color:var(--lv-dim)!important}
+html body .lv-teams{margin:14px 0 4px;display:flex;flex-direction:column;gap:10px}
+html body .lv-team{display:flex;align-items:center;gap:11px;min-width:0}
+html body .lv-crest{position:relative;flex:0 0 40px;width:40px;height:40px;border-radius:50%;
+ background:var(--lv-panel3);border:1px solid var(--lv-line);display:flex;align-items:center;justify-content:center;overflow:hidden}
+html body .lv-mono{font-size:12.5px;font-weight:850;letter-spacing:.4px;color:#fff}
+html body .lv-logo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff;padding:4px;box-sizing:border-box}
+html body .lv-team .g-team{flex:1;min-width:0;font-size:16.5px!important;font-weight:720!important;
+ line-height:1.3;color:#fff;overflow-wrap:anywhere;text-align:left}
+html body .lv-team-score{flex:0 0 auto;font-size:23px;font-weight:850;color:#fff;min-width:34px;text-align:right}
+html body .lv-meta{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:10px 0 14px;
+ font-size:13.5px;font-weight:650;color:var(--lv-dim)}
+html body .g-clock{margin:0!important;font-size:13.5px!important;color:var(--lv-dim)!important;font-weight:650}
+html body .g-clock b{color:#fff!important}
+html body .g-clock .period{color:var(--lv-faint)!important}
+html body .lv-count{color:#b7f0c9;font-weight:750}
+html body .lv-dot{color:var(--lv-faint)}
+/* watch + compact horizontal servers */
+html body .watch-inline{margin-top:auto!important;display:flex!important;align-items:center;justify-content:center;gap:9px;
+ min-height:52px;padding:12px 18px!important;border-radius:999px!important;
+ background:#fff!important;background-image:none!important;color:#000!important;
+ font-size:15.5px;font-weight:800;text-decoration:none;box-shadow:none!important}
+html body .watch-inline:hover{background:#e8e8ec!important;filter:none!important;transform:none!important}
+html body .watch-inline .w-meta{font-size:12.5px;font-weight:750;color:#444;background:rgba(0,0,0,.08);
+ padding:4px 9px;border-radius:999px;white-space:nowrap}
+html body .lv-featured-game .watch-inline{margin-top:14px!important}
+html body .watch-extras{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;overflow-y:hidden;
+ margin-top:10px;padding:2px 2px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+ touch-action:pan-x pan-y;-webkit-mask-image:linear-gradient(90deg,#000 94%,transparent);
+ mask-image:linear-gradient(90deg,#000 94%,transparent)}
+html body .watch-extras::-webkit-scrollbar{display:none}
+html body .watch-extra{flex:0 0 auto;display:inline-flex;align-items:center;gap:7px;min-height:44px;
+ margin:0!important;padding:0 15px!important;border-radius:999px!important;
+ background:var(--lv-panel2)!important;border:1px solid var(--lv-line)!important;
+ color:#fff!important;font-size:13.5px;font-weight:750;text-decoration:none;white-space:nowrap}
+html body .watch-extra:hover{background:var(--lv-panel3)!important}
+html body .watch-extra .w-meta{font-size:12px;font-weight:700;color:var(--lv-faint)}
+html body .lv-more{grid-column:1/-1;min-height:52px;width:100%;padding:14px;margin:4px 0;
+ background:var(--lv-panel2);border:1px solid var(--lv-line);border-radius:999px;
+ color:#fff;font:inherit;font-size:15px;font-weight:750;cursor:pointer}
+html body .lv-more:hover{background:var(--lv-panel3)}
+/* empty / loading / error */
+html body .none{color:var(--lv-dim)!important;font-size:15px;line-height:1.6;text-align:center;padding:18px 10px}
+html body .lv-retry{min-height:44px;padding:0 18px;margin-left:8px;border-radius:999px;cursor:pointer;
+ border:0;background:#fff;color:#000;font:inherit;font-size:14px;font-weight:800}
+html body .lv-skel{background:var(--lv-panel);border:1px solid var(--lv-line2);border-radius:16px;padding:18px}
+html body .lv-skel .sk-line{height:14px;border-radius:7px;background:var(--lv-panel3);margin:0 0 12px;
+ animation:lvPulse 1.3s ease-in-out infinite}
+html body .lv-skel .w40{width:40%}html body .lv-skel .w80{width:80%}html body .lv-skel .w65{width:65%}
+html body .lv-skel .sk-pill{height:44px;border-radius:999px;background:var(--lv-panel3);
+ animation:lvPulse 1.3s ease-in-out infinite}
+@keyframes lvPulse{0%,100%{opacity:.55}50%{opacity:1}}
+html body .err{color:#ff9a9a!important;font-size:14px;text-align:center;margin:0 0 14px}
+html body .updated{color:var(--lv-faint)!important;font-size:12.5px;text-align:center;margin-top:26px}
+/* in-section player sheet: wide 16:9 stage, no black void */
+html body .player-modal{background:rgba(0,0,0,.82)!important;z-index:1100}
+html body .player-modal.open{display:flex!important;align-items:center;justify-content:center;padding:18px;box-sizing:border-box}
+html body .player-sheet{width:min(1500px,100%);max-height:calc(100dvh - 36px);display:flex;flex-direction:column;
+ background:var(--lv-bg);border:1px solid var(--lv-line);border-radius:18px;overflow:hidden}
+html body .player-bar{display:flex;align-items:center;gap:12px;padding:10px 14px!important;
+ background:#101014!important;border-bottom:1px solid var(--lv-line2)!important;min-height:64px;box-sizing:border-box}
+html body .player-title{flex:1;min-width:0;font-size:16px;font-weight:800;color:#fff;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body .player-close{min-height:44px;padding:0 16px;border-radius:999px;cursor:pointer;
+ border:1px solid var(--lv-line);background:var(--lv-panel2);color:#fff;font:inherit;font-size:14px;font-weight:800;white-space:nowrap}
+html body .player-newtab{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;
+ border-radius:999px;color:var(--lv-dim)!important;font-size:13.5px;font-weight:750;text-decoration:none;white-space:nowrap}
+html body .player-newtab:hover{color:#fff!important;background:var(--lv-panel2)}
+html body .player-frame{flex:none!important;width:100%;border:0;background:var(--lv-bg);display:block;
+ height:min(calc((min(1500px,100vw - 36px)) * 9 / 16 + 215px),calc(100dvh - 100px))}
+html body a:focus-visible,html body button:focus-visible,html body input:focus-visible,
+html body .game:focus-visible{outline:2px solid #fff!important;outline-offset:2px}
+html body .stream-search{position:relative!important;flex-wrap:nowrap!important}
+html body .sr-drop{position:absolute!important;left:0;right:0;top:calc(100% + 8px);
+ max-height:min(60dvh,420px);overflow-y:auto;padding:8px!important;box-sizing:border-box}
+html body .sr-drop .sr-row{display:block;min-height:56px;margin:0 0 7px;padding:11px 13px!important;
+ background:rgba(255,255,255,.035)!important;border:1px solid var(--lv-line2)!important;border-radius:14px!important}
+html body .sr-drop .sr-row:last-child{margin-bottom:0}
+html body .sr-watch{display:inline-flex;align-items:center;min-height:28px;padding:2px 10px;border-radius:999px;
+ background:#fff!important;background-image:none!important;color:#000!important;font-size:12px;font-weight:850}
+html body .sr-detail{color:var(--lv-faint)!important;font-size:12px;font-weight:750}
+html body .sr-none{padding:16px;color:var(--lv-dim);font-size:14px;text-align:center}
+@media(max-width:820px){
+ html body .lv-hero{grid-template-columns:1fr;padding:20px!important;border-radius:16px!important}
+ html body .lv-hero h2{font-size:38px!important}
+ html body .lv-featured-team .g-team{font-size:16px!important}
+ html body .lv-featured-teams .g-score{font-size:27px!important}
+ html body .lv-toolbar{align-items:stretch}
+ html body .stream-search{flex:1 1 100%;max-width:none;margin-left:0;order:2}
+ html body .stream-search input{font-size:16px}
+ html body .player-modal.open{padding:0;align-items:stretch}
+ html body .player-sheet{width:100%;max-height:none;height:100dvh;border:0;border-radius:0}
+ html body .player-frame{flex:1 1 auto!important;height:auto;min-height:0}
+ html body .player-title{font-size:14.5px}
+}
+@media(max-width:420px){
+ html body main.lv-main,html.embed main.lv-main{padding:12px 12px 52px!important}
+ html body .game.lv-card{padding:15px!important}
+ html body .lv-crest{flex-basis:36px;width:36px;height:36px}
+ html body .lv-team .g-team{font-size:15.5px!important}
+ html body .lv-team-score{font-size:21px}
+ html body .watch-inline .w-meta{display:none}
+ html body .lv-featured-game{padding:16px!important}
+}
+html body .watch-inline .w-play{background:none!important;box-shadow:none!important;color:#000!important;
+ width:auto!important;height:auto!important;font-size:14px!important}
+html body .lv-hero-copy{display:flex;flex-direction:column;justify-content:center;min-width:0}
+@media(max-width:820px){
+ html body .lv-featured-teams{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px}
+ html body .lv-featured-team{min-width:0}
+ html body .lv-featured-team .g-team{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+ html body .lv-featured-team .lv-crest{flex-basis:34px;width:34px;height:34px}
+ html body .lv-fresh{font-size:12.5px;line-height:1.35;padding-top:8px;padding-bottom:8px}
+}
+@media(prefers-reduced-motion:reduce){
+ html body .lv-skel .sk-line,html body .lv-skel .sk-pill,html body .live-dot{animation:none!important}
+}
+</style>
+<script>window.__streamsSv=46;</script>
+<style id="live-taxonomy-sv182">
+/* Sport -> competition -> matches drill-down + upcoming detail */
+html body .lv-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:44px;margin:2px 0 8px}
+html body .lv-crumb{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;
+ border:1px solid var(--lv-line);background:var(--lv-panel2);color:#fff;font:inherit;font-size:14px;font-weight:750;cursor:pointer}
+html body .lv-crumb:hover{background:var(--lv-panel3)}
+html body .lv-crumb-now{font-size:16px;font-weight:800;color:#fff;padding:0 2px}
+html body .lv-crumb-sep{color:var(--lv-faint)}
+html body .lv-crumb-hint{color:var(--lv-faint);font-size:13px;font-weight:650}
+html body .lv-sport-sec{grid-column:1/-1;background:var(--lv-panel);border:1px solid var(--lv-line2);
+ border-radius:16px;padding:16px;margin-top:8px}
+html body .lv-sport-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+html body .lv-sport-title{font-size:21px;font-weight:800;letter-spacing:-.4px;color:#fff;margin:0}
+html body .lv-sport-counts{color:var(--lv-dim);font-size:13px;font-weight:700}
+html body .lv-sport-all{margin-left:auto;min-height:44px;padding:0 14px;border-radius:999px;cursor:pointer;
+ border:1px solid var(--lv-line);background:transparent;color:#fff;font:inherit;font-size:13.5px;font-weight:750}
+html body .lv-sport-all:hover{background:var(--lv-panel2)}
+html body .lv-league-list{display:grid;grid-template-columns:1fr;gap:8px}
+@media(min-width:760px){html body .lv-league-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1320px){html body .lv-league-list-wide{grid-template-columns:repeat(3,minmax(0,1fr))}}
+html body .lv-league-row{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;
+ padding:9px 14px;border-radius:14px;border:1px solid var(--lv-line2);background:var(--lv-panel2);
+ color:#fff;font:inherit;text-align:left;cursor:pointer;box-sizing:border-box}
+html body .lv-league-row:hover{border-color:rgba(255,255,255,.35);background:var(--lv-panel3)}
+html body .lv-league-main{flex:1;min-width:0}
+html body .lv-league-name{display:block;font-size:15.5px;font-weight:760;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body .lv-league-counts{display:block;font-size:12.5px;font-weight:650;color:var(--lv-faint);margin-top:2px}
+html body .lv-chev{font-size:22px;color:var(--lv-faint);flex:0 0 auto}
+html body .lv-more-sec{margin-top:10px}
+html body .side-rail .rail-logo{min-height:44px;align-items:center}
+/* upcoming detail sheet */
+html body .lv-detail-modal{position:fixed;inset:0;z-index:1100;display:none;background:rgba(0,0,0,.82)}
+html body .lv-detail-modal.open{display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box}
+html body .lv-detail-sheet{width:min(680px,100%);max-height:calc(100dvh - 36px);overflow-y:auto;
+ background:var(--lv-bg);border:1px solid var(--lv-line);border-radius:18px}
+html body .lv-detail-body{padding:22px}
+html body .lv-detail-league{font-size:13px;font-weight:750;color:var(--lv-faint);letter-spacing:.4px}
+html body .lv-detail-teams{display:flex;align-items:center;gap:12px;margin:18px 0 8px}
+html body .lv-detail-teams .g-team{font-size:19px!important;font-weight:780!important;color:#fff;overflow-wrap:anywhere}
+html body .lv-detail-vs{color:var(--lv-faint);font-weight:800}
+html body .lv-detail-count{font-size:30px;font-weight:850;letter-spacing:-.6px;color:#fff;margin:14px 0 6px}
+html body .lv-detail-meta{color:var(--lv-dim);font-size:14.5px;line-height:1.6}
+html body .lv-remind{display:flex;align-items:center;justify-content:center;width:100%;min-height:54px;
+ margin-top:22px;border:0;border-radius:999px;background:#fff;color:#000;font:inherit;
+ font-size:16px;font-weight:830;cursor:pointer;padding:12px 18px}
+html body .lv-remind.on{background:var(--lv-panel3);color:#fff;border:1px solid var(--lv-line)}
+html body .lv-detail-note{color:var(--lv-faint);font-size:13.5px;line-height:1.55;text-align:center;margin:12px 0 0}
+html body .lv-detail-player{display:flex;align-items:center;justify-content:center;min-height:48px;
+ margin-top:14px;border-radius:999px;border:1px solid var(--lv-line);color:#fff;
+ text-decoration:none;font-size:15px;font-weight:760}
+html body .lv-detail-player:hover{background:var(--lv-panel2)}
+@media(max-width:820px){
+ html body .lv-detail-modal.open{padding:0;align-items:stretch}
+ html body .lv-detail-sheet{width:100%;max-height:none;height:100dvh;border:0;border-radius:0}
+ html body .lv-detail-teams{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px}
+ html body .lv-detail-teams .g-team{font-size:16px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ html body .lv-detail-count{font-size:26px}
+ html body .lv-sport-sec{padding:14px}
+}
+</style>
 </body>
 </html>
