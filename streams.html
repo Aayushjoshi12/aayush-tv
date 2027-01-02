@@ -566,7 +566,7 @@ document.addEventListener("click",function(e){
     if (e.segmentProven === true) { out.segmentProven = true; delete out.prerollRisk; } // sv201 segmentProven direct, no ad shell
     if (e.programmeProven === true) out.programmeProven = true; // sv197 schedule-proven CDN
     if (e.exact === true) out.exact = true; // sv204 direct exact auto priority
-    if ((e.channel === true || e.manualOnly === true || e.auto === false) && !out.programmeProven && !out.segmentProven) { out.channel = true; out.manualOnly = true; out.auto = false; }
+    if ((e.channel === true || e.manualOnly === true || e.auto === false) && !out.programmeProven) { out.channel = true; out.manualOnly = true; out.auto = false; } // sv207
     if (e.prerollRisk === true && !out.segmentProven) out.prerollRisk = true; // sv201
     else if (typeof e.prerollRisk === "number" && e.prerollRisk > 0) out.prerollRisk = e.prerollRisk;
     else if (typeof e.prerollRisk === "string" && /^(high|medium|yes|true)$/i.test(e.prerollRisk)) out.prerollRisk = true;
@@ -653,10 +653,10 @@ document.addEventListener("click",function(e){
     if (g.fbId && !ranked.some(function(e){ return e.kind === "footybite" && String(e.ref) === String(g.fbId); }))
       ranked.push({kind: "footybite", ref: String(g.fbId), quality: "720p", proof: 1, native: true});
     ranked = dedupeSources(ranked);
-    var hasExact=ranked.some(function(e){return e.exact||e.segmentProven||e.programmeProven;});
-    ranked.forEach(function(e){
-      if(e.exact||e.segmentProven||e.programmeProven){e.exact=true;delete e.manualOnly;delete e.channel;delete e.auto;}
-      else if(hasExact&&(e.channel||e.manualOnly||e.auto===false)){e.channel=true;e.manualOnly=true;e.auto=false;}
+    var hasExact=ranked.some(function(e){return e.programmeProven||(e.exact&&['tvapp','footybite','pit'].indexOf(e.kind)<0)||/-vs-|\/embed\/match\//.test(String(e.ref||''));});
+    ranked.forEach(function(e){ var id=e.programmeProven||(e.exact&&['tvapp','footybite','pit'].indexOf(e.kind)<0)||/-vs-|\/embed\/match\//.test(String(e.ref||''));
+      if(id){e.exact=true;e.programmeProven=true;delete e.manualOnly;delete e.channel;delete e.auto;}
+      else if(hasExact){delete e.exact;e.channel=true;e.manualOnly=true;e.auto=false;} // sv207 generic replay manual
     });
     ranked.sort(function(a, b){ return sourceRank(a) - sourceRank(b); });
     return stableSources(g && g.home, g && g.away, ranked);
@@ -1101,10 +1101,10 @@ document.addEventListener("click",function(e){
     var ranked = [];
     m.sources.forEach(function(e){ var s = normaliseAggSource(e); if (s) ranked.push(s); });
     ranked = dedupeSources(ranked);
-    var hasExact=ranked.some(function(e){return e.exact||e.segmentProven||e.programmeProven;});
-    ranked.forEach(function(e){
-      if(e.exact||e.segmentProven||e.programmeProven){e.exact=true;delete e.manualOnly;delete e.channel;delete e.auto;}
-      else if(hasExact&&(e.channel||e.manualOnly||e.auto===false)){e.channel=true;e.manualOnly=true;e.auto=false;}
+    var hasExact=ranked.some(function(e){return e.programmeProven||(e.exact&&['tvapp','footybite','pit'].indexOf(e.kind)<0)||/-vs-|\/embed\/match\//.test(String(e.ref||''));});
+    ranked.forEach(function(e){ var id=e.programmeProven||(e.exact&&['tvapp','footybite','pit'].indexOf(e.kind)<0)||/-vs-|\/embed\/match\//.test(String(e.ref||''));
+      if(id){e.exact=true;e.programmeProven=true;delete e.manualOnly;delete e.channel;delete e.auto;}
+      else if(hasExact){delete e.exact;e.channel=true;e.manualOnly=true;e.auto=false;} // sv207 generic replay manual
     });
     ranked.sort(function(a, b){ return sourceRank(a) - sourceRank(b); });
     ranked = stableSources(m.home, m.away, ranked);
@@ -4439,7 +4439,7 @@ html body .lv-hero-copy{display:flex;flex-direction:column;justify-content:cente
  html body .lv-skel .sk-line,html body .lv-skel .sk-pill,html body .live-dot{animation:none!important}
 }
 </style>
-<script>window.__streamsSv=63; // sv206 live-window fix // sv204 Girona exact + finished dup</script>
+<script>window.__streamsSv=64; // sv207 Bournemouth identity gate // sv206 live-window fix // sv204 Girona exact + finished dup</script>
 <style id="live-taxonomy-sv184">
 /* Sport -> competition -> matches drill-down + upcoming detail */
 html body .lv-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:44px;margin:2px 0 8px}

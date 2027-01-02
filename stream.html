@@ -159,7 +159,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20270102t'; // sv206 live-window != short loop (Bournemouth/Sociedad exact 15-20s window killed) // sv205 Roma short-loop reject/rescue, manual exact tolerance // sv204 Girona exact direct auto, finished dup upcoming // sv201 ad-loop preroll never locks // sv200 manual-switch progress/promotion // sv199 aura kind/manual buttons + no-match-given guard // sv197 daddy/cdn/ppv-mirror/live-must-play // sv195 huri top6 + stale age-only // sv194 exact auto event-ref/segment only, stale max49 // sv193 Sydney channel-proof narrow + stale59 badge merge/stale/manual-ad rescue // sv191 Adelaide proxy/patience + Thunder identity (backend) Adelaide: segmentProven tvapp heavy segment vs preroll heartbeat
+  var STREAM_BUILD = '20270103a'; // sv207 Bournemouth identity gate: segment!=programme, exact slug direct first, generic tvapp manual over exact // sv206 live-window != short loop (Bournemouth/Sociedad exact 15-20s window killed) // sv205 Roma short-loop reject/rescue, manual exact tolerance // sv204 Girona exact direct auto, finished dup upcoming // sv201 ad-loop preroll never locks // sv200 manual-switch progress/promotion // sv199 aura kind/manual buttons + no-match-given guard // sv197 daddy/cdn/ppv-mirror/live-must-play // sv195 huri top6 + stale age-only // sv194 exact auto event-ref/segment only, stale max49 // sv193 Sydney channel-proof narrow + stale59 badge merge/stale/manual-ad rescue // sv191 Adelaide proxy/patience + Thunder identity (backend) Adelaide: segmentProven tvapp heavy segment vs preroll heartbeat
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -385,7 +385,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     if (e.segmentProven === true) { out.segmentProven = true; delete out.prerollRisk; } // sv201 segmentProven direct, no ad shell
     if (e.programmeProven === true) out.programmeProven = true; // sv197 schedule-proven CDN
     if (e.exact === true) out.exact = true; // sv204 direct exact auto priority
-    if ((e.channel === true || e.manualOnly === true || e.auto === false) && !out.programmeProven && !out.segmentProven) { out.channel = true; out.manualOnly = true; out.auto = false; }
+    if ((e.channel === true || e.manualOnly === true || e.auto === false) && !out.programmeProven) { out.channel = true; out.manualOnly = true; out.auto = false; } // sv207 segment!=programme
     if (e.prerollRisk === true && !out.segmentProven) out.prerollRisk = true; // sv201
     // sv189: shell/channel kinds proof>=2 are preroll-risk even
     // from an older backend (Sydney FC in-stream ad channel won).
@@ -448,19 +448,20 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       default: return 10;
     }
   }
-  function exactShaped(e){ // sv204 event-ref direct exact, manual demotion must not hide it from auto
-    if(!e) return false; if(e.exact||e.segmentProven||e.programmeProven) return true;
+  function exactShaped(e){ // sv207 identity-shaped only: segment/numeric channel id != programme (Bournemouth Liverpool replay)
+    if(!e) return false; if(e.programmeProven) return true;
+    if(e.exact && ['tvapp','footybite','pit'].indexOf(e.kind)<0) return true;
     var r=String(e.ref||'');
     return /[?&]eid=\d+/.test(r)||/\/embed\/match\/\d+/.test(r)||/\/clappr\/espn-\d+$/.test(r)||
       ((e.kind==='ppv'||e.kind==='taifood')&&/\/embed\/\d{4}-\d{2}-\d{2}\//.test(r))||
-      ((e.kind==='tvapp'||e.kind==='footybite'||e.kind==='pit')&&/^[A-Za-z0-9._-]{1,64}$/.test(r)&&e.proof!==3);
+      ((e.kind==='sf'||e.kind==='tap4')&&/-vs-/.test(r))||/-vs-/.test(r);
   }
   function orderSources(list){
     list=(list||[]).slice();
     var hasExact=list.some(exactShaped);
     list.forEach(function(e){
       if(exactShaped(e)){e.exact=true;delete e.manualOnly;delete e.channel;delete e.auto;delete e.unresolved;}
-      else if(hasExact&&(e.channel||e.manualOnly||e.auto===false||['bintv','dami','cdnlivetv','fx2','iframe'].indexOf(e.kind)>=0)){
+      else if(hasExact&&(e.channel||e.manualOnly||e.auto===false||['bintv','dami','cdnlivetv','fx2','iframe','tvapp','footybite','pit'].indexOf(e.kind)>=0)){ delete e.exact;
         e.channel=true;e.manualOnly=true;e.auto=false; // wrong channel never auto over exact
       }
     });
@@ -482,7 +483,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         kept.quality = String(e.quality).trim();
       if (typeof e.proof === 'number' && (typeof kept.proof !== 'number' || e.proof < kept.proof)) kept.proof = e.proof;
       if (e.native === true) kept.native = true;
-      if (e.segmentProven === true) { kept.segmentProven = true; delete kept.prerollRisk; delete kept.manualOnly; delete kept.channel; delete kept.auto; delete kept.unresolved; } // sv194 segment clears demotion
+      if (e.segmentProven === true) { kept.segmentProven = true; delete kept.prerollRisk; } // sv207 segment!=programme, manual gate stays
       if (e.programmeProven === true) { kept.programmeProven = true; delete kept.manualOnly; delete kept.channel; delete kept.auto; delete kept.unresolved; } // sv197 schedule-proven clears demotion
       else if (e.prerollRisk && !kept.prerollRisk) kept.prerollRisk = e.prerollRisk;
     });
@@ -4162,7 +4163,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
           // from heavy segmentProven native first frame; spawn
           // them 5s late (or at once if native already failed).
           var spNative = racers.some(function(x){ return x !== r && !x.failed && x.entry && x.entry.segmentProven; });
-          if (r.entry && r.entry.prerollRisk && spNative) {
+          if (r.entry && r.entry.prerollRisk && !exactShaped(r.entry) && spNative) { // sv207 exact delayed segment spawns t0
             r.type = 'embed'; r.embedUrl = ans.iframe;
             setTimeout(function(){
               if (gen !== raceGen || winner || r.failed) return;
