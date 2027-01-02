@@ -159,7 +159,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20270102c'; // sv184
+  var STREAM_BUILD = '20270102d'; // sv186
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -379,6 +379,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     if (typeof e.proof === 'number') out.proof = e.proof;
     if (typeof e.native === 'boolean') out.native = e.native;
     if (e.segmentProven === true) out.segmentProven = true;
+    if (e.channel === true || e.manualOnly === true || e.auto === false) { out.channel = true; out.manualOnly = true; out.auto = false; }
     if (e.prerollRisk === true) out.prerollRisk = true;
     else if (typeof e.prerollRisk === 'number' && e.prerollRisk > 0) out.prerollRisk = e.prerollRisk;
     else if (typeof e.prerollRisk === 'string' && /^(high|medium|yes|true)$/i.test(e.prerollRisk)) out.prerollRisk = true;
@@ -405,7 +406,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     // byRank + streams.html sourceRank. Proof-less counts tier 9.
     var proof = typeof e.proof === 'number' ? e.proof : 9;
     return proof * 100 + (e.native ? 0 : 40) + sourceOrderKind(e)
-      + (e.segmentProven ? -50 : 0) + (e.prerollRisk ? 80 : 0);
+      + (e.segmentProven ? -50 : 0) + (e.prerollRisk ? 80 : 0) + (e.manualOnly ? 1000 : 0);
   }
   function sourceOrderKind(e){
     switch (e.kind) {
@@ -631,7 +632,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // entry + legacy fallback + ETag intent marker).
   function noAutoAdvance(){ return manualMode || !raceAllowed; }
   function sourceClass(entry){
-    if (!entry || !entry.kind) return 'channel';
+    if (!entry || !entry.kind || entry.manualOnly || entry.channel || entry.auto === false) return 'channel';
     var k = String(entry.kind).toLowerCase();
     if (k === 'tvapp' || k === 'footybite' || k === 'sf' || k === 'pit' ||
         k === 'taifood' || k === 'ppv' || k === 'bintv' ||
@@ -2564,6 +2565,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   function playSource(entry, idx, opts){
     if (!entry) return;
     opts = opts || {};
+    if (!opts.manual && (entry.manualOnly || entry.channel || entry.auto === false)) { renderSourceButtons(); setStatus2('failed','No verified server for this exact match yet — tap a server below to try it manually.','err',true); return; }
     if (opts.manual && !opts.reconnect && !raceActive) {
       var prevPlaying = (playedYet || iframeShown) && currentEntry &&
         !sameEntry(currentEntry, entry)
@@ -3197,6 +3199,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     if (matchNotStarted()) return false;
     var entries = [];
     list.forEach(function(e, i){
+      if (e.manualOnly || e.channel || e.auto === false) return; // wrong-sport guard: unproven channel never auto
       if (opts.exclude && opts.exclude[entryKey(e)]) return;
       if (opts.incumbent && e.kind === opts.incumbent.kind && String(e.ref) === String(opts.incumbent.ref)) return;
       entries.push({ entry: e, idx: i, q: raceQuality(e), remembered: i === opts.rememberedIdx });

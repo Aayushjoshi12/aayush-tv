@@ -564,6 +564,7 @@ document.addEventListener("click",function(e){
     if (typeof e.proof === "number") out.proof = e.proof;
     if (typeof e.native === "boolean") out.native = e.native;
     if (e.segmentProven === true) out.segmentProven = true;
+    if (e.channel === true || e.manualOnly === true || e.auto === false) { out.channel = true; out.manualOnly = true; out.auto = false; }
     if (e.prerollRisk === true) out.prerollRisk = true;
     else if (typeof e.prerollRisk === "number" && e.prerollRisk > 0) out.prerollRisk = e.prerollRisk;
     else if (typeof e.prerollRisk === "string" && /^(high|medium|yes|true)$/i.test(e.prerollRisk)) out.prerollRisk = true;
@@ -576,7 +577,7 @@ document.addEventListener("click",function(e){
   // iframe, unknown iframe, gated last-resort iframe. Must match
   // the RANK table in api/sources.js.
   function isChannelSource(e){
-    if (!e) return true;
+    if (!e || e.manualOnly || e.channel || e.auto === false) return true;
     if (e.kind === "iframe")
       return !/youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(String(e.ref || ""));
     return !(e.kind === "tvapp" || e.kind === "footybite" || e.kind === "sf" ||
@@ -596,7 +597,7 @@ document.addEventListener("click",function(e){
     // leg) counts as tier 9, never jumps ahead of proven embeds.
     var proof = typeof e.proof === 'number' ? e.proof : 9;
     return proof * 100 + (e.native ? 0 : 40) + sourceRankKind(e)
-      + (e.segmentProven ? -50 : 0) + (e.prerollRisk ? 80 : 0);
+      + (e.segmentProven ? -50 : 0) + (e.prerollRisk ? 80 : 0) + (e.manualOnly ? 1000 : 0);
   }
   function sourceRankKind(e){
     switch (e.kind) {
@@ -4348,7 +4349,7 @@ html body .lv-hero-copy{display:flex;flex-direction:column;justify-content:cente
  html body .lv-skel .sk-line,html body .lv-skel .sk-pill,html body .live-dot{animation:none!important}
 }
 </style>
-<script>window.__streamsSv=49;</script>
+<script>window.__streamsSv=50;</script>
 <style id="live-taxonomy-sv184">
 /* Sport -> competition -> matches drill-down + upcoming detail */
 html body .lv-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:44px;margin:2px 0 8px}
