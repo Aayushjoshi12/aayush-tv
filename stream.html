@@ -159,7 +159,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20270102h'; // sv190 Adelaide: segmentProven tvapp heavy segment vs preroll heartbeat
+  var STREAM_BUILD = '20270102i'; // sv191 Adelaide proxy/patience + Thunder identity (backend) Adelaide: segmentProven tvapp heavy segment vs preroll heartbeat
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -2574,7 +2574,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       f.dataset.srcSet = '1';
       f.src = embedUrlWithAutoplay(url);
     }
-    mp.timer = setTimeout(function(){ mp.fail(); }, 12000); // 12s no-proof deadline
+    mp.timer = setTimeout(function(){ mp.fail(); }, (entry && entry.segmentProven) ? 18000 : 12000); // sv191 segmentProven manual patience
     raceResolveUrl(entry).then(function(ans){
       if (mp.done || manualPending !== mp) return;
       if (!ans || ans.soon) { mp.fail(); return; }
@@ -3859,7 +3859,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
             for (var i = 0; i < d.length; i += 16) { var lum = (d[i] + d[i+1] + d[i+2]) / 3; sum += lum; n++; if (lum > 42) bright++; }
             if (bright / n > 0.01 || sum / n > 10) { if (++r.picHits >= 2) { clearInterval(r.picTimer); r.picTimer = null; onReady(r); } }
             else if (waited > 2500 && (v.currentTime || 0) > (r.picCt0 || 0) + 1.5 && !v.paused) { clearInterval(r.picTimer); r.picTimer = null; onReady(r); }
-            else if (waited > 12000) { clearInterval(r.picTimer); r.picTimer = null; r.fail(); }
+            else if (waited > (r.entry && r.entry.segmentProven ? 18000 : 12000)) { clearInterval(r.picTimer); r.picTimer = null; r.fail(); } // sv191 heavy segmentProven patience
           } catch (e) {
             if (waited > 2500) { clearInterval(r.picTimer); r.picTimer = null; onReady(r); }
           }
@@ -3912,7 +3912,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
             var codecBad = data.details === 'bufferIncompatibleCodecsError' || data.details === 'bufferAddCodecError';
             if (!r.ready && /^(fragLoadError|fragLoadTimeOut|levelLoadError|levelLoadTimeOut|manifestLoadError|manifestLoadTimeOut)$/.test(data.details || '')) {
               r.loadErrs++;
-              if (r.loadErrs >= 5 && Date.now() - t0 > 10000) { if (r.promoted) handleFatal(); else r.fail(); return; } // auto patience = manual: transient frag errors must not kill direct and hand win to black embed (PDC Darts)
+              if (r.loadErrs >= 5 && Date.now() - t0 > (r.entry && r.entry.segmentProven ? 18000 : 10000)) { if (r.promoted) handleFatal(); else r.fail(); return; } // sv191 // auto patience = manual: transient frag errors must not kill direct and hand win to black embed (PDC Darts)
             }
             if (!data.fatal && !codecBad) {
               if (r.promoted && window.Hls) {
@@ -3945,6 +3945,19 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         if (!ans || ans.soon) { r.fail(); return; }
         if (ans.iframe) {
           if (embedCount >= RACE_EMBED_MAX) { pendingEmbeds.push({ idx: r.idx, entry: r.entry, url: ans.iframe }); r.fail(); return; }
+          // sv191 Adelaide: preroll embeds steal bandwidth/CPU
+          // from heavy segmentProven native first frame; spawn
+          // them 5s late (or at once if native already failed).
+          var spNative = racers.some(function(x){ return x !== r && !x.failed && x.entry && x.entry.segmentProven; });
+          if (r.entry && r.entry.prerollRisk && spNative) {
+            r.type = 'embed'; r.embedUrl = ans.iframe;
+            setTimeout(function(){
+              if (gen !== raceGen || winner || r.failed) return;
+              if (embedCount >= RACE_EMBED_MAX) { r.fail(); return; }
+              spawnEmbed(r, ans.iframe);
+            }, 5000);
+            return;
+          }
           spawnEmbed(r, ans.iframe);
           return;
         }
