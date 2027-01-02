@@ -3941,7 +3941,7 @@ function atvSetPendingResume(reason) {
   if (cap && cap.key === key && cap.t > 10) cand = { ...cap };
   else {
     const hit = atvResumeGet(key);
-    if (hit) cand = { key, t: hit.t, dur: hit.dur, paused: false,
+    if (hit) cand = { key, t: hit.t, dur: hit.dur, paused: false, fromStore: true,
       rate: 1, vol: 1, muted: false, audioLabel: "", capLabel: "",
       qualityMode: "auto", qualityHeight: 0 };
   }
@@ -3962,7 +3962,10 @@ function atvApplyResume(video) {
   const pend = atvPendingResume;
   if (!pend || !video) return;
   if (pend.key !== atvResumeIdentity()) { atvPendingResume = null; return; }
-  if (Date.now() - pend.at > 60000) { atvPendingResume = null; return; }
+  /* sv176: 60s expiry killed resume while the viewer sat on
+     the Resume prompt (Dark Knight 20:59 -> winner restarted
+     0:13). Saved-position resume lives 15min, switch 5min. */
+  if (Date.now() - pend.at > (pend.fromStore ? 900000 : 300000)) { atvPendingResume = null; return; }
   video._atvResumeKey = pend.key;
   const dur = isFinite(video.duration) ? video.duration : 0;
   if (!dur) return; // metadata not in yet; tracker retries
@@ -4009,6 +4012,202 @@ function atvApplyResume(video) {
   atvPendingResume = null;
   setPlayerStatus("Resumed at " + atvFmtPos(target) + " (saved in your browser)");
 }
+
+/* sv176 Resume dialog + switching card. Dialog shows only for
+   a SAVED position on open (not same-session switch/rescue).
+   The race runs behind it (first-playing not blocked); the
+   winner is held paused/muted under the card until Resume.
+   Start over clears the saved position for this title/episode. */
+let atvResumeChoice = null;
+function atvFmtLeft(sec) {
+  sec = Math.max(0, Math.round(sec || 0));
+  const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+  if (h && m === 60) return (h + 1) + "h left";
+  return h ? h + "h " + m + "m left" : Math.max(1, m) + "m left";
+}
+function atvCardLogo() {
+  try {
+    const m = currentWatchMeta || {};
+    if (currentWatchMetaTitle === currentTitle && m.logo) return m.logo;
+    const img = document.querySelector("#detail-panel .d-logo");
+    return (img && (img.currentSrc || img.src)) || "";
+  } catch { return ""; }
+}
+function atvCardHead(card) {
+  const logo = atvCardLogo();
+  if (logo) {
+    const img = document.createElement("img");
+    img.className = "atv-card-logo"; img.alt = currentTitle || "";
+    img.onerror = () => { img.remove(); atvCardTitleText(card); };
+    img.src = logo;
+    card.appendChild(img);
+  } else atvCardTitleText(card);
+  if (currentIsSeries) {
+    const ep = document.createElement("div");
+    ep.className = "atv-card-ep";
+    ep.textContent = "Season " + currentWatchSeason + " · Episode " + currentWatchEpisode;
+    card.appendChild(ep);
+  }
+}
+function atvCardTitleText(card) {
+  if (card.querySelector(".atv-card-title")) return;
+  const t = document.createElement("div");
+  t.className = "atv-card-title";
+  t.textContent = currentTitle || "Resume watching?";
+  card.insertBefore(t, card.firstChild);
+}
+function atvSeekRetry(target, play) {
+  /* sv176: after Resume/Start-over, seek-retry the visible
+     winner until its clock actually lands (embed winners get
+     postMessage; native seek can be overwritten once by hls). */
+  let tries = 0;
+  const tick = () => {
+    const { video, iframe } = atvVisiblePlayerNode();
+    if (video) {
+      const dur = isFinite(video.duration) ? video.duration : 0;
+      if (dur > 180 && Math.abs((video.currentTime || 0) - target) < 5) {
+        if (play && video.paused) video.play().catch(() => {});
+        return;
+      }
+      if (dur > 180) { try { video.currentTime = Math.min(target, dur - 5); } catch {} }
+      if (play && video.paused && dur > 180) video.play().catch(() => {});
+    } else if (iframe) {
+      try { iframe.contentWindow.postMessage({ type: "atv-seek", time: Math.round(target) }, "*"); } catch {}
+      if (tries > 2) return;
+    }
+    if (++tries < 30) setTimeout(tick, 500);
+  };
+  tick();
+}
+function atvShowResumeDialog(pend) {
+  const stage = playerStageEl();
+  if (!stage || !pend || atvResumeChoice) return;
+  atvResumeChoice = { key: pend.key, t: pend.t, dur: pend.dur };
+  pend.paused = true; // hold winner under card until choice
+  const wrap = document.createElement("div");
+  wrap.className = "atv-card-wrap atv-resume-wrap";
+  wrap.setAttribute("role", "dialog");
+  wrap.setAttribute("aria-modal", "true");
+  wrap.setAttribute("aria-label", "Resume watching?");
+  const card = document.createElement("div");
+  card.className = "atv-card";
+  atvCardHead(card);
+  const h = document.createElement("div");
+  h.className = "atv-card-title"; h.textContent = "Resume watching?";
+  card.appendChild(h);
+  const bar = document.createElement("div"); bar.className = "atv-card-bar";
+  const fill = document.createElement("i");
+  fill.style.width = Math.min(100, Math.max(1, pend.t / pend.dur * 100)) + "%";
+  bar.appendChild(fill); card.appendChild(bar);
+  const meta = document.createElement("div"); meta.className = "atv-card-meta";
+  const left = document.createElement("span");
+  left.textContent = "You left off at " + atvFmtPos(pend.t);
+  const remain = document.createElement("span");
+  remain.textContent = atvFmtLeft(pend.dur - pend.t);
+  meta.append(left, remain); card.appendChild(meta);
+  const btns = document.createElement("div"); btns.className = "atv-card-btns";
+  const resume = document.createElement("button");
+  resume.type = "button"; resume.className = "atv-card-btn atv-card-resume";
+  resume.innerHTML = "<span aria-hidden=\"true\">▶</span> Resume";
+  const start = document.createElement("button");
+  start.type = "button"; start.className = "atv-card-btn atv-card-start";
+  start.innerHTML = "<span aria-hidden=\"true\">↺</span> Start over";
+  btns.append(resume, start); card.appendChild(btns);
+  wrap.appendChild(card);
+  const decide = (doResume) => {
+    const choice = atvResumeChoice;
+    atvResumeChoice = null;
+    wrap.remove();
+    if (!choice) return;
+    if (doResume) {
+      /* Re-arm fresh: however long the prompt sat, the winner
+         seek-retries to the saved time now. */
+      atvPendingResume = { key: choice.key, t: choice.t, dur: choice.dur,
+        paused: false, rate: 1, vol: 1, muted: false, audioLabel: "",
+        capLabel: "", qualityMode: "auto", qualityHeight: 0,
+        at: Date.now(), reason: "open", fromStore: true, appliedTo: null };
+      const { video } = atvVisiblePlayerNode();
+      if (video) { video.muted = false; atvApplyResume(video); }
+      atvSeekRetry(choice.t, true);
+      setPlayerStatus("Resumed at " + atvFmtPos(choice.t) + " (saved in your browser)");
+    } else {
+      const all = atvResumeStore();
+      if (all[choice.key]) { delete all[choice.key]; atvResumeWrite(all); }
+      atvPendingResume = null;
+      if (atvPosState && atvPosState.key === choice.key) atvPosState.t = 0;
+      atvEmbedClock = null;
+      const { video } = atvVisiblePlayerNode();
+      if (video) video.muted = false;
+      atvSeekRetry(0, true);
+      setPlayerStatus("Starting from the beginning");
+    }
+  };
+  resume.addEventListener("click", () => decide(true));
+  start.addEventListener("click", () => decide(false));
+  wrap.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); decide(true); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); decide(true); }
+    else if (e.key === "Tab") {
+      e.preventDefault();
+      (document.activeElement === resume ? start : resume).focus();
+    }
+  });
+  stage.appendChild(wrap);
+  try { resume.focus({ preventScroll: true }); } catch {}
+}
+/* Hold the winner paused under the dialog (native). Embed
+   winners cannot be paused cross-origin; the card covers them
+   and their start-time param already targets the saved time. */
+document.addEventListener("playing", (e) => {
+  if (!atvResumeChoice) return;
+  const stage = playerStageEl();
+  if (stage && e.target && stage.contains(e.target) && e.target.tagName === "VIDEO") {
+    try { e.target.pause(); e.target.muted = true; } catch {}
+  }
+}, true);
+let atvSwitchCardEl = null, atvSwitchCardTimer = null;
+function atvShowSwitchCard(label, t, dur) {
+  const stage = playerStageEl();
+  if (!stage || atvResumeChoice) return;
+  atvHideSwitchCard();
+  const wrap = document.createElement("div");
+  wrap.className = "atv-card-wrap atv-switch-wrap";
+  wrap.setAttribute("aria-live", "polite");
+  const card = document.createElement("div");
+  card.className = "atv-card atv-switch-card";
+  atvCardHead(card);
+  const row = document.createElement("div"); row.className = "atv-switch-row";
+  const spin = document.createElement("div"); spin.className = "atv-switch-spin";
+  spin.setAttribute("aria-hidden", "true");
+  const texts = document.createElement("div");
+  const head = document.createElement("div"); head.className = "atv-switch-head";
+  head.textContent = "Switching to " + label;
+  const sub = document.createElement("div"); sub.className = "atv-switch-sub";
+  sub.textContent = t > 10
+    ? "Resuming at " + atvFmtPos(t) + (dur > t ? " · " + atvFmtLeft(dur - t) : "")
+    : "Finding the fastest picture…";
+  texts.append(head, sub); row.append(spin, texts); card.appendChild(row);
+  if (t > 10 && dur > t) {
+    const bar = document.createElement("div"); bar.className = "atv-card-bar";
+    const fill = document.createElement("i");
+    fill.style.width = Math.min(100, Math.max(1, t / dur * 100)) + "%";
+    bar.appendChild(fill); card.appendChild(bar);
+  } else {
+    const bar = document.createElement("div"); bar.className = "atv-switch-bar";
+    bar.appendChild(document.createElement("i")); card.appendChild(bar);
+  }
+  wrap.appendChild(card);
+  stage.appendChild(wrap);
+  atvSwitchCardEl = wrap;
+  /* Never trap the viewer behind the card: picture or 15s ends it. */
+  atvSwitchCardTimer = setTimeout(atvHideSwitchCard, 15000);
+}
+function atvHideSwitchCard() {
+  if (atvSwitchCardTimer) { clearTimeout(atvSwitchCardTimer); atvSwitchCardTimer = null; }
+  if (atvSwitchCardEl) { atvSwitchCardEl.remove(); atvSwitchCardEl = null; }
+}
+window.atvShowSwitchCard = atvShowSwitchCard;
+window.atvHideSwitchCard = atvHideSwitchCard;
 /* Tracker: 1s tick, saves throttled, applies pending resume,
    keeps the embed elapsed clock. Hidden tab: save once, no
    stall verdicts (perf rules unchanged). */
@@ -4023,10 +4222,16 @@ setInterval(() => {
         video._atvResumeKey = st.key;
       atvPosState = st;
       atvPrefsSave(st); atvApplyPrefs(video);
-      if (!video.paused && !video.ended) atvResumeSave(st.key, st.t, st.dur, false);
+      const pendHold = atvPendingResume && atvPendingResume.key === st.key &&
+        st.t < atvPendingResume.t - 10;
+      if (!pendHold && !atvResumeChoice && !video.paused && !video.ended)
+        atvResumeSave(st.key, st.t, st.dur, false);
       if (video.ended) atvResumeSave(st.key, st.dur, st.dur, true); // clears
     }
     atvApplyResume(video);
+    if (atvResumeChoice && !video.paused) { try { video.pause(); video.muted = true; } catch {} }
+    if (atvSwitchCardEl && !video.paused && video.readyState >= 3 &&
+        atvFrameState(video) !== "black") atvHideSwitchCard();
   } else if (iframe) {
     const key = atvResumeIdentity();
     if (!atvEmbedClock || atvEmbedClock.key !== key) {
@@ -4041,7 +4246,8 @@ setInterval(() => {
           { type: "atv-seek", time: Math.round(pend.t) }, "*"); } catch {}
         setPlayerStatus("Resuming at " + atvFmtPos(pend.t) +
           " — if this server starts from the beginning, tap another server");
-        atvPendingResume = null;
+        pend.embedTried = true; /* sv176: keep target — a native
+          rescue winner still seek-retries to it */
       }
     }
   }
@@ -4484,6 +4690,7 @@ function atvRevealVideo(v) {
   playerPlaying();
 }
 function playerPlaying() {
+  if (window.atvHideSwitchCard) window.atvHideSwitchCard();
   const st = playerStageEl();
   if (st) st.dataset.state = "playing";
   stopPlayerElapsed();
@@ -4491,6 +4698,7 @@ function playerPlaying() {
   cacheWinner(currentWatchSource);
 }
 function playerError() {
+  if (window.atvHideSwitchCard) window.atvHideSwitchCard();
   const st = playerStageEl();
   if (st) st.dataset.state = "error";
   stopPlayerElapsed();
@@ -4530,7 +4738,12 @@ function renderServerPills(row) {
       b.title = exactUnavailableNote(s.label);
     }
     b.addEventListener("click", () => {
-      if (s.id === currentWatchSource && watchManualSource === s.id) return; // sv147: tapping active server must not restart it
+      if (s.id === currentWatchSource) { // sv176: re-tapping the ACTIVE server (auto winner or manual) is a no-op — it restarted/buffered playback. Error state may retry.
+        const stg = playerStageEl(), md = playerMediaEl();
+        if (stg && stg.dataset.state !== "error" && md && md.querySelector("video,iframe")) {
+          setPlayerStatus("Already on " + s.label); return;
+        }
+      }
       if (cachedWatchdog) { clearTimeout(cachedWatchdog); cachedWatchdog = null; }
       playerPlayStartedAt = Date.now();
       currentWatchSource = s.id;
@@ -4824,7 +5037,13 @@ function renderWatchPlayer() {
   renderServerPills(shell.querySelector(".watch-srcs"));
   renderWatchEpisodePicker(wrap);
   const src = WATCH_SOURCES.find((x) => x.id === currentWatchSource) || WATCH_SOURCES[0];
-  if (manualPick) setPlayerStatus("Opening " + src.label + "…");
+  if (manualPick) {
+    setPlayerStatus("Opening " + src.label + "…");
+    const pend = atvPendingResume;
+    atvShowSwitchCard(src.label, pend ? pend.t : 0, pend ? pend.dur : 0);
+  } else if (atvPendingResume && atvPendingResume.fromStore) {
+    atvShowResumeDialog(atvPendingResume); // race runs behind it
+  }
   /* sv118 manual-tap hang cap: tapped embeds/natives with no
      failure signal (S5 "preparing", S3 fetching, S9 checking on
      CID E10) sat loading forever. If this exact manual render
@@ -5838,6 +6057,7 @@ async function raceNativePlayers(wrap, tmdb) {
     if (toRacer && fromRacer.iframe && (fromRacer.id === "vidrift" || Date.now() - raceStart > 45000)) return; // sv150
     if (toRacer && toRacer.shortCopy && !fromRacer.shortCopy && Date.now() - raceStart < 30000) return; // sv172 playing lock: short copy never yanks a playing/full server (last-resort after 30s unproven)
     if (toRacer && fromRacer.video && atvRecentlyAdvancing(fromRacer.video)) return; // sv173 playing+advancing never switches proactively
+    if (toRacer && fromRacer.iframe && !fromRacer.wontPlay && Date.now() - (fromRacer.wonAt || raceStart) > 8000) return; // sv176 embed playing >8s locked
     const next = (toRacer && toRacer.video && !toRacer.destroyed && !failed.has(toRacer.id)) ? toRacer : readyPool.find((r) => r !== fromRacer && r.video && r.pictureReady && !r.destroyed && !failed.has(r.id)); // sv147 destroyed target never shown
     const resumeAt = fromRacer.video ? (fromRacer.video.currentTime || 0) : Math.max(0, (Date.now() - (fromRacer.wonAt || Date.now())) / 1000);
     failed.add(fromRacer.id); watchTriedSources.add(fromRacer.id);
@@ -5962,19 +6182,23 @@ async function raceNativePlayers(wrap, tmdb) {
          first) takes over instead of CineSrc loading forever. */
       if (racer.id !== "vidrift") { const checkUnproven = () => {
         if (!alive() || winner !== racer || racer.progressProof) return;
-        if (Date.now() - (racer.wonAt || raceStart) > 20000) { racer.progressProof = true; return; } // sv174: embed survived 20s with no wont-play signal = playing, locked
-        const nat = racers.find((r) => r.video && r.pictureReady && !r.shortCopy && !r.destroyed && !failed.has(r.id))
-          || racers.find((r) => (r.id === "cinesrc" || r.id === "holly") && r.video && !r.shortCopy && !r.destroyed)
-          || racers.find((r) => r.video && !r.shortCopy && !r.destroyed && !failed.has(r.id))
-          || (Date.now() - raceStart > 30000 ? racers.find((r) => r.video && !r.destroyed && !failed.has(r.id)) : null); // sv172 short copy only as 30s last resort
+        /* sv176 playing lock: sv174 checked at 12s and rescued
+           to ANY cinesrc/holly video (not picture-verified), so a
+           playing Panchayat Server 3 embed was yanked to Server 4
+           inside 35s. Proactive rescue now only inside 8s of the
+           embed win and only to a picture-verified native; after
+           that the embed is playing and locked. Wont-play/stall
+           rescue (explicit signal) is unchanged. */
+        if (Date.now() - (racer.wonAt || raceStart) > 8000) { racer.progressProof = true; return; }
+        const nat = racers.find((r) => r.video && r.pictureReady && !r.shortCopy && !r.destroyed && !failed.has(r.id));
         if (nat) rescueSwitch(racer, nat);
-        else if (nativePending.size && Date.now() - raceStart < 45000) {
+        else if (nativePending.size && Date.now() - (racer.wonAt || raceStart) < 8000) {
           // sv155: natives (S3/S8 proven copies) still resolving: re-arm,
           // never leave race / honest-fail behind unproven embed.
           racer._unprovenTimer = setTimeout(checkUnproven, 2000);
         } else rescueSwitch(racer, null);
       };
-      racer._unprovenTimer = setTimeout(checkUnproven, (racer.id === "aura" || racer.id === "filix") ? 8000 : 12000); }
+      racer._unprovenTimer = setTimeout(checkUnproven, 6000); }
       if (exactOnlyNow()) setTimeout(() => {
         if (!alive() || currentWatchSource !== racer.id || !racer.iframe.isConnected) return;
         exactDeadlineNote(wrap, racer.iframe);
@@ -5991,6 +6215,7 @@ async function raceNativePlayers(wrap, tmdb) {
     // away, the video shows, its button goes active.
     showRacer(racer.video); // non-black picture verified by armNativeWin
     atvRevealVideo(racer.video); // unmute only now, with picture
+    if (typeof atvApplyResume === "function") atvApplyResume(racer.video); // sv176 winner seek-retry, not tracker-only
     // Winner stays in place (no DOM move); its race-sized buffer
     // cap is lifted back to the normal single-player size.
     if (racer.hls && racer.hls.config) {
@@ -6078,7 +6303,7 @@ async function raceNativePlayers(wrap, tmdb) {
     }
     if (d.type !== "vidrift:wont-play" && d.type !== "vidrift:unreleased") return;
     window.removeEventListener("message", s4Msg);
-    if (winner && winner.id === "vidrift") { setPlayerStatus("Server 4 couldn't play — switching to the fastest ready server"); const nat = racers.find((r) => r.video && r.pictureReady && !r.destroyed && !failed.has(r.id)) || racers.find((r) => (r.id === "cinesrc" || r.id === "holly") && r.video && !r.destroyed && !failed.has(r.id)) || racers.find((r) => r.video && !r.destroyed && !failed.has(r.id)); rescueSwitch(winner, nat || null); } // sv153 buffering native rescues too, not only picture-ready
+    if (winner && winner.id === "vidrift") { winner.wontPlay = true; setPlayerStatus("Server 4 couldn't play — switching to the fastest ready server"); const nat = racers.find((r) => r.video && r.pictureReady && !r.destroyed && !failed.has(r.id)) || racers.find((r) => (r.id === "cinesrc" || r.id === "holly") && r.video && !r.destroyed && !failed.has(r.id)) || racers.find((r) => r.video && !r.destroyed && !failed.has(r.id)); rescueSwitch(winner, nat || null); } // sv153 buffering native rescues too, not only picture-ready
     else if (!winner) fail("vidrift");
   };
   window.addEventListener("message", s4Msg);
@@ -6705,6 +6930,7 @@ async function atvSwitchLane(video, idx, auto) {
   if (!lanes || !lanes[idx] || idx === video._atvLaneIdx) return false;
   const prevIdx = video._atvLaneIdx || 0;
   const lane = lanes[idx];
+  if (window.atvShowSwitchCard) window.atvShowSwitchCard(lane.label, video.currentTime || 0, isFinite(video.duration) ? video.duration : 0);
   /* sv173 position lock: the target position is captured ONCE
      from the playing lane and carried across every failover.
      sv172 re-read currentTime from each failed black lane
@@ -6813,8 +7039,8 @@ async function atvSwitchLane(video, idx, auto) {
     const ct = video.currentTime || 0;
     if (lastCt !== null && ct > lastCt + 0.3 && video.readyState >= 3) advanced = true;
     lastCt = ct;
-    if (advanced && seekDone) { clearInterval(iv); video._atvLaneTarget = null; return; }
-    if (state.paused && seekDone && video.readyState >= 2) { clearInterval(iv); return; }
+    if (advanced && seekDone) { clearInterval(iv); video._atvLaneTarget = null; if (window.atvHideSwitchCard) window.atvHideSwitchCard(); return; }
+    if (state.paused && seekDone && video.readyState >= 2) { clearInterval(iv); if (window.atvHideSwitchCard) window.atvHideSwitchCard(); return; }
     if (Date.now() - switchAt > 10000) {
       clearInterval(iv);
       video.removeEventListener("loadedmetadata", onReady);
@@ -11498,7 +11724,54 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=175;
+
+<style id="movies-sv176">
+/* sv176 Resume dialog + server-switch card (Aayush screenshot
+   2027-01-02: Server 3's clean Resume card — title logo,
+   progress, left-off/remaining, white Resume + dark Start
+   over). Ours, generic Server labels only, never source names.
+   Race keeps running behind the dialog; choice only reveals. */
+.atv-card-wrap{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.45);font-family:inherit;animation:atvCardFade .25s ease both}
+@keyframes atvCardFade{from{opacity:0}to{opacity:1}}
+.atv-card{width:min(520px,100%);max-height:100%;overflow-y:auto;background:rgba(18,18,20,.94);border:1px solid rgba(255,255,255,.09);border-radius:18px;padding:28px;box-shadow:0 24px 70px rgba(0,0,0,.65);color:#fff;box-sizing:border-box}
+.atv-card-logo{display:block;max-height:54px;max-width:72%;object-fit:contain;object-position:left center;margin:0 0 18px}
+.atv-card-title{font-size:24px;font-weight:700;letter-spacing:-.3px;line-height:1.2;margin:0 0 18px;color:#fff}
+.atv-card-ep{font-size:14px;font-weight:600;color:#b3b3b3;margin:-10px 0 14px}
+.atv-card-bar{height:4px;border-radius:999px;background:#3a3a3a;overflow:hidden;margin:0 0 10px}
+.atv-card-bar i{display:block;height:100%;background:#fff;border-radius:999px}
+.atv-card-meta{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:#b3b3b3;margin:0 0 22px}
+.atv-card-btns{display:flex;gap:12px}
+.atv-card-btn{flex:1;min-height:52px;border:0;border-radius:10px;font-family:inherit;font-size:16px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 14px;transition:filter .15s,transform .15s}
+.atv-card-btn:hover{filter:brightness(1.08)}
+.atv-card-btn:active{transform:scale(.98)}
+.atv-card-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.atv-card-resume{flex:1.25;background:#fff;color:#000}
+.atv-card-start{background:#2b2b2b;color:#fff}
+.atv-switch-card{width:min(430px,100%);text-align:left}
+.atv-switch-row{display:flex;align-items:center;gap:14px;margin:0 0 16px}
+.atv-switch-spin{flex:0 0 auto;width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#fff;animation:race-spin .75s linear infinite}
+.atv-switch-head{font-size:19px;font-weight:700;line-height:1.25;color:#fff}
+.atv-switch-sub{font-size:14px;color:#b3b3b3;margin-top:3px;line-height:1.4}
+.atv-switch-bar{height:4px;border-radius:999px;background:#3a3a3a;overflow:hidden}
+.atv-switch-bar i{display:block;height:100%;width:38%;background:#fff;border-radius:999px;animation:atvSwitchSlide 1.15s ease-in-out infinite}
+@keyframes atvSwitchSlide{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+@media(max-width:640px){
+ .atv-card-wrap{padding:10px}
+ .atv-card{padding:13px 16px;border-radius:14px}
+ .atv-card-logo{max-height:24px;margin-bottom:8px}
+ .atv-card-title{font-size:17px;margin-bottom:8px}
+ .atv-card-ep{font-size:12.5px;margin:-4px 0 8px}
+ .atv-card-meta{font-size:12.5px;margin-bottom:11px}
+ .atv-card-btns{gap:9px}
+ .atv-card-btn{min-height:46px;font-size:14.5px;border-radius:9px;padding:8px 10px}
+ .atv-switch-head{font-size:16.5px}
+ .atv-switch-sub{font-size:12.5px}
+ .atv-switch-spin{width:28px;height:28px}
+ .atv-switch-row{margin-bottom:12px}
+}
+@media(prefers-reduced-motion:reduce){.atv-card-wrap{animation:none}.atv-switch-spin,.atv-switch-bar i{animation:none}}
+</style>
+<script>window.__moviesSv=176;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
