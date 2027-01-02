@@ -2302,7 +2302,7 @@ function openMoviesMod(item, cardEl) {
     epsSection.appendChild(el("div", "d-eps-body", "Loading episodes…"));
     return epsSection;
   };
-  const selectEpisode = (season, episode, playNow) => {
+  const selectEpisode = /* sv170: sv169 duplicate-const syntax error fixed */ (season, episode, playNow) => {
     const wrap0 = $("watch-wrap");
     const alreadyPlayingThis = !!(playNow && wrap0 && wrap0.classList.contains("show")
       && wrap0.querySelector(".player-shell")
@@ -3167,10 +3167,18 @@ async function aqTmdbId(title, year, isSeries) {
     const d = await getJSON(MOVIE_RESOLVER + "?aq=" + encodeURIComponent(baseTitle(title))).catch(() => null);
     const items = (d && d.items) || [];
     const want = normTitle(baseTitle(title));
+    /* sv170: a season card ("Panchayat — Season 5", year 2026)
+       carries the SEASON year; the show entry carries its first
+       year (2020). Year+-1 rejected the exact title+type hit,
+       TMDB became null and every id-keyed server died -> false
+       "No server could play" (Panchayat S2-S5, Mirzapur S2/S3,
+       Paatal Lok S2). Season-suffixed: exact title+type only,
+       same rule cinemetaMeta already used. */
+    const seasonCard = /Season\s*\d/i.test(title || "");
     const hit = items.find((x) => x && (x.tmdbId || x.tmdb) &&
       normTitle(x.title || "") === want &&
       ((x.type === "tv") === !!series) &&
-      (!year || !x.year || Math.abs(parseInt(x.year, 10) - parseInt(year, 10)) <= 1));
+      (seasonCard || !year || !x.year || Math.abs(parseInt(x.year, 10) - parseInt(year, 10)) <= 1));
     return hit ? (hit.tmdbId || hit.tmdb) : null;
   } catch { return null; }
 }
@@ -3212,7 +3220,11 @@ async function resolveTmdbId(title, year, isSeries) {
          the catalog (aq) exact title+year+type before rejecting. */
       var _imdbOk = !!(currentItemImdb && title === currentTitle &&
         String(meta.imdb_id || meta.id || "") === String(currentItemImdb));
-      if (!_imdbOk && ((_nm && _wt && _nm !== _wt && !_nm.includes(_wt) && !_wt.includes(_nm)) || (_yr && _wy && Math.abs(_yr - _wy) > 1))) {
+      /* sv170: season card year is the season's, meta year is the
+         show's first year — name must still match exactly, year
+         diff alone must not reject (see aqTmdbId). */
+      var _seasonCard = /Season\s*\d/i.test(title || "");
+      if (!_imdbOk && ((_nm && _wt && _nm !== _wt && !_nm.includes(_wt) && !_wt.includes(_nm)) || (!_seasonCard && _yr && _wy && Math.abs(_yr - _wy) > 1))) {
         const aqId = await aqTmdbId(title, year, isSeries);
         if (aqId) { watchCacheSet(key, aqId); return aqId; }
         return null;
@@ -5056,6 +5068,16 @@ async function raceNativePlayers(wrap, tmdb) {
   };
   const racers = []; // {id, video, iframe, hls, blobUrl}
   const failed = new Set();
+  /* sv170 permanent no-false-fail system: every leg that proves
+     a real copy (resolved playlist/manifest) is registered.
+     Honest-fail may not declare "no server" while a registered
+     copy exists — it rescues/retries that server first. Audit
+     hook: window.__atvRaceDebug holds the last race verdicts
+     (title/season/episode/tmdb/resolved/failed/winner) so a
+     sample audit can see per-server truth without guessing. */
+  const resolvedCopies = new Map();
+  const raceDebug = (winnerId) => { try { window.__atvRaceDebug = { title: currentTitle, season: currentWatchSeason, episode: currentWatchEpisode, tmdb: tmdb || null, resolved: [...resolvedCopies.keys()], failed: [...failed], winner: winnerId || (winner && winner.id) || null, at: Date.now() }; } catch {} };
+  const markResolved = (id) => { if (!resolvedCopies.has(id)) resolvedCopies.set(id, Date.now()); raceDebug(); };
   let winner = null;
   /* sv124 FCFS rescue pool: ready servers in the order they
      became ready (native = verified picture, embed = loaded).
@@ -5245,6 +5267,7 @@ async function raceNativePlayers(wrap, tmdb) {
         // 2.5s) is Server 8 now — fail() would destroy its racer.
         if (!got) { if (!fallbackStarted.has(s.id)) { const fb = hollyFallbackEmbedUrl(); if (fb) embedFallback(s.id, fb); else fail(s.id); } return; }
         if (got.kind === "hls" && got.hls) {
+          failed.delete(s.id); markResolved(s.id); // sv170: proven native copy supersedes an earlier embed-leg failure for this id
           const video = document.createElement("video");
           video.controls = true; video.playsInline = true; video.preload = "metadata";
           video.muted = true; video.crossOrigin = "anonymous"; video.title = "Watch " + currentTitle; // CORS mode: canvas pixel check must not taint
@@ -5360,6 +5383,25 @@ async function raceNativePlayers(wrap, tmdb) {
 
   const loseAll = () => {
     if (!alive() || winner) return;
+    /* sv170: never false-fail while a proven copy exists. A
+       buffering native with a resolved playlist is promoted;
+       otherwise that exact server is retried once as a manual
+       render (fresh resolve, no race) before any no-server note. */
+    const provenNative = racers.find((r) => r.video && !r.destroyed && resolvedCopies.has(r.id));
+    if (provenNative) { failed.delete(provenNative.id); win(provenNative); if (winner) { raceDebug(); return; } }
+    const provenId = [...resolvedCopies.keys()].find((id) => exactServerAllowed(id));
+    if (provenId) {
+      const retryKey = currentTitle + "|" + currentWatchSeason + "x" + currentWatchEpisode + "|" + provenId;
+      window.__atvProvenRetry = window.__atvProvenRetry || new Set();
+      if (!window.__atvProvenRetry.has(retryKey)) {
+        window.__atvProvenRetry.add(retryKey);
+        raceDebug();
+        currentWatchSource = provenId; watchManualSource = provenId; watchManualPick = true;
+        renderWatchPlayer();
+        return;
+      }
+    }
+    raceDebug();
     raceCleanupFn = null;
     racers.forEach(destroyRacer);
     // Every racer failed or stalled: mark ALL of them tried — the
@@ -5607,7 +5649,12 @@ async function raceNativePlayers(wrap, tmdb) {
     // leg error must not kill/count-dead its native sibling still
     // resolving/buffering toward picture (honest-fail early bug).
     const sibNative = racers.find((x) => x.id === id && x.video && !x.destroyed && !x.settled);
-    if (sibNative && nativePending.has(id)) { racers.filter((x) => x.id === id && x.iframe).forEach(destroyRacer); return; }
+    /* sv170: embedFallback deletes nativePending, so the old
+       nativePending condition let an embed-leg error/timeout
+       destroy its native sibling and failed.add then blocked
+       win() for that server forever. Native sibling alive =
+       embed leg failure only removes the iframe. */
+    if (sibNative) { racers.filter((x) => x.id === id && x.iframe).forEach(destroyRacer); return; }
     failed.add(id);
     if (pendingWinner && pendingWinner.id === id) pendingWinner = null;
     nativePending.delete(id);
@@ -5718,6 +5765,7 @@ async function raceNativePlayers(wrap, tmdb) {
         else fail(id);
         return;
       }
+      failed.delete(id); markResolved(id); // sv170: valid native answer supersedes an earlier embed-leg failure for this id
       const video = document.createElement("video");
       video.controls = true;
       video.playsInline = true;
@@ -10841,7 +10889,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=170;
+<script>window.__moviesSv=171;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
