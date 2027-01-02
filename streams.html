@@ -880,6 +880,29 @@ document.addEventListener("click",function(e){
     return out;
   }
   function dedupeCards(list){
+    // sv185 generic programme cards (BBL vs BBL / Live event)
+    // fold into exact fixture same league/sport; women alias too.
+    list=(list||[]).slice();
+    var normN=function(x){return String(x||"").toLowerCase().replace(/[^a-z0-9 ]+/g," ").replace(/\s+/g," ").trim();};
+    var generic=function(g){var h=normN(g.home),a=normN(g.away),lg=normN(g.competition||g.league);
+      return h===a||h==="live event"||a==="live event"||(lg&&(h===lg||a===lg));};
+    for(var gi=list.length-1;gi>=0;gi--){var gg=list[gi];if(!gg||!generic(gg))continue;
+      var exact=null;list.forEach(function(x,xi){if(xi===gi||!x||generic(x))return;
+        if(normN(x.competition||x.league)!==normN(gg.competition||gg.league)&&normN(x.league)!==normN(gg.home))return;
+        if(x.startTs&&gg.startTs&&Math.abs(x.startTs-gg.startTs)>6*3600)return;
+        if(!exact||(x.status==="live"&&exact.status!=="live"))exact=x;});
+      if(exact){exact.sources=dedupeSources((exact.sources||[]).concat(gg.sources||[]));
+        if(gg.status==="live"){exact.status="live";exact.streamAvailable=true;exact.streamSoon=false;}
+        list.splice(gi,1);}}
+    var stripW=function(n){return normN(n).replace(/\b(w|women|woman|wanderers|united|fc|sc)\b/g,"").replace(/\s+/g," ").trim();};
+    for(var wi=list.length-1;wi>=0;wi--){var wg=list[wi];if(!wg)continue;
+      for(var wj=0;wj<wi;wj++){var wx=list[wj];
+        if(stripW(wx.home)===stripW(wg.home)&&stripW(wx.away)===stripW(wg.away)&&stripW(wx.home)&&
+          /women|\bw\b/i.test((wx.league||"")+" "+wx.home+" "+wx.away+" "+(wg.league||"")+" "+wg.home+" "+wg.away)&&
+          (!wx.startTs||!wg.startTs||Math.abs(wx.startTs-wg.startTs)<3*3600)){
+          wx.sources=dedupeSources((wx.sources||[]).concat(wg.sources||[]));
+          if(wg.status==="live"){wx.status="live";wx.streamAvailable=true;wx.streamSoon=false;}
+          list.splice(wi,1);break;}}}
     // Cached pair keys / core words / markers per kept card:
     // renderStreams re-dedupes the full ~630-card list on every
     // render (round 21), and recomputing pairKey+coreWords for
@@ -1948,8 +1971,9 @@ document.addEventListener("click",function(e){
   // and list never describe different snapshots. While the
   // list is still settling, no numeric count is shown.
   var lastHeroTotal = 0, lastHeroLive = 0, lastSnapshotStale = false;
+  var settledTotal = 0, settledLive = 0, pendingTotal = 0, pendingSeen = 0;
   function snapshotStale(){
-    return !!(aggAgeUnknown || (aggGenAt && Date.now() - aggGenAt > 45000));
+    return !!(aggAgeUnknown || (aggGenAt && Date.now() - aggGenAt > 75000));
   }
   // Counts come from the UNFILTERED card list (the rendered
   // list may be search-filtered): hero = live, pill = live
@@ -1961,9 +1985,20 @@ document.addEventListener("click",function(e){
     lastHeroLive = liveTotal || 0;
     lastSnapshotStale = snapshotStale();
     var settled = listSettled();
+    // sv185 stable settled count: 280<->302 poll swing must not
+    // repaint header every 15s; adopt new total after 2 same
+    // settled polls (live change adopts at once).
+    if (settled && cardTotal) {
+      if (!settledTotal || liveTotal !== settledLive) {
+        settledTotal = cardTotal; settledLive = liveTotal; pendingSeen = 0;
+      } else if (cardTotal === settledTotal) pendingSeen = 0;
+      else if (cardTotal === pendingTotal) {
+        if (++pendingSeen >= 2) { settledTotal = cardTotal; pendingSeen = 0; }
+      } else { pendingTotal = cardTotal; pendingSeen = 1; }
+    }
     var count = $("streamsCount");
-    if (count) count.textContent = (settled && cardTotal)
-      ? lastHeroLive + " live · " + cardTotal + " total" : "";
+    if (count) count.textContent = (settled && settledTotal)
+      ? settledLive + " live · " + settledTotal + " total" : "";
     var hero = $("heroLine"); if (!hero) return;
     if (!settled) {
       hero.textContent = cardTotal
@@ -2468,7 +2503,7 @@ document.addEventListener("click",function(e){
     var age = Math.max(0, Math.round((Date.now() - aggGenAt) / 1000));
     var when = new Date(aggGenAt).toLocaleTimeString("en-GB",
       { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-    var stale = age > 45 || aggStaleFlag || aggAgeUnknown;
+    var stale = age > 75 || aggStaleFlag || aggAgeUnknown;
     el.textContent = "Updated " + when + " NPT · " +
       (stale ? "stale " + age + "s — refreshing" : age + "s ago") +
       " · auto-refresh 15s";
@@ -4313,7 +4348,7 @@ html body .lv-hero-copy{display:flex;flex-direction:column;justify-content:cente
  html body .lv-skel .sk-line,html body .lv-skel .sk-pill,html body .live-dot{animation:none!important}
 }
 </style>
-<script>window.__streamsSv=48;</script>
+<script>window.__streamsSv=49;</script>
 <style id="live-taxonomy-sv184">
 /* Sport -> competition -> matches drill-down + upcoming detail */
 html body .lv-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:44px;margin:2px 0 8px}
