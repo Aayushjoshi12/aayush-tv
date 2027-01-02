@@ -1828,8 +1828,9 @@ document.addEventListener("click",function(e){
     return "Starts in " + Math.floor(d / 86400) + "d " + Math.floor(d % 86400 / 3600) + "h";
   }
   function lvAllManualOnly(g){
+    // sv194: segment-proven = exact auto, never Try unverified
     return !!(g && g.sources && g.sources.length && g.sources.every(function(x){
-      return x && (x.manualOnly || x.channel || x.auto === false); }));
+      return x && !x.segmentProven && (x.manualOnly || x.channel || x.auto === false); }));
   }
   function lvWatchLabel(g){
     // sv187: manual-only/unverified servers must not promise
@@ -3475,7 +3476,7 @@ document.addEventListener("click",function(e){
       // collapsed leg can no longer beat the full list.
       // sv187: stale list (>60s) busts edge cache so refresh
       // actually resets age instead of re-serving the old body.
-      var bust = (aggGenAt && Date.now() - aggGenAt > 45000) // sv192 bust earlier, stale spike 93s ? "&_=" + Date.now() : "";
+      var bust = (aggGenAt && Date.now() - aggGenAt > 35000) ? "&_=" + Date.now() : ""; // sv194 stale max49 bust (ternary was commented out, bust was boolean)
       var legs = [SOURCES_API + "?list=1&limit=600" + bust,
                   "https://minter.balenshah.tech/api/sources?list=1&limit=600" + bust];
       var leg = function(url){
@@ -3509,7 +3510,7 @@ document.addEventListener("click",function(e){
               delete kept.manualOnly; delete kept.channel; delete kept.auto; delete kept.unresolved;
             }
             if (typeof x.proof === "number" && (typeof kept.proof !== "number" || x.proof < kept.proof)) kept.proof = x.proof;
-            if (x.segmentProven) { kept.segmentProven = true; delete kept.prerollRisk; }
+            if (x.segmentProven) { kept.segmentProven = true; delete kept.prerollRisk; delete kept.manualOnly; delete kept.channel; delete kept.auto; delete kept.unresolved; } // sv194 segment clears demotion
           });
           if (m.status === "live" && hit.status !== "live") hit.status = "live";
         });
@@ -3608,7 +3609,7 @@ document.addEventListener("click",function(e){
       // P2: while age>45 / stale / age-unknown, re-probe every
       // 8s, max 4, then the normal 15s poll. P1 guard applies.
       var snapAgeMs = aggGenAt ? Date.now() - aggGenAt : 0;
-      if (snapAgeMs > 45000 || aggStaleFlag || aggAgeUnknown) {
+      if (snapAgeMs > 35000 || aggStaleFlag || aggAgeUnknown) { // sv194 stale max49
         if (aggStaleReprobes < 12) { aggStaleReprobes++; scheduleReprobe(6000); } // sv192 keep reprobing while stale, cap 4 let age spike to 93s
       } else aggStaleReprobes = 0;
     }).catch(function(){
@@ -4411,7 +4412,7 @@ html body .lv-hero-copy{display:flex;flex-direction:column;justify-content:cente
  html body .lv-skel .sk-line,html body .lv-skel .sk-pill,html body .live-dot{animation:none!important}
 }
 </style>
-<script>window.__streamsSv=57;</script>
+<script>window.__streamsSv=58;</script>
 <style id="live-taxonomy-sv184">
 /* Sport -> competition -> matches drill-down + upcoming detail */
 html body .lv-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:44px;margin:2px 0 8px}
