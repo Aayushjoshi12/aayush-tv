@@ -159,7 +159,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20270102s'; // sv205 Roma short-loop reject/rescue, manual exact tolerance // sv204 Girona exact direct auto, finished dup upcoming // sv201 ad-loop preroll never locks // sv200 manual-switch progress/promotion // sv199 aura kind/manual buttons + no-match-given guard // sv197 daddy/cdn/ppv-mirror/live-must-play // sv195 huri top6 + stale age-only // sv194 exact auto event-ref/segment only, stale max49 // sv193 Sydney channel-proof narrow + stale59 badge merge/stale/manual-ad rescue // sv191 Adelaide proxy/patience + Thunder identity (backend) Adelaide: segmentProven tvapp heavy segment vs preroll heartbeat
+  var STREAM_BUILD = '20270102t'; // sv206 live-window != short loop (Bournemouth/Sociedad exact 15-20s window killed) // sv205 Roma short-loop reject/rescue, manual exact tolerance // sv204 Girona exact direct auto, finished dup upcoming // sv201 ad-loop preroll never locks // sv200 manual-switch progress/promotion // sv199 aura kind/manual buttons + no-match-given guard // sv197 daddy/cdn/ppv-mirror/live-must-play // sv195 huri top6 + stale age-only // sv194 exact auto event-ref/segment only, stale max49 // sv193 Sydney channel-proof narrow + stale59 badge merge/stale/manual-ad rescue // sv191 Adelaide proxy/patience + Thunder identity (backend) Adelaide: segmentProven tvapp heavy segment vs preroll heartbeat
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -897,8 +897,40 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // `playing` with a non-zero currentTime — never on manifest
   // parse or iframe load, so an empty 0-second player or an
   // error frame can no longer claim to be playing.
-  // sv205 Roma: finite short direct = ad loop, never live.
-  function shortDirect(v){ try{ var d=v&&v.duration; return isFinite(d)&&d>0&&d<180; }catch(e){ return false; } }
+  // sv206: live HLS window is 15-20s (Bournemouth/Sociedad
+  // tvapp 4 segs, no ENDLIST) — duration<180 alone killed the
+  // exact direct in race/manual/promoted, leaving ad embeds.
+  // Short = FINITE short only: HLS level/Shaka says not-live,
+  // or native finite (Safari live=Infinity). Live flag, ct
+  // beyond duration, or growing seekable end = live window.
+  function markLiveWin(v,live){ try{ if(live){v._atvLive=true;v._atvFinite=false;} else {v._atvFinite=true;v._atvLive=false;} }catch(e){} }
+  function hookHlsLive(v,hls){ try{ if(window.Hls&&hls&&hls.on){ var f=function(ev,data){ try{ var det=data&&data.details; if(det) markLiveWin(v,!!det.live); }catch(e){} }; hls.on(Hls.Events.LEVEL_LOADED,f); hls.on(Hls.Events.LEVEL_UPDATED,f); } }catch(e){} }
+  function shortDirect(v){ try{
+    if(!v||v._atvLive) return false;
+    var d=v.duration; if(!isFinite(d)||d<=0||d>=180) return false;
+    if(v.currentTime>d+2) { v._atvLive=true; return false; } // absolute live timeline
+    try{ if(v.seekable&&v.seekable.length&&v.seekable.end(v.seekable.length-1)>d+2){ v._atvLive=true; return false; } }catch(e){}
+    if(v._atvFinite) return true;
+    // Unknown engine (native): finite short = clip/loop.
+    // hls.js/Shaka paths set _atvLive/_atvFinite before play.
+    return true;
+  }catch(e){ return false; } }
+  // Heartbeat short-loop verdict: dur<180 alone is a live
+  // window too. Reject only when not live-flagged, ct inside
+  // dur, and dur stable >=3 samples over >=4s (ad loop), or
+  // ct resets. Exact live ct>dur / live flag never rejects.
+  function hbShortLoop(st,ev){
+    var ct=+ev.data.ct||0, dur=+ev.data.dur||0;
+    if(ev.data.live||ct>dur+2&&dur>0){ st.live=true; return false; }
+    if(st.live) return false;
+    if(ct>0&&st.maxCt>10&&ct<st.maxCt-5) return true; // loop reset
+    if(ct>(st.maxCt||0)) st.maxCt=ct;
+    if(!(dur>0&&dur<180)) return false;
+    var now=Date.now();
+    if(!st.durAt||Math.abs(dur-st.dur)>1){ st.dur=dur; st.durAt=now; st.durN=1; return false; }
+    st.durN=(st.durN||1)+1;
+    return st.durN>=3&&now-st.durAt>=4000;
+  }
   var shortRescueAt=0;
   function rescueShortDirect(el,force){
     if(!force&&!shortDirect(el)||Date.now()-shortRescueAt<3000) return false;
@@ -921,7 +953,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   el.addEventListener('timeupdate', function(){
     if (rescueShortDirect(el)) return; // sv205 duration may settle late
     var ct = el.currentTime || 0;
-    if (lastNativeCt>5 && ct>0 && ct<lastNativeCt-3 && !el.seeking) { lastNativeCt=ct; if(rescueShortDirect(el,true)) return; } // ct-reset loop
+    if (!el._atvLive && lastNativeCt>5 && ct>0 && ct<lastNativeCt-3 && !el.seeking) { lastNativeCt=ct; if(rescueShortDirect(el,true)) return; } // ct-reset loop
     if (ct > lastNativeCt + 0.05) { lastNativeCt = ct; lastNativeAdvanceAt = Date.now(); }
   });
   el.addEventListener('waiting', function(){
@@ -1462,14 +1494,14 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       (/(^|\.)workers\.dev$/.test(u.hostname)||u.hostname==='minter.balenshah.tech');}catch(e){return false;}
   }
   var lastHeartbeatAt=0,lastHeartbeatPlaying=false,lastHeartbeatCt=0,lastHeartbeatAdvanceAt=0;
-  var lastHeartbeatSource=null,lastHeartbeatStreak=0;
+  var lastHeartbeatSource=null,lastHeartbeatStreak=0,lastHbLoop={},lastHbShort=false;
   window.addEventListener('message',function(ev){
     if(ev.data&&ev.data.atv==='heartbeat'){var ct=+ev.data.ct||0;
       // Playing proof needs >=2 samples from the SAME embed with
       // ct advancing between them: one sample (or interleaved
       // racers) can be a paused/black shell at ct>0, or another
       // server's clock. First playing sample is only a baseline.
-      if(ev.source!==lastHeartbeatSource){lastHeartbeatSource=ev.source;lastHeartbeatCt=0;lastHeartbeatStreak=0;}
+      if(ev.source!==lastHeartbeatSource){lastHeartbeatSource=ev.source;lastHeartbeatCt=0;lastHeartbeatStreak=0;lastHbLoop={};lastHbShort=false;} lastHbShort=hbShortLoop(lastHbLoop,ev);
       var advancing=false;
       if(ev.data.playing&&ct>0){
         if(ct>lastHeartbeatCt+0.05){lastHeartbeatStreak++;advancing=lastHeartbeatStreak>=2;}
@@ -1823,6 +1855,11 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       iframeTimer = null;
       if (typeof myGen !== 'number' || myGen !== playGen || !iframeShown) return;
       var proven = lastHeartbeatPlaying && Date.now() - lastHeartbeatAdvanceAt < 5000;
+      if (lastHbShort && currentEntry) { // sv206 direct/manual embed short loop: rescue exact, never lock
+        markDead(currentEntry); attemptLock=false; lastHbShort=false;
+        setStatus('Server '+(currentIdx+1)+' was a short loop — trying exact servers…','err');
+        handleFatal(); return;
+      }
       // sv192 manual ad lock: preroll heartbeat = ad playing,
       // not proof. With a segmentProven alternative listed,
       // rescue at 8s instead of locking on the ad forever.
@@ -2380,6 +2417,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         if (opts.onFatal) { var f = opts.onFatal; opts.onFatal = null; f(); }
       });
       return player.load(url).then(function(){
+        try{ markLiveWin(video, player.isLive()); }catch(e){} // sv206
         if (typeof opts.gen === 'number' && opts.gen !== playGen) return;
         video.play().catch(function(){});
         if (opts.watchdog) armWatchdog(opts.gen);
@@ -2558,7 +2596,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       var _checkNative = function(){
         if (mp.done) return;
         if (shortDirect(v)) { mp.fail(); return; } // sv205 manual short loop: rescue incumbent/race, never promote
-        if (_lastCt>5 && v.currentTime>0 && v.currentTime<_lastCt-3) { mp.fail(); return; } // loop reset
+        if (!v._atvLive && _lastCt>5 && v.currentTime>0 && v.currentTime<_lastCt-3) { mp.fail(); return; } // loop reset (live window ct resync exempt sv206)
         // sv200: 'playing' often fires at ct=0 on live HLS and
         // never re-fires — poll advance/readyState instead.
         if (!v.paused && v.readyState >= 3 && v.currentTime > 0 &&
@@ -2580,7 +2618,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
           if (key && key.length === 2) { var ck = {}; ck[key[0]] = key[1];
             player.configure({ drm: { clearKeys: ck } }); }
           player.addEventListener('error', function(){ if (!mp.done) mp.fail(); });
-          player.load(ans.dash).then(function(){ v.play().catch(function(){}); })
+          player.load(ans.dash).then(function(){ try{markLiveWin(v,player.isLive());}catch(e){} v.play().catch(function(){}); })
             .catch(function(){ mp.fail(); });
         }).catch(function(){ mp.fail(); });
         return;
@@ -2599,7 +2637,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
                 if (nu !== u) xhr.open('GET', nu, true);
               } };
           }
-          var hls = new Hls(cfg); mp.hls = hls;
+          var hls = new Hls(cfg); mp.hls = hls; hookHlsLive(v,hls); // sv206
           hls.loadSource(ans.url); hls.attachMedia(v);
           hls.on(Hls.Events.MANIFEST_PARSED, function(){ mp.progress(10000); v.muted = true; v.play().catch(function(){}); });
           hls.on(Hls.Events.FRAG_LOADING, function(){ mp.progress(8000); });
@@ -2639,6 +2677,8 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         if (ev.data.atv === 'player-error') { mp.fail(); return; }
         if (ev.data.atv !== 'heartbeat') return;
         var ct = +ev.data.ct || 0;
+        mp.hbLoop = mp.hbLoop || {};
+        if (hbShortLoop(mp.hbLoop, ev)) { mp.fail(); return; } // sv206 manual short loop never promotes
         mp.progress(8000);
         if (ev.data.playing && ct > 0) {
           // sv200: EFL graphic/slate heartbeat ct can sit flat
@@ -3082,7 +3122,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       if ((opts.strip || /tvapp-api\/stream\?/.test(url)) && initStripLoader()) cfg.fLoader = StripLoader; // tvapp PNG-prefixed TS segments
       if (opts.xhrSetup) cfg.xhrSetup = opts.xhrSetup;
       var hls = new Hls(cfg);
-      currentHls = hls;
+      currentHls = hls; hookHlsLive(video,hls); // sv206
       hlsActive = true;
       hls.loadSource(url);
       hls.attachMedia(video);
@@ -3908,10 +3948,10 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         // Proof = >=2 playing samples with ct advancing between
         // them; first sample is only a baseline.
         var dur=+ev.data.dur||0;
-        // sv201 ad loop: short-duration or ct-reset loop on a
-        // preroll embed = ad, fail it so direct/other wins.
-        if(r.entry&&r.entry.prerollRisk&&dur>0&&dur<180){r.fail();return;}
-        if(r.entry&&r.entry.prerollRisk&&(r.hbMaxCt||0)>10&&ct>0&&ct<(r.hbMaxCt||0)-5){r.fail();return;}
+        // sv206: dur<180 is also exact live window; stable-dur
+        // / reset / not-live verdict only (hbShortLoop).
+        r.hbLoop=r.hbLoop||{};
+        if(r.entry&&r.entry.prerollRisk&&hbShortLoop(r.hbLoop,ev)){r.fail();return;}
         if(ct>(r.hbMaxCt||0))r.hbMaxCt=ct;
         if(ev.data.playing&&ct>0){
           if(ct>(r.hbLastCt||0)+0.05){r.hbStreak=(r.hbStreak||0)+1;r.hbLastAdvanceAt=r.heartbeatAt;if(r.hbStreak>=2)r.hbProofAt=r.heartbeatAt;}
@@ -3981,7 +4021,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         var cx = cv.getContext('2d', { willReadFrequently: true });
         r.picTimer = setInterval(function(){
           if (shortDirect(v)) { clearInterval(r.picTimer); r.picTimer=null; r.fail(); return; } // sv205 late duration
-          if ((r.picMaxCt||0)>5 && v.currentTime>0 && v.currentTime<r.picMaxCt-3) { clearInterval(r.picTimer); r.picTimer=null; r.fail(); return; } // loop reset
+          if (!v._atvLive && (r.picMaxCt||0)>5 && v.currentTime>0 && v.currentTime<r.picMaxCt-3) { clearInterval(r.picTimer); r.picTimer=null; r.fail(); return; } // loop reset
           r.picMaxCt=Math.max(r.picMaxCt||0,v.currentTime||0);
           if (gen !== raceGen || winner || r.failed || r.ready) { clearInterval(r.picTimer); r.picTimer = null; return; }
           var waited = Date.now() - r.picSince;
@@ -4010,7 +4050,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
           r.shaka = player;
           if (ans.key && ans.key.length === 2) { var ck = {}; ck[ans.key[0]] = ans.key[1]; player.configure({ drm: { clearKeys: ck } }); }
           player.addEventListener('error', function(){ if (r.promoted) handleFatal(); else r.fail(); });
-          player.load(ans.dash).then(function(){ v.play().catch(function(){}); }).catch(function(){ r.fail(); });
+          player.load(ans.dash).then(function(){ try{markLiveWin(v,player.isLive());}catch(e){} v.play().catch(function(){}); }).catch(function(){ r.fail(); });
         }).catch(function(){ r.fail(); });
         return;
       }
@@ -4034,7 +4074,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
             };
           }
           var hls = new Hls(cfg);
-          r.hls = hls;
+          r.hls = hls; hookHlsLive(v,hls); // sv206
           hls.loadSource(ans.url);
           hls.attachMedia(v);
           hls.on(Hls.Events.MANIFEST_PARSED, function(){ r.progressAt = Date.now(); v.muted = true; v.play().catch(function(){}); });
