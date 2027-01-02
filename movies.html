@@ -3683,7 +3683,7 @@ async function directWatchText(tmdb, signal) {
       return mt.startsWith("#EXTM3U") ? mt : "";
     } catch { return ""; }
   })();
-  return await new Promise((resolve) => {
+  const ans = await new Promise((resolve) => {
     let left = 2, done = false;
     [titanBrowser, orionP].forEach((pr) => Promise.resolve(pr).catch(() => "").then((t) => {
       if (done) return;
@@ -4022,6 +4022,7 @@ setInterval(() => {
       else if (!atvPendingResume || atvPendingResume.key === st.key)
         video._atvResumeKey = st.key;
       atvPosState = st;
+      atvPrefsSave(st); atvApplyPrefs(video);
       if (!video.paused && !video.ended) atvResumeSave(st.key, st.t, st.dur, false);
       if (video.ended) atvResumeSave(st.key, st.dur, st.dur, true); // clears
     }
@@ -4049,6 +4050,79 @@ window.addEventListener("pagehide", () => atvCapturePosition("close"));
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) atvCapturePosition("hidden");
 });
+/* sv175 browser prefs + resolve-answer cache (audit
+   2027-01-02): volume/quality/captions/speed persist in
+   localStorage; resolve answers (shared, signed URLs) cached
+   memory+sessionStorage 8min per server+title+episode so
+   re-play/switch-back skips the 1.2-4.3s resolve round-trip.
+   Failures cached 60s max; segment failure drops the entry
+   and the next play re-resolves once (self-healing). */
+const ATV_PREFS_KEY = "atv-prefs-v1";
+function atvPrefsGet() {
+  try { return JSON.parse(localStorage.getItem(ATV_PREFS_KEY) || "{}") || {}; }
+  catch { return {}; }
+}
+let atvPrefsLast = "";
+function atvPrefsSave(st) {
+  const prefs = { vol: st.vol, muted: st.muted, rate: st.rate,
+    qualityMode: st.qualityMode, qualityHeight: st.qualityHeight,
+    capLabel: st.capLabel || "" };
+  const sig = JSON.stringify(prefs);
+  if (sig === atvPrefsLast) return;
+  atvPrefsLast = sig;
+  try { localStorage.setItem(ATV_PREFS_KEY, sig); } catch {}
+}
+function atvApplyPrefs(video) {
+  if (!video || video._atvPrefsApplied) return;
+  const prefs = atvPrefsGet();
+  if (!Object.keys(prefs).length) { video._atvPrefsApplied = true; return; }
+  if (typeof prefs.vol === "number") video.volume = prefs.vol;
+  if (prefs.rate) video.playbackRate = prefs.rate;
+  const hls = video._atvHls || (typeof watchHls !== "undefined" && watchHls && watchHls.media === video ? watchHls : null);
+  if (hls && hls.levels && hls.levels.length) {
+    if (prefs.qualityMode === "manual" && prefs.qualityHeight && window.atvHlsPickQuality) {
+      let bi = -1, bd = 1e9;
+      hls.levels.forEach((l, i) => { const d = Math.abs((l.height || 0) - prefs.qualityHeight);
+        if (d < bd) { bd = d; bi = i; } });
+      if (bi >= 0) window.atvHlsPickQuality(hls, bi);
+    } else if (window.atvHlsAutoHigh) window.atvHlsAutoHigh(hls);
+    video._atvPrefsApplied = true;
+  }
+  if (prefs.capLabel) for (const t of video.textTracks) {
+    if (t.kind !== "subtitles" && t.kind !== "captions") continue;
+    if (t.label === prefs.capLabel) t.mode = "hidden";
+  }
+}
+const ATV_RESOLVE_TTL = 8 * 60 * 1000, ATV_RESOLVE_FAIL_TTL = 60 * 1000;
+const atvResolveMem = new Map();
+function atvResolveCacheKey(server, tmdb) {
+  return server + "|" + tmdb + "|" + (currentIsSeries
+    ? "S" + currentWatchSeason + "E" + currentWatchEpisode : "movie");
+}
+function atvResolveCacheGet(key) {
+  const now = Date.now();
+  let hit = atvResolveMem.get(key);
+  if (!hit) {
+    try { hit = JSON.parse(sessionStorage.getItem("atv-resolve:" + key) || "null"); } catch {}
+    if (hit) atvResolveMem.set(key, hit);
+  }
+  if (!hit) return undefined;
+  const ttl = hit.ans ? ATV_RESOLVE_TTL : ATV_RESOLVE_FAIL_TTL;
+  if (now - hit.at > ttl) { atvResolveCacheDrop(key); return undefined; }
+  return hit.ans; // may be null (cached failure, <=60s)
+}
+function atvResolveCacheSet(key, ans) {
+  const hit = { at: Date.now(), ans: ans || null };
+  atvResolveMem.set(key, hit);
+  if (atvResolveMem.size > 24) atvResolveMem.delete(atvResolveMem.keys().next().value);
+  try { sessionStorage.setItem("atv-resolve:" + key, JSON.stringify(hit)); } catch {}
+}
+function atvResolveCacheDrop(key) {
+  if (!key) return;
+  atvResolveMem.delete(key);
+  try { sessionStorage.removeItem("atv-resolve:" + key); } catch {}
+}
+window.__atvResolveCacheDrop = atvResolveCacheDrop;
 window.__atvResumeTest = { identity: atvResumeIdentity, valid: atvResumeValid,
   save: atvResumeSave, get: atvResumeGet, fmt: atvFmtPos,
   setPending: atvSetPendingResume, capture: atvCapturePosition };
@@ -6538,6 +6612,9 @@ async function fetchVidnest(tmdb, signal) {
 }
 async function fetchCinejoy(server, tmdb, signal) {
   if (server === "vidnest") return fetchVidnest(tmdb, signal);
+  const cacheKey = atvResolveCacheKey(server, tmdb);
+  const cached = atvResolveCacheGet(cacheKey);
+  if (cached !== undefined) return cached; // sv175 skip repeat resolve
   const q = (server === "xpass" || server === "lightserv" || server === "vidrift" ? "?tmdb=" : "?server=" + encodeURIComponent(server) + "&tmdb=") + tmdb +
     (currentIsSeries ? "&season=" + currentWatchSeason + "&episode=" + currentWatchEpisode : "");
   /* sv124: race both hosts in parallel (was sequential 9s+9s);
@@ -6577,7 +6654,7 @@ async function fetchCinejoy(server, tmdb, signal) {
       qualities: l.qualities || [], audios: l.audios || [], duration: l.duration || 0, proven: !!l.proven,
       tracks: mapTracks(l.captions && l.captions.length ? l.captions : d.captions),
     })) : null;
-    return { text, tracks, skip: d.skip || null, cj: true, lanes: lanes && lanes.length ? lanes : null };
+    return { text, tracks, skip: d.skip || null, cj: true, lanes: lanes && lanes.length ? lanes : null, cacheKey };
   };
   return await new Promise((resolve) => {
     let left = 2, done = false;
@@ -6591,6 +6668,8 @@ async function fetchCinejoy(server, tmdb, signal) {
       });
     });
   });
+  atvResolveCacheSet(cacheKey, ans); // success 8min, failure 60s
+  return ans;
 }
 
 /* sv172 internal servers: a direct server can itself carry
@@ -6828,7 +6907,7 @@ async function renderCinejoyPlayer(wrap, tmdb, src, manualPick) {
     watchHls = new Hls({ abrEwmaDefaultEstimate: 20000000, capLevelToPlayerSize: false, manifestLoadingMaxRetry: 1, levelLoadingMaxRetry: 4, fragLoadingMaxRetry: 6, maxBufferLength: 60 });
     video._atvHls = watchHls; watchHls.loadSource(watchBlobUrl); watchHls.attachMedia(video);
     watchHls.on(Hls.Events.MANIFEST_PARSED, () => { if (window.atvHlsAutoHigh) window.atvHlsAutoHigh(watchHls); trackUiSig=""; refreshTrackUI(video); video.play().catch(() => {}); });
-    watchHls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal && !atvFatalRecover(video, watchHls, () => { if (!atvLaneFailover(video) && !manualPick) watchFallback(); }) && !atvLaneFailover(video) && !manualPick) watchFallback(); });
+    watchHls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal) { if (ans.cacheKey) atvResolveCacheDrop(ans.cacheKey); if (!atvFatalRecover(video, watchHls, () => { if (!atvLaneFailover(video) && !manualPick) watchFallback(); }) && !atvLaneFailover(video) && !manualPick) watchFallback(); } });
   } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
     video.src = watchBlobUrl; video.play().catch(() => {});
   } else if (!manualPick) watchFallback();
@@ -11419,7 +11498,7 @@ html body #detail-panel .d-overview-wrap.ov-expanded .d-overview{
 .ep-row:has(.ep-noimg) .ep-big-num{display:none!important}
 .d-ep-num,.ep-big-num{min-width:52px}
 </style>
-<script>window.__moviesSv=174;
+<script>window.__moviesSv=175;
 /* suggest box lives inside the (now hidden) inner header in embed
    mode: re-home it to body so recent/title suggestions still show
    under the shell search box. */
