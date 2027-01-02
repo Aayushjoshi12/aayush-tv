@@ -2237,11 +2237,19 @@ async function init() {
   // headers) and parsed here with the same rules the old server
   // function used.
   const fetchTechList = async () => {
-    const r = await fetchT("channels-cache.json?v=3", 12000);
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const d = await r.json();
-    if (!d || !Array.isArray(d.channels)) throw new Error("Bad channel list");
-    return d.channels;
+    // Retry with a cache-bust: a truncated body (connection cut
+    // mid-JSON) used to fail the whole list on first parse.
+    let lastErr;
+    for (let a = 0; a < 3; a++) {
+      try {
+        const r = await fetchT("channels-cache.json?v=3" + (a ? "&r=" + a + Date.now() : ""), 12000);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const d = await r.json();
+        if (!d || !Array.isArray(d.channels)) throw new Error("Bad channel list");
+        return d.channels;
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr;
   };
   const parsePlaylist = (text, prefix) => {
     const lines = text.split(/\r?\n/);

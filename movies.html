@@ -1038,17 +1038,25 @@ async function fetchT(url, ms, extSignal) {
   finally { clearTimeout(t); if (extSignal) extSignal.removeEventListener("abort", onExtAbort); }
 }
 async function getJSON(url, signal) {
-  // Vercel first (downloads work there); Azure as fallback.
-  try {
-    const r = await fetchT(url, 12000, signal);
+  // Azure first (downloads work there); fallback host second.
+  // AWAIT r.json(): a truncated body rejects during parse, and
+  // returning the promise un-awaited let that rejection bypass
+  // this catch, so the fallback never ran (download JSON cut
+  // mid-string = "no download"). Retry same host once (fresh
+  // connection) before falling back.
+  const once = async (u) => {
+    const r = await fetchT(u, 12000, signal);
     if (!r.ok) throw new Error("HTTP " + r.status);
-    return r.json();
-  } catch (e) {
-    if ((signal && signal.aborted) || !url.startsWith(MOVIE_RESOLVER)) throw e;
-    const fb = url.replace(MOVIE_RESOLVER, MOVIE_RESOLVER_FALLBACK);
-    const r = await fetchT(fb, 12000, signal);
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    return r.json();
+    return await r.json();
+  };
+  try { return await once(url); }
+  catch (e) {
+    if (signal && signal.aborted) throw e;
+    try { return await once(url); }
+    catch (e2) {
+      if ((signal && signal.aborted) || !url.startsWith(MOVIE_RESOLVER)) throw e2;
+      return await once(url.replace(MOVIE_RESOLVER, MOVIE_RESOLVER_FALLBACK));
+    }
   }
 }
 // Search response cache (18 Dec): repeat queries skip the network.
@@ -1738,8 +1746,7 @@ async function resolveDownload(title, year, site, slug, knownSeries) {
     const base = "?series=" + encodeURIComponent(title) + common;
     let d = null;
     try {
-      const r = await fetch(MOVIE_RESOLVER + base);
-      if (r.ok) d = await r.json();
+      for (let a = 0; a < 2 && !d; a++) { try { const r = await fetch(MOVIE_RESOLVER + base); if (r.ok) d = await r.json(); } catch {} }
     } catch {}
     if (!d || d.noSource || !(d.seasons || []).length) {
       try { d = await getJSON(MOVIE_RESOLVER_FALLBACK + base); } catch { d = null; }
@@ -1750,8 +1757,7 @@ async function resolveDownload(title, year, site, slug, knownSeries) {
     const base = "?dlall=" + encodeURIComponent(title) + common;
     let d = null;
     try {
-      const r = await fetch(MOVIE_RESOLVER + base);
-      if (r.ok) d = await r.json();
+      for (let a = 0; a < 2 && !d; a++) { try { const r = await fetch(MOVIE_RESOLVER + base); if (r.ok) d = await r.json(); } catch {} }
     } catch {}
     if (!d || d.noSource || !(d.qualities || []).length) {
       try { d = await getJSON(MOVIE_RESOLVER_FALLBACK + base); } catch { d = null; }

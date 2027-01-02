@@ -615,7 +615,7 @@ document.addEventListener("click",function(e){
       case "ppv": return 8;
       case "reed": return 8.1;
       case "falcon": return 8.15;
-      case "huri": return 8.2;
+      case "huri": return 5.5; // sv195 event-row, ahead of pit/preroll shells
       case "tap4": return 8.25;
       case "offside": return 8.3;
       case "livetv": return 9;
@@ -700,7 +700,7 @@ document.addEventListener("click",function(e){
       // proof>=3 slot, every other Server N unchanged.
       for (var ni = 6; ni < out.length; ni++) {
         var cand = out[ni];
-        if (!(typeof cand.proof === "number" && cand.proof < 3)) continue;
+        if (!(typeof cand.proof === "number" && cand.proof < 3) && cand.kind !== "huri") continue; // sv195 huri reserve: links publish near kickoff, proof3 must reach top6
         var worst = -1;
         for (var wi = 0; wi < 6; wi++) {
           var wp = typeof out[wi].proof === "number" ? out[wi].proof : 9;
@@ -3510,7 +3510,7 @@ document.addEventListener("click",function(e){
               delete kept.manualOnly; delete kept.channel; delete kept.auto; delete kept.unresolved;
             }
             if (typeof x.proof === "number" && (typeof kept.proof !== "number" || x.proof < kept.proof)) kept.proof = x.proof;
-            if (x.segmentProven) { kept.segmentProven = true; delete kept.prerollRisk; delete kept.manualOnly; delete kept.channel; delete kept.auto; delete kept.unresolved; } // sv194 segment clears demotion
+            if (x.segmentProven) { kept.segmentProven = true; delete kept.prerollRisk; delete kept.manualOnly; delete kept.channel; delete kept.auto; delete kept.unresolved; } // sv195 huri top6 reserve + stale age-only; sv194 segment clears demotion
           });
           if (m.status === "live" && hit.status !== "live") hit.status = "live";
         });
@@ -4412,7 +4412,7 @@ html body .lv-hero-copy{display:flex;flex-direction:column;justify-content:cente
  html body .lv-skel .sk-line,html body .lv-skel .sk-pill,html body .live-dot{animation:none!important}
 }
 </style>
-<script>window.__streamsSv=58;</script>
+<script>window.__streamsSv=59;</script>
 <style id="live-taxonomy-sv184">
 /* Sport -> competition -> matches drill-down + upcoming detail */
 html body .lv-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:44px;margin:2px 0 8px}
