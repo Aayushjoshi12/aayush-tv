@@ -159,7 +159,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // even when the URL carries start=<winner/pinned server>
   // (syncSourcesUrl writes the playing index there), so
   // start>0 alone never means "manual" on a reload.
-  var STREAM_BUILD = '20270102n'; // sv197 daddy/cdn/ppv-mirror/live-must-play // sv195 huri top6 + stale age-only // sv194 exact auto event-ref/segment only, stale max49 // sv193 Sydney channel-proof narrow + stale59 badge merge/stale/manual-ad rescue // sv191 Adelaide proxy/patience + Thunder identity (backend) Adelaide: segmentProven tvapp heavy segment vs preroll heartbeat
+  var STREAM_BUILD = '20270102o'; // sv199 aura kind/manual buttons + no-match-given guard // sv197 daddy/cdn/ppv-mirror/live-must-play // sv195 huri top6 + stale age-only // sv194 exact auto event-ref/segment only, stale max49 // sv193 Sydney channel-proof narrow + stale59 badge merge/stale/manual-ad rescue // sv191 Adelaide proxy/patience + Thunder identity (backend) Adelaide: segmentProven tvapp heavy segment vs preroll heartbeat
   function streamIntentKey(search){
     var p = new URLSearchParams(search || '');
     return location.pathname + '|' +
@@ -270,12 +270,12 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // dispatch applies. Entries: {kind, ref, quality} plus an
   // optional `iframe` fallback URL for entries whose direct form
   // is resolved at click time, and `key` for DASH ClearKey.
-  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, falcon: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1, iframe: 1, hls: 1, dash: 1 };
+  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, aura: 1, dami: 1, reed: 1, falcon: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1, iframe: 1, hls: 1, dash: 1 }; // sv199 aura was dropped: no manual button, aura-only = No match given black
   // Kinds whose direct link is resolved at click time through the
   // aggregator's ?resolve=1 step (never stored, minted fresh like
   // the TVApp/Footybite minters do). On resolve failure the
   // entry's `iframe` fallback plays instead, if it has one.
-  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, falcon: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1 };
+  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, aura: 1, dami: 1, reed: 1, falcon: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1 }; // sv199
   // Fetch with a hard deadline that also bounds the BODY read:
   // the abort timer is deliberately NOT cleared when the headers
   // arrive, because callers read r.json() afterwards — clearing
@@ -389,7 +389,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     // sv189: shell/channel kinds proof>=2 are preroll-risk even
     // from an older backend (Sydney FC in-stream ad channel won).
     if (!out.segmentProven && typeof e.proof === 'number' && e.proof >= 2 &&
-        ['dami','huri','falcon','tap4','sf','fx2','offside','footybite','fx1','ppv','reed','pit','bintv','livetv','cdnlivetv','iframe'].indexOf(kind) >= 0)
+        ['dami','huri','aura','falcon','tap4','sf','fx2','offside','footybite','fx1','ppv','reed','pit','bintv','livetv','cdnlivetv','iframe'].indexOf(kind) >= 0)
       out.prerollRisk = true;
     else if (typeof e.prerollRisk === 'number' && e.prerollRisk > 0) out.prerollRisk = e.prerollRisk;
     else if (typeof e.prerollRisk === 'string' && /^(high|medium|yes|true)$/i.test(e.prerollRisk)) out.prerollRisk = true;
@@ -435,6 +435,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       case 'reed': return 8.1;
       case 'falcon': return 8.15;
       case 'huri': return 5.5; // sv195
+      case 'aura': return 5.6; // sv199 mirrors backend
       case 'tap4': return 8.25;
       case 'offside': return 8.3;
       case 'livetv': return 9;
@@ -647,7 +648,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     var k = String(entry.kind).toLowerCase();
     if (k === 'tvapp' || k === 'footybite' || k === 'sf' || k === 'pit' ||
         k === 'taifood' || k === 'ppv' || k === 'bintv' ||
-        k === 'huri' || k === 'dami' || k === 'reed' || k === 'falcon' || k === 'tap4' || k === 'offside' || k === 'fx1' ||
+        k === 'huri' || k === 'aura' || k === 'dami' || k === 'reed' || k === 'falcon' || k === 'tap4' || k === 'offside' || k === 'fx1' ||
         k === 'hls' || k === 'dash') return 'event';
     if (k === 'iframe') {
       var ref = String(entry.ref || '');
@@ -4040,6 +4041,20 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       playUrl(directUrl);
     } else if (videoId) {
       mint(videoId);
+    } else if (name) {
+      // sv199: match known (Arsenal) but aggregator returned no
+      // usable server this round — never "No match given" black.
+      // Manual buttons from any stored/picked list stay visible.
+      renderSourceButtons();
+      setStatus2('failed', 'No server could play this match right now. Tap Retry, or pick a server below.', 'err', true);
+      subEl.textContent = name;
+      if (iframeHelpEl) {
+        iframeHelpEl.innerHTML = '';
+        var rb = document.createElement('button');
+        rb.textContent = '↻ Retry all servers';
+        rb.onclick = function(){ retryAllServers(); };
+        iframeHelpEl.appendChild(rb);
+      }
     } else {
       setStatus('No match given. Open this page with ?tvapp=<id>, ?footybite=<id>, ?videoId=DR_… or ?url=<m3u8>.', 'err');
       subEl.textContent = '';
@@ -4129,7 +4144,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         (manualPending && sameEntry(e, manualPending.entry));
     };
     list.slice(6).forEach(function(cand){
-      if ((!isProtected(cand) && cand.kind !== 'huri') || findEntryIdx(out, cand) >= 0) return; // sv195 huri reserve
+      if ((!isProtected(cand) && cand.kind !== 'huri' && cand.kind !== 'aura') || findEntryIdx(out, cand) >= 0) return; // sv195 huri + sv199 aura reserve
       var worst = -1;
       out.forEach(function(e, i){
         if (isProtected(e) || e.kind === 'huri') return;
@@ -4243,6 +4258,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       }
   }
   loadHls().catch(function(){}); // preload in parallel; playUrl awaits it only if needed
+  renderSourceButtons(); // sv199 manual buttons visible from first paint, never missing while race/fetch runs
   if (rankedSources && rankedSources.length) {
     rankedSources = capRanked(rankedSources, pickedEntry);
     storedServerCount = (stored && stored.count) ? stored.count : rankedSources.length;

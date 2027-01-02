@@ -527,8 +527,8 @@ document.addEventListener("click",function(e){
       if (onDelete) onDelete(k);
     });
   }
-  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, falcon: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1 };
-  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, dami: 1, reed: 1, falcon: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1, iframe: 1, hls: 1, dash: 1 };
+  var RESOLVABLE_KINDS = { sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, aura: 1, dami: 1, reed: 1, falcon: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1 }; // sv199 aura kind was unknown site-side: dropped, manual button missing
+  var SOURCE_KINDS = { tvapp: 1, footybite: 1, sf: 1, ppv: 1, pit: 1, fly: 1, bintv: 1, livetv: 1, cdnlivetv: 1, zico: 1, taifood: 1, huri: 1, aura: 1, dami: 1, reed: 1, falcon: 1, tap4: 1, offside: 1, fx1: 1, fx2: 1, iframe: 1, hls: 1, dash: 1 }; // sv199
   function normaliseAggSource(e){
     if (!e || typeof e !== "object") return null;
     var kind = String(e.kind || "").toLowerCase();
@@ -583,7 +583,7 @@ document.addEventListener("click",function(e){
       return !/youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|player\.twitch\.tv|dailymotion\.com\/embed/.test(String(e.ref || ""));
     return !(e.kind === "tvapp" || e.kind === "footybite" || e.kind === "sf" ||
       e.kind === "pit" || e.kind === "taifood" || e.kind === "ppv" ||
-      e.kind === "bintv" || e.kind === "huri" || e.kind === "dami" || e.kind === "reed" || e.kind === "falcon" || e.kind === "tap4" || e.kind === "offside" || e.kind === "fx1" ||
+      e.kind === "bintv" || e.kind === "huri" || e.kind === "aura" || e.kind === "dami" || e.kind === "reed" || e.kind === "falcon" || e.kind === "tap4" || e.kind === "offside" || e.kind === "fx1" ||
       e.kind === "hls" || e.kind === "dash");
   }
   // Canonical server order (6 Dec 2026, Tottenham replay):
@@ -617,6 +617,7 @@ document.addEventListener("click",function(e){
       case "reed": return 8.1;
       case "falcon": return 8.15;
       case "huri": return 5.5; // sv195 event-row, ahead of pit/preroll shells
+      case "aura": return 5.6; // sv199 admin ad-free exact, mirrors backend RANK
       case "tap4": return 8.25;
       case "offside": return 8.3;
       case "livetv": return 9;
@@ -701,7 +702,7 @@ document.addEventListener("click",function(e){
       // proof>=3 slot, every other Server N unchanged.
       for (var ni = 6; ni < out.length; ni++) {
         var cand = out[ni];
-        if (!(typeof cand.proof === "number" && cand.proof < 3) && cand.kind !== "huri") continue; // sv195 huri reserve: links publish near kickoff, proof3 must reach top6
+        if (!(typeof cand.proof === "number" && cand.proof < 3) && cand.kind !== "huri" && cand.kind !== "aura") continue; // sv195 huri + sv199 aura reserve: proof3 must reach top6
         var worst = -1;
         for (var wi = 0; wi < 6; wi++) {
           var wp = typeof out[wi].proof === "number" ? out[wi].proof : 9;
@@ -1786,7 +1787,7 @@ document.addEventListener("click",function(e){
     if (!(g.streamAvailable || g.streamSoon)) return null;
     if (!(g.tvappId || g.fbId || (g.sources && g.sources.length))) return null;
     var q = (g.videoId ? "&videoId=" + encodeURIComponent(g.videoId) : "");
-    return "stream.html?v=20270102h&m=" + matchToken(g) + "&start=0" + q;
+    return "stream.html?v=20270102o&m=" + matchToken(g) + "&start=0" + q;
   }
   function openTime(g){
     if (!g.openAt) return "";
@@ -1803,7 +1804,7 @@ document.addEventListener("click",function(e){
     // srv = opaque kind+ref identity of the tapped server. start is
     // only the label hint: a refresh between render and tap (or in
     // the player) must never remap the tap to a different source.
-    return "stream.html?v=20270102h&m=" + matchToken(g) + "&start=" + idx +
+    return "stream.html?v=20270102o&m=" + matchToken(g) + "&start=" + idx +
       (e ? "&srv=" + srvToken(e) : "") + q;
   }
   function lvMono(name){
@@ -4420,7 +4421,7 @@ html body .lv-hero-copy{display:flex;flex-direction:column;justify-content:cente
  html body .lv-skel .sk-line,html body .lv-skel .sk-pill,html body .live-dot{animation:none!important}
 }
 </style>
-<script>window.__streamsSv=60;</script>
+<script>window.__streamsSv=61;</script>
 <style id="live-taxonomy-sv184">
 /* Sport -> competition -> matches drill-down + upcoming detail */
 html body .lv-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:44px;margin:2px 0 8px}
