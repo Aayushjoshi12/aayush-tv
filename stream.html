@@ -904,7 +904,42 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
   // or native finite (Safari live=Infinity). Live flag, ct
   // beyond duration, or growing seekable end = live window.
   function markLiveWin(v,live){ try{ if(live){v._atvLive=true;v._atvFinite=false;} else {v._atvFinite=true;v._atvLive=false;} }catch(e){} }
-  function hookHlsLive(v,hls){ try{ if(window.Hls&&hls&&hls.on){ var f=function(ev,data){ try{ var det=data&&data.details; if(det) markLiveWin(v,!!det.live); }catch(e){} }; hls.on(Hls.Events.LEVEL_LOADED,f); hls.on(Hls.Events.LEVEL_UPDATED,f); } }catch(e){} }
+  // sv206b short live window (4 segs/15-20s): liveSync 5 is
+  // wider than the whole window, so hls.js syncs to window
+  // start; lvSeekLiveEdge then jumped to end-2, buffer starved,
+  // latency resync jumped back to start = same window replayed
+  // forever while the playlist itself advanced (verified Roma
+  // tvapp MEDIA-SEQUENCE 24109->24114, fx1 740->748, no-store).
+  // Tune sync INSIDE the window on every level update, track
+  // endSN/fragment SN sequence, and fail a frozen playlist
+  // instead of looping it.
+  function hookHlsLive(v,hls,onFrozen){ try{ if(window.Hls&&hls&&hls.on){
+    var seq={endSN:null,at:Date.now(),fired:false};
+    var f=function(ev,data){ try{ var det=data&&data.details; if(!det) return; markLiveWin(v,!!det.live);
+      if(det.live){
+        var n=(det.fragments&&det.fragments.length)||0;
+        var sync=n&&n<=6?2:3; // never sync wider than window
+        try{ hls.config.liveSyncDurationCount=sync;
+             hls.config.liveMaxLatencyDurationCount=sync+3;
+             hls.config.backBufferLength=30; }catch(e){}
+        v._atvTargetDur=det.targetduration||v._atvTargetDur||0;
+        v._atvWindowDur=det.totalduration||v._atvWindowDur||0;
+        var endSN=(typeof det.endSN==='number')?det.endSN:null;
+        if(endSN!==null){
+          if(seq.endSN===null||endSN>seq.endSN){ seq.endSN=endSN; seq.at=Date.now(); }
+          else if(endSN<seq.endSN){ seq.endSN=endSN; seq.at=Date.now(); } // sequence reset = new epoch, re-baseline
+          else if(onFrozen&&!seq.fired&&Date.now()-seq.at>Math.max(25000,(v._atvTargetDur||6)*5000)){
+            seq.fired=true; onFrozen(); // playlist frozen: rescue, never loop
+          }
+        }
+      }
+    }catch(e){} };
+    hls.on(Hls.Events.LEVEL_LOADED,f); hls.on(Hls.Events.LEVEL_UPDATED,f);
+    if(Hls.Events.FRAG_LOADED) hls.on(Hls.Events.FRAG_LOADED,function(ev,data){ try{
+      var sn=data&&data.frag&&data.frag.sn;
+      if(typeof sn==='number'){ if(v._atvMaxSN===undefined||sn>v._atvMaxSN){v._atvMaxSN=sn;v._atvSNAt=Date.now();} }
+    }catch(e){} });
+  } }catch(e){} }
   function shortDirect(v){ try{
     if(!v||v._atvLive) return false;
     var d=v.duration; if(!isFinite(d)||d<=0||d>=180) return false;
@@ -1402,12 +1437,17 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
     // minutes behind: seek once per attempt when the seekable
     // window proves we are well behind it.
     try {
-      if (!el || lvEdgeGen === playGen) return;
+      if (!el || lvEdgeGen === playGen || el._atvFinite) return;
       if (!el.seekable || !el.seekable.length) return;
+      var start = el.seekable.start(0);
       var end = el.seekable.end(el.seekable.length - 1);
-      if (isFinite(end) && end - el.currentTime > 10) {
+      // Short live window: hls.js live-sync owns the position.
+      // Seeking to end-2 left <1 segment buffered, stall ->
+      // latency resync to window start -> exact window loop.
+      if (!isFinite(end) || end - start < 35) return;
+      if (end - el.currentTime > 25) {
         lvEdgeGen = playGen;
-        el.currentTime = Math.max(0, end - 2);
+        el.currentTime = Math.max(start, end - 10); // keep ~2 segs ahead
       }
     } catch (e) {}
   }
@@ -2626,7 +2666,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       loadHls().then(function(){
         if (mp.done) return;
         if (window.Hls && Hls.isSupported()) {
-          var cfg = { maxBufferLength: 12, maxMaxBufferLength: 60, liveSyncDurationCount: 3, // sv188 lean racer, promote lifts to 60/5
+          var cfg = { maxBufferLength: 12, maxMaxBufferLength: 60, liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 6, backBufferLength: 30, // sv206b sync inside short window
             manifestLoadingMaxRetry: 4, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 500 };
           if ((ans.strip || /tvapp-api\/stream\?/.test(ans.url)) && initStripLoader()) cfg.fLoader = StripLoader;
           if (ans.zico) { var zc = ans.zico;
@@ -2637,7 +2677,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
                 if (nu !== u) xhr.open('GET', nu, true);
               } };
           }
-          var hls = new Hls(cfg); mp.hls = hls; hookHlsLive(v,hls); // sv206
+          var hls = new Hls(cfg); mp.hls = hls; hookHlsLive(v,hls,function(){ if(!mp.done) mp.fail(); }); // sv206b frozen seq
           hls.loadSource(ans.url); hls.attachMedia(v);
           hls.on(Hls.Events.MANIFEST_PARSED, function(){ mp.progress(10000); v.muted = true; v.play().catch(function(){}); });
           hls.on(Hls.Events.FRAG_LOADING, function(){ mp.progress(8000); });
@@ -3118,11 +3158,11 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       // Live buffer: play ~5 segments (~25s) behind the live edge instead
       // of 3, and hold up to 60s, so a slow segment download stalls the
       // picture less often. The 1080p stream needs ~6 Mbps steady.
-      var cfg = {maxBufferLength: 60, maxMaxBufferLength: 600, liveSyncDurationCount: 5, manifestLoadingMaxRetry: 4, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 1000};
+      var cfg = {maxBufferLength: 30, maxMaxBufferLength: 120, liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 6, backBufferLength: 30, manifestLoadingMaxRetry: 4, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 1000}; // sv206b was sync5/buffer600: wider than 15-20s window
       if ((opts.strip || /tvapp-api\/stream\?/.test(url)) && initStripLoader()) cfg.fLoader = StripLoader; // tvapp PNG-prefixed TS segments
       if (opts.xhrSetup) cfg.xhrSetup = opts.xhrSetup;
       var hls = new Hls(cfg);
-      currentHls = hls; hookHlsLive(video,hls); // sv206
+      currentHls = hls; hookHlsLive(video,hls,function(){ if(opts.onFatal){var f=opts.onFatal;opts.onFatal=null;f('frozen-playlist');} }); // sv206b frozen seq
       hlsActive = true;
       hls.loadSource(url);
       hls.attachMedia(video);
@@ -3780,7 +3820,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
       currentHls = r.hls || null; currentShaka = r.shaka || null;
       hlsActive = true; nativeActive = !!r.nativeHls;
       playedYet = true; playedAt = Date.now(); failGuard = false; stallCount = 0;
-      try { if (r.hls) { r.hls.config.maxBufferLength = 60; r.hls.config.maxMaxBufferLength = 600; r.hls.config.liveSyncDurationCount = 5; r.hls.config.fragLoadingMaxRetry = 6; r.hls.config.fragLoadingRetryDelay = 1000; r.hls.config.manifestLoadingMaxRetry = 4; r.hls.config.levelLoadingMaxRetry = 4; } } catch (e) {}
+      try { if (r.hls) { r.hls.config.maxBufferLength = 30; r.hls.config.maxMaxBufferLength = 120; r.hls.config.liveSyncDurationCount = 3; r.hls.config.liveMaxLatencyDurationCount = 6; r.hls.config.backBufferLength = 30; r.hls.config.fragLoadingMaxRetry = 6; r.hls.config.fragLoadingRetryDelay = 1000; r.hls.config.manifestLoadingMaxRetry = 4; r.hls.config.levelLoadingMaxRetry = 4; } } catch (e) {}
       r.video.play().catch(function(){});
       tryUnmute(); armStallWatch(playGen);
       renderSourceButtons(); syncSourcesUrl();
@@ -4059,7 +4099,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
         if (window.Hls && Hls.isSupported()) {
           // Lean racer buffer (Movies): hidden racers must not
           // starve the winner; promoted winner is lifted to 60s.
-          var cfg = { maxBufferLength: (ans.strip?6:12), maxMaxBufferLength: 60, liveSyncDurationCount: (ans.strip?2:3), // sv190 strip/tvapp 5MB segs: fewer competing downloads, first frame sooner
+          var cfg = { maxBufferLength: (ans.strip?6:12), maxMaxBufferLength: 60, liveSyncDurationCount: (ans.strip?2:3), liveMaxLatencyDurationCount: (ans.strip?5:6), backBufferLength: 30, // sv190/sv206b
                       manifestLoadingMaxRetry: 4, manifestLoadingRetryDelay: 500,
                       levelLoadingMaxRetry: 4, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 500 };
           if ((ans.strip || /tvapp-api\/stream\?/.test(ans.url)) && initStripLoader()) cfg.fLoader = StripLoader;
@@ -4074,7 +4114,7 @@ html.perf-hidden *,html.perf-hidden *::before,html.perf-hidden *::after{animatio
             };
           }
           var hls = new Hls(cfg);
-          r.hls = hls; hookHlsLive(v,hls); // sv206
+          r.hls = hls; hookHlsLive(v,hls,function(){ if(r.promoted) handleFatal(); else r.fail(); }); // sv206b frozen seq
           hls.loadSource(ans.url);
           hls.attachMedia(v);
           hls.on(Hls.Events.MANIFEST_PARSED, function(){ r.progressAt = Date.now(); v.muted = true; v.play().catch(function(){}); });
